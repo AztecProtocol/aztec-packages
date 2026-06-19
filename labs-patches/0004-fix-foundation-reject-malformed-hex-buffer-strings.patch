@@ -1,0 +1,161 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: haoshengzhen <haoshengzhen@outlook.com>
+Date: Fri, 19 Jun 2026 10:12:30 +0800
+Subject: [PATCH] fix(foundation): reject malformed hex buffer strings
+
+Signed-off-by: haoshengzhen <haoshengzhen@outlook.com>
+
+diff --git a/CHANGELOG-DEVELOPERS.md b/CHANGELOG-DEVELOPERS.md
+index 7ddb3edbd9324f5406f3966f9f4e7a3df1ee1746..0dc803754f9ebe940a5f757277f4a9753768d609 100644
+--- a/CHANGELOG-DEVELOPERS.md
++++ b/CHANGELOG-DEVELOPERS.md
+@@ -185,6 +185,7 @@ Note that changes to _internal_ interfaces, e.g. the aztec-nr <> PXE oracle inte
+ 
+ #### Fixes
+ 
++- **Schemas for hex-encoded byte data reject odd-length input** ([#24192](https://github.com/AztecProtocol/aztec-packages/pull/24192)). Values such as transaction hashes must contain two hex digits per byte. Numeric field values such as `0x1` are still accepted.
+ - **An ephemeral browser `EmbeddedWallet` keeps its PXE data in memory** ([#571](https://github.com/aztec-labs-eng/aztec-node/pull/571)). `EmbeddedWallet.create(node, { ephemeral: true })` persisted its PXE store in the browser, so a second ephemeral wallet on the same page failed with `SQLite-OPFS pool ... is already in use by another store instance`.
+ 
+ ### CLI
+diff --git a/yarn-project/foundation/src/eth-signature/eth_signature.ts b/yarn-project/foundation/src/eth-signature/eth_signature.ts
+index 2cd8733571a2b26c3c4f7639e430f0308bf0f5ff..627759ba16049c858f9e2e67974da6685c9dcbbc 100644
+--- a/yarn-project/foundation/src/eth-signature/eth_signature.ts
++++ b/yarn-project/foundation/src/eth-signature/eth_signature.ts
+@@ -61,7 +61,7 @@ export class Signature {
+    * default serialization of u32
+    */
+   static fromString(sig: `0x${string}`): Signature {
+-    const buf = hexToBuffer(sig);
++    const buf = hexToBuffer(sig.slice(0, 2 + 64 * 2));
+     const reader = BufferReader.asReader(buf);
+     const r = reader.readObject(Buffer32);
+     const s = reader.readObject(Buffer32);
+diff --git a/yarn-project/foundation/src/schemas/schemas.test.ts b/yarn-project/foundation/src/schemas/schemas.test.ts
+index eee88eb7b3c69d94b3e7ce70498b310718c8178d..b6dabd9e4182ef5616becd62976231050702aafc 100644
+--- a/yarn-project/foundation/src/schemas/schemas.test.ts
++++ b/yarn-project/foundation/src/schemas/schemas.test.ts
+@@ -92,6 +92,18 @@ describe('schemas', () => {
+     });
+   });
+ 
++  describe('BufferHex', () => {
++    it('rejects odd-length hex strings instead of truncating the last nibble', () => {
++      expect(schemas.BufferHex.safeParse('0xabc').success).toBe(false);
++    });
++  });
++
++  describe('Fr', () => {
++    it('continues to parse odd-length numeric hex strings', () => {
++      expect(schemas.Fr.parse('0x1').toBigInt()).toBe(1n);
++    });
++  });
++
+   describe('Boolean', () => {
+     it('accepts a boolean value', () => {
+       expect(schemas.Boolean.parse(true)).toEqual(true);
+diff --git a/yarn-project/foundation/src/schemas/schemas.ts b/yarn-project/foundation/src/schemas/schemas.ts
+index 2aa8cf9b2bd2e4b23d25e097834d620a9b27353d..54912324e0ee4a58fb50cb8096233a443d0dc1ea 100644
+--- a/yarn-project/foundation/src/schemas/schemas.ts
++++ b/yarn-project/foundation/src/schemas/schemas.ts
+@@ -1,4 +1,3 @@
+-import { Buffer } from 'buffer';
+ import { z } from 'zod';
+ 
+ import { EpochNumber, EpochNumberSchema } from '../branded-types/epoch.js';
+@@ -8,7 +7,7 @@ import { SecretValue } from '../config/secret_value.js';
+ import { Fq, Fr } from '../curves/bn254/field.js';
+ import { Point } from '../curves/grumpkin/point.js';
+ import { EthAddress } from '../eth-address/index.js';
+-import { isHex, withHexPrefix, withoutHexPrefix } from '../string/index.js';
++import { hexToBuffer, isHex, isHexBufferString, withHexPrefix, withoutHexPrefix } from '../string/index.js';
+ import { bufferSchema, hexSchema } from './utils.js';
+ 
+ export const schemas = {
+@@ -77,8 +76,8 @@ export const schemas = {
+   BufferHex: z
+     .string()
+     .refine(isHex, 'Not a valid hex string')
+-    .transform(withoutHexPrefix)
+-    .transform(data => Buffer.from(data, 'hex')),
++    .refine(isHexBufferString, 'Hex string must have an even number of characters')
++    .transform(hexToBuffer),
+ 
+   /** Hex string with an optional 0x prefix which gets removed as part of the parsing. */
+   HexString: hexSchema,
+diff --git a/yarn-project/foundation/src/schemas/utils.ts b/yarn-project/foundation/src/schemas/utils.ts
+index 12b5c25bb04df6aed9ec12422d41a2279578e6af..928fa71cb1a3876ea5908aee9042c7a6110ae485 100644
+--- a/yarn-project/foundation/src/schemas/utils.ts
++++ b/yarn-project/foundation/src/schemas/utils.ts
+@@ -2,7 +2,7 @@ import { Buffer } from 'buffer';
+ import { type ZodObject, type ZodRawShape, type ZodType, type ZodTypeAny, z } from 'zod';
+ 
+ import { pick } from '../collection/object.js';
+-import { isHex, withoutHexPrefix } from '../string/index.js';
++import { hexToBuffer, isHex, isHexBufferString, withoutHexPrefix } from '../string/index.js';
+ import type { ZodFor } from './types.js';
+ 
+ export const hexSchema = z.string().refine(isHex, 'Not a valid hex string').transform(withoutHexPrefix);
+@@ -86,7 +86,10 @@ export function hexSchemaFor<TClass extends { fromString(str: string): any } | {
+   const hexSchema = stringSchema.refine(isHex, 'Not a valid hex string');
+   return 'fromString' in klazz
+     ? hexSchema.transform(klazz.fromString.bind(klazz))
+-    : hexSchema.transform(str => Buffer.from(withoutHexPrefix(str), 'hex')).transform(klazz.fromBuffer.bind(klazz));
++    : hexSchema
++        .refine(isHexBufferString, 'Hex string must have an even number of characters')
++        .transform(hexToBuffer)
++        .transform(klazz.fromBuffer.bind(klazz));
+ }
+ 
+ /**
+diff --git a/yarn-project/foundation/src/string/index.test.ts b/yarn-project/foundation/src/string/index.test.ts
+index 9092a754451ee50c14f541e6092703a905bd7b71..cceedd045409a6fc25fa1a3b2af7852064833b71 100644
+--- a/yarn-project/foundation/src/string/index.test.ts
++++ b/yarn-project/foundation/src/string/index.test.ts
+@@ -1,4 +1,4 @@
+-import { formatSeconds, urlJoin, withHexPrefix, withoutHexPrefix } from './index.js';
++import { formatSeconds, hexToBuffer, urlJoin, withHexPrefix, withoutHexPrefix } from './index.js';
+ 
+ describe('string', () => {
+   describe('urlJoin', () => {
+@@ -56,4 +56,19 @@ describe('string', () => {
+       expect(withoutHexPrefix('deadbeef')).toBe('deadbeef');
+     });
+   });
++
++  describe('hexToBuffer', () => {
++    it('parses hex strings with or without a prefix', () => {
++      expect(hexToBuffer('0xdeadbeef')).toEqual(Buffer.from('deadbeef', 'hex'));
++      expect(hexToBuffer('deadbeef')).toEqual(Buffer.from('deadbeef', 'hex'));
++    });
++
++    it('rejects odd-length hex strings', () => {
++      expect(() => hexToBuffer('0xabc')).toThrow('Invalid hex string length');
++    });
++
++    it('rejects non-hex strings', () => {
++      expect(() => hexToBuffer('0xzz')).toThrow('Invalid hex string');
++    });
++  });
+ });
+diff --git a/yarn-project/foundation/src/string/index.ts b/yarn-project/foundation/src/string/index.ts
+index 9ecc538f863fb36a27a9d6b4339796cb136b431f..c6e073bbd246df356a6f61737d2c2eb04ed49b8a 100644
+--- a/yarn-project/foundation/src/string/index.ts
++++ b/yarn-project/foundation/src/string/index.ts
+@@ -19,7 +19,17 @@ export function isHex(str: string): boolean {
+   return /^(0x)?[0-9a-fA-F]*$/.test(str);
+ }
+ 
++export function isHexBufferString(str: string): boolean {
++  return isHex(str) && withoutHexPrefix(str).length % 2 === 0;
++}
++
+ export function hexToBuffer(str: string): Buffer {
++  if (!isHex(str)) {
++    throw new Error(`Invalid hex string: ${str}`);
++  }
++  if (!isHexBufferString(str)) {
++    throw new Error(`Invalid hex string length: ${str}`);
++  }
+   return Buffer.from(withoutHexPrefix(str), 'hex');
+ }
+ 
