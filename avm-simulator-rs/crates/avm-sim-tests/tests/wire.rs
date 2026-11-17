@@ -55,9 +55,9 @@ fn proving_inputs_msgpack_round_trip() {
 }
 
 #[test]
-fn proving_inputs_postcard_round_trip() {
+fn proving_inputs_guest_encoding_round_trip() {
     let inputs = load_inputs(&minimal_tx_fixture());
-    let encoded = postcard::to_allocvec(&inputs).expect("encode");
-    let decoded: AvmProvingInputs = postcard::from_bytes(&encoded).expect("decode");
+    let encoded = avm_sim_guest::codec::encode(&inputs).expect("encode");
+    let decoded: AvmProvingInputs = avm_sim_guest::codec::decode(&encoded).expect("decode");
     assert_eq!(decoded, inputs);
 }

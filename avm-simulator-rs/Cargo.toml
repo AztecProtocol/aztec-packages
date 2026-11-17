@@ -38,7 +38,6 @@ ark-grumpkin = { version = "0.6.0", default-features = false }
 ark-ff = { version = "0.6.0", default-features = false }
 ark-ec = { version = "0.6.0", default-features = false }
 serde = { version = "1.0", default-features = false, features = ["derive", "alloc"] }
-postcard = { version = "1.1", default-features = false, features = ["alloc"] }
 
 clap = { version = "4.5", features = ["derive"] }
 anyhow = "1.0"

@@ -10,7 +10,6 @@ publish.workspace = true
 avm-sim-core.workspace = true
 avm-sim-guest.workspace = true
 avm-sim-wire.workspace = true
-postcard.workspace = true
 
 [lints]
 workspace = true

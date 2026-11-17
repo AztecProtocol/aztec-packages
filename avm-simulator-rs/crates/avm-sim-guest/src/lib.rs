@@ -1,5 +1,5 @@
-//! The guest program: simulates a transaction from a postcard-encoded [`GuestInput`] and returns a
-//! postcard-encoded [`GuestOutput`].
+//! The guest program: simulates a transaction from an encoded [`GuestInput`] and returns an encoded
+//! [`GuestOutput`], both in the encoding of [`codec`].
 //!
 //! **Unconstrained.** The simulation trusts its hints: it performs no Merkle, indexed-tree,
 //! hashing or derivation checks. A proof of this program's execution only shows that the outputs
@@ -12,6 +12,8 @@
 )]
 
 extern crate alloc;
+
+pub mod codec;
 
 use alloc::vec::Vec;
 
@@ -27,7 +29,7 @@ use serde::{Deserialize, Serialize};
 pub use avm_sim_core::crypto::advice;
 
 /// The version of the [`GuestInput`] encoding this guest accepts.
-pub const FORMAT_VERSION: u32 = 1;
+pub const FORMAT_VERSION: u32 = 2;
 
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct GuestInput {
@@ -71,7 +73,7 @@ pub struct GuestOutput {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum GuestError {
-    /// The input is not a postcard `GuestInput`.
+    /// The input is not an encoded `GuestInput`.
     InvalidInput,
     UnsupportedFormatVersion(u32),
     Simulation(SimulationError),
@@ -92,16 +94,16 @@ impl GuestError {
 }
 
 pub fn encode_input(input: &GuestInput) -> Result<Vec<u8>, GuestError> {
-    postcard::to_allocvec(input).map_err(|_| GuestError::Encoding)
+    codec::encode(input).map_err(|_| GuestError::Encoding)
 }
 
 pub fn decode_output(bytes: &[u8]) -> Result<GuestOutput, GuestError> {
-    postcard::from_bytes(bytes).map_err(|_| GuestError::InvalidInput)
+    codec::decode(bytes).map_err(|_| GuestError::InvalidInput)
 }
 
-/// The first stage of [`run`]: decodes a postcard [`GuestInput`] and checks its format version.
+/// The first stage of [`run`]: decodes a [`GuestInput`] and checks its format version.
 pub fn decode_input(bytes: &[u8]) -> Result<GuestInput, GuestError> {
-    let input: GuestInput = postcard::from_bytes(bytes).map_err(|_| GuestError::InvalidInput)?;
+    let input: GuestInput = codec::decode(bytes).map_err(|_| GuestError::InvalidInput)?;
     if input.format_version != FORMAT_VERSION {
         return Err(GuestError::UnsupportedFormatVersion(input.format_version));
     }
@@ -130,9 +132,9 @@ pub fn simulate_with_advisor(
     })
 }
 
-/// The last stage of [`run`]: encodes the output with postcard.
+/// The last stage of [`run`]: encodes the output.
 pub fn encode_output(output: &GuestOutput) -> Result<Vec<u8>, GuestError> {
-    postcard::to_allocvec(output).map_err(|_| GuestError::Encoding)
+    codec::encode(output).map_err(|_| GuestError::Encoding)
 }
 
 /// The size of a [`summarize_output`] result.
@@ -206,8 +208,8 @@ pub fn summarize_output(output: &GuestOutput) -> [u8; SUMMARY_BYTES] {
     summary
 }
 
-/// Runs the guest program on a postcard-encoded [`GuestInput`]: [`decode_input`], [`simulate`],
-/// then [`encode_output`].
+/// Runs the guest program on an encoded [`GuestInput`]: [`decode_input`], [`simulate`], then
+/// [`encode_output`].
 pub fn run(input: &[u8]) -> Result<Vec<u8>, GuestError> {
     encode_output(&simulate(&decode_input(input)?)?)
 }

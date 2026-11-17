@@ -8,7 +8,6 @@ publish.workspace = true
 
 [dependencies]
 avm-sim-core.workspace = true
-postcard.workspace = true
 serde.workspace = true
 
 [features]

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build-only checks for the bare-metal guest, plus a guard on the features of the guest library's
-# dependencies (the core, the crypto crate, postcard) in the host build graph.
+# dependencies (the core, the crypto crate, serde) in the host build graph.
 #
 # 64-bit RISC-V (rv64im, as SP1 and ZisK run it) is the simulator's primary target. Its exact build
 # is the SP1 guest (sp1/, built with SP1's own toolchain); riscv64imac-unknown-none-elf is the nearest

@@ -50,7 +50,7 @@ struct InputArgs {
     /// msgpack AvmProvingInputs, the input file of `bb-avm avm_simulate`.
     #[arg(long = "avm-inputs")]
     avm_inputs: Option<PathBuf>,
-    /// postcard GuestInput, as `avm-sim guest-input` writes it.
+    /// Encoded GuestInput, as `avm-sim guest-input` writes it.
     #[arg(long = "guest-input")]
     guest_input: Option<PathBuf>,
 }
@@ -117,10 +117,10 @@ fn load_input(args: &InputArgs) -> Result<(PathBuf, GuestInput)> {
 }
 
 /// What the guest commits as public values: its output's summary, or with `full-output` the whole
-/// postcard output.
+/// encoded output.
 const PUBLIC_VALUES: &str = if cfg!(feature = "full-output") { "output" } else { "summary" };
 
-/// The public values the guest commits for the postcard input `bytes`, from a native run.
+/// The public values the guest commits for the encoded input `bytes`, from a native run.
 fn native_public_values(bytes: &[u8]) -> Result<Vec<u8>> {
     let input = avm_sim_guest::decode_input(bytes)
         .map_err(|e| anyhow!("the native guest failed: {e:?}"))?;

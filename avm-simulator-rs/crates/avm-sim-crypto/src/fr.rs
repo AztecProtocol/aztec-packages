@@ -354,16 +354,17 @@ impl fmt::Display for Fr {
     }
 }
 
+/// A field element serializes as its canonical integer: four 64-bit limbs, least significant first.
 impl serde::Serialize for Fr {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serde::Serialize::serialize(&self.to_be_bytes(), serializer)
+        serde::Serialize::serialize(&self.0, serializer)
     }
 }
 
 impl<'de> serde::Deserialize<'de> for Fr {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Fr, D::Error> {
-        let bytes = <[u8; 32] as serde::Deserialize>::deserialize(deserializer)?;
-        Fr::from_be_bytes_canonical(&bytes)
+        let limbs = <[u64; 4] as serde::Deserialize>::deserialize(deserializer)?;
+        Fr::from_canonical_limbs(limbs)
             .ok_or_else(|| serde::de::Error::custom("field element is not canonical"))
     }
 }

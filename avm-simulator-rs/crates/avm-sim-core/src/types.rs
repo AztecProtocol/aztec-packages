@@ -308,7 +308,43 @@ pub struct ContractClass {
     pub id: ContractClassId,
     pub artifact_hash: Fr,
     pub private_functions_root: Fr,
+    #[serde(with = "byte_string")]
     pub packed_bytecode: Vec<u8>,
+}
+
+/// Serializes a byte vector as one byte string rather than as a sequence of single bytes, so that a
+/// format can copy it in one piece.
+mod byte_string {
+    use alloc::vec::Vec;
+    use core::fmt;
+
+    pub fn serialize<S: serde::Serializer>(bytes: &[u8], serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_bytes(bytes)
+    }
+
+    pub fn deserialize<'de, D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Vec<u8>, D::Error> {
+        struct ByteString;
+
+        impl serde::de::Visitor<'_> for ByteString {
+            type Value = Vec<u8>;
+
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("a byte string")
+            }
+
+            fn visit_bytes<E>(self, bytes: &[u8]) -> Result<Vec<u8>, E> {
+                Ok(bytes.to_vec())
+            }
+
+            fn visit_byte_buf<E>(self, bytes: Vec<u8>) -> Result<Vec<u8>, E> {
+                Ok(bytes)
+            }
+        }
+
+        deserializer.deserialize_byte_buf(ByteString)
+    }
 }
 
 #[derive(Clone, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]

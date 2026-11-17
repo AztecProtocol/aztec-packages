@@ -108,7 +108,7 @@ pub fn check_parity(input: &Path) -> Result<TxSimulationResult, Vec<String>> {
     if differences.is_empty() { Ok(result) } else { Err(differences) }
 }
 
-/// Runs `input` through the generic guest (postcard in, postcard out) and compares its output with
+/// Runs `input` through the generic guest (encoded input, encoded output) and compares its output with
 /// a direct simulation. Returns the differences found.
 pub fn check_guest_equivalence(input: &Path) -> Result<(), Vec<String>> {
     let inputs = avm_sim_wire::decode_avm_proving_inputs(&read(input))

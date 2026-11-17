@@ -14,7 +14,7 @@ avm-sim-guest = { path = "../../crates/avm-sim-guest", features = ["sp1"] }
 
 [features]
 bump = ["sp1-zkvm/bump"]
-# Commits the whole postcard GuestOutput instead of its summary.
+# Commits the whole encoded GuestOutput instead of its summary.
 full-output = []
 
 [profile.release]

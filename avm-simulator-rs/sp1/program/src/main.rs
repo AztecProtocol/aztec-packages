@@ -1,7 +1,7 @@
-//! The AVM simulator's generic guest as an SP1 program. It reads a postcard `GuestInput`,
-//! simulates the transaction and commits a summary of the result (`avm_sim_guest::summarize_output`)
-//! as the public values; with the `full-output` feature it commits the whole postcard
-//! `GuestOutput` instead. A guest error panics, so the program exits with a non-zero code and no
+//! The AVM simulator's generic guest as an SP1 program. It reads an encoded `GuestInput`
+//! (`avm_sim_guest::codec`), simulates the transaction and commits a summary of the result
+//! (`avm_sim_guest::summarize_output`) as the public values; with the `full-output` feature it
+//! commits the whole encoded `GuestOutput` instead. A guest error panics, so the program exits with a non-zero code and no
 //! valid proof of it exists; a transaction revert is not an error, the revert code reports it.
 //!
 //! Advised values (field inverses, see `avm_sim_guest::advice`) are computed in SP1's

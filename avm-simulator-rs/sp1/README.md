@@ -48,11 +48,11 @@ from the host toolchain.
 
 ## The guest
 
-`program/src/main.rs` reads a postcard `GuestInput` with `sp1_zkvm::io::read_vec`, decodes it and
+`program/src/main.rs` reads an encoded `GuestInput` with `sp1_zkvm::io::read_vec`, decodes it and
 simulates the transaction (`decode_input`, `simulate`), then commits a summary of the output with
 `sp1_zkvm::io::commit_slice`. The summary (`avm_sim_guest::summarize_output`, 88 bytes) holds the
 revert code, the gas used, the side-effect counts and a fingerprint of the end state and side
-effects. It replaces the whole postcard `GuestOutput` (about 157 KB), whose encoding and hashing
+effects. It replaces the whole encoded `GuestOutput` (about 157 KB), whose encoding and hashing
 cost a fixed 12 M cycles that would hide everything else in the measurements. With the
 `full-output` feature the guest commits the whole output, as `avm_sim_guest::run` returns it. SP1
 hashes the committed bytes with SHA-256 inside the guest, in software. A guest error panics, so the program exits with a non-zero code and
@@ -87,7 +87,7 @@ The host reports the cycles of each stage when it is built with `sp1-sdk`'s `pro
 ```
 
 Every command that takes an input accepts `--avm-inputs` (msgpack `AvmProvingInputs`, the input of
-`bb-avm avm_simulate`) or `--guest-input` (postcard `GuestInput`).
+`bb-avm avm_simulate`) or `--guest-input` (encoded `GuestInput`).
 
 - `execute` runs the guest in SP1's executor without proving, prints the cycle count with its
   breakdown by stage, cycles per AVM instruction and per L2 gas, the precompile calls and SP1's gas
@@ -151,8 +151,8 @@ With these defaults and the full output, `minimal_tx` proves in 136 s with a pea
 
 | Column | Meaning |
 |---|---|
-| `guest_input_bytes` | Size of the postcard input |
-| `public_values_bytes` | Size of the committed public values: 88 for the summary, the postcard output's size with `--full-output` |
+| `guest_input_bytes` | Size of the encoded input |
+| `public_values_bytes` | Size of the committed public values: 88 for the summary, the encoded output's size with `--full-output` |
 | `revert_code` | 0 ok, 1 app logic reverted, 2 teardown reverted, 3 both |
 | `avm_instructions` | AVM instructions executed (native run of the simulator) |
 | `l2_gas_used` | Public L2 gas used: setup, app logic and teardown, as used rather than billed |

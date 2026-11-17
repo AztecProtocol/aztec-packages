@@ -21,9 +21,9 @@ enum Command {
     /// Simulates a transaction from msgpack AvmProvingInputs, as `bb-avm avm_simulate` does.
     #[command(name = "avm_simulate")]
     AvmSimulate(AvmSimulateArgs),
-    /// Converts msgpack AvmProvingInputs into the postcard input of the generic guest.
+    /// Converts msgpack AvmProvingInputs into the encoded input of the generic guest.
     GuestInput(GuestInputArgs),
-    /// Runs the generic guest natively on a postcard input.
+    /// Runs the generic guest natively on an encoded input.
     GuestRun(GuestRunArgs),
 }
 
@@ -31,17 +31,17 @@ enum Command {
 struct GuestInputArgs {
     #[command(flatten)]
     config: ConfigArgs,
-    /// Where to write the postcard GuestInput.
+    /// Where to write the encoded GuestInput.
     #[arg(short = 'o', long = "output")]
     output: PathBuf,
 }
 
 #[derive(Args)]
 struct GuestRunArgs {
-    /// Path to the postcard GuestInput.
+    /// Path to the encoded GuestInput.
     #[arg(long)]
     input: PathBuf,
-    /// Where to write the postcard GuestOutput.
+    /// Where to write the encoded GuestOutput.
     #[arg(short = 'o', long = "output")]
     output: Option<PathBuf>,
 }
