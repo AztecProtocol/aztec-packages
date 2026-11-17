@@ -83,7 +83,10 @@ Every command that takes an input accepts `--avm-inputs` (msgpack `AvmProvingInp
   `taskset` for `--cpus 32` (CPUs 0-15,96-111: 16 cores with both threads, one NUMA node) or
   `--cpus 64` (0-31,96-127), prints the load average before the run and the wall time and peak
   memory after it, and with `--max-memory-gb` kills the prover once its resident memory exceeds
-  the limit. `SP1_PROVER=mock` checks the plumbing without proving.
+  the limit. `SP1_PROVER=mock` checks the plumbing without proving. CPU proving needs a lot of
+  memory with SP1's default worker counts: `minimal_tx` (13 M cycles, 3 shards) peaks at 46 to 49
+  GB in core or compressed mode, and the bulk input of the corpus (137 M cycles) went past 100 GB
+  in core mode at 32 CPUs.
 - `vkey` prints the verification key hash of the embedded guest.
 - `check` runs `cargo fmt --check` and clippy in both SP1 workspaces, which the main workspace's
   checks do not see; checks that the guest's lockfile resolves every package of `avm-sim-guest`'s
