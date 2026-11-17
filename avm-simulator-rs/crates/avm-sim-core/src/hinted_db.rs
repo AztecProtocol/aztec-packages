@@ -51,7 +51,8 @@ impl CheckpointStack {
             return Err(DbError::CheckpointMismatch);
         }
         self.ids.push(new_id);
-        self.action_counter += 1;
+        self.action_counter =
+            self.action_counter.checked_add(1).ok_or(DbError::CheckpointMismatch)?;
         Ok(())
     }
 
@@ -63,7 +64,8 @@ impl CheckpointStack {
         if new_id != self.top() {
             return Err(DbError::CheckpointMismatch);
         }
-        self.action_counter += 1;
+        self.action_counter =
+            self.action_counter.checked_add(1).ok_or(DbError::CheckpointMismatch)?;
         Ok(())
     }
 }

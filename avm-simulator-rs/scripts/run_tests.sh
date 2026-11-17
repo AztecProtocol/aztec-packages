@@ -7,4 +7,5 @@ if [ -f "$HOME/.cargo/env" ]; then
   source "$HOME/.cargo/env"
 fi
 
-cargo test --release --locked
+# The test profile keeps overflow checks on.
+cargo test --locked
