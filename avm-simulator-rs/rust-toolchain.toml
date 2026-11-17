@@ -1,0 +1,5 @@
+[toolchain]
+channel = "1.89.0"
+components = ["rust-src", "rustfmt", "clippy"]
+targets = ["riscv32im-unknown-none-elf", "riscv64imac-unknown-none-elf", "wasm32-wasip1"]
+profile = "default"

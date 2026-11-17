@@ -1,0 +1,57 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/avm-sim-crypto",
+  "crates/avm-sim-core",
+  "crates/avm-sim-guest",
+  "crates/avm-sim-guest-riscv",
+  "crates/avm-sim-wire",
+  "crates/avm-sim-cli",
+  "crates/avm-sim-tests",
+]
+# The RISC-V guest binary only builds for bare-metal targets (scripts/check_embedded.sh).
+default-members = [
+  "crates/avm-sim-crypto",
+  "crates/avm-sim-core",
+  "crates/avm-sim-guest",
+  "crates/avm-sim-wire",
+  "crates/avm-sim-cli",
+  "crates/avm-sim-tests",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+avm-sim-crypto = { path = "crates/avm-sim-crypto" }
+avm-sim-core = { path = "crates/avm-sim-core" }
+avm-sim-guest = { path = "crates/avm-sim-guest" }
+avm-sim-wire = { path = "crates/avm-sim-wire" }
+
+ark-bn254 = { version = "0.6.0", default-features = false, features = ["scalar_field"] }
+ark-grumpkin = { version = "0.6.0", default-features = false }
+ark-ff = { version = "0.6.0", default-features = false }
+ark-ec = { version = "0.6.0", default-features = false }
+serde = { version = "1.0", default-features = false, features = ["derive", "alloc"] }
+postcard = { version = "1.1", default-features = false, features = ["alloc"] }
+
+rmpv = "1.3"
+clap = { version = "4.5", features = ["derive"] }
+anyhow = "1.0"
+hex = "0.4"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+# Bare-metal guest builds: scripts/check_embedded.sh builds with `--profile guest`.
+[profile.guest]
+inherits = "release"
+panic = "abort"
+lto = "fat"
+codegen-units = 1
+
+[profile.test]
+overflow-checks = true

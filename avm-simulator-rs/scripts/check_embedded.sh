@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Build-only checks for the bare-metal guest, plus a guard on the features of the core's
+# dependencies in the host build graph.
+#
+# The guard exists because cargo unifies features across a workspace build: a std crate elsewhere
+# in the workspace could enable `std`, `asm` or `parallel` on an arkworks crate and silently make
+# the x86_64 tests run different code than the RISC-V build.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+for target in riscv32im-unknown-none-elf riscv64imac-unknown-none-elf; do
+  cargo build --locked --profile guest -p avm-sim-guest-riscv --target "$target"
+  elf=target/$target/guest/avm-sim-guest-riscv
+  text=$(size -A "$elf" | awk '$1 == ".text" { print $2 }')
+  echo "avm-sim-guest-riscv $target: .text = $text bytes"
+done
+
+forbidden='^(std|asm|parallel)$'
+core_deps=$(cargo tree --locked -p avm-sim-core -e normal --prefix none --format '{p}' \
+  | grep -v 'proc-macro' | sed 's/ (\*)$//' | sort -u)
+# Without -p, cargo tree resolves features for the default members together, as `cargo build` does.
+host_graph=$(cargo tree --locked -e normal --prefix none --format '{p}|{f}' \
+  | grep -v 'proc-macro' | sed 's/ (\*)$//' | sort -u)
+
+failed=0
+while IFS='|' read -r pkg features; do
+  if ! grep -qxF "$pkg" <<<"$core_deps"; then
+    continue
+  fi
+  for feature in ${features//,/ }; do
+    if [[ "$feature" =~ $forbidden ]]; then
+      echo "feature guard: $pkg has feature '$feature' enabled in the host build graph" >&2
+      failed=1
+    fi
+  done
+done <<<"$host_graph"
+
+if [ "$failed" -ne 0 ]; then
+  exit 1
+fi
+echo "feature guard: ok"

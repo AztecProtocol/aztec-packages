@@ -1,0 +1,4 @@
+^avm-simulator-rs/.*\.(rs|toml|x|lock)$
+^avm-simulator-rs/bootstrap.sh
+^avm-simulator-rs/scripts/
+^avm-simulator-rs/testdata/

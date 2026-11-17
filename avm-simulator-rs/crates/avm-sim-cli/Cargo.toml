@@ -1,0 +1,15 @@
+[package]
+name = "avm-sim-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "avm-sim"
+path = "src/main.rs"
+
+[dependencies]
+
+[lints]
+workspace = true

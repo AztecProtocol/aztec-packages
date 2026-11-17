@@ -74,6 +74,7 @@ fast-foundation: barretenberg bb-tests \
 		fnd-release-tests \
 		ipc-runtime ipc-codegen-tests \
 		constants-codegen constants-codegen-tests \
+		avm-simulator-rs avm-simulator-rs-tests \
 		labs-patches-tests \
 		ci3-tests \
 		claude-tests \
@@ -137,6 +138,18 @@ avm-transpiler-cross-amd64-windows:
 	$(call build,$@,avm-transpiler,build_cross amd64-windows)
 
 avm-transpiler-cross: avm-transpiler-cross-amd64-macos avm-transpiler-cross-arm64-macos avm-transpiler-cross-arm64-linux avm-transpiler-cross-amd64-windows
+
+#==============================================================================
+# AVM Rust simulator
+#==============================================================================
+
+.PHONY: avm-simulator-rs avm-simulator-rs-tests
+# The generated constants are checked against the constants generator during the build.
+avm-simulator-rs: constants-codegen
+	$(call build,$@,avm-simulator-rs)
+
+avm-simulator-rs-tests: avm-simulator-rs
+	$(call test,$@,avm-simulator-rs)
 
 #==============================================================================
 # Barretenberg
