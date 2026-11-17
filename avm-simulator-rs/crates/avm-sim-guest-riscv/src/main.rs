@@ -44,9 +44,7 @@ unsafe impl GlobalAlloc for BumpAllocator {
         if *next == 0 {
             *next = heap_start;
         }
-        let Some(start) = next
-            .checked_add(layout.align() - 1)
-            .map(|v| v & !(layout.align() - 1))
+        let Some(start) = next.checked_add(layout.align() - 1).map(|v| v & !(layout.align() - 1))
         else {
             return core::ptr::null_mut();
         };
@@ -64,15 +62,20 @@ unsafe impl GlobalAlloc for BumpAllocator {
 }
 
 #[global_allocator]
-static ALLOCATOR: BumpAllocator = BumpAllocator {
-    next: UnsafeCell::new(0),
-};
+static ALLOCATOR: BumpAllocator = BumpAllocator { next: UnsafeCell::new(0) };
 
 #[no_mangle]
 extern "C" fn guest_main() {
     let x = Fr::from_u64(core::hint::black_box(7));
-    let y = core::hint::black_box(x * x);
-    core::hint::black_box(y.square());
+    core::hint::black_box(avm_sim_crypto::poseidon2::hash(&[x, x * x]));
+    let mut lanes = [core::hint::black_box(1u64); 25];
+    avm_sim_crypto::keccakf1600(&mut lanes);
+    core::hint::black_box(lanes);
+    core::hint::black_box(avm_sim_crypto::sha256_compression(
+        &[0; 8],
+        &[core::hint::black_box(1); 16],
+    ));
+    core::hint::black_box(avm_sim_crypto::Point::new(x, x).is_on_curve());
 }
 
 #[panic_handler]

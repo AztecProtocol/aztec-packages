@@ -1,22 +1,19 @@
+//! Field and hash primitives for the AVM simulator.
+//!
+//! No code outside this crate names an arkworks type, so the backend can be replaced (for example
+//! by a zkVM-accelerated field) without touching the simulator.
 #![no_std]
 
-use ark_ff::Field;
+#[cfg(test)]
+extern crate alloc;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub struct Fr(ark_bn254::Fr);
+mod fr;
+pub mod grumpkin;
+pub mod keccak;
+pub mod poseidon2;
+pub mod sha256;
 
-impl Fr {
-    pub fn from_u64(v: u64) -> Self {
-        Fr(ark_bn254::Fr::from(v))
-    }
-    pub fn square(&self) -> Self {
-        Fr(self.0.square())
-    }
-}
-
-impl core::ops::Mul for Fr {
-    type Output = Fr;
-    fn mul(self, rhs: Fr) -> Fr {
-        Fr(self.0 * rhs.0)
-    }
-}
+pub use fr::{Fr, FrKey};
+pub use grumpkin::Point;
+pub use keccak::keccakf1600;
+pub use sha256::sha256_compression;
