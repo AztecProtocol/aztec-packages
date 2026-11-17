@@ -1,5 +1,6 @@
 [package]
 name = "avm-sim-cli"
+description = "Command-line driver of the Rust AVM simulator."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -10,6 +11,16 @@ name = "avm-sim"
 path = "src/main.rs"
 
 [dependencies]
+avm-sim-core.workspace = true
+avm-sim-guest.workspace = true
+avm-sim-wire.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+hex.workspace = true
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+avm-sim-wire.workspace = true
+avm-sim-guest.workspace = true

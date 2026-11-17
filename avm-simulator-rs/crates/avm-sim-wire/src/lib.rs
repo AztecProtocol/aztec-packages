@@ -2,10 +2,12 @@
 //! (see Appendix B of the design document and `serialize/msgpack_impl/` in barretenberg).
 
 mod codec;
+mod diff;
 pub mod msgpack;
 mod types;
 
 pub use codec::{Decode, DecodeError, Encode};
+pub use diff::diff;
 
 use avm_sim_core::types::{AvmProvingInputs, PublicInputs, TxSimulationResult};
 

@@ -8,6 +8,7 @@ publish.workspace = true
 
 [dependencies]
 avm-sim-core.workspace = true
+avm-sim-guest.workspace = true
 avm-sim-wire.workspace = true
 postcard.workspace = true
 

@@ -1,14 +1,18 @@
+//! Bare-metal RISC-V entry point of the AVM simulator guest.
+//!
+//! A placeholder platform shim (see README.md): it reads the input blob from the `.guest_input`
+//! section, runs [`avm_sim_guest::run`], and writes the result to the `.guest_output` section. A
+//! concrete zkVM replaces this crate with that VM's entry point and I/O.
 #![no_std]
 #![no_main]
 
 extern crate alloc;
 
+use alloc::vec::Vec;
 use core::alloc::{GlobalAlloc, Layout};
 use core::arch::global_asm;
 use core::cell::UnsafeCell;
 use core::panic::PanicInfo;
-
-use avm_sim_crypto::Fr;
 
 global_asm!(
     ".section .text._start",
@@ -24,7 +28,17 @@ global_asm!(
 unsafe extern "C" {
     static mut _heap_start: u8;
     static mut _heap_end: u8;
+    static mut _guest_input_start: u8;
+    static mut _guest_input_end: u8;
+    static mut _guest_output_start: u8;
+    static mut _guest_output_end: u8;
 }
+
+/// Output status words.
+const STATUS_OK: u32 = 0;
+const STATUS_OUTPUT_TOO_LARGE: u32 = 0x100;
+const STATUS_INPUT_TOO_LARGE: u32 = 0x101;
+const STATUS_PANIC: u32 = 0x102;
 
 /// Never frees. The guest is single-threaded, so no synchronisation is needed.
 struct BumpAllocator {
@@ -40,7 +54,8 @@ unsafe impl GlobalAlloc for BumpAllocator {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         let heap_start = core::ptr::addr_of_mut!(_heap_start) as usize;
         let heap_end = core::ptr::addr_of_mut!(_heap_end) as usize;
-        let next = &mut *self.next.get();
+        // SAFETY: single-threaded; no other reference to `next` exists while this runs.
+        let next = unsafe { &mut *self.next.get() };
         if *next == 0 {
             *next = heap_start;
         }
@@ -64,22 +79,63 @@ unsafe impl GlobalAlloc for BumpAllocator {
 #[global_allocator]
 static ALLOCATOR: BumpAllocator = BumpAllocator { next: UnsafeCell::new(0) };
 
+fn region(start: *mut u8, end: *mut u8) -> (*mut u8, usize) {
+    (start, (end as usize).saturating_sub(start as usize))
+}
+
+/// Reads `[len: u32 LE][bytes]` from the input section with volatile reads, so the compiler
+/// cannot assume anything about memory the host fills in.
+fn read_input() -> Option<Vec<u8>> {
+    let (base, capacity) = region(
+        core::ptr::addr_of_mut!(_guest_input_start),
+        core::ptr::addr_of_mut!(_guest_input_end),
+    );
+    let mut len_bytes = [0u8; 4];
+    for (i, b) in len_bytes.iter_mut().enumerate() {
+        // SAFETY: the input section is at least 4 bytes long.
+        *b = unsafe { core::ptr::read_volatile(base.add(i)) };
+    }
+    let len = u32::from_le_bytes(len_bytes) as usize;
+    if len > capacity.saturating_sub(4) {
+        return None;
+    }
+    // SAFETY: `4 + len` bytes fit in the input section.
+    Some((0..len).map(|i| unsafe { core::ptr::read_volatile(base.add(4 + i)) }).collect())
+}
+
+/// Writes `[status: u32 LE][len: u32 LE][bytes]` to the output section.
+fn write_output(status: u32, bytes: &[u8]) {
+    let (base, capacity) = region(
+        core::ptr::addr_of_mut!(_guest_output_start),
+        core::ptr::addr_of_mut!(_guest_output_end),
+    );
+    let (status, bytes) = if bytes.len() > capacity.saturating_sub(8) {
+        (STATUS_OUTPUT_TOO_LARGE, &[][..])
+    } else {
+        (status, bytes)
+    };
+    let header = [status.to_le_bytes(), (bytes.len() as u32).to_le_bytes()];
+    for (i, b) in header.iter().flatten().chain(bytes).enumerate() {
+        // SAFETY: the header and `bytes` fit in the output section.
+        unsafe { core::ptr::write_volatile(base.add(i), *b) };
+    }
+}
+
 #[unsafe(no_mangle)]
 extern "C" fn guest_main() {
-    let x = Fr::from_u64(core::hint::black_box(7));
-    core::hint::black_box(avm_sim_crypto::poseidon2::hash(&[x, x * x]));
-    let mut lanes = [core::hint::black_box(1u64); 25];
-    avm_sim_crypto::keccakf1600(&mut lanes);
-    core::hint::black_box(lanes);
-    core::hint::black_box(avm_sim_crypto::sha256_compression(
-        &[0; 8],
-        &[core::hint::black_box(1); 16],
-    ));
-    core::hint::black_box(avm_sim_crypto::Point::new(x, x).is_on_curve());
+    let Some(input) = read_input() else {
+        write_output(STATUS_INPUT_TOO_LARGE, &[]);
+        return;
+    };
+    match avm_sim_guest::run(&input) {
+        Ok(output) => write_output(STATUS_OK, &output),
+        Err(e) => write_output(e.code(), &[]),
+    }
 }
 
 #[panic_handler]
 fn panic(_info: &PanicInfo) -> ! {
+    write_output(STATUS_PANIC, &[]);
     loop {
         // SAFETY: `ebreak` only traps to the environment.
         unsafe { core::arch::asm!("ebreak") };

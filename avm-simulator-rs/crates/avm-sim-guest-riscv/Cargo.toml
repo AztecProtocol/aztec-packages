@@ -12,4 +12,4 @@ test = false
 bench = false
 
 [dependencies]
-avm-sim-crypto.workspace = true
+avm-sim-guest.workspace = true
