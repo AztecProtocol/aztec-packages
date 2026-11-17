@@ -16,8 +16,24 @@ use crate::advice::{Advice, Advisor};
 ///
 /// `Fr` intentionally does not implement `Ord`: use [`Fr::lt`], [`Fr::gt`] or [`FrKey`] for numeric
 /// comparisons and ordered collections.
-#[derive(Clone, Copy, PartialEq, Eq, Default, Hash)]
+#[derive(Clone, Copy, Eq, Default)]
 pub struct Fr([u64; 4]);
+
+/// Compares the limbs directly: the derived comparison of the array calls `memcmp`, which costs
+/// several times more in a zkVM.
+impl PartialEq for Fr {
+    fn eq(&self, other: &Fr) -> bool {
+        let [a0, a1, a2, a3] = self.0;
+        let [b0, b1, b2, b3] = other.0;
+        ((a0 ^ b0) | (a1 ^ b1) | (a2 ^ b2) | (a3 ^ b3)) == 0
+    }
+}
+
+impl core::hash::Hash for Fr {
+    fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
+        self.0.hash(state);
+    }
+}
 
 /// The canonical integer of an [`Fr`], as four 64-bit limbs, most significant first.
 ///
@@ -153,7 +169,8 @@ impl Fr {
     }
 
     pub fn is_zero(&self) -> bool {
-        *self == Fr::ZERO
+        let [l0, l1, l2, l3] = self.0;
+        (l0 | l1 | l2 | l3) == 0
     }
 
     pub fn inverse(&self) -> Option<Fr> {

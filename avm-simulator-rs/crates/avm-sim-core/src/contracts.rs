@@ -101,7 +101,7 @@ impl Bytecodes {
     }
 
     /// The instruction at `pc` of the bytecode at `index`.
-    pub fn instruction(&mut self, index: usize, pc: u32) -> Result<CachedInstruction, FetchError> {
+    pub fn instruction(&mut self, index: usize, pc: u32) -> Result<&CachedInstruction, FetchError> {
         match self.code.get_mut(index) {
             Some((code, cache)) => cache.get(code, pc),
             None => Err(FetchError::PcOutOfRange),

@@ -84,6 +84,15 @@ fn check_inputs(spec: &ExecSpec, inputs: &[TaggedValue]) -> Result<(), StepError
     Ok(())
 }
 
+/// Counts a new call context in `contexts_created`; an error past the transaction's limit.
+fn new_context_id(contexts_created: &mut u32) -> Result<(), SimulationError> {
+    *contexts_created += 1;
+    if *contexts_created > MAX_CONTEXTS {
+        return Err(SimulationError::Assertion("too many call contexts"));
+    }
+    Ok(())
+}
+
 /// Whether the `len` cells starting at `start` are addressable.
 fn range_fits(start: MemoryAddress, len: u64) -> bool {
     u64::from(start) + len <= MEMORY_SIZE
@@ -136,17 +145,9 @@ impl<'tx, C: ContractDb, M: LowLevelMerkleDb> Machine<'tx, C, M> {
         }
     }
 
-    fn new_context_id(&mut self) -> Result<(), SimulationError> {
-        self.contexts_created += 1;
-        if self.contexts_created > MAX_CONTEXTS {
-            return Err(SimulationError::Assertion("too many call contexts"));
-        }
-        Ok(())
-    }
-
     /// Executes an enqueued call and every call it makes.
     pub fn execute(&mut self, call: EnqueuedCall<'tx>) -> Result<CallResult, SimulationError> {
-        self.new_context_id()?;
+        new_context_id(&mut self.contexts_created)?;
         let checkpoint_id = self.world.checkpoint_id();
         let mut stack: Vec<Frame<'tx>> = alloc::vec![Frame::new(
             call.address,
@@ -160,27 +161,30 @@ impl<'tx, C: ContractDb, M: LowLevelMerkleDb> Machine<'tx, C, M> {
         )];
         let mut result = CallResult::default();
 
-        while !stack.is_empty() {
-            let depth = stack.len();
-            let (callers, current) = stack.split_at_mut(depth - 1);
-            let Some(frame) = current.first_mut() else { break };
+        while let Some((frame, callers)) = stack.split_last_mut() {
             let caller_memory = callers.last().map(|caller| &caller.memory);
 
-            let effect = match self.step(frame, caller_memory) {
-                Ok(effect) => effect,
-                Err(StepError::Halt(_)) => {
-                    frame.gas_used = frame.gas_limit;
-                    Effect::Halt(CallResult {
-                        success: false,
-                        gas_used: frame.gas_used,
-                        rd_offset: 0,
-                        rd_size: 0,
-                    })
+            // Run the current call until it makes a call or halts.
+            let effect = loop {
+                let effect = match self.step(frame, caller_memory) {
+                    Ok(effect) => effect,
+                    Err(StepError::Halt(_)) => {
+                        frame.gas_used = frame.gas_limit;
+                        Effect::Halt(CallResult {
+                            success: false,
+                            gas_used: frame.gas_used,
+                            rd_offset: 0,
+                            rd_size: 0,
+                        })
+                    }
+                    Err(StepError::Fatal(e)) => return Err(e),
+                };
+                frame.pc = frame.next_pc;
+                self.instructions_executed += 1;
+                if !matches!(effect, Effect::Continue) {
+                    break effect;
                 }
-                Err(StepError::Fatal(e)) => return Err(e),
             };
-            frame.pc = frame.next_pc;
-            self.instructions_executed += 1;
 
             match effect {
                 Effect::Continue => {}
@@ -245,9 +249,9 @@ impl<'tx, C: ContractDb, M: LowLevelMerkleDb> Machine<'tx, C, M> {
                 index
             }
         };
-        let CachedInstruction { instruction, spec, addressing_gas } =
+        let CachedInstruction { instruction, spec, addressing_gas, size } =
             self.bytecodes.instruction(bytecode, frame.pc)?;
-        frame.next_pc = frame.pc.wrapping_add(instruction.size());
+        frame.next_pc = frame.pc.wrapping_add(*size);
 
         let mut addresses = instruction.addresses;
         let num_addresses = usize::from(spec.num_addresses).min(MAX_ADDRESSES);
@@ -256,14 +260,14 @@ impl<'tx, C: ContractDb, M: LowLevelMerkleDb> Machine<'tx, C, M> {
         }
         let [a0, a1, a2, a3, a4] = addresses;
         let charge = |frame: &mut Frame<'tx>, dynamic: Gas| {
-            Self::charge(frame, &spec, addressing_gas, dynamic)
+            Self::charge(frame, spec, *addressing_gas, dynamic)
         };
         let no_dynamic = Gas::default();
 
         macro_rules! binary {
             ($f:expr) => {{
                 let (a, b) = (frame.memory.get(a0), frame.memory.get(a1));
-                check_inputs(&spec, &[a, b])?;
+                check_inputs(spec, &[a, b])?;
                 charge(frame, no_dynamic)?;
                 frame.memory.set(a2, $f(a, b)?);
                 Ok(Effect::Continue)
@@ -286,14 +290,14 @@ impl<'tx, C: ContractDb, M: LowLevelMerkleDb> Machine<'tx, C, M> {
             Op::Shr => binary!(alu::shr),
             Op::Not => {
                 let a = frame.memory.get(a0);
-                check_inputs(&spec, &[a])?;
+                check_inputs(spec, &[a])?;
                 charge(frame, no_dynamic)?;
                 frame.memory.set(a1, alu::not(a)?);
                 Ok(Effect::Continue)
             }
             Op::Cast { tag } => {
                 let a = frame.memory.get(a0);
-                check_inputs(&spec, &[a])?;
+                check_inputs(spec, &[a])?;
                 charge(frame, no_dynamic)?;
                 frame.memory.set(a1, TaggedValue::from_tag_truncating(tag, a.to_fr()));
                 Ok(Effect::Continue)
@@ -305,7 +309,7 @@ impl<'tx, C: ContractDb, M: LowLevelMerkleDb> Machine<'tx, C, M> {
             }
             Op::Mov => {
                 let a = frame.memory.get(a0);
-                check_inputs(&spec, &[a])?;
+                check_inputs(spec, &[a])?;
                 charge(frame, no_dynamic)?;
                 frame.memory.set(a1, a);
                 Ok(Effect::Continue)
@@ -333,7 +337,7 @@ impl<'tx, C: ContractDb, M: LowLevelMerkleDb> Machine<'tx, C, M> {
             }
             Op::CalldataCopy | Op::ReturndataCopy => {
                 let (size, index) = (frame.memory.get(a0), frame.memory.get(a1));
-                check_inputs(&spec, &[size, index])?;
+                check_inputs(spec, &[size, index])?;
                 let (size, index) = (size.low_u32(), index.low_u32());
                 charge(frame, Gas { l2_gas: size, da_gas: 0 })?;
                 if instruction.op == Op::CalldataCopy {
@@ -383,7 +387,7 @@ impl<'tx, C: ContractDb, M: LowLevelMerkleDb> Machine<'tx, C, M> {
             }
             Op::JumpI { target } => {
                 let cond = frame.memory.get(a0);
-                check_inputs(&spec, &[cond])?;
+                check_inputs(spec, &[cond])?;
                 charge(frame, no_dynamic)?;
                 if cond == TaggedValue::U1(true) {
                     frame.next_pc = target;
@@ -404,7 +408,7 @@ impl<'tx, C: ContractDb, M: LowLevelMerkleDb> Machine<'tx, C, M> {
             }
             Op::Return | Op::Revert => {
                 let size = frame.memory.get(a0);
-                check_inputs(&spec, &[size])?;
+                check_inputs(spec, &[size])?;
                 charge(frame, no_dynamic)?;
                 frame.halted = true;
                 Ok(Effect::Halt(CallResult {
@@ -421,13 +425,13 @@ impl<'tx, C: ContractDb, M: LowLevelMerkleDb> Machine<'tx, C, M> {
                     frame.memory.get(a2),
                     frame.memory.get(a3),
                 ];
-                check_inputs(&spec, &inputs)?;
+                check_inputs(spec, &inputs)?;
                 charge(frame, no_dynamic)?;
                 let [l2_gas, da_gas, address, args_size] = inputs;
                 let allocated = Gas { l2_gas: l2_gas.low_u32(), da_gas: da_gas.low_u32() };
                 let gas_limit = gas::limit_for_call(frame.gas_left(), allocated);
                 self.world.create_checkpoint()?;
-                self.new_context_id()?;
+                new_context_id(&mut self.contexts_created)?;
                 let is_static = instruction.op == Op::StaticCall || frame.is_static;
                 Ok(Effect::Call(alloc::boxed::Box::new(Frame::new(
                     address.to_fr(),
@@ -446,7 +450,7 @@ impl<'tx, C: ContractDb, M: LowLevelMerkleDb> Machine<'tx, C, M> {
             }
             Op::SLoad => {
                 let (slot, address) = (frame.memory.get(a0), frame.memory.get(a1));
-                check_inputs(&spec, &[slot, address])?;
+                check_inputs(spec, &[slot, address])?;
                 charge(frame, no_dynamic)?;
                 let value = self.world.storage_read(&address.to_fr(), &slot.to_fr())?;
                 frame.memory.set(a2, TaggedValue::FF(value));
@@ -454,7 +458,7 @@ impl<'tx, C: ContractDb, M: LowLevelMerkleDb> Machine<'tx, C, M> {
             }
             Op::SStore => {
                 let (value, slot) = (frame.memory.get(a0), frame.memory.get(a1));
-                check_inputs(&spec, &[value, slot])?;
+                check_inputs(spec, &[value, slot])?;
                 let (value, slot) = (value.to_fr(), slot.to_fr());
                 let written_before = self.world.was_storage_written(&frame.address, &slot);
                 charge(frame, Gas { l2_gas: 0, da_gas: u32::from(!written_before) })?;
@@ -471,7 +475,7 @@ impl<'tx, C: ContractDb, M: LowLevelMerkleDb> Machine<'tx, C, M> {
             }
             Op::NoteHashExists | Op::L1ToL2MsgExists => {
                 let (hash, leaf_index) = (frame.memory.get(a0), frame.memory.get(a1));
-                check_inputs(&spec, &[hash, leaf_index])?;
+                check_inputs(spec, &[hash, leaf_index])?;
                 charge(frame, no_dynamic)?;
                 let leaf_index = leaf_index.low_u128() as u64;
                 let exists = if instruction.op == Op::NoteHashExists {
@@ -486,7 +490,7 @@ impl<'tx, C: ContractDb, M: LowLevelMerkleDb> Machine<'tx, C, M> {
             }
             Op::EmitNoteHash => {
                 let note_hash = frame.memory.get(a0);
-                check_inputs(&spec, &[note_hash])?;
+                check_inputs(spec, &[note_hash])?;
                 charge(frame, no_dynamic)?;
                 if frame.is_static {
                     return halt(ExecutionError::StaticCallViolation);
@@ -499,7 +503,7 @@ impl<'tx, C: ContractDb, M: LowLevelMerkleDb> Machine<'tx, C, M> {
             }
             Op::NullifierExists => {
                 let nullifier = frame.memory.get(a0);
-                check_inputs(&spec, &[nullifier])?;
+                check_inputs(spec, &[nullifier])?;
                 charge(frame, no_dynamic)?;
                 let exists = self.world.siloed_nullifier_exists(&nullifier.to_fr())?;
                 frame.memory.set(a1, TaggedValue::U1(exists));
@@ -507,7 +511,7 @@ impl<'tx, C: ContractDb, M: LowLevelMerkleDb> Machine<'tx, C, M> {
             }
             Op::EmitNullifier => {
                 let nullifier = frame.memory.get(a0);
-                check_inputs(&spec, &[nullifier])?;
+                check_inputs(spec, &[nullifier])?;
                 charge(frame, no_dynamic)?;
                 if frame.is_static {
                     return halt(ExecutionError::StaticCallViolation);
@@ -522,7 +526,7 @@ impl<'tx, C: ContractDb, M: LowLevelMerkleDb> Machine<'tx, C, M> {
             }
             Op::GetContractInstance { member } => {
                 let address = frame.memory.get(a0);
-                check_inputs(&spec, &[address])?;
+                check_inputs(spec, &[address])?;
                 charge(frame, no_dynamic)?;
                 if a1 == AVM_HIGHEST_MEM_ADDRESS {
                     return halt(ExecutionError::MemoryOutOfRange);
@@ -548,7 +552,7 @@ impl<'tx, C: ContractDb, M: LowLevelMerkleDb> Machine<'tx, C, M> {
             }
             Op::EmitPublicLog => {
                 let size = frame.memory.get(a0);
-                check_inputs(&spec, &[size])?;
+                check_inputs(spec, &[size])?;
                 let size = size.low_u32();
                 charge(frame, Gas { l2_gas: size, da_gas: size })?;
                 let offset = a1;
@@ -576,7 +580,7 @@ impl<'tx, C: ContractDb, M: LowLevelMerkleDb> Machine<'tx, C, M> {
             }
             Op::SendL2ToL1Msg => {
                 let (recipient, content) = (frame.memory.get(a0), frame.memory.get(a1));
-                check_inputs(&spec, &[recipient, content])?;
+                check_inputs(spec, &[recipient, content])?;
                 charge(frame, no_dynamic)?;
                 let recipient = recipient.to_fr();
                 if recipient.gt(&MAX_ETH_ADDRESS_VALUE) {
@@ -668,7 +672,7 @@ impl<'tx, C: ContractDb, M: LowLevelMerkleDb> Machine<'tx, C, M> {
                     frame.memory.get(a2),
                     frame.memory.get(a3),
                 ];
-                check_inputs(&spec, &inputs)?;
+                check_inputs(spec, &inputs)?;
                 charge(frame, no_dynamic)?;
                 let [px, py, qx, qy] = inputs.map(|v| v.to_fr());
                 let dst = a4;
@@ -690,7 +694,7 @@ impl<'tx, C: ContractDb, M: LowLevelMerkleDb> Machine<'tx, C, M> {
                     frame.memory.get(a2),
                     frame.memory.get(a3),
                 ];
-                check_inputs(&spec, &inputs)?;
+                check_inputs(spec, &inputs)?;
                 let [value, radix, num_limbs, is_output_bits] = inputs;
                 let (value, radix, num_limbs) =
                     (value.to_fr(), radix.low_u32(), num_limbs.low_u32());
