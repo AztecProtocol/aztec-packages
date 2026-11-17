@@ -7,7 +7,8 @@ use avm_sim_crypto::{Fr, FrKey};
 
 use crate::constants::{MAX_PROTOCOL_CONTRACTS, MAX_PUBLIC_CALLS_TO_UNIQUE_CONTRACT_CLASS_IDS};
 use crate::db::{ContractDb, LowLevelMerkleDb};
-use crate::errors::{BytecodeRetrievalError, SimulationError, StepError};
+use crate::errors::{BytecodeRetrievalError, FetchError, SimulationError, StepError};
+use crate::instruction_cache::{CachedInstruction, InstructionCache};
 use crate::types::{AztecAddress, ContractInstance, ProtocolContracts};
 use crate::world_state::WorldState;
 
@@ -48,7 +49,7 @@ pub fn get_contract_instance<C: ContractDb, M: LowLevelMerkleDb>(
     instance.map(Some).ok_or(SimulationError::Assertion("deployed contract instance not found"))
 }
 
-/// The bytecodes retrieved in the transaction, by contract class.
+/// The bytecodes retrieved in the transaction, by contract class, with their decoded instructions.
 ///
 /// The number of distinct classes whose bytecode is retrieved is limited per transaction. The
 /// class id identifies the bytecode: it is not hashed.
@@ -56,7 +57,7 @@ pub fn get_contract_instance<C: ContractDb, M: LowLevelMerkleDb>(
 pub struct Bytecodes {
     retrieved_classes: BTreeSet<FrKey>,
     index_by_class: BTreeMap<FrKey, usize>,
-    code: Vec<Vec<u8>>,
+    code: Vec<(Vec<u8>, InstructionCache)>,
 }
 
 impl Bytecodes {
@@ -93,12 +94,17 @@ impl Bytecodes {
             .get_contract_class(&class_id)?
             .ok_or(SimulationError::ContractClassNotFound)?;
         let index = self.code.len();
-        self.code.push(class.packed_bytecode);
+        let cache = InstructionCache::new(class.packed_bytecode.len());
+        self.code.push((class.packed_bytecode, cache));
         self.index_by_class.insert(key, index);
         Ok(index)
     }
 
-    pub fn get(&self, index: usize) -> &[u8] {
-        self.code.get(index).map_or(&[], Vec::as_slice)
+    /// The instruction at `pc` of the bytecode at `index`.
+    pub fn instruction(&mut self, index: usize, pc: u32) -> Result<CachedInstruction, FetchError> {
+        match self.code.get_mut(index) {
+            Some((code, cache)) => cache.get(code, pc),
+            None => Err(FetchError::PcOutOfRange),
+        }
     }
 }

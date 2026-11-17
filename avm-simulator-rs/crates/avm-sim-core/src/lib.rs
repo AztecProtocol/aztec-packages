@@ -23,6 +23,7 @@ pub mod gas;
 pub mod hashing;
 pub mod hinted_db;
 pub mod instruction;
+pub mod instruction_cache;
 pub mod memory;
 pub mod opcodes;
 pub mod simulate;

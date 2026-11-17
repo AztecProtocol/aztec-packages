@@ -20,7 +20,8 @@ use crate::contracts::{Bytecodes, get_contract_instance};
 use crate::db::{ContractDb, LowLevelMerkleDb};
 use crate::errors::{ExecutionError, OpcodeError, SimulationError, StepError};
 use crate::gas;
-use crate::instruction::{MAX_ADDRESSES, Op, decode};
+use crate::instruction::{MAX_ADDRESSES, Op};
+use crate::instruction_cache::CachedInstruction;
 use crate::memory::{Memory, MemoryAddress};
 use crate::opcodes::ExecSpec;
 use crate::tagged_value::TaggedValue;
@@ -239,17 +240,16 @@ impl<'tx, C: ContractDb, M: LowLevelMerkleDb> Machine<'tx, C, M> {
                 index
             }
         };
-        let instruction = decode(self.bytecodes.get(bytecode), frame.pc)?;
+        let CachedInstruction { instruction, spec, addressing_gas } =
+            self.bytecodes.instruction(bytecode, frame.pc)?;
         frame.next_pc = frame.pc.wrapping_add(instruction.size());
 
-        let spec = instruction.exec_opcode().spec();
         let mut addresses = instruction.addresses;
         let num_addresses = usize::from(spec.num_addresses).min(MAX_ADDRESSES);
         if let Some(operands) = addresses.get_mut(..num_addresses) {
             addressing::resolve(instruction.addressing_mode, operands, &frame.memory)?;
         }
         let [a0, a1, a2, a3, a4] = addresses;
-        let addressing_gas = gas::addressing_gas(instruction.addressing_mode);
         let charge = |frame: &mut Frame<'tx>, dynamic: Gas| {
             Self::charge(frame, &spec, addressing_gas, dynamic)
         };
