@@ -60,20 +60,51 @@ impl Memory {
         Memory::default()
     }
 
+    // `get` and `set` are inlined into the interpreter for the common case, a written page; the
+    // rest stays out of line.
+
+    #[inline(always)]
     pub fn get(&self, address: MemoryAddress) -> TaggedValue {
-        if address < PAGED_LIMIT {
-            let (page, offset) = page_and_offset(address);
-            let page = self.pages.get(page).and_then(Option::as_deref);
-            match page.and_then(|p| Some((*p.tags.get(offset)?, *p.values.get(offset)?))) {
-                Some((tag, value)) => TaggedValue::from_tag_truncating(tag, value),
-                None => TaggedValue::default(),
+        let (page, offset) = page_and_offset(address);
+        match self.pages.get(page).and_then(Option::as_deref) {
+            Some(page) if address < PAGED_LIMIT => {
+                match (page.tags.get(offset), page.values.get(offset)) {
+                    (Some(tag), Some(value)) => TaggedValue::from_tag_truncating(*tag, *value),
+                    _ => TaggedValue::default(),
+                }
             }
+            _ => self.get_unpaged(address),
+        }
+    }
+
+    #[inline(never)]
+    fn get_unpaged(&self, address: MemoryAddress) -> TaggedValue {
+        if address < PAGED_LIMIT {
+            TaggedValue::default()
         } else {
             self.sparse.get(&address).copied().unwrap_or_default()
         }
     }
 
+    #[inline(always)]
     pub fn set(&mut self, address: MemoryAddress, value: TaggedValue) {
+        let (page, offset) = page_and_offset(address);
+        match self.pages.get_mut(page).and_then(Option::as_deref_mut) {
+            Some(page) if address < PAGED_LIMIT => {
+                if let (Some(tag), Some(cell)) =
+                    (page.tags.get_mut(offset), page.values.get_mut(offset))
+                {
+                    *tag = value.tag();
+                    *cell = value.to_fr();
+                }
+            }
+            _ => self.set_unpaged(address, value),
+        }
+    }
+
+    /// `set` for an address in a page not allocated yet, or above the pages.
+    #[inline(never)]
+    fn set_unpaged(&mut self, address: MemoryAddress, value: TaggedValue) {
         if address < PAGED_LIMIT {
             let (page, offset) = page_and_offset(address);
             if self.pages.len() <= page {

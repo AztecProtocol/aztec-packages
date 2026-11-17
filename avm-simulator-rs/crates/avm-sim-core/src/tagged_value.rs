@@ -112,7 +112,10 @@ macro_rules! same_tag {
     };
 }
 
+// `tag`, `to_fr` and `from_tag_truncating` are inlined into memory accesses, which run on every
+// instruction.
 impl TaggedValue {
+    #[inline(always)]
     pub fn tag(&self) -> Tag {
         match self {
             TaggedValue::FF(_) => Tag::FF,
@@ -126,6 +129,7 @@ impl TaggedValue {
     }
 
     /// The value as a field element.
+    #[inline(always)]
     pub fn to_fr(&self) -> Fr {
         match *self {
             TaggedValue::FF(v) => v,
@@ -157,6 +161,7 @@ impl TaggedValue {
     }
 
     /// The value as an integer of `tag`, keeping its low bits (`U1` keeps the lowest bit).
+    #[inline(always)]
     pub fn from_tag_truncating(tag: Tag, value: Fr) -> TaggedValue {
         match tag {
             Tag::FF => TaggedValue::FF(value),
