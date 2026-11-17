@@ -6,7 +6,7 @@
 #   sp1.sh execute (--avm-inputs <file> | --guest-input <file>) [--bump] [--no-profiling]
 #   sp1.sh corpus <dir> [-o results.csv] [--bump] [--no-profiling]
 #   sp1.sh prove (--avm-inputs <file> | --guest-input <file>) [--mode core|compressed]
-#                [-o proof.bin] [--bump] [--cpus 32|64 | --cpu-list <list>]
+#                [-o proof.bin] [--bump] [--shard-log2 <n>] [--cpus 32|64 | --cpu-list <list>]
 #                [--max-memory-gb <n>]
 #   sp1.sh vkey [--bump]
 #
@@ -21,12 +21,22 @@
 # cycle counts but runs SP1's executor about 25% slower. --no-profiling builds it without, in a
 # separate target directory; prove always uses that build.
 #
-# prove runs under `taskset` when given --cpus or --cpu-list. --cpus 32 is 0-15,96-111 (16 cores
-# with both threads, NUMA node 0) and --cpus 64 is 0-31,96-127 (32 cores with both threads); see
-# sp1/README.md. It prints the CPU list, the load average before the run, SP1's worker count
-# overrides, and the wall time and peak memory of the run. SP1_PROVER selects the prover (cpu by
-# default; mock checks the plumbing without proving). With --max-memory-gb, the prover is killed as
-# soon as its resident memory exceeds that many GB (10^9 bytes), checked every 2 seconds.
+# prove runs under `taskset`: --cpus 32 (the default) is 0-15,96-111 (16 cores with both threads,
+# NUMA node 0), --cpus 64 is 0-31,96-127 (32 cores with both threads), --cpu-list any other set;
+# see sp1/README.md. The prover is killed as soon as its resident memory exceeds --max-memory-gb GB
+# (10^9 bytes, default 100), checked every 2 seconds. SP1_PROVER selects the prover (cpu by default;
+# mock checks the plumbing without proving).
+#
+# Proving memory grows with the size of the shards in flight (about 6.5 GiB for the prover plus up
+# to 22-24 GiB per shard of SP1's default size; see sp1/README.md). prove therefore cuts shards of
+# about 2^n cycles, --shard-log2 n, default 21: SP1 cuts a shard when its trace area reaches
+# ELEMENT_THRESHOLD or a table's height reaches HEIGHT_THRESHOLD, and for this guest the area is
+# reached first, at about 48 trace elements per cycle. prove sets ELEMENT_THRESHOLD = 48 * 2^n,
+# HEIGHT_THRESHOLD = 2^n and SHARD_SIZE (record preallocation, in cycles) = 2^n, except for those
+# already set in the environment. SP1's own defaults are ELEMENT_THRESHOLD = 2^28 + 2^27, about
+# 7.4 M cycles of this guest. SP1_WORKER_NUM_CORE_WORKERS (default 4) sets how many shards are proven
+# at once. prove prints all of these, the load average before the run, and the wall time and peak
+# memory of the run.
 #
 # Needs SP1 6.10.0 (`sp1up --version v6.10.0`, which installs the `succinct` toolchain) and protoc.
 # The host tool builds with the toolchain of sp1/rust-toolchain.toml.
@@ -49,8 +59,9 @@ shift
 
 bump=0
 profiling=1
-cpu_list=""
-max_memory_gb=""
+cpu_list=0-15,96-111
+max_memory_gb=100
+shard_log2=21
 args=()
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -73,6 +84,10 @@ while [ $# -gt 0 ]; do
       ;;
     --max-memory-gb)
       max_memory_gb=${2:?--max-memory-gb needs a number}
+      shift
+      ;;
+    --shard-log2)
+      shard_log2=${2:?--shard-log2 needs a number}
       shift
       ;;
     *) args+=("$1") ;;
@@ -148,11 +163,8 @@ function check {
   fi
 
   # sp1-lib enables serde/std in the guest, which is expected; asm or parallel on arkworks is not.
-  local guest_rustc
+  local guest_rustc ark
   guest_rustc=$(rustup which --toolchain succinct rustc)
-
-  # sp1-lib enables serde/std in the guest, which is expected; asm or parallel on arkworks is not.
-  local ark
   ark=$(cd "$sp1_dir/program" && RUSTC=$guest_rustc cargo tree --locked -e normal --prefix none \
     --format '{p}|{f}' --target riscv64im-succinct-zkvm-elf | grep '^ark-' | grep -v proc-macro \
     | sed 's/ (\*)$//' | sort -u)
@@ -179,21 +191,20 @@ case "$cmd" in
     ;;
   prove)
     build
-    runner=()
-    if [ -n "$cpu_list" ]; then
-      runner=(taskset -c "$cpu_list")
-    fi
-    echo "CPU list: ${cpu_list:-all (no cap)}"
+    export ELEMENT_THRESHOLD=${ELEMENT_THRESHOLD:-$((48 << shard_log2))}
+    export HEIGHT_THRESHOLD=${HEIGHT_THRESHOLD:-$((1 << shard_log2))}
+    export SHARD_SIZE=${SHARD_SIZE:-$((1 << shard_log2))}
+    echo "CPU list: $cpu_list"
     echo "load average before the run: $(cut -d' ' -f1-3 /proc/loadavg)"
+    echo "sharding: ELEMENT_THRESHOLD=$ELEMENT_THRESHOLD HEIGHT_THRESHOLD=$HEIGHT_THRESHOLD" \
+      "SHARD_SIZE=$SHARD_SIZE"
     workers=$(env | grep '^SP1_WORKER_NUM_' | sort | paste -sd' ' || true)
     echo "SP1 worker counts: ${workers:-defaults}"
-    echo "memory limit: ${max_memory_gb:-none}${max_memory_gb:+ GB}"
+    echo "memory limit: $max_memory_gb GB"
     /usr/bin/time -f "wall %e s, peak memory %M KB, user %U s, system %S s" \
-      "${runner[@]}" "$tool" prove "${args[@]}" &
+      taskset -c "$cpu_list" "$tool" prove "${args[@]}" &
     prover=$!
-    if [ -n "$max_memory_gb" ]; then
-      watch_memory "$prover" "$max_memory_gb" &
-    fi
+    watch_memory "$prover" "$max_memory_gb" &
     status=0
     wait "$prover" || status=$?
     exit "$status"

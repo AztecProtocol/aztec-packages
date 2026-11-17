@@ -65,7 +65,7 @@ The host reports the cycles of each stage when it is built with `sp1-sdk`'s `pro
 ../scripts/sp1.sh check
 ../scripts/sp1.sh execute --avm-inputs <file> [--bump]
 ../scripts/sp1.sh corpus <dir> [-o results.csv] [--bump]
-../scripts/sp1.sh prove --avm-inputs <file> [--mode core|compressed] [--cpus 32|64] [--max-memory-gb <n>]
+../scripts/sp1.sh prove --avm-inputs <file> [--mode core|compressed] [--shard-log2 <n>] [--cpus 32|64] [--max-memory-gb <n>]
 ../scripts/sp1.sh vkey
 ```
 
@@ -80,13 +80,11 @@ Every command that takes an input accepts `--avm-inputs` (msgpack `AvmProvingInp
   CSV row per input and a summary, and continues past failures.
 - `prove` sets up the keys, proves (`core`: one proof per shard; `compressed`: one recursive proof),
   verifies, and compares the proof's public values with the native output. `sp1.sh` runs it under
-  `taskset` for `--cpus 32` (CPUs 0-15,96-111: 16 cores with both threads, one NUMA node) or
-  `--cpus 64` (0-31,96-127), prints the load average before the run and the wall time and peak
-  memory after it, and with `--max-memory-gb` kills the prover once its resident memory exceeds
-  the limit. `SP1_PROVER=mock` checks the plumbing without proving. CPU proving needs a lot of
-  memory with SP1's default worker counts: `minimal_tx` (13 M cycles, 3 shards) peaks at 46 to 49
-  GB in core or compressed mode, and the bulk input of the corpus (137 M cycles) went past 100 GB
-  in core mode at 32 CPUs.
+  `taskset`, on 32 CPUs by default (0-15,96-111: 16 cores with both threads, one NUMA node;
+  `--cpus 64` is 0-31,96-127), with shards of about 2^21 cycles (`--shard-log2`, see below), and
+  kills the prover once its resident memory exceeds `--max-memory-gb` (default 100). It prints the
+  sharding settings, the load average before the run and the wall time and peak memory after it.
+  `SP1_PROVER=mock` checks the plumbing without proving.
 - `vkey` prints the verification key hash of the embedded guest.
 - `check` runs `cargo fmt --check` and clippy in both SP1 workspaces, which the main workspace's
   checks do not see; checks that the guest's lockfile resolves every package of `avm-sim-guest`'s
@@ -106,6 +104,30 @@ of the cycles (0.9% of the simulation's; at most 6.8% on one input) while SP1's 
 CPU prover takes about 30 s to start. The `profiling` feature, on by default, makes SP1's executor
 use its portable backend instead of the native x86_64 one, about 25% slower; `--no-profiling`
 builds the tool without it in `script/target/no-profiling`, and `prove` always uses that build.
+
+### Proving memory
+
+Measured with SP1 6.10.0's CPU prover (details in section 15 of `AVM_RUST_SIMULATOR_SP1_PLAN.md`):
+
+- **Base: about 6.5 GiB**, taken while the prover is created (about 25 s). It holds the recursion
+  programs and their proving keys, which only compressed, Groth16 and PLONK proofs use.
+- **Each shard in flight adds memory in proportion to its trace area**: about 20 to 24 GiB for a
+  shard of SP1's default size, 6 to 8 GiB for a quarter of it. Up to 4 shards are proven at once
+  (`SP1_WORKER_NUM_CORE_WORKERS`, default 4; SP1's CPU prover also caps proofs in flight at 4). The
+  number of CPUs does not change memory, only speed.
+- **Proving streams**: memory stays bounded by the shards in flight however long the input is.
+- **The guest itself is negligible**: it touches about 1.1 MB of memory in SP1, with either
+  allocator.
+
+SP1 cuts a shard when its trace area reaches `ELEMENT_THRESHOLD` or a table's height reaches
+`HEIGHT_THRESHOLD`; `SHARD_SIZE` only sizes preallocations. For this guest the area is reached
+first, at about 48 trace elements per cycle, so SP1's default area (2^28 + 2^27 elements) makes
+shards of about 7.4 M cycles. `sp1.sh prove --shard-log2 n` (default 21) sets
+`ELEMENT_THRESHOLD = 48 * 2^n`, `HEIGHT_THRESHOLD = 2^n` and `SHARD_SIZE = 2^n`, unless they are
+set in the environment: shards of about 1.8 M to 2.4 M cycles at the default. Smaller shards cost
+little proving time on CPU (each shard uses every CPU), but a core proof has one proof per shard.
+With these defaults `minimal_tx` proves in 136 s with a peak of 32 GB at 32 CPUs, against 143 s and
+49 GB with SP1's own sharding.
 
 ### CSV columns of `corpus`
 
