@@ -1,7 +1,15 @@
-//! The memory of one call context: a sparse map from 32-bit addresses to tagged values, where
-//! unwritten cells read as `FF(0)`.
+//! The memory of one call context: tagged values at 32-bit addresses, where unwritten cells read as
+//! `FF(0)`.
+//!
+//! Addresses below [`PAGED_LIMIT`] live in pages of [`PAGE_SIZE`] cells, allocated on the first
+//! write to the page, so a read or write is an indexed access. Compiled contracts keep a stack near
+//! address 0 and a heap from 2^15, so a call touches a few pages. Higher addresses, which the AVM
+//! allows but compiled contracts do not use, live in a sparse map.
 
+use alloc::boxed::Box;
 use alloc::collections::BTreeMap;
+use alloc::vec;
+use alloc::vec::Vec;
 
 use crate::tagged_value::{Tag, TaggedValue};
 
@@ -10,9 +18,23 @@ pub type MemoryAddress = u32;
 /// The tag of values that can be used as memory addresses.
 pub const ADDRESS_TAG: Tag = Tag::U32;
 
+const PAGE_BITS: u32 = 8;
+const PAGE_SIZE: usize = 1 << PAGE_BITS;
+
+/// Addresses below this live in pages; the others in the sparse map.
+const PAGED_LIMIT: MemoryAddress = 1 << 20;
+
 #[derive(Clone, Debug, Default)]
 pub struct Memory {
-    cells: BTreeMap<MemoryAddress, TaggedValue>,
+    /// The pages below [`PAGED_LIMIT`], up to the highest one written.
+    pages: Vec<Option<Box<[TaggedValue]>>>,
+    sparse: BTreeMap<MemoryAddress, TaggedValue>,
+}
+
+/// The page holding `address` and the address's index in it, for an address below
+/// [`PAGED_LIMIT`].
+fn page_and_offset(address: MemoryAddress) -> (usize, usize) {
+    ((address >> PAGE_BITS) as usize, address as usize & (PAGE_SIZE - 1))
 }
 
 impl Memory {
@@ -21,11 +43,37 @@ impl Memory {
     }
 
     pub fn get(&self, address: MemoryAddress) -> TaggedValue {
-        self.cells.get(&address).copied().unwrap_or_default()
+        if address < PAGED_LIMIT {
+            let (page, offset) = page_and_offset(address);
+            self.pages
+                .get(page)
+                .and_then(Option::as_ref)
+                .and_then(|cells| cells.get(offset))
+                .copied()
+                .unwrap_or_default()
+        } else {
+            self.sparse.get(&address).copied().unwrap_or_default()
+        }
     }
 
     pub fn set(&mut self, address: MemoryAddress, value: TaggedValue) {
-        self.cells.insert(address, value);
+        if address < PAGED_LIMIT {
+            let (page, offset) = page_and_offset(address);
+            if self.pages.len() <= page {
+                self.pages.resize(page + 1, None);
+            }
+            let cell = self.pages.get_mut(page).and_then(|page| {
+                page.get_or_insert_with(|| {
+                    vec![TaggedValue::default(); PAGE_SIZE].into_boxed_slice()
+                })
+                .get_mut(offset)
+            });
+            if let Some(cell) = cell {
+                *cell = value;
+            }
+        } else {
+            self.sparse.insert(address, value);
+        }
     }
 
     /// The address held by `value`, if it is tagged as an address.
@@ -55,8 +103,52 @@ mod tests {
         assert_eq!(m.get(12345), TaggedValue::FF(Fr::ZERO));
         m.set(12345, TaggedValue::U8(7));
         assert_eq!(m.get(12345), TaggedValue::U8(7));
+        assert_eq!(m.get(12344), TaggedValue::FF(Fr::ZERO));
         m.set(u32::MAX, TaggedValue::U1(true));
         assert_eq!(m.get(u32::MAX), TaggedValue::U1(true));
+    }
+
+    #[test]
+    fn reads_do_not_allocate() {
+        let m = Memory::new();
+        assert_eq!(m.get(PAGED_LIMIT - 1), TaggedValue::FF(Fr::ZERO));
+        assert!(m.pages.is_empty());
+    }
+
+    #[test]
+    fn page_and_region_boundaries() {
+        let mut m = Memory::new();
+        let addresses = [
+            0,
+            PAGE_SIZE as u32 - 1,
+            PAGE_SIZE as u32,
+            1 << 15,
+            PAGED_LIMIT - 1,
+            PAGED_LIMIT,
+            PAGED_LIMIT + 1,
+            u32::MAX - 1,
+        ];
+        for (i, a) in addresses.iter().enumerate() {
+            m.set(*a, TaggedValue::U32(i as u32 + 1));
+        }
+        for (i, a) in addresses.iter().enumerate() {
+            assert_eq!(m.get(*a), TaggedValue::U32(i as u32 + 1), "address {a}");
+        }
+        assert_eq!(m.pages.len(), (PAGED_LIMIT >> PAGE_BITS) as usize);
+        assert_eq!(m.pages.iter().filter(|p| p.is_some()).count(), 4);
+        assert_eq!(m.sparse.len(), 3);
+        assert_eq!(m.get(PAGE_SIZE as u32 + 1), TaggedValue::FF(Fr::ZERO));
+    }
+
+    #[test]
+    fn overwrites_keep_the_last_value() {
+        let mut m = Memory::new();
+        m.set(40, TaggedValue::U64(1));
+        m.set(40, TaggedValue::FF(Fr::from_u64(2)));
+        assert_eq!(m.get(40), TaggedValue::FF(Fr::from_u64(2)));
+        let copy = m.clone();
+        m.set(40, TaggedValue::U8(3));
+        assert_eq!(copy.get(40), TaggedValue::FF(Fr::from_u64(2)));
     }
 
     #[test]
