@@ -1,0 +1,104 @@
+//! Contract instance lookup and bytecode retrieval.
+
+use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::vec::Vec;
+
+use avm_sim_crypto::{Fr, FrKey};
+
+use crate::constants::{MAX_PROTOCOL_CONTRACTS, MAX_PUBLIC_CALLS_TO_UNIQUE_CONTRACT_CLASS_IDS};
+use crate::db::{ContractDb, LowLevelMerkleDb};
+use crate::errors::{BytecodeRetrievalError, SimulationError, StepError};
+use crate::types::{AztecAddress, ContractInstance, ProtocolContracts};
+use crate::world_state::WorldState;
+
+/// The canonical address of a protocol contract is its 1-based index in the protocol contracts.
+fn protocol_contract_index(address: &AztecAddress) -> Option<usize> {
+    let index = usize::try_from((*address - Fr::ONE).to_u32()?).ok()?;
+    (index < MAX_PROTOCOL_CONTRACTS).then_some(index)
+}
+
+/// The deployed instance at `address`, if any.
+///
+/// Protocol contracts are deployed when the protocol contracts list has a derived address for
+/// them. Any other contract is deployed when its deployment nullifier exists.
+pub fn get_contract_instance<C: ContractDb, M: LowLevelMerkleDb>(
+    contract_db: &C,
+    world: &WorldState<M>,
+    protocol_contracts: &ProtocolContracts,
+    address: &AztecAddress,
+) -> Result<Option<ContractInstance>, SimulationError> {
+    let instance = contract_db.get_contract_instance(address)?;
+    if let Some(index) = protocol_contract_index(address) {
+        let derived = protocol_contracts.derived_addresses.get(index).copied().unwrap_or_default();
+        if derived.is_zero() == instance.is_some() {
+            return Err(SimulationError::Assertion(
+                "protocol contract instance does not match its derived address",
+            ));
+        }
+        if let Some(i) = &instance
+            && i.current_contract_class_id != i.original_contract_class_id
+        {
+            return Err(SimulationError::Assertion("protocol contract class was updated"));
+        }
+        return Ok(instance);
+    }
+    if !world.contract_deployment_nullifier_exists(address)? {
+        return Ok(None);
+    }
+    instance.map(Some).ok_or(SimulationError::Assertion("deployed contract instance not found"))
+}
+
+/// The bytecodes retrieved in the transaction, by contract class.
+///
+/// The number of distinct classes whose bytecode is retrieved is limited per transaction. The
+/// class id identifies the bytecode: it is not hashed.
+#[derive(Default)]
+pub struct Bytecodes {
+    retrieved_classes: BTreeSet<FrKey>,
+    index_by_class: BTreeMap<FrKey, usize>,
+    code: Vec<Vec<u8>>,
+}
+
+impl Bytecodes {
+    pub fn new() -> Bytecodes {
+        Bytecodes::default()
+    }
+
+    /// Retrieves the bytecode of the contract at `address` and returns its index.
+    pub fn retrieve<C: ContractDb, M: LowLevelMerkleDb>(
+        &mut self,
+        contract_db: &C,
+        world: &WorldState<M>,
+        protocol_contracts: &ProtocolContracts,
+        address: &AztecAddress,
+    ) -> Result<usize, StepError> {
+        let instance = get_contract_instance(contract_db, world, protocol_contracts, address)?
+            .ok_or(StepError::Halt(crate::errors::OpcodeError::BytecodeRetrieval(
+                BytecodeRetrievalError::ContractNotDeployed,
+            )))?;
+        let class_id = instance.current_contract_class_id;
+        let key = class_id.key();
+        if !self.retrieved_classes.contains(&key)
+            && self.retrieved_classes.len() >= MAX_PUBLIC_CALLS_TO_UNIQUE_CONTRACT_CLASS_IDS
+        {
+            return Err(StepError::Halt(crate::errors::OpcodeError::BytecodeRetrieval(
+                BytecodeRetrievalError::TooManyContractClasses,
+            )));
+        }
+        self.retrieved_classes.insert(key);
+        if let Some(&index) = self.index_by_class.get(&key) {
+            return Ok(index);
+        }
+        let class = contract_db
+            .get_contract_class(&class_id)?
+            .ok_or(SimulationError::ContractClassNotFound)?;
+        let index = self.code.len();
+        self.code.push(class.packed_bytecode);
+        self.index_by_class.insert(key, index);
+        Ok(index)
+    }
+
+    pub fn get(&self, index: usize) -> &[u8] {
+        self.code.get(index).map_or(&[], Vec::as_slice)
+    }
+}

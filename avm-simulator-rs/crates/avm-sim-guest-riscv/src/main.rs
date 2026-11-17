@@ -21,7 +21,7 @@ global_asm!(
     "  j 1b",
 );
 
-extern "C" {
+unsafe extern "C" {
     static mut _heap_start: u8;
     static mut _heap_end: u8;
 }
@@ -64,7 +64,7 @@ unsafe impl GlobalAlloc for BumpAllocator {
 #[global_allocator]
 static ALLOCATOR: BumpAllocator = BumpAllocator { next: UnsafeCell::new(0) };
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 extern "C" fn guest_main() {
     let x = Fr::from_u64(core::hint::black_box(7));
     core::hint::black_box(avm_sim_crypto::poseidon2::hash(&[x, x * x]));

@@ -47,6 +47,8 @@ pub enum ExecutionError {
     /// A per-transaction side-effect limit was reached.
     SideEffectLimitReached,
     PointNotOnCurve,
+    /// The nullifier already exists.
+    NullifierCollision,
     InvalidRadix,
     InvalidToRadixDecomposition,
     /// INTERNALRETURN with an empty internal call stack.
@@ -137,6 +139,8 @@ pub enum SimulationError {
     NonRevertibleInsertionFailed,
     /// A private nullifier already exists.
     NullifierCollision,
+    /// The fee payer is zero and fee enforcement is on.
+    ZeroFeePayer,
     /// The fee payer cannot pay the transaction fee.
     InsufficientFeePayerBalance,
     /// A contract instance exists but its class is missing.
