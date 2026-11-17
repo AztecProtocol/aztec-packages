@@ -5,11 +5,15 @@
 //! write to the page, so a read or write is an indexed access. Compiled contracts keep a stack near
 //! address 0 and a heap from 2^15, so a call touches a few pages. Higher addresses, which the AVM
 //! allows but compiled contracts do not use, live in a sparse map.
+//!
+//! A page stores each cell as its tag and its value as a field element, in two arrays: 33 bytes a
+//! cell instead of the 48 of a [`TaggedValue`], whose `u128` variant aligns it to 16 bytes.
 
 use alloc::boxed::Box;
 use alloc::collections::BTreeMap;
-use alloc::vec;
 use alloc::vec::Vec;
+
+use avm_sim_crypto::Fr;
 
 use crate::tagged_value::{Tag, TaggedValue};
 
@@ -27,8 +31,22 @@ const PAGED_LIMIT: MemoryAddress = 1 << 20;
 #[derive(Clone, Debug, Default)]
 pub struct Memory {
     /// The pages below [`PAGED_LIMIT`], up to the highest one written.
-    pages: Vec<Option<Box<[TaggedValue]>>>,
+    pages: Vec<Option<Box<Page>>>,
     sparse: BTreeMap<MemoryAddress, TaggedValue>,
+}
+
+/// The cells of a page, unwritten ones as `FF(0)`. An integer cell holds its value in the field
+/// element.
+#[derive(Clone, Debug)]
+struct Page {
+    tags: [Tag; PAGE_SIZE],
+    values: [Fr; PAGE_SIZE],
+}
+
+impl Page {
+    fn new() -> Box<Page> {
+        Box::new(Page { tags: [Tag::FF; PAGE_SIZE], values: [Fr::ZERO; PAGE_SIZE] })
+    }
 }
 
 /// The page holding `address` and the address's index in it, for an address below
@@ -45,12 +63,11 @@ impl Memory {
     pub fn get(&self, address: MemoryAddress) -> TaggedValue {
         if address < PAGED_LIMIT {
             let (page, offset) = page_and_offset(address);
-            self.pages
-                .get(page)
-                .and_then(Option::as_ref)
-                .and_then(|cells| cells.get(offset))
-                .copied()
-                .unwrap_or_default()
+            let page = self.pages.get(page).and_then(Option::as_deref);
+            match page.and_then(|p| Some((*p.tags.get(offset)?, *p.values.get(offset)?))) {
+                Some((tag, value)) => TaggedValue::from_tag_truncating(tag, value),
+                None => TaggedValue::default(),
+            }
         } else {
             self.sparse.get(&address).copied().unwrap_or_default()
         }
@@ -62,14 +79,14 @@ impl Memory {
             if self.pages.len() <= page {
                 self.pages.resize(page + 1, None);
             }
-            let cell = self.pages.get_mut(page).and_then(|page| {
-                page.get_or_insert_with(|| {
-                    vec![TaggedValue::default(); PAGE_SIZE].into_boxed_slice()
-                })
-                .get_mut(offset)
-            });
-            if let Some(cell) = cell {
-                *cell = value;
+            if let Some(page) = self.pages.get_mut(page) {
+                let page = page.get_or_insert_with(Page::new);
+                if let (Some(tag), Some(cell)) =
+                    (page.tags.get_mut(offset), page.values.get_mut(offset))
+                {
+                    *tag = value.tag();
+                    *cell = value.to_fr();
+                }
             }
         } else {
             self.sparse.insert(address, value);
@@ -95,7 +112,6 @@ pub fn range_in_bounds(start: MemoryAddress, len: u32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use avm_sim_crypto::Fr;
 
     #[test]
     fn unwritten_cells_read_as_ff_zero() {
