@@ -421,6 +421,8 @@ fn vkey() -> Result<bool> {
 }
 
 fn main() -> ExitCode {
+    // SP1's logs, off unless RUST_LOG is set (for example RUST_LOG=info).
+    sp1_sdk::utils::setup_logger();
     let cli = Cli::parse();
     print_context();
     let outcome = match &cli.command {
