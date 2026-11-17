@@ -10,8 +10,16 @@
 
 extern crate alloc;
 
+pub mod addressing;
+pub mod alu;
 pub mod constants;
+pub mod errors;
 pub mod fixed_vec;
+pub mod gas;
+pub mod instruction;
+pub mod memory;
+pub mod opcodes;
+pub mod tagged_value;
 pub mod types;
 
 pub use avm_sim_crypto as crypto;
