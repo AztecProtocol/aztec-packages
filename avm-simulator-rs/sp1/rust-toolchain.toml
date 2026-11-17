@@ -1,0 +1,6 @@
+# The host tool in script/ (sp1-sdk 6.10.0 needs Rust 1.91.1). The guest in program/ is always
+# built with SP1's `succinct` toolchain by sp1-build, whatever this file says.
+[toolchain]
+channel = "1.91.1"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

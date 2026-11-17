@@ -1,9 +1,14 @@
 # avm-sim-guest-riscv
 
 A bare-metal RISC-V binary wrapping `avm-sim-guest`. It exists to prove that the complete simulator,
-with every dependency, compiles and links for `riscv32im-unknown-none-elf` and
-`riscv64imac-unknown-none-elf` with no `std`. It is built, never executed, by
+with every dependency, compiles and links for `riscv64imac-unknown-none-elf` and
+`riscv32im-unknown-none-elf` with no `std`. It is built, never executed, by
 `scripts/check_embedded.sh`.
+
+64-bit RISC-V (`rv64im`) is the simulator's primary target; the SP1 guest in `../../sp1/` is its
+exact build. `riscv64imac-unknown-none-elf` is the nearest bare-metal target of the pinned stable
+toolchain and stands in for it where the SP1 toolchain is not installed, as in CI.
+`riscv32im-unknown-none-elf` is a secondary check that keeps a 32-bit zkVM possible.
 
 **The guest is unconstrained**: it trusts its hints, so a proof of its execution only shows that the
 outputs follow from whatever the hints claim.

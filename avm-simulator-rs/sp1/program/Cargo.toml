@@ -1,0 +1,20 @@
+[package]
+name = "avm-sim-sp1-program"
+description = "The AVM simulator guest as an SP1 program."
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[workspace]
+
+[dependencies]
+sp1-zkvm = "=6.10.0"
+avm-sim-guest = { path = "../../crates/avm-sim-guest" }
+
+[features]
+bump = ["sp1-zkvm/bump"]
+
+[profile.release]
+lto = "fat"
+codegen-units = 1

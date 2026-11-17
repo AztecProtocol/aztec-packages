@@ -31,10 +31,13 @@ cargo test --release      # host tests
 ./scripts/check_embedded.sh   # RISC-V builds (reports .text size) and the dependency feature guard
 ```
 
-`scripts/check_embedded.sh` builds `avm-sim-guest-riscv` for `riscv32im-unknown-none-elf` and
-`riscv64imac-unknown-none-elf`, and fails if any dependency of the guest library has a `std`, `asm`
-or `parallel` feature enabled in the host build graph (cargo unifies features across the workspace,
-so a `std` crate could otherwise change how the x86_64 tests compile the core's dependencies).
+The simulator's primary target is 64-bit RISC-V (`rv64im`), as SP1 and ZisK run it. Its exact build
+is the SP1 guest in `sp1/` (see [sp1/README.md](sp1/README.md)), which needs SP1's toolchain.
+`scripts/check_embedded.sh` builds `avm-sim-guest-riscv` for `riscv64imac-unknown-none-elf`, the
+nearest target of the pinned stable toolchain, and for `riscv32im-unknown-none-elf` as a secondary
+check. It fails if any dependency of the guest library has a `std`, `asm` or `parallel` feature
+enabled in the host build graph (cargo unifies features across the workspace, so a `std` crate could
+otherwise change how the x86_64 tests compile the core's dependencies).
 
 ## Running the simulator
 
