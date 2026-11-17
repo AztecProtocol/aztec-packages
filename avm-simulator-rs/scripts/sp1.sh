@@ -7,6 +7,7 @@
 #   sp1.sh corpus <dir> [-o results.csv] [--bump] [--no-profiling]
 #   sp1.sh prove (--avm-inputs <file> | --guest-input <file>) [--mode core|compressed]
 #                [-o proof.bin] [--bump] [--cpus 32|64 | --cpu-list <list>]
+#                [--max-memory-gb <n>]
 #   sp1.sh vkey [--bump]
 #
 # check runs cargo fmt and clippy in both SP1 workspaces (the main workspace excludes them), checks
@@ -24,7 +25,8 @@
 # with both threads, NUMA node 0) and --cpus 64 is 0-31,96-127 (32 cores with both threads); see
 # sp1/README.md. It prints the CPU list, the load average before the run, SP1's worker count
 # overrides, and the wall time and peak memory of the run. SP1_PROVER selects the prover (cpu by
-# default; mock checks the plumbing without proving).
+# default; mock checks the plumbing without proving). With --max-memory-gb, the prover is killed as
+# soon as its resident memory exceeds that many GB (10^9 bytes), checked every 2 seconds.
 #
 # Needs SP1 6.10.0 (`sp1up --version v6.10.0`, which installs the `succinct` toolchain) and protoc.
 # The host tool builds with the toolchain of sp1/rust-toolchain.toml.
@@ -48,6 +50,7 @@ shift
 bump=0
 profiling=1
 cpu_list=""
+max_memory_gb=""
 args=()
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -68,6 +71,10 @@ while [ $# -gt 0 ]; do
       cpu_list=${2:?--cpu-list needs a CPU list}
       shift
       ;;
+    --max-memory-gb)
+      max_memory_gb=${2:?--max-memory-gb needs a number}
+      shift
+      ;;
     *) args+=("$1") ;;
   esac
   shift
@@ -85,6 +92,23 @@ tool=$target_dir/release/avm-sim-sp1
 
 function build {
   (cd "$sp1_dir/script" && cargo build "${cargo_args[@]}")
+}
+
+# Kills the process that $1 (a /usr/bin/time process) runs once its resident memory exceeds $2 GB.
+function watch_memory {
+  local parent=$1 limit_kb=$(($2 * 1000000000 / 1024)) pid rss
+  while kill -0 "$parent" 2>/dev/null; do
+    pid=$(pgrep -P "$parent" | head -1)
+    if [ -n "$pid" ]; then
+      rss=$(awk '/^VmRSS/ { print $2 }' "/proc/$pid/status" 2>/dev/null || true)
+      if [ "${rss:-0}" -gt "$limit_kb" ]; then
+        kill -9 "$pid"
+        echo "KILLED: resident memory $rss KB exceeded the limit of $2 GB" >&2
+        return
+      fi
+    fi
+    sleep 2
+  done
 }
 
 # Prints "name version" for each package of a cargo tree, run with the extra arguments given.
@@ -163,8 +187,16 @@ case "$cmd" in
     echo "load average before the run: $(cut -d' ' -f1-3 /proc/loadavg)"
     workers=$(env | grep '^SP1_WORKER_NUM_' | sort | paste -sd' ' || true)
     echo "SP1 worker counts: ${workers:-defaults}"
+    echo "memory limit: ${max_memory_gb:-none}${max_memory_gb:+ GB}"
     /usr/bin/time -f "wall %e s, peak memory %M KB, user %U s, system %S s" \
-      "${runner[@]}" "$tool" prove "${args[@]}"
+      "${runner[@]}" "$tool" prove "${args[@]}" &
+    prover=$!
+    if [ -n "$max_memory_gb" ]; then
+      watch_memory "$prover" "$max_memory_gb" &
+    fi
+    status=0
+    wait "$prover" || status=$?
+    exit "$status"
     ;;
   execute | corpus | vkey)
     build

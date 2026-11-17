@@ -65,7 +65,7 @@ The host reports the cycles of each stage when it is built with `sp1-sdk`'s `pro
 ../scripts/sp1.sh check
 ../scripts/sp1.sh execute --avm-inputs <file> [--bump]
 ../scripts/sp1.sh corpus <dir> [-o results.csv] [--bump]
-../scripts/sp1.sh prove --avm-inputs <file> [--mode core|compressed] [--cpus 32|64]
+../scripts/sp1.sh prove --avm-inputs <file> [--mode core|compressed] [--cpus 32|64] [--max-memory-gb <n>]
 ../scripts/sp1.sh vkey
 ```
 
@@ -79,7 +79,11 @@ Every command that takes an input accepts `--avm-inputs` (msgpack `AvmProvingInp
 - `corpus` does the same for every `*.bin` of a directory (except `*.cpp_result.bin`), writes one
   CSV row per input and a summary, and continues past failures.
 - `prove` sets up the keys, proves (`core`: one proof per shard; `compressed`: one recursive proof),
-  verifies, and compares the proof's public values with the native output.
+  verifies, and compares the proof's public values with the native output. `sp1.sh` runs it under
+  `taskset` for `--cpus 32` (CPUs 0-15,96-111: 16 cores with both threads, one NUMA node) or
+  `--cpus 64` (0-31,96-127), prints the load average before the run and the wall time and peak
+  memory after it, and with `--max-memory-gb` kills the prover once its resident memory exceeds
+  the limit. `SP1_PROVER=mock` checks the plumbing without proving.
 - `vkey` prints the verification key hash of the embedded guest.
 - `check` runs `cargo fmt --check` and clippy in both SP1 workspaces, which the main workspace's
   checks do not see; checks that the guest's lockfile resolves every package of `avm-sim-guest`'s
