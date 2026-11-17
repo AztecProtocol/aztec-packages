@@ -91,6 +91,10 @@ Every command that takes an input accepts `--avm-inputs` (msgpack `AvmProvingInp
 `build.rs` copies the guest's ELF into the host build's `OUT_DIR`, which cargo keeps per feature
 set, so each variant embeds its own guest.
 
+**The default heap is the chosen variant.** On the 64 corpus inputs the bump allocator saves 0.5%
+of the cycles (0.9% of the simulation's; at most 6.8% on one input) while SP1's gas estimate is
+0.2% higher (at most 2.4%), and a heap that never frees grows without bound on long transactions.
+
 `execute` and `corpus` use SP1's `LightProver`, which executes without the proving machinery; the
 CPU prover takes about 30 s to start. The `profiling` feature, on by default, makes SP1's executor
 use its portable backend instead of the native x86_64 one, about 25% slower; `--no-profiling`
