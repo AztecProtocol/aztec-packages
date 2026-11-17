@@ -4,6 +4,9 @@
 //! `GuestOutput` instead. A guest error panics, so the program exits with a non-zero code and no
 //! valid proof of it exists; a transaction revert is not an error, the revert code reports it.
 //!
+//! Advised values (field inverses, see `avm_sim_guest::advice`) are computed in SP1's
+//! unconstrained mode and checked by the simulator.
+//!
 //! **Unconstrained**: the simulation trusts its hints (see `avm-sim-guest`).
 //!
 //! The `cycle-tracker-report-*` lines attribute cycles to each stage in SP1's execution report
@@ -12,6 +15,28 @@
 sp1_zkvm::entrypoint!(main);
 
 use avm_sim_guest::GuestError;
+use avm_sim_guest::advice::Advisor;
+
+/// Computes advised values in SP1's unconstrained mode. SP1 executes that mode without proving it
+/// and undoes its memory writes when it ends, so the value leaves through the hint stream and the
+/// proven execution reads it back; the simulator checks it.
+struct Unconstrained;
+
+impl Advisor for Unconstrained {
+    fn advise(&self, out: &mut [u8], compute: &mut dyn FnMut(&mut [u8])) {
+        // SAFETY: the block between the two syscalls only computes and writes to the hint stream;
+        // SP1 restores the registers and memory of the entry point when it exits.
+        if unsafe { sp1_zkvm::lib::syscall_enter_unconstrained() } {
+            compute(out);
+            sp1_zkvm::io::hint_slice(out);
+            unsafe { sp1_zkvm::lib::syscall_exit_unconstrained() };
+        }
+        // A hint read must go to memory never written before, which `read_vec` provides.
+        let advice = sp1_zkvm::io::read_vec();
+        assert_eq!(advice.len(), out.len(), "advice of the wrong size");
+        out.copy_from_slice(&advice);
+    }
+}
 
 fn check<T>(result: Result<T, GuestError>) -> T {
     result.unwrap_or_else(|e| panic!("avm-sim guest error {}: {e:?}", e.code()))
@@ -25,7 +50,7 @@ pub fn main() {
     println!("cycle-tracker-report-end: decode");
 
     println!("cycle-tracker-report-start: simulate");
-    let output = check(avm_sim_guest::simulate(&input));
+    let output = check(avm_sim_guest::simulate_with_advisor(&input, &Unconstrained));
     println!("cycle-tracker-report-end: simulate");
 
     #[cfg(feature = "full-output")]

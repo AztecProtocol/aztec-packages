@@ -1,5 +1,7 @@
 //! Arithmetic, comparison and bitwise operations of the AVM, with their tag rules.
 
+use avm_sim_crypto::advice::Advisor;
+
 use crate::tagged_value::{Tag, TaggedValue, TaggedValueError};
 
 type AluResult = Result<TaggedValue, TaggedValueError>;
@@ -24,12 +26,15 @@ pub fn div(a: TaggedValue, b: TaggedValue) -> AluResult {
     a.try_div(b)
 }
 
-/// Field division; integers are rejected.
-pub fn fdiv(a: TaggedValue, b: TaggedValue) -> AluResult {
-    if a.tag() != Tag::FF {
-        return Err(TaggedValueError::TagMismatch);
+/// Field division; integers are rejected. The divisor's inverse comes through `advisor`.
+pub fn fdiv(a: TaggedValue, b: TaggedValue, advisor: &dyn Advisor) -> AluResult {
+    match (a, b) {
+        (TaggedValue::FF(a), TaggedValue::FF(b)) => b
+            .inverse_advised(advisor)
+            .map(|inverse| TaggedValue::FF(a * inverse))
+            .ok_or(TaggedValueError::DivisionByZero),
+        _ => Err(TaggedValueError::TagMismatch),
     }
-    a.try_div(b)
 }
 
 pub fn eq(a: TaggedValue, b: TaggedValue) -> AluResult {
@@ -76,14 +81,21 @@ mod tests {
     use super::*;
     use TaggedValue::*;
     use avm_sim_crypto::Fr;
+    use avm_sim_crypto::advice::InPlace;
 
     #[test]
     fn div_rejects_field_elements_and_fdiv_integers() {
         assert_eq!(div(FF(Fr::ONE), FF(Fr::ONE)), Err(TaggedValueError::TagMismatch));
-        assert_eq!(fdiv(U8(1), U8(1)), Err(TaggedValueError::TagMismatch));
-        assert_eq!(fdiv(FF(Fr::ONE), U8(1)), Err(TaggedValueError::TagMismatch));
-        assert_eq!(fdiv(FF(Fr::from_u64(6)), FF(Fr::from_u64(3))), Ok(FF(Fr::from_u64(2))));
-        assert_eq!(fdiv(FF(Fr::ONE), FF(Fr::ZERO)), Err(TaggedValueError::DivisionByZero));
+        assert_eq!(fdiv(U8(1), U8(1), &InPlace), Err(TaggedValueError::TagMismatch));
+        assert_eq!(fdiv(FF(Fr::ONE), U8(1), &InPlace), Err(TaggedValueError::TagMismatch));
+        assert_eq!(
+            fdiv(FF(Fr::from_u64(6)), FF(Fr::from_u64(3)), &InPlace),
+            Ok(FF(Fr::from_u64(2)))
+        );
+        assert_eq!(
+            fdiv(FF(Fr::ONE), FF(Fr::ZERO), &InPlace),
+            Err(TaggedValueError::DivisionByZero)
+        );
     }
 
     #[test]

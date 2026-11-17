@@ -59,6 +59,13 @@ hashes the committed bytes with SHA-256 inside the guest, in software. A guest e
 no valid proof exists; a reverted transaction is a successful run whose output says so. There are
 no precompiles and no `[patch]` entries: all cryptography is plain Rust.
 
+**Advice.** Field inverses (Grumpkin point addition in `ECADD`, and `FDIV`) are cheaper to check
+than to compute: one multiplication against tens of thousands of cycles. The simulator obtains
+them through an `Advisor` (`avm_sim_guest::advice`) and checks each one. The program's advisor
+computes them in SP1's unconstrained mode, which SP1 executes without proving, and reads them back
+from the hint stream; a value that fails its check stops the program. Natively, and in the tests,
+the inverses are computed in place.
+
 The guest prints `cycle-tracker-report-start/end` lines around each stage (`decode`, `simulate`,
 and `encode` with `full-output`) and around the commit.
 The host reports the cycles of each stage when it is built with `sp1-sdk`'s `profiling` feature.

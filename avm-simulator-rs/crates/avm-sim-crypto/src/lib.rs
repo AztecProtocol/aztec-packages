@@ -7,6 +7,7 @@
 #[cfg(test)]
 extern crate alloc;
 
+pub mod advice;
 mod fr;
 pub mod grumpkin;
 pub mod keccak;

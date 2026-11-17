@@ -36,4 +36,6 @@ pub mod world_state;
 pub use avm_sim_crypto as crypto;
 pub use avm_sim_crypto::{Fr, FrKey, Point};
 pub use errors::SimulationError;
-pub use simulate::{simulate_fast, simulate_fast_with_hinted_dbs};
+pub use simulate::{
+    simulate_fast, simulate_fast_with_hinted_dbs, simulate_fast_with_hinted_dbs_and_advisor,
+};

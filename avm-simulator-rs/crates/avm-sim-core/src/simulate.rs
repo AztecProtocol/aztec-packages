@@ -1,6 +1,7 @@
 //! The public API: simulate a transaction and collect its result and public inputs.
 
 use avm_sim_crypto::Fr;
+use avm_sim_crypto::advice::{Advisor, InPlace};
 
 use crate::constants::{
     MAX_ENQUEUED_CALLS_PER_TX, MAX_L2_TO_L1_MSGS_PER_TX, MAX_NOTE_HASHES_PER_TX,
@@ -124,7 +125,8 @@ fn build_public_inputs(
     })
 }
 
-/// Simulates a transaction against the given DBs.
+/// Simulates a transaction against the given DBs. Values that are cheaper to check than to compute
+/// (field inverses) come through `advisor`.
 pub fn simulate_fast<C: ContractDb, M: LowLevelMerkleDb>(
     contract_db: &mut C,
     merkle_db: &mut M,
@@ -132,6 +134,7 @@ pub fn simulate_fast<C: ContractDb, M: LowLevelMerkleDb>(
     tx: &Tx,
     global_variables: &GlobalVariables,
     protocol_contracts: &ProtocolContracts,
+    advisor: &dyn Advisor,
 ) -> Result<TxSimulationResult, SimulationError> {
     let first_nullifier = *tx
         .non_revertible_accumulated_data
@@ -142,7 +145,8 @@ pub fn simulate_fast<C: ContractDb, M: LowLevelMerkleDb>(
     let start_tree_snapshots = merkle_db.get_tree_roots();
 
     let world = crate::world_state::WorldState::new(merkle_db, first_nullifier);
-    let mut machine = Machine::new(contract_db, world, global_variables, protocol_contracts);
+    let mut machine =
+        Machine::new(contract_db, world, global_variables, protocol_contracts, advisor);
     let outcome = execute_tx(&mut machine, tx, config.skip_fee_enforcement)?;
 
     let side_effects = machine.world.side_effects();
@@ -175,10 +179,21 @@ pub fn simulate_fast<C: ContractDb, M: LowLevelMerkleDb>(
     Ok(result)
 }
 
-/// Simulates the transaction of `hints` against DBs that answer from the hints.
+/// Simulates the transaction of `hints` against DBs that answer from the hints, computing
+/// everything in place.
 pub fn simulate_fast_with_hinted_dbs(
     hints: &ExecutionHints,
     config: &SimulationConfig,
+) -> Result<TxSimulationResult, SimulationError> {
+    simulate_fast_with_hinted_dbs_and_advisor(hints, config, &InPlace)
+}
+
+/// [`simulate_fast_with_hinted_dbs`], with the values that are cheaper to check than to compute
+/// coming through `advisor`.
+pub fn simulate_fast_with_hinted_dbs_and_advisor(
+    hints: &ExecutionHints,
+    config: &SimulationConfig,
+    advisor: &dyn Advisor,
 ) -> Result<TxSimulationResult, SimulationError> {
     let mut contract_db = HintedContractDb::new(hints);
     let mut merkle_db = HintedMerkleDb::new(hints);
@@ -189,5 +204,6 @@ pub fn simulate_fast_with_hinted_dbs(
         &hints.tx,
         &hints.global_variables,
         &hints.protocol_contracts,
+        advisor,
     )
 }

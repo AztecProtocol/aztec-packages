@@ -6,6 +6,7 @@
 
 use alloc::vec::Vec;
 
+use avm_sim_crypto::advice::Advisor;
 use avm_sim_crypto::{Fr, Point, keccakf1600, poseidon2, sha256_compression};
 
 use crate::addressing;
@@ -64,6 +65,8 @@ pub struct Machine<'tx, C, M> {
     pub bytecodes: Bytecodes,
     pub globals: &'tx GlobalVariables,
     pub protocol_contracts: &'tx ProtocolContracts,
+    /// Where field inverses are computed (see [`avm_sim_crypto::advice`]).
+    advisor: &'tx dyn Advisor,
     contexts_created: u32,
     pub instructions_executed: u64,
 }
@@ -119,6 +122,7 @@ impl<'tx, C: ContractDb, M: LowLevelMerkleDb> Machine<'tx, C, M> {
         world: WorldState<M>,
         globals: &'tx GlobalVariables,
         protocol_contracts: &'tx ProtocolContracts,
+        advisor: &'tx dyn Advisor,
     ) -> Machine<'tx, C, M> {
         Machine {
             contract_db,
@@ -126,6 +130,7 @@ impl<'tx, C: ContractDb, M: LowLevelMerkleDb> Machine<'tx, C, M> {
             bytecodes: Bytecodes::new(),
             globals,
             protocol_contracts,
+            advisor,
             contexts_created: 0,
             instructions_executed: 0,
         }
@@ -256,7 +261,7 @@ impl<'tx, C: ContractDb, M: LowLevelMerkleDb> Machine<'tx, C, M> {
         let no_dynamic = Gas::default();
 
         macro_rules! binary {
-            ($f:path) => {{
+            ($f:expr) => {{
                 let (a, b) = (frame.memory.get(a0), frame.memory.get(a1));
                 check_inputs(&spec, &[a, b])?;
                 charge(frame, no_dynamic)?;
@@ -270,7 +275,7 @@ impl<'tx, C: ContractDb, M: LowLevelMerkleDb> Machine<'tx, C, M> {
             Op::Sub => binary!(alu::sub),
             Op::Mul => binary!(alu::mul),
             Op::Div => binary!(alu::div),
-            Op::FDiv => binary!(alu::fdiv),
+            Op::FDiv => binary!(|a, b| alu::fdiv(a, b, self.advisor)),
             Op::Eq => binary!(alu::eq),
             Op::Lt => binary!(alu::lt),
             Op::Lte => binary!(alu::lte),
@@ -670,9 +675,10 @@ impl<'tx, C: ContractDb, M: LowLevelMerkleDb> Machine<'tx, C, M> {
                 if dst == AVM_HIGHEST_MEM_ADDRESS {
                     return halt(ExecutionError::MemoryOutOfRange);
                 }
-                let result = Point::new(px, py).checked_add(&Point::new(qx, qy)).ok_or(
-                    StepError::Halt(OpcodeError::Execution(ExecutionError::PointNotOnCurve)),
-                )?;
+                let result =
+                    Point::new(px, py).checked_add(&Point::new(qx, qy), self.advisor).ok_or(
+                        StepError::Halt(OpcodeError::Execution(ExecutionError::PointNotOnCurve)),
+                    )?;
                 frame.memory.set(dst, TaggedValue::FF(result.x));
                 frame.memory.set(dst + 1, TaggedValue::FF(result.y));
                 Ok(Effect::Continue)

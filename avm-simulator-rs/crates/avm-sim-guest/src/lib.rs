@@ -15,11 +15,16 @@ extern crate alloc;
 
 use alloc::vec::Vec;
 
+use advice::{Advisor, InPlace};
 use avm_sim_core::types::{
     AvmProvingInputs, ExecutionHints, GasUsed, PublicInputs, RevertCode, SimulationConfig,
 };
-use avm_sim_core::{Fr, SimulationError, simulate_fast_with_hinted_dbs};
+use avm_sim_core::{Fr, SimulationError, simulate_fast_with_hinted_dbs_and_advisor};
 use serde::{Deserialize, Serialize};
+
+/// Advised values, for programs that bring their own [`advice::Advisor`] to
+/// [`simulate_with_advisor`].
+pub use avm_sim_core::crypto::advice;
 
 /// The version of the [`GuestInput`] encoding this guest accepts.
 pub const FORMAT_VERSION: u32 = 1;
@@ -103,11 +108,21 @@ pub fn decode_input(bytes: &[u8]) -> Result<GuestInput, GuestError> {
     Ok(input)
 }
 
-/// The second stage of [`run`]: simulates the transaction of `input`.
+/// The second stage of [`run`]: simulates the transaction of `input`, computing everything in
+/// place.
 pub fn simulate(input: &GuestInput) -> Result<GuestOutput, GuestError> {
+    simulate_with_advisor(input, &InPlace)
+}
+
+/// [`simulate`], with the values that are cheaper to check than to compute coming through
+/// `advisor` (see [`avm_sim_core::crypto::advice`]).
+pub fn simulate_with_advisor(
+    input: &GuestInput,
+    advisor: &dyn Advisor,
+) -> Result<GuestOutput, GuestError> {
     let config = SimulationConfig { collect_public_inputs: true, ..input.config };
-    let result =
-        simulate_fast_with_hinted_dbs(&input.hints, &config).map_err(GuestError::Simulation)?;
+    let result = simulate_fast_with_hinted_dbs_and_advisor(&input.hints, &config, advisor)
+        .map_err(GuestError::Simulation)?;
     Ok(GuestOutput {
         revert_code: result.revert_code,
         gas_used: result.gas_used,

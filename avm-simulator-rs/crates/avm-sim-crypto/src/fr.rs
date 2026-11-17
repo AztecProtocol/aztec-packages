@@ -5,6 +5,8 @@ use core::ops::{Add, AddAssign, Mul, MulAssign, Neg, Sub, SubAssign};
 
 use ark_ff::{BigInt, BigInteger, Field, PrimeField, Zero};
 
+use crate::advice::{Advice, Advisor};
+
 /// An element of the BN254 scalar field (the AVM's native field, `FF` in C++).
 ///
 /// `Fr` intentionally does not implement `Ord`: use [`Fr::lt`], [`Fr::gt`] or [`FrKey`] for numeric
@@ -151,6 +153,17 @@ impl Fr {
         self.0.inverse().map(Fr)
     }
 
+    /// The inverse, computed through `advisor` and checked with one multiplication; `None` for
+    /// zero.
+    pub fn inverse_advised(&self, advisor: &dyn Advisor) -> Option<Fr> {
+        if self.is_zero() {
+            return None;
+        }
+        let x = *self;
+        Some(crate::advice!(advisor, compute: x.inverse().unwrap_or(Fr::ZERO),
+                            check: |inverse| *inverse * x == Fr::ONE))
+    }
+
     pub fn square(&self) -> Fr {
         Fr(self.0.square())
     }
@@ -197,6 +210,31 @@ impl From<u128> for Fr {
 impl From<bool> for Fr {
     fn from(v: bool) -> Fr {
         Fr::from_bool(v)
+    }
+}
+
+/// The encoding is the internal (Montgomery) representation, as little-endian 64-bit limbs, so
+/// that decoding converts nothing; it rejects representations that are not below the modulus.
+impl Advice for Fr {
+    const BYTES: usize = 32;
+
+    fn encode(&self, out: &mut [u8]) {
+        for (chunk, limb) in out.chunks_exact_mut(8).zip(self.0.0.0) {
+            chunk.copy_from_slice(&limb.to_le_bytes());
+        }
+    }
+
+    fn decode(bytes: &[u8]) -> Option<Fr> {
+        if bytes.len() != Self::BYTES {
+            return None;
+        }
+        let mut limbs = [0u64; 4];
+        for (limb, chunk) in limbs.iter_mut().zip(bytes.chunks_exact(8)) {
+            *limb = u64::from_le_bytes(chunk.try_into().ok()?);
+        }
+        let representation = BigInt::new(limbs);
+        (representation < <ark_bn254::FrConfig as ark_ff::MontConfig<4>>::MODULUS)
+            .then(|| Fr(ark_ff::Fp::new_unchecked(representation)))
     }
 }
 
