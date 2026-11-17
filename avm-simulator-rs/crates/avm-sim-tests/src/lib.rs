@@ -113,19 +113,10 @@ pub fn check_parity(input: &Path) -> Result<TxSimulationResult, Vec<String>> {
 pub fn check_guest_equivalence(input: &Path) -> Result<(), Vec<String>> {
     let inputs = avm_sim_wire::decode_avm_proving_inputs(&read(input))
         .map_err(|e| vec![format!("decode: {e}")])?;
-    let config = SimulationConfig {
-        prover_id: inputs.public_inputs.prover_id,
-        skip_fee_enforcement: false,
-        collect_public_inputs: true,
-    };
-    let direct = simulate_fast_with_hinted_dbs(&inputs.hints, &config)
+    let guest_input = avm_sim_guest::GuestInput::from_proving_inputs(inputs, None, false);
+    let direct = simulate_fast_with_hinted_dbs(&guest_input.hints, &guest_input.config)
         .map_err(|e| vec![format!("simulate: {e:?}")])?;
 
-    let guest_input = avm_sim_guest::GuestInput {
-        format_version: avm_sim_guest::FORMAT_VERSION,
-        config,
-        hints: inputs.hints,
-    };
     let encoded =
         avm_sim_guest::encode_input(&guest_input).map_err(|e| vec![format!("encode: {e:?}")])?;
     let output = avm_sim_guest::run(&encoded).map_err(|e| vec![format!("guest: {e:?}")])?;

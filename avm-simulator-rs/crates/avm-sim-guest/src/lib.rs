@@ -15,8 +15,10 @@ extern crate alloc;
 
 use alloc::vec::Vec;
 
-use avm_sim_core::types::{ExecutionHints, GasUsed, PublicInputs, RevertCode, SimulationConfig};
-use avm_sim_core::{SimulationError, simulate_fast_with_hinted_dbs};
+use avm_sim_core::types::{
+    AvmProvingInputs, ExecutionHints, GasUsed, PublicInputs, RevertCode, SimulationConfig,
+};
+use avm_sim_core::{Fr, SimulationError, simulate_fast_with_hinted_dbs};
 use serde::{Deserialize, Serialize};
 
 /// The version of the [`GuestInput`] encoding this guest accepts.
@@ -28,6 +30,27 @@ pub struct GuestInput {
     /// `collect_public_inputs` is ignored: the guest always collects them.
     pub config: SimulationConfig,
     pub hints: ExecutionHints,
+}
+
+impl GuestInput {
+    /// The input that simulates the transaction recorded in `inputs` (the input file of
+    /// `bb-avm avm_simulate --avm-inputs`, decoded), with the recorded prover id unless `prover_id`
+    /// replaces it.
+    pub fn from_proving_inputs(
+        inputs: AvmProvingInputs,
+        prover_id: Option<Fr>,
+        skip_fee_enforcement: bool,
+    ) -> GuestInput {
+        GuestInput {
+            format_version: FORMAT_VERSION,
+            config: SimulationConfig {
+                prover_id: prover_id.unwrap_or(inputs.public_inputs.prover_id),
+                skip_fee_enforcement,
+                collect_public_inputs: true,
+            },
+            hints: inputs.hints,
+        }
+    }
 }
 
 /// The guest's result.
@@ -71,21 +94,36 @@ pub fn decode_output(bytes: &[u8]) -> Result<GuestOutput, GuestError> {
     postcard::from_bytes(bytes).map_err(|_| GuestError::InvalidInput)
 }
 
-/// Runs the guest program on a postcard-encoded [`GuestInput`].
-pub fn run(input: &[u8]) -> Result<Vec<u8>, GuestError> {
-    let input: GuestInput = postcard::from_bytes(input).map_err(|_| GuestError::InvalidInput)?;
+/// The first stage of [`run`]: decodes a postcard [`GuestInput`] and checks its format version.
+pub fn decode_input(bytes: &[u8]) -> Result<GuestInput, GuestError> {
+    let input: GuestInput = postcard::from_bytes(bytes).map_err(|_| GuestError::InvalidInput)?;
     if input.format_version != FORMAT_VERSION {
         return Err(GuestError::UnsupportedFormatVersion(input.format_version));
     }
+    Ok(input)
+}
+
+/// The second stage of [`run`]: simulates the transaction of `input`.
+pub fn simulate(input: &GuestInput) -> Result<GuestOutput, GuestError> {
     let config = SimulationConfig { collect_public_inputs: true, ..input.config };
     let result =
         simulate_fast_with_hinted_dbs(&input.hints, &config).map_err(GuestError::Simulation)?;
-    let output = GuestOutput {
+    Ok(GuestOutput {
         revert_code: result.revert_code,
         gas_used: result.gas_used,
         public_inputs: result.public_inputs.unwrap_or_default(),
-    };
-    postcard::to_allocvec(&output).map_err(|_| GuestError::Encoding)
+    })
+}
+
+/// The last stage of [`run`]: encodes the output with postcard.
+pub fn encode_output(output: &GuestOutput) -> Result<Vec<u8>, GuestError> {
+    postcard::to_allocvec(output).map_err(|_| GuestError::Encoding)
+}
+
+/// Runs the guest program on a postcard-encoded [`GuestInput`]: [`decode_input`], [`simulate`],
+/// then [`encode_output`].
+pub fn run(input: &[u8]) -> Result<Vec<u8>, GuestError> {
+    encode_output(&simulate(&decode_input(input)?)?)
 }
 
 #[cfg(test)]
@@ -102,6 +140,19 @@ mod tests {
         };
         let bytes = encode_input(&input).unwrap_or_default();
         assert_eq!(run(&bytes), Err(GuestError::UnsupportedFormatVersion(99)));
+    }
+
+    #[test]
+    fn the_prover_id_defaults_to_the_recorded_one() {
+        let mut inputs = AvmProvingInputs::default();
+        inputs.public_inputs.prover_id = Fr::from_u64(7);
+        let input = GuestInput::from_proving_inputs(inputs.clone(), None, false);
+        assert_eq!(input.format_version, FORMAT_VERSION);
+        assert_eq!(input.config.prover_id, Fr::from_u64(7));
+        assert!(!input.config.skip_fee_enforcement);
+        let input = GuestInput::from_proving_inputs(inputs, Some(Fr::from_u64(9)), true);
+        assert_eq!(input.config.prover_id, Fr::from_u64(9));
+        assert!(input.config.skip_fee_enforcement);
     }
 
     #[test]

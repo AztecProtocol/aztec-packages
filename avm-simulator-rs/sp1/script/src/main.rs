@@ -1,0 +1,440 @@
+//! `avm-sim-sp1`: runs the AVM simulator's guest in SP1, measures its cost and checks that the
+//! public values it commits equal the output of the same guest run natively.
+
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::time::Instant;
+
+use anyhow::{Context, Result, anyhow, bail};
+use avm_sim_core::simulate_fast_with_hinted_dbs;
+use avm_sim_core::types::TxSimulationResult;
+use avm_sim_guest::GuestInput;
+use clap::{Args, Parser, Subcommand};
+use sp1_sdk::blocking::{LightProver, ProveRequest, Prover, ProverClient};
+use sp1_sdk::{Elf, ExecutionReport, HashableKey, ProvingKey, SP1Proof, SP1ProofMode, SP1Stdin};
+
+/// The guest's stages, as named by its cycle-tracker lines, in the order it runs them.
+const STAGES: [&str; 4] = ["decode", "simulate", "encode", "commit"];
+
+/// The guest, as `build.rs` built it for this build's features.
+fn elf() -> Elf {
+    Elf::Static(include_bytes!(env!("AVM_SIM_SP1_ELF")))
+}
+
+#[derive(Parser)]
+#[command(name = "avm-sim-sp1", about = "The AVM simulator guest in SP1")]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Executes the guest in SP1's executor (no proof) and compares its public values with the
+    /// native guest's output.
+    Execute(ExecuteArgs),
+    /// Executes every input of a directory (`*.bin`, except `*.cpp_result.bin`) as `execute`
+    /// does, and writes one CSV row per input.
+    Corpus(CorpusArgs),
+    /// Proves the guest on an input with the prover `SP1_PROVER` selects (`cpu` by default),
+    /// verifies the proof and compares its public values with the native guest's output.
+    Prove(ProveArgs),
+    /// Prints the verification key hash of the embedded guest.
+    Vkey,
+}
+
+#[derive(Args)]
+#[group(required = true, multiple = false)]
+struct InputArgs {
+    /// msgpack AvmProvingInputs, the input file of `bb-avm avm_simulate`.
+    #[arg(long = "avm-inputs")]
+    avm_inputs: Option<PathBuf>,
+    /// postcard GuestInput, as `avm-sim guest-input` writes it.
+    #[arg(long = "guest-input")]
+    guest_input: Option<PathBuf>,
+}
+
+#[derive(Args)]
+struct ExecuteArgs {
+    #[command(flatten)]
+    input: InputArgs,
+}
+
+#[derive(Args)]
+struct CorpusArgs {
+    /// Directory of msgpack AvmProvingInputs, as `scripts/gen_corpus.sh` writes them.
+    dir: PathBuf,
+    /// Where to write the CSV; standard output by default.
+    #[arg(short = 'o', long = "output")]
+    output: Option<PathBuf>,
+}
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum Mode {
+    /// One STARK proof per shard; its size grows with the cycle count.
+    Core,
+    /// The shard proofs recursively compressed into one proof of constant size.
+    Compressed,
+}
+
+#[derive(Args)]
+struct ProveArgs {
+    #[command(flatten)]
+    input: InputArgs,
+    #[arg(long, value_enum, default_value = "core")]
+    mode: Mode,
+    /// Where to save the proof with its public values.
+    #[arg(short = 'o', long = "output")]
+    output: Option<PathBuf>,
+}
+
+const CSV_HEADER: &str = "input,guest_input_bytes,guest_output_bytes,revert_code,avm_instructions,\
+l2_gas_used,cycles,cycles_per_avm_instruction,cycles_per_l2_gas,cycles_decode,cycles_simulate,\
+cycles_encode,cycles_commit,precompile_calls,sp1_gas,execute_ms";
+
+fn read(path: &Path) -> Result<Vec<u8>> {
+    std::fs::read(path).with_context(|| format!("cannot read {}", path.display()))
+}
+
+/// Reads msgpack AvmProvingInputs as a guest input with the recorded prover id.
+fn load_avm_inputs(path: &Path) -> Result<GuestInput> {
+    let inputs = avm_sim_wire::decode_avm_proving_inputs(&read(path)?)
+        .with_context(|| format!("cannot decode {}", path.display()))?;
+    Ok(GuestInput::from_proving_inputs(inputs, None, false))
+}
+
+fn load_input(args: &InputArgs) -> Result<(PathBuf, GuestInput)> {
+    match (&args.avm_inputs, &args.guest_input) {
+        (Some(path), _) => Ok((path.clone(), load_avm_inputs(path)?)),
+        (None, Some(path)) => {
+            let input = avm_sim_guest::decode_input(&read(path)?)
+                .map_err(|e| anyhow!("cannot decode {}: {e:?}", path.display()))?;
+            Ok((path.clone(), input))
+        }
+        (None, None) => bail!("no input given"),
+    }
+}
+
+/// One execution of the guest in SP1, with the native run it is compared with.
+struct Execution {
+    guest_input_bytes: usize,
+    guest_output_bytes: usize,
+    /// The simulation result of the native run, for the instruction count and the gas used.
+    native: TxSimulationResult,
+    native_ms: f64,
+    report: ExecutionReport,
+    execute_ms: f64,
+    /// Whether the committed public values equal the native guest's output byte for byte.
+    output_matches: bool,
+}
+
+impl Execution {
+    fn cycles(&self) -> u64 {
+        self.report.total_instruction_count()
+    }
+
+    /// Public L2 gas: setup, app logic and teardown, as used rather than as billed.
+    fn l2_gas_used(&self) -> u32 {
+        self.native.gas_used.public_gas.l2_gas
+    }
+
+    fn stage_cycles(&self, stage: &str) -> Option<u64> {
+        self.report.cycle_tracker.get(stage).copied()
+    }
+
+    /// Precompile calls by kind. SP1 6.10 counts only syscalls that have their own chip, so the
+    /// guest's input, output and halt calls are not included.
+    fn nonzero_syscalls(&self) -> Vec<(String, u64)> {
+        self.report
+            .syscall_counts
+            .iter()
+            .filter(|(_, count)| **count > 0)
+            .map(|(code, count)| (format!("{code:?}"), *count))
+            .collect()
+    }
+}
+
+fn ratio(numerator: u64, denominator: u64) -> f64 {
+    if denominator == 0 { 0.0 } else { numerator as f64 / denominator as f64 }
+}
+
+fn execute_input(client: &impl Prover, input: &GuestInput) -> Result<Execution> {
+    let bytes = avm_sim_guest::encode_input(input)
+        .map_err(|e| anyhow!("cannot encode the input: {e:?}"))?;
+
+    let start = Instant::now();
+    let native_output =
+        avm_sim_guest::run(&bytes).map_err(|e| anyhow!("the native guest failed: {e:?}"))?;
+    let native_ms = start.elapsed().as_secs_f64() * 1e3;
+    let native = simulate_fast_with_hinted_dbs(&input.hints, &input.config)
+        .map_err(|e| anyhow!("the native simulation failed: {e:?}"))?;
+
+    let mut stdin = SP1Stdin::new();
+    stdin.write_vec(bytes.clone());
+    let start = Instant::now();
+    let (public_values, report) = client
+        .execute(elf(), stdin)
+        .calculate_gas(true)
+        .run()
+        .map_err(|e| anyhow!("SP1 execution failed: {e}"))?;
+    let execute_ms = start.elapsed().as_secs_f64() * 1e3;
+    if report.exit_code != 0 {
+        bail!("the guest exited with code {}", report.exit_code);
+    }
+
+    Ok(Execution {
+        guest_input_bytes: bytes.len(),
+        guest_output_bytes: native_output.len(),
+        native,
+        native_ms,
+        output_matches: public_values.as_slice() == native_output.as_slice(),
+        report,
+        execute_ms,
+    })
+}
+
+fn print_execution(name: &Path, e: &Execution) {
+    let cycles = e.cycles();
+    println!("input: {}", name.display());
+    println!(
+        "guest input {} bytes, guest output {} bytes",
+        e.guest_input_bytes, e.guest_output_bytes
+    );
+    println!(
+        "revert code {:?}, {} AVM instructions, {} public L2 gas",
+        e.native.revert_code,
+        e.native.instructions_executed,
+        e.l2_gas_used()
+    );
+    println!("native guest: {:.1} ms; SP1 execution: {:.1} ms", e.native_ms, e.execute_ms);
+    println!("cycles: {cycles}");
+    let mut staged = 0;
+    for stage in STAGES {
+        match e.stage_cycles(stage) {
+            Some(c) => {
+                staged += c;
+                println!("  {stage:<9} {c:>14}  {:5.1}%", 100.0 * ratio(c, cycles));
+            }
+            None => println!("  {stage:<9} {:>14}", "-"),
+        }
+    }
+    if staged > 0 {
+        let other = cycles.saturating_sub(staged);
+        println!("  {:<9} {other:>14}  {:5.1}%", "other", 100.0 * ratio(other, cycles));
+    } else {
+        println!("  (no stage breakdown: build with the `profiling` feature)");
+    }
+    println!(
+        "cycles per AVM instruction: {:.1}; cycles per L2 gas: {:.2}",
+        ratio(cycles, e.native.instructions_executed),
+        ratio(cycles, u64::from(e.l2_gas_used()))
+    );
+    let syscalls: Vec<String> =
+        e.nonzero_syscalls().iter().map(|(code, n)| format!("{code} {n}")).collect();
+    println!("precompile calls: {} ({})", e.report.total_syscall_count(), syscalls.join(", "));
+    match e.report.gas() {
+        Some(gas) => println!("SP1 gas: {gas}"),
+        None => println!("SP1 gas: -"),
+    }
+    if e.output_matches {
+        println!("public values: equal to the native guest output");
+    } else {
+        println!("public values: DIFFER from the native guest output");
+    }
+}
+
+fn csv_row(name: &str, e: &Execution) -> String {
+    let cycles = e.cycles();
+    let optional = |v: Option<u64>| v.map(|v| v.to_string()).unwrap_or_default();
+    let stages: Vec<String> = STAGES.iter().map(|s| optional(e.stage_cycles(s))).collect();
+    format!(
+        "{name},{},{},{},{},{},{cycles},{:.2},{:.3},{},{},{},{:.1}",
+        e.guest_input_bytes,
+        e.guest_output_bytes,
+        e.native.revert_code as u8,
+        e.native.instructions_executed,
+        e.l2_gas_used(),
+        ratio(cycles, e.native.instructions_executed),
+        ratio(cycles, u64::from(e.l2_gas_used())),
+        stages.join(","),
+        e.report.total_syscall_count(),
+        optional(e.report.gas()),
+        e.execute_ms,
+    )
+}
+
+/// The inputs of a corpus directory, sorted by name.
+fn corpus_inputs(dir: &Path) -> Result<Vec<PathBuf>> {
+    let mut inputs = Vec::new();
+    for entry in std::fs::read_dir(dir).with_context(|| format!("cannot read {}", dir.display()))? {
+        let path = entry?.path();
+        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if name.ends_with(".bin") && !name.ends_with(".cpp_result.bin") {
+            inputs.push(path);
+        }
+    }
+    inputs.sort();
+    Ok(inputs)
+}
+
+fn corpus(args: &CorpusArgs) -> Result<bool> {
+    let inputs = corpus_inputs(&args.dir)?;
+    if inputs.is_empty() {
+        bail!("no inputs in {}", args.dir.display());
+    }
+    let client = LightProver::new();
+    let mut rows = vec![CSV_HEADER.to_string()];
+    let mut failures = Vec::new();
+    let mut executions = Vec::new();
+    for (i, path) in inputs.iter().enumerate() {
+        let name = path.file_stem().and_then(|n| n.to_str()).unwrap_or("").to_string();
+        let outcome = load_avm_inputs(path).and_then(|input| execute_input(&client, &input));
+        match outcome {
+            Ok(e) => {
+                eprintln!(
+                    "[{}/{}] {name}: {} cycles, {} AVM instructions, {:.1} ms{}",
+                    i + 1,
+                    inputs.len(),
+                    e.cycles(),
+                    e.native.instructions_executed,
+                    e.execute_ms,
+                    if e.output_matches { "" } else { ", public values DIFFER" }
+                );
+                if !e.output_matches {
+                    failures.push(format!("{name}: public values differ from the native output"));
+                }
+                rows.push(csv_row(&name, &e));
+                executions.push(e);
+            }
+            Err(err) => {
+                eprintln!("[{}/{}] {name}: FAILED: {err:#}", i + 1, inputs.len());
+                failures.push(format!("{name}: {err:#}"));
+            }
+        }
+    }
+
+    let csv = rows.join("\n") + "\n";
+    match &args.output {
+        Some(path) => {
+            std::fs::write(path, csv).with_context(|| format!("cannot write {}", path.display()))?
+        }
+        None => print!("{csv}"),
+    }
+
+    let total_cycles: u64 = executions.iter().map(Execution::cycles).sum();
+    let total_instructions: u64 = executions.iter().map(|e| e.native.instructions_executed).sum();
+    let total_gas: u64 = executions.iter().map(|e| u64::from(e.l2_gas_used())).sum();
+    let total_ms: f64 = executions.iter().map(|e| e.execute_ms).sum();
+    eprintln!(
+        "{} inputs, {} executed, {} failed; {total_cycles} cycles for {total_instructions} AVM \
+         instructions ({:.1} per instruction, {:.2} per L2 gas); {:.1} s of SP1 execution",
+        inputs.len(),
+        executions.len(),
+        failures.len(),
+        ratio(total_cycles, total_instructions),
+        ratio(total_cycles, total_gas),
+        total_ms / 1e3,
+    );
+    for failure in &failures {
+        eprintln!("  {failure}");
+    }
+    Ok(failures.is_empty())
+}
+
+fn print_context() {
+    let parallelism = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(0);
+    eprintln!(
+        "avm-sim-sp1: available parallelism {parallelism}, allocator {}, profiling {}",
+        if cfg!(feature = "bump") { "bump" } else { "default" },
+        if cfg!(feature = "profiling") { "on" } else { "off" },
+    );
+}
+
+fn execute(args: &ExecuteArgs) -> Result<bool> {
+    let (path, input) = load_input(&args.input)?;
+    let client = LightProver::new();
+    let execution = execute_input(&client, &input)?;
+    print_execution(&path, &execution);
+    Ok(execution.output_matches)
+}
+
+fn prove(args: &ProveArgs) -> Result<bool> {
+    let (path, input) = load_input(&args.input)?;
+    let bytes = avm_sim_guest::encode_input(&input)
+        .map_err(|e| anyhow!("cannot encode the input: {e:?}"))?;
+    let native_output =
+        avm_sim_guest::run(&bytes).map_err(|e| anyhow!("the native guest failed: {e:?}"))?;
+    println!("input: {} ({} bytes as a guest input)", path.display(), bytes.len());
+
+    let client = ProverClient::from_env();
+    let start = Instant::now();
+    let pk = client.setup(elf()).map_err(|e| anyhow!("setup failed: {e}"))?;
+    println!("setup: {:.1} s", start.elapsed().as_secs_f64());
+    println!("verification key hash: {}", pk.verifying_key().bytes32());
+
+    let mut stdin = SP1Stdin::new();
+    stdin.write_vec(bytes);
+    let mode = match args.mode {
+        Mode::Core => SP1ProofMode::Core,
+        Mode::Compressed => SP1ProofMode::Compressed,
+    };
+    let start = Instant::now();
+    let proof =
+        client.prove(&pk, stdin).mode(mode).run().map_err(|e| anyhow!("proving failed: {e}"))?;
+    println!("prove ({mode:?}): {:.1} s", start.elapsed().as_secs_f64());
+
+    let start = Instant::now();
+    client
+        .verify(&proof, pk.verifying_key(), None)
+        .map_err(|e| anyhow!("verification failed: {e}"))?;
+    println!("verify: {:.3} s", start.elapsed().as_secs_f64());
+
+    let proof_bytes = bincode::serialized_size(&proof.proof).context("proof size")?;
+    match &proof.proof {
+        SP1Proof::Core(shards) => {
+            println!("proof: {proof_bytes} bytes, {} shards", shards.len());
+        }
+        _ => println!("proof: {proof_bytes} bytes"),
+    }
+    if let Some(output) = &args.output {
+        proof.save(output).with_context(|| format!("cannot write {}", output.display()))?;
+        println!("saved to {}", output.display());
+    }
+
+    let public_values = proof.public_values.as_slice();
+    avm_sim_guest::decode_output(public_values)
+        .map_err(|e| anyhow!("the proof's public values are not a guest output: {e:?}"))?;
+    if public_values == native_output.as_slice() {
+        println!("public values: {} bytes, equal to the native guest output", public_values.len());
+        Ok(true)
+    } else {
+        println!("public values: DIFFER from the native guest output");
+        Ok(false)
+    }
+}
+
+fn vkey() -> Result<bool> {
+    let client = ProverClient::from_env();
+    let pk = client.setup(elf()).map_err(|e| anyhow!("setup failed: {e}"))?;
+    println!("{}", pk.verifying_key().bytes32());
+    Ok(true)
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    print_context();
+    let outcome = match &cli.command {
+        Command::Execute(args) => execute(args),
+        Command::Corpus(args) => corpus(args),
+        Command::Prove(args) => prove(args),
+        Command::Vkey => vkey(),
+    };
+    match outcome {
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::FAILURE,
+        Err(e) => {
+            eprintln!("error: {e:#}");
+            ExitCode::FAILURE
+        }
+    }
+}

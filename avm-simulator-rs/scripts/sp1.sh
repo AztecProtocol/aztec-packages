@@ -1,0 +1,176 @@
+#!/usr/bin/env bash
+# Builds and runs the AVM simulator guest in SP1 (see sp1/README.md).
+#
+#   sp1.sh build [--bump] [--no-profiling]
+#   sp1.sh check
+#   sp1.sh execute (--avm-inputs <file> | --guest-input <file>) [--bump] [--no-profiling]
+#   sp1.sh corpus <dir> [-o results.csv] [--bump] [--no-profiling]
+#   sp1.sh prove (--avm-inputs <file> | --guest-input <file>) [--mode core|compressed]
+#                [-o proof.bin] [--bump] [--cpus 32|64 | --cpu-list <list>]
+#   sp1.sh vkey [--bump]
+#
+# check runs cargo fmt and clippy in both SP1 workspaces (the main workspace excludes them), checks
+# that the guest resolves the same versions as the main workspace for every package of
+# avm-sim-guest's dependency tree, and that no arkworks crate has `asm` or `parallel` enabled in the
+# guest build, then executes the committed fixture.
+#
+# --bump builds the guest with SP1's bump allocator instead of its default heap.
+#
+# The host tool is built with sp1-sdk's `profiling` feature by default, which fills the per-stage
+# cycle counts but runs SP1's executor about 25% slower. --no-profiling builds it without, in a
+# separate target directory; prove always uses that build.
+#
+# prove runs under `taskset` when given --cpus or --cpu-list. --cpus 32 is 0-15,96-111 (16 cores
+# with both threads, NUMA node 0) and --cpus 64 is 0-31,96-127 (32 cores with both threads); see
+# sp1/README.md. It prints the CPU list, the load average before the run, SP1's worker count
+# overrides, and the wall time and peak memory of the run. SP1_PROVER selects the prover (cpu by
+# default; mock checks the plumbing without proving).
+#
+# Needs SP1 6.10.0 (`sp1up --version v6.10.0`, which installs the `succinct` toolchain) and protoc.
+# The host tool builds with the toolchain of sp1/rust-toolchain.toml.
+set -euo pipefail
+# Input and output paths are relative to the caller's directory, so the script does not cd.
+sp1_dir=$(realpath "$(dirname "${BASH_SOURCE[0]}")/../sp1")
+
+if [ -f "$HOME/.cargo/env" ]; then
+  source "$HOME/.cargo/env"
+fi
+
+function usage {
+  sed -n '2,/^set -euo/p' "${BASH_SOURCE[0]}" | sed '$d' | sed 's/^# \{0,1\}//' >&2
+  exit 1
+}
+
+[ $# -ge 1 ] || usage
+cmd=$1
+shift
+
+bump=0
+profiling=1
+cpu_list=""
+args=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --bump) bump=1 ;;
+    --no-profiling) profiling=0 ;;
+    --cpus)
+      case "${2:-}" in
+        32) cpu_list=0-15,96-111 ;;
+        64) cpu_list=0-31,96-127 ;;
+        *)
+          echo "--cpus takes 32 or 64; use --cpu-list for other sets" >&2
+          exit 1
+          ;;
+      esac
+      shift
+      ;;
+    --cpu-list)
+      cpu_list=${2:?--cpu-list needs a CPU list}
+      shift
+      ;;
+    *) args+=("$1") ;;
+  esac
+  shift
+done
+[ "$cmd" != prove ] || profiling=0
+
+target_dir=$sp1_dir/script/target
+cargo_args=(--release --locked)
+if [ "$profiling" -eq 0 ]; then
+  target_dir=$target_dir/no-profiling
+  cargo_args+=(--no-default-features --target-dir "$target_dir")
+fi
+[ "$bump" -eq 0 ] || cargo_args+=(--features bump)
+tool=$target_dir/release/avm-sim-sp1
+
+function build {
+  (cd "$sp1_dir/script" && cargo build "${cargo_args[@]}")
+}
+
+# Prints "name version" for each package of a cargo tree, run with the extra arguments given.
+function tree_versions {
+  cargo tree --locked -e normal --prefix none --format '{p}' "$@" \
+    | grep -v 'proc-macro' | awk '{ print $1, $2 }' | sort -u
+}
+
+function check {
+  local failed=0
+  for ws in program script; do
+    (cd "$sp1_dir/$ws" && cargo fmt --check) || failed=1
+  done
+  (cd "$sp1_dir/program" && cargo clippy --locked --all-targets -- -D warnings) || failed=1
+  (cd "$sp1_dir/script" && cargo clippy --release --locked --all-targets -- -D warnings) || failed=1
+
+  # The guest has its own lockfile, so it could resolve a shared crate to another version. Compare
+  # avm-sim-guest's subtree in both lockfiles, package by package. The guest's subtree can have
+  # extra packages, enabled by features that SP1's crates turn on; those are not drift.
+  local native guest drift=0
+  native=$(cd "$sp1_dir/.." && tree_versions -p avm-sim-guest --target all)
+  guest=$(cd "$sp1_dir/program" && tree_versions -p avm-sim-guest --target all)
+  for name in $(awk '{ print $1 }' <<<"$native" | sort -u); do
+    local native_versions guest_versions
+    native_versions=$(awk -v n="$name" '$1 == n { print $2 }' <<<"$native" | paste -sd' ')
+    guest_versions=$(awk -v n="$name" '$1 == n { print $2 }' <<<"$guest" | paste -sd' ')
+    if [ "$native_versions" != "$guest_versions" ]; then
+      echo "dependency drift: $name is $native_versions in the main workspace," \
+        "${guest_versions:-absent} in the guest" >&2
+      drift=1
+    fi
+  done
+  if [ "$drift" -ne 0 ]; then
+    failed=1
+  else
+    echo "dependency drift: none ($(wc -l <<<"$native") packages compared)"
+  fi
+
+  # sp1-lib enables serde/std in the guest, which is expected; asm or parallel on arkworks is not.
+  local guest_rustc
+  guest_rustc=$(rustup which --toolchain succinct rustc)
+
+  # sp1-lib enables serde/std in the guest, which is expected; asm or parallel on arkworks is not.
+  local ark
+  ark=$(cd "$sp1_dir/program" && RUSTC=$guest_rustc cargo tree --locked -e normal --prefix none \
+    --format '{p}|{f}' --target riscv64im-succinct-zkvm-elf | grep '^ark-' | grep -v proc-macro \
+    | sed 's/ (\*)$//' | sort -u)
+  echo "arkworks features in the guest build:"
+  sed 's/^/  /' <<<"$ark"
+  if grep -qE '\|(.*,)?(asm|parallel)(,|$)' <<<"$ark"; then
+    echo "an arkworks crate has asm or parallel enabled in the guest build" >&2
+    failed=1
+  fi
+
+  build
+  "$tool" execute --avm-inputs \
+    "$sp1_dir/../../barretenberg/cpp/src/barretenberg/vm2/testing/minimal_tx.testdata.bin" \
+    || failed=1
+  return "$failed"
+}
+
+case "$cmd" in
+  build)
+    build
+    ;;
+  check)
+    check
+    ;;
+  prove)
+    build
+    runner=()
+    if [ -n "$cpu_list" ]; then
+      runner=(taskset -c "$cpu_list")
+    fi
+    echo "CPU list: ${cpu_list:-all (no cap)}"
+    echo "load average before the run: $(cut -d' ' -f1-3 /proc/loadavg)"
+    workers=$(env | grep '^SP1_WORKER_NUM_' | sort | paste -sd' ' || true)
+    echo "SP1 worker counts: ${workers:-defaults}"
+    /usr/bin/time -f "wall %e s, peak memory %M KB, user %U s, system %S s" \
+      "${runner[@]}" "$tool" prove "${args[@]}"
+    ;;
+  execute | corpus | vkey)
+    build
+    exec "$tool" "$cmd" "${args[@]}"
+    ;;
+  *)
+    usage
+    ;;
+esac

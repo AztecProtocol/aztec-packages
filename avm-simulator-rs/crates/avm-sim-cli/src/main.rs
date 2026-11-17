@@ -4,8 +4,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::{Context, Result, bail};
-use avm_sim_core::types::{AvmProvingInputs, SimulationConfig};
+use avm_sim_core::types::{AvmProvingInputs, PublicInputs};
 use avm_sim_core::{Fr, simulate_fast_with_hinted_dbs};
+use avm_sim_guest::GuestInput;
 use clap::{Args, Parser, Subcommand};
 
 #[derive(Parser)]
@@ -92,22 +93,18 @@ fn load(path: &Path) -> Result<AvmProvingInputs> {
         .with_context(|| format!("cannot decode {}", path.display()))
 }
 
-fn config(args: &ConfigArgs, inputs: &AvmProvingInputs) -> Result<SimulationConfig> {
-    let prover_id = match &args.prover_id {
-        Some(hex) => parse_fr_hex(hex)?,
-        None => inputs.public_inputs.prover_id,
-    };
-    Ok(SimulationConfig {
-        prover_id,
-        skip_fee_enforcement: args.skip_fee_enforcement,
-        collect_public_inputs: true,
-    })
+/// The input file of `args` as the generic guest's input, with the configuration of `args`.
+fn load_guest_input(args: &ConfigArgs) -> Result<(GuestInput, PublicInputs)> {
+    let inputs = load(&args.avm_inputs)?;
+    let prover_id = args.prover_id.as_deref().map(parse_fr_hex).transpose()?;
+    let public_inputs = inputs.public_inputs.clone();
+    let input = GuestInput::from_proving_inputs(inputs, prover_id, args.skip_fee_enforcement);
+    Ok((input, public_inputs))
 }
 
 fn avm_simulate(args: &AvmSimulateArgs) -> Result<bool> {
-    let inputs = load(&args.config.avm_inputs)?;
-    let config = config(&args.config, &inputs)?;
-    let result = simulate_fast_with_hinted_dbs(&inputs.hints, &config)
+    let (input, recorded_public_inputs) = load_guest_input(&args.config)?;
+    let result = simulate_fast_with_hinted_dbs(&input.hints, &input.config)
         .map_err(|e| anyhow::anyhow!("simulation failed: {e:?}"))?;
 
     if args.verbose {
@@ -138,7 +135,7 @@ fn avm_simulate(args: &AvmSimulateArgs) -> Result<bool> {
     if args.check_public_inputs {
         let computed = result.public_inputs.unwrap_or_default();
         let differences =
-            avm_sim_wire::diff(&inputs.public_inputs, &computed, MAX_REPORTED_DIFFERENCES);
+            avm_sim_wire::diff(&recorded_public_inputs, &computed, MAX_REPORTED_DIFFERENCES);
         if !differences.is_empty() {
             eprintln!("public inputs differ from the input file:");
             for d in &differences {
@@ -154,13 +151,7 @@ fn avm_simulate(args: &AvmSimulateArgs) -> Result<bool> {
 }
 
 fn guest_input(args: &GuestInputArgs) -> Result<bool> {
-    let inputs = load(&args.config.avm_inputs)?;
-    let config = config(&args.config, &inputs)?;
-    let input = avm_sim_guest::GuestInput {
-        format_version: avm_sim_guest::FORMAT_VERSION,
-        config,
-        hints: inputs.hints,
-    };
+    let (input, _) = load_guest_input(&args.config)?;
     let bytes = avm_sim_guest::encode_input(&input)
         .map_err(|e| anyhow::anyhow!("cannot encode the guest input: {e:?}"))?;
     std::fs::write(&args.output, bytes)

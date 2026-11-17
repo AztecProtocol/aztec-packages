@@ -94,3 +94,10 @@ AVM_SIM_CORPUS_DIR=$PWD/corpus ./scripts/test_wasm32.sh
 
 runs the tests on `wasm32-wasip1` under `wasmtime`, the only place where the simulator runs with a
 32-bit `usize`. Results must be identical to the x86_64 run.
+
+## SP1
+
+`sp1/` runs the guest as an [SP1](https://github.com/succinctlabs/sp1) 6.10.0 program and measures
+it: cycle counts per transaction, per stage, per AVM instruction and per L2 gas, and CPU proving.
+It is outside the main workspace and needs SP1's toolchain; `scripts/sp1.sh` wraps its commands.
+See [sp1/README.md](sp1/README.md).
