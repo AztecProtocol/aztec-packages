@@ -1,4 +1,7 @@
-^avm-simulator-rs/.*\.(rs|toml|x|lock)$
+^avm-simulator-rs/.*\.(rs|toml|x|lock|json)$
 ^avm-simulator-rs/bootstrap.sh
 ^avm-simulator-rs/scripts/
 ^avm-simulator-rs/testdata/
+^barretenberg/cpp/src/barretenberg/vm2/testing/minimal_tx\.testdata\.bin$
+^noir-projects/fnd/noir-protocol-circuits/crates/types/src/constants\.nr$
+^protocol/constants-codegen/src/
