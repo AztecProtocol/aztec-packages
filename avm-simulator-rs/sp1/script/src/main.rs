@@ -1,5 +1,6 @@
 //! `avm-sim-sp1`: runs the AVM simulator's guest in SP1, measures its cost and checks that the
-//! public values it commits equal the output of the same guest run natively.
+//! public values it commits equal those of the same guest run natively: the output's summary, or
+//! the whole output with the `full-output` feature.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -31,13 +32,13 @@ struct Cli {
 #[derive(Subcommand)]
 enum Command {
     /// Executes the guest in SP1's executor (no proof) and compares its public values with the
-    /// native guest's output.
+    /// native guest's.
     Execute(ExecuteArgs),
     /// Executes every input of a directory (`*.bin`, except `*.cpp_result.bin`) as `execute`
     /// does, and writes one CSV row per input.
     Corpus(CorpusArgs),
     /// Proves the guest on an input with the prover `SP1_PROVER` selects (`cpu` by default),
-    /// verifies the proof and compares its public values with the native guest's output.
+    /// verifies the proof and compares its public values with the native guest's.
     Prove(ProveArgs),
     /// Prints the verification key hash of the embedded guest.
     Vkey,
@@ -88,7 +89,7 @@ struct ProveArgs {
     output: Option<PathBuf>,
 }
 
-const CSV_HEADER: &str = "input,guest_input_bytes,guest_output_bytes,revert_code,avm_instructions,\
+const CSV_HEADER: &str = "input,guest_input_bytes,public_values_bytes,revert_code,avm_instructions,\
 l2_gas_used,cycles,cycles_per_avm_instruction,cycles_per_l2_gas,cycles_decode,cycles_simulate,\
 cycles_encode,cycles_commit,precompile_calls,sp1_gas,execute_ms";
 
@@ -115,17 +116,34 @@ fn load_input(args: &InputArgs) -> Result<(PathBuf, GuestInput)> {
     }
 }
 
+/// What the guest commits as public values: its output's summary, or with `full-output` the whole
+/// postcard output.
+const PUBLIC_VALUES: &str = if cfg!(feature = "full-output") { "output" } else { "summary" };
+
+/// The public values the guest commits for the postcard input `bytes`, from a native run.
+fn native_public_values(bytes: &[u8]) -> Result<Vec<u8>> {
+    let input = avm_sim_guest::decode_input(bytes)
+        .map_err(|e| anyhow!("the native guest failed: {e:?}"))?;
+    let output =
+        avm_sim_guest::simulate(&input).map_err(|e| anyhow!("the native guest failed: {e:?}"))?;
+    if cfg!(feature = "full-output") {
+        avm_sim_guest::encode_output(&output).map_err(|e| anyhow!("the native guest failed: {e:?}"))
+    } else {
+        Ok(avm_sim_guest::summarize_output(&output).to_vec())
+    }
+}
+
 /// One execution of the guest in SP1, with the native run it is compared with.
 struct Execution {
     guest_input_bytes: usize,
-    guest_output_bytes: usize,
+    public_values_bytes: usize,
     /// The simulation result of the native run, for the instruction count and the gas used.
     native: TxSimulationResult,
     native_ms: f64,
     report: ExecutionReport,
     execute_ms: f64,
-    /// Whether the committed public values equal the native guest's output byte for byte.
-    output_matches: bool,
+    /// Whether the committed public values equal the native guest's byte for byte.
+    public_values_match: bool,
 }
 
 impl Execution {
@@ -163,8 +181,7 @@ fn execute_input(client: &impl Prover, input: &GuestInput) -> Result<Execution> 
         .map_err(|e| anyhow!("cannot encode the input: {e:?}"))?;
 
     let start = Instant::now();
-    let native_output =
-        avm_sim_guest::run(&bytes).map_err(|e| anyhow!("the native guest failed: {e:?}"))?;
+    let native_values = native_public_values(&bytes)?;
     let native_ms = start.elapsed().as_secs_f64() * 1e3;
     let native = simulate_fast_with_hinted_dbs(&input.hints, &input.config)
         .map_err(|e| anyhow!("the native simulation failed: {e:?}"))?;
@@ -184,10 +201,10 @@ fn execute_input(client: &impl Prover, input: &GuestInput) -> Result<Execution> 
 
     Ok(Execution {
         guest_input_bytes: bytes.len(),
-        guest_output_bytes: native_output.len(),
+        public_values_bytes: native_values.len(),
         native,
         native_ms,
-        output_matches: public_values.as_slice() == native_output.as_slice(),
+        public_values_match: public_values.as_slice() == native_values.as_slice(),
         report,
         execute_ms,
     })
@@ -197,8 +214,8 @@ fn print_execution(name: &Path, e: &Execution) {
     let cycles = e.cycles();
     println!("input: {}", name.display());
     println!(
-        "guest input {} bytes, guest output {} bytes",
-        e.guest_input_bytes, e.guest_output_bytes
+        "guest input {} bytes, public values ({PUBLIC_VALUES}) {} bytes",
+        e.guest_input_bytes, e.public_values_bytes
     );
     println!(
         "revert code {:?}, {} AVM instructions, {} public L2 gas",
@@ -236,10 +253,10 @@ fn print_execution(name: &Path, e: &Execution) {
         Some(gas) => println!("SP1 gas: {gas}"),
         None => println!("SP1 gas: -"),
     }
-    if e.output_matches {
-        println!("public values: equal to the native guest output");
+    if e.public_values_match {
+        println!("public values: equal to the native guest's {PUBLIC_VALUES}");
     } else {
-        println!("public values: DIFFER from the native guest output");
+        println!("public values: DIFFER from the native guest's {PUBLIC_VALUES}");
     }
 }
 
@@ -250,7 +267,7 @@ fn csv_row(name: &str, e: &Execution) -> String {
     format!(
         "{name},{},{},{},{},{},{cycles},{:.2},{:.3},{},{},{},{:.1}",
         e.guest_input_bytes,
-        e.guest_output_bytes,
+        e.public_values_bytes,
         e.native.revert_code as u8,
         e.native.instructions_executed,
         e.l2_gas_used(),
@@ -298,10 +315,10 @@ fn corpus(args: &CorpusArgs) -> Result<bool> {
                     e.cycles(),
                     e.native.instructions_executed,
                     e.execute_ms,
-                    if e.output_matches { "" } else { ", public values DIFFER" }
+                    if e.public_values_match { "" } else { ", public values DIFFER" }
                 );
-                if !e.output_matches {
-                    failures.push(format!("{name}: public values differ from the native output"));
+                if !e.public_values_match {
+                    failures.push(format!("{name}: public values differ from the native guest's"));
                 }
                 rows.push(csv_row(&name, &e));
                 executions.push(e);
@@ -344,7 +361,8 @@ fn corpus(args: &CorpusArgs) -> Result<bool> {
 fn print_context() {
     let parallelism = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(0);
     eprintln!(
-        "avm-sim-sp1: available parallelism {parallelism}, allocator {}, profiling {}",
+        "avm-sim-sp1: available parallelism {parallelism}, allocator {}, profiling {}, public \
+         values {PUBLIC_VALUES}",
         if cfg!(feature = "bump") { "bump" } else { "default" },
         if cfg!(feature = "profiling") { "on" } else { "off" },
     );
@@ -355,15 +373,14 @@ fn execute(args: &ExecuteArgs) -> Result<bool> {
     let client = LightProver::new();
     let execution = execute_input(&client, &input)?;
     print_execution(&path, &execution);
-    Ok(execution.output_matches)
+    Ok(execution.public_values_match)
 }
 
 fn prove(args: &ProveArgs) -> Result<bool> {
     let (path, input) = load_input(&args.input)?;
     let bytes = avm_sim_guest::encode_input(&input)
         .map_err(|e| anyhow!("cannot encode the input: {e:?}"))?;
-    let native_output =
-        avm_sim_guest::run(&bytes).map_err(|e| anyhow!("the native guest failed: {e:?}"))?;
+    let native_values = native_public_values(&bytes)?;
     println!("input: {} ({} bytes as a guest input)", path.display(), bytes.len());
 
     let client = ProverClient::from_env();
@@ -402,13 +419,14 @@ fn prove(args: &ProveArgs) -> Result<bool> {
     }
 
     let public_values = proof.public_values.as_slice();
-    avm_sim_guest::decode_output(public_values)
-        .map_err(|e| anyhow!("the proof's public values are not a guest output: {e:?}"))?;
-    if public_values == native_output.as_slice() {
-        println!("public values: {} bytes, equal to the native guest output", public_values.len());
+    if public_values == native_values.as_slice() {
+        println!(
+            "public values: {} bytes, equal to the native guest's {PUBLIC_VALUES}",
+            public_values.len()
+        );
         Ok(true)
     } else {
-        println!("public values: DIFFER from the native guest output");
+        println!("public values: DIFFER from the native guest's {PUBLIC_VALUES}");
         Ok(false)
     }
 }

@@ -48,24 +48,29 @@ from the host toolchain.
 
 ## The guest
 
-`program/src/main.rs` reads a postcard `GuestInput` with `sp1_zkvm::io::read_vec`, runs the three
-stages of `avm_sim_guest::run` (`decode_input`, `simulate`, `encode_output`) and commits the postcard
-`GuestOutput` whole with `sp1_zkvm::io::commit_slice`. SP1 hashes the committed bytes with SHA-256
-inside the guest, in software. A guest error panics, so the program exits with a non-zero code and
+`program/src/main.rs` reads a postcard `GuestInput` with `sp1_zkvm::io::read_vec`, decodes it and
+simulates the transaction (`decode_input`, `simulate`), then commits a summary of the output with
+`sp1_zkvm::io::commit_slice`. The summary (`avm_sim_guest::summarize_output`, 88 bytes) holds the
+revert code, the gas used, the side-effect counts and a fingerprint of the end state and side
+effects. It replaces the whole postcard `GuestOutput` (about 157 KB), whose encoding and hashing
+cost a fixed 12 M cycles that would hide everything else in the measurements. With the
+`full-output` feature the guest commits the whole output, as `avm_sim_guest::run` returns it. SP1
+hashes the committed bytes with SHA-256 inside the guest, in software. A guest error panics, so the program exits with a non-zero code and
 no valid proof exists; a reverted transaction is a successful run whose output says so. There are
 no precompiles and no `[patch]` entries: all cryptography is plain Rust.
 
-The guest prints `cycle-tracker-report-start/end` lines around each stage and around the commit.
+The guest prints `cycle-tracker-report-start/end` lines around each stage (`decode`, `simulate`,
+and `encode` with `full-output`) and around the commit.
 The host reports the cycles of each stage when it is built with `sp1-sdk`'s `profiling` feature.
 
 ## The host tool
 
 ```bash
-../scripts/sp1.sh build [--bump] [--no-profiling]
+../scripts/sp1.sh build [--bump] [--full-output] [--no-profiling]
 ../scripts/sp1.sh check
-../scripts/sp1.sh execute --avm-inputs <file> [--bump]
-../scripts/sp1.sh corpus <dir> [-o results.csv] [--bump]
-../scripts/sp1.sh prove --avm-inputs <file> [--mode core|compressed] [--shard-log2 <n>] [--cpus 32|64] [--max-memory-gb <n>]
+../scripts/sp1.sh execute --avm-inputs <file> [--bump] [--full-output]
+../scripts/sp1.sh corpus <dir> [-o results.csv] [--bump] [--full-output]
+../scripts/sp1.sh prove --avm-inputs <file> [--mode core|compressed] [--full-output] [--shard-log2 <n>] [--cpus 32|64] [--max-memory-gb <n>]
 ../scripts/sp1.sh vkey
 ```
 
@@ -74,15 +79,16 @@ Every command that takes an input accepts `--avm-inputs` (msgpack `AvmProvingInp
 
 - `execute` runs the guest in SP1's executor without proving, prints the cycle count with its
   breakdown by stage, cycles per AVM instruction and per L2 gas, the precompile calls and SP1's gas
-  estimate, and compares the committed public values with the native guest's output byte for byte.
-  It fails on a difference or a non-zero exit code.
+  estimate, and compares the committed public values byte for byte with those of the same guest run
+  natively: the summary, or the whole output with `--full-output`. It fails on a difference or a
+  non-zero exit code.
 - `corpus` does the same for every `*.bin` of a directory (except `*.cpp_result.bin`), writes one
   CSV row per input and a summary, and continues past failures.
 - `prove` sets up the keys, proves (`core`: one proof per shard; `compressed`: one recursive proof),
-  verifies, and compares the proof's public values with the native output. `sp1.sh` runs it under
+  verifies, and compares the proof's public values with the native guest's. `sp1.sh` runs it under
   `taskset`, on 32 CPUs by default (0-15,96-111: 16 cores with both threads, one NUMA node;
   `--cpus 64` is 0-31,96-127), with shards of about 2^21 cycles (`--shard-log2`, see below), and
-  kills the prover once its resident memory exceeds `--max-memory-gb` (default 100). It prints the
+  kills the prover once its resident memory exceeds `--max-memory-gb` (default 50). It prints the
   sharding settings, the load average before the run and the wall time and peak memory after it.
   `SP1_PROVER=mock` checks the plumbing without proving.
 - `vkey` prints the verification key hash of the embedded guest.
@@ -93,8 +99,8 @@ Every command that takes an input accepts `--avm-inputs` (msgpack `AvmProvingInp
   is expected); then executes the committed `minimal_tx` fixture.
 
 `--bump` builds the guest with SP1's bump allocator (never frees) instead of its default TLSF heap.
-`build.rs` copies the guest's ELF into the host build's `OUT_DIR`, which cargo keeps per feature
-set, so each variant embeds its own guest.
+`--full-output` builds it with its `full-output` feature. `build.rs` copies the guest's ELF into the
+host build's `OUT_DIR`, which cargo keeps per feature set, so each variant embeds its own guest.
 
 **The default heap is the chosen variant.** On the 64 corpus inputs the bump allocator saves 0.5%
 of the cycles (0.9% of the simulation's; at most 6.8% on one input) while SP1's gas estimate is
@@ -126,20 +132,21 @@ shards of about 7.4 M cycles. `sp1.sh prove --shard-log2 n` (default 21) sets
 `ELEMENT_THRESHOLD = 48 * 2^n`, `HEIGHT_THRESHOLD = 2^n` and `SHARD_SIZE = 2^n`, unless they are
 set in the environment: shards of about 1.8 M to 2.4 M cycles at the default. Smaller shards cost
 little proving time on CPU (each shard uses every CPU), but a core proof has one proof per shard.
-With these defaults `minimal_tx` proves in 136 s with a peak of 32 GB at 32 CPUs, against 143 s and
+With these defaults and the full output, `minimal_tx` proves in 136 s with a peak of 32 GB at 32 CPUs, against 143 s and
 49 GB with SP1's own sharding.
 
 ### CSV columns of `corpus`
 
 | Column | Meaning |
 |---|---|
-| `guest_input_bytes`, `guest_output_bytes` | Sizes of the postcard input and output |
+| `guest_input_bytes` | Size of the postcard input |
+| `public_values_bytes` | Size of the committed public values: 88 for the summary, the postcard output's size with `--full-output` |
 | `revert_code` | 0 ok, 1 app logic reverted, 2 teardown reverted, 3 both |
 | `avm_instructions` | AVM instructions executed (native run of the simulator) |
 | `l2_gas_used` | Public L2 gas used: setup, app logic and teardown, as used rather than billed |
 | `cycles` | RISC-V instructions executed in SP1 |
 | `cycles_per_avm_instruction`, `cycles_per_l2_gas` | `cycles` divided by the two above |
-| `cycles_decode`, `cycles_simulate`, `cycles_encode`, `cycles_commit` | Per stage (empty without `profiling`) |
+| `cycles_decode`, `cycles_simulate`, `cycles_encode`, `cycles_commit` | Per stage (empty without `profiling`; `cycles_encode` only with `--full-output`) |
 | `precompile_calls` | SP1 6.10 counts only syscalls with their own chip, so this is the number of precompile calls; it must be 0 |
 | `sp1_gas` | SP1's gas estimate for proving |
 | `execute_ms` | Wall time of the SP1 execution |

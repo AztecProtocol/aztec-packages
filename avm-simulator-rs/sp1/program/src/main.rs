@@ -1,7 +1,8 @@
-//! The AVM simulator's generic guest as an SP1 program. It reads a postcard `GuestInput` and
-//! commits the postcard `GuestOutput` as the public values. A guest error panics, so the program
-//! exits with a non-zero code and no valid proof of it exists; a transaction revert is not an
-//! error, the output's revert code reports it.
+//! The AVM simulator's generic guest as an SP1 program. It reads a postcard `GuestInput`,
+//! simulates the transaction and commits a summary of the result (`avm_sim_guest::summarize_output`)
+//! as the public values; with the `full-output` feature it commits the whole postcard
+//! `GuestOutput` instead. A guest error panics, so the program exits with a non-zero code and no
+//! valid proof of it exists; a transaction revert is not an error, the revert code reports it.
 //!
 //! **Unconstrained**: the simulation trusts its hints (see `avm-sim-guest`).
 //!
@@ -27,11 +28,21 @@ pub fn main() {
     let output = check(avm_sim_guest::simulate(&input));
     println!("cycle-tracker-report-end: simulate");
 
-    println!("cycle-tracker-report-start: encode");
-    let output = check(avm_sim_guest::encode_output(&output));
-    println!("cycle-tracker-report-end: encode");
+    #[cfg(feature = "full-output")]
+    {
+        println!("cycle-tracker-report-start: encode");
+        let output = check(avm_sim_guest::encode_output(&output));
+        println!("cycle-tracker-report-end: encode");
 
-    println!("cycle-tracker-report-start: commit");
-    sp1_zkvm::io::commit_slice(&output);
-    println!("cycle-tracker-report-end: commit");
+        println!("cycle-tracker-report-start: commit");
+        sp1_zkvm::io::commit_slice(&output);
+        println!("cycle-tracker-report-end: commit");
+    }
+
+    #[cfg(not(feature = "full-output"))]
+    {
+        println!("cycle-tracker-report-start: commit");
+        sp1_zkvm::io::commit_slice(&avm_sim_guest::summarize_output(&output));
+        println!("cycle-tracker-report-end: commit");
+    }
 }

@@ -1,17 +1,20 @@
-//! Builds the guest in ../program, with SP1's bump allocator when the `bump` feature is on, and
-//! copies its ELF to OUT_DIR for `src/main.rs` to embed. Cargo keeps one OUT_DIR per feature set,
-//! while the `SP1_ELF_*` path that `include_elf!` uses is in the guest's target directory, which
-//! both variants share: a build of one variant could otherwise embed the other's ELF.
+//! Builds the guest in ../program with the guest features matching this build's (`bump`,
+//! `full-output`), and copies its ELF to OUT_DIR for `src/main.rs` to embed. Cargo keeps one
+//! OUT_DIR per feature set, while the `SP1_ELF_*` path that `include_elf!` uses is in the guest's
+//! target directory, which all variants share: a build of one variant could otherwise embed
+//! another's ELF.
 
 use std::path::PathBuf;
 
 const PROGRAM_DIR: &str = "../program";
 
 fn main() {
-    let features = match std::env::var_os("CARGO_FEATURE_BUMP") {
-        Some(_) => vec!["bump".to_string()],
-        None => Vec::new(),
-    };
+    let features: Vec<String> =
+        [("CARGO_FEATURE_BUMP", "bump"), ("CARGO_FEATURE_FULL_OUTPUT", "full-output")]
+            .into_iter()
+            .filter(|(var, _)| std::env::var_os(var).is_some())
+            .map(|(_, feature)| feature.to_string())
+            .collect();
     let args = sp1_build::BuildArgs { features, locked: true, ..Default::default() };
     sp1_build::build_program_with_args(PROGRAM_DIR, args.clone());
 

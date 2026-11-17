@@ -29,6 +29,9 @@ cargo_metadata = "0.18.1"
 default = ["profiling"]
 # Builds the guest with SP1's bump allocator, which never frees, instead of its default heap.
 bump = []
+# Builds the guest with its `full-output` feature: it commits the whole postcard GuestOutput, and
+# the host compares it with the native output, instead of the summary.
+full-output = []
 # Fills the per-stage cycle counts from the guest's cycle-tracker lines. It also makes the SP1
 # executor use its portable backend instead of the native x86_64 one, which is slower.
 profiling = ["sp1-sdk/profiling"]

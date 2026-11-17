@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # Builds and runs the AVM simulator guest in SP1 (see sp1/README.md).
 #
-#   sp1.sh build [--bump] [--no-profiling]
+#   sp1.sh build [--bump] [--full-output] [--no-profiling]
 #   sp1.sh check
-#   sp1.sh execute (--avm-inputs <file> | --guest-input <file>) [--bump] [--no-profiling]
-#   sp1.sh corpus <dir> [-o results.csv] [--bump] [--no-profiling]
+#   sp1.sh execute (--avm-inputs <file> | --guest-input <file>) [--bump] [--full-output]
+#                  [--no-profiling]
+#   sp1.sh corpus <dir> [-o results.csv] [--bump] [--full-output] [--no-profiling]
 #   sp1.sh prove (--avm-inputs <file> | --guest-input <file>) [--mode core|compressed]
-#                [-o proof.bin] [--bump] [--shard-log2 <n>] [--cpus 32|64 | --cpu-list <list>]
-#                [--max-memory-gb <n>]
-#   sp1.sh vkey [--bump]
+#                [-o proof.bin] [--bump] [--full-output] [--shard-log2 <n>]
+#                [--cpus 32|64 | --cpu-list <list>] [--max-memory-gb <n>]
+#   sp1.sh vkey [--bump] [--full-output]
 #
 # check runs cargo fmt and clippy in both SP1 workspaces (the main workspace excludes them), checks
 # that the guest resolves the same versions as the main workspace for every package of
@@ -17,6 +18,10 @@
 #
 # --bump builds the guest with SP1's bump allocator instead of its default heap.
 #
+# The guest commits a short summary of its output by default; --full-output makes it commit the
+# whole output (about 157 KB, 12 M cycles of encoding and hashing), compared byte for byte with the
+# native output.
+#
 # The host tool is built with sp1-sdk's `profiling` feature by default, which fills the per-stage
 # cycle counts but runs SP1's executor about 25% slower. --no-profiling builds it without, in a
 # separate target directory; prove always uses that build.
@@ -24,7 +29,7 @@
 # prove runs under `taskset`: --cpus 32 (the default) is 0-15,96-111 (16 cores with both threads,
 # NUMA node 0), --cpus 64 is 0-31,96-127 (32 cores with both threads), --cpu-list any other set;
 # see sp1/README.md. The prover is killed as soon as its resident memory exceeds --max-memory-gb GB
-# (10^9 bytes, default 100), checked every 2 seconds. SP1_PROVER selects the prover (cpu by default;
+# (10^9 bytes, default 50), checked every 2 seconds. SP1_PROVER selects the prover (cpu by default;
 # mock checks the plumbing without proving).
 #
 # Proving memory grows with the size of the shards in flight (about 6.5 GiB for the prover plus up
@@ -58,14 +63,16 @@ cmd=$1
 shift
 
 bump=0
+full_output=0
 profiling=1
 cpu_list=0-15,96-111
-max_memory_gb=100
+max_memory_gb=50
 shard_log2=21
 args=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --bump) bump=1 ;;
+    --full-output) full_output=1 ;;
     --no-profiling) profiling=0 ;;
     --cpus)
       case "${2:-}" in
@@ -102,7 +109,10 @@ if [ "$profiling" -eq 0 ]; then
   target_dir=$target_dir/no-profiling
   cargo_args+=(--no-default-features --target-dir "$target_dir")
 fi
-[ "$bump" -eq 0 ] || cargo_args+=(--features bump)
+features=()
+[ "$bump" -eq 0 ] || features+=(bump)
+[ "$full_output" -eq 0 ] || features+=(full-output)
+[ ${#features[@]} -eq 0 ] || cargo_args+=(--features "$(IFS=,; echo "${features[*]}")")
 tool=$target_dir/release/avm-sim-sp1
 
 function build {
