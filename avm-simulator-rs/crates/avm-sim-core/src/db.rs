@@ -4,14 +4,12 @@
 //! a hinted backend can answer them. A live backend, or a wrapper that checks every answer against
 //! the tree roots, implements the same traits.
 
-use alloc::vec::Vec;
-
 use avm_sim_crypto::Fr;
 
 use crate::errors::DbError;
 use crate::types::{
     AztecAddress, ContractClass, ContractClassId, ContractDeploymentData, ContractInstance,
-    GetLowIndexedLeafResponse, IndexedLeaf, LeafUpdateWitnessData, MerkleTreeId,
+    EncodedFields, GetLowIndexedLeafResponse, IndexedLeaf, LeafUpdateWitnessData, MerkleTreeId,
     NullifierLeafValue, PublicDataLeafValue, TreeSnapshots,
 };
 
@@ -44,7 +42,11 @@ pub struct SequentialInsertionResult<L> {
 /// The world-state trees: note hashes, nullifiers, public data, L1-to-L2 messages.
 pub trait LowLevelMerkleDb {
     fn get_tree_roots(&self) -> TreeSnapshots;
-    fn get_sibling_path(&self, tree: MerkleTreeId, leaf_index: u64) -> Result<Vec<Fr>, DbError>;
+    fn get_sibling_path(
+        &self,
+        tree: MerkleTreeId,
+        leaf_index: u64,
+    ) -> Result<EncodedFields, DbError>;
     /// The leaf with the largest key not above `value`, and whether its key equals `value`.
     fn get_low_indexed_leaf(
         &self,
@@ -111,7 +113,11 @@ impl<T: LowLevelMerkleDb + ?Sized> LowLevelMerkleDb for &mut T {
     fn get_tree_roots(&self) -> TreeSnapshots {
         (**self).get_tree_roots()
     }
-    fn get_sibling_path(&self, tree: MerkleTreeId, leaf_index: u64) -> Result<Vec<Fr>, DbError> {
+    fn get_sibling_path(
+        &self,
+        tree: MerkleTreeId,
+        leaf_index: u64,
+    ) -> Result<EncodedFields, DbError> {
         (**self).get_sibling_path(tree, leaf_index)
     }
     fn get_low_indexed_leaf(

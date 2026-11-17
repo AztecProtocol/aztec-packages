@@ -29,7 +29,7 @@ use serde::{Deserialize, Serialize};
 pub use avm_sim_core::crypto::advice;
 
 /// The version of the [`GuestInput`] encoding this guest accepts.
-pub const FORMAT_VERSION: u32 = 2;
+pub const FORMAT_VERSION: u32 = 3;
 
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct GuestInput {

@@ -498,6 +498,7 @@ mod tests {
     use alloc::vec;
 
     use avm_sim_core::Fr;
+    use avm_sim_core::types::EncodedFields;
     use serde::{Deserialize, Serialize};
 
     use super::*;
@@ -582,6 +583,7 @@ mod tests {
         assert_eq!(decode::<Shape>(&[4, 0, 0, 0]), Err(Error::Invalid));
         let modulus: Vec<u8> = Fr::MODULUS_LIMBS.iter().flat_map(|l| l.to_le_bytes()).collect();
         assert_eq!(decode::<Fr>(&modulus), Err(Error::Invalid));
+        assert_eq!(decode::<EncodedFields>(&[3, 0, 0, 0, 1, 2, 3]), Err(Error::Invalid));
         assert_eq!(encode(&1.5f64), Err(Error::Unsupported));
     }
 }

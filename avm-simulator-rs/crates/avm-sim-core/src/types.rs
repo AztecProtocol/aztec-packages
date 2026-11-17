@@ -350,13 +350,13 @@ mod byte_string {
 #[derive(Clone, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
 pub struct ContractClassLog {
     pub contract_address: AztecAddress,
-    pub fields: Vec<Fr>,
+    pub fields: EncodedFields,
     pub emitted_length: u32,
 }
 
 #[derive(Clone, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
 pub struct PrivateLog {
-    pub fields: Vec<Fr>,
+    pub fields: EncodedFields,
     pub emitted_length: u32,
 }
 
@@ -418,11 +418,77 @@ pub struct IndexedLeaf<L> {
     pub next_key: Fr,
 }
 
+/// Field elements that the simulation does not read: hint data that later checks will bind, such
+/// as sibling paths (to the tree roots) and the logs of contracts deployed in private.
+///
+/// They keep their encoded form, each element's canonical integer as four little-endian 64-bit
+/// limbs, and an element is decoded only when read: decoding the input copies the list in one
+/// piece instead of parsing every element. Elements are not checked until they are read.
+#[derive(Clone, PartialEq, Eq, Default, Debug)]
+pub struct EncodedFields(Vec<u8>);
+
+const FR_BYTES: usize = 32;
+
+impl EncodedFields {
+    pub fn from_fields(fields: &[Fr]) -> EncodedFields {
+        let limbs = fields.iter().flat_map(|f| f.to_canonical_limbs());
+        EncodedFields(limbs.flat_map(u64::to_le_bytes).collect())
+    }
+
+    /// The number of elements.
+    pub fn len(&self) -> usize {
+        self.0.len() / FR_BYTES
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Element `i`; `None` if there is no such element or it is not below the modulus.
+    pub fn get(&self, i: usize) -> Option<Fr> {
+        let bytes = self.0.get(i.checked_mul(FR_BYTES)?..)?.get(..FR_BYTES)?;
+        let mut limbs = [0u64; 4];
+        for (limb, chunk) in limbs.iter_mut().zip(bytes.chunks_exact(8)) {
+            *limb = u64::from_le_bytes(chunk.try_into().ok()?);
+        }
+        Fr::from_canonical_limbs(limbs)
+    }
+
+    /// The elements; `None` if one is not below the modulus.
+    pub fn to_fields(&self) -> Option<Vec<Fr>> {
+        (0..self.len()).map(|i| self.get(i)).collect()
+    }
+
+    /// The encoded elements, 32 little-endian bytes each.
+    pub fn encoded(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+/// The list serializes as one byte string, its encoded elements.
+impl Serialize for EncodedFields {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_bytes(&self.0)
+    }
+}
+
+impl<'de> Deserialize<'de> for EncodedFields {
+    fn deserialize<D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<EncodedFields, D::Error> {
+        let bytes = byte_string::deserialize(deserializer)?;
+        if bytes.len() % FR_BYTES != 0 {
+            return Err(serde::de::Error::custom("not a whole number of field elements"));
+        }
+        Ok(EncodedFields(bytes))
+    }
+}
+
 #[derive(Clone, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
 pub struct LeafUpdateWitnessData<L> {
     pub leaf: IndexedLeaf<L>,
     pub index: u64,
-    pub path: Vec<Fr>,
+    pub path: EncodedFields,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
@@ -458,7 +524,7 @@ pub struct GetSiblingPathHint {
     pub hint_key: AppendOnlyTreeSnapshot,
     pub tree_id: MerkleTreeId,
     pub index: u64,
-    pub path: Vec<Fr>,
+    pub path: EncodedFields,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -601,5 +667,23 @@ mod tests {
         let flat = PublicLogs::from_logs(&logs).unwrap_or_default();
         assert_eq!(flat.length, 6);
         assert_eq!(flat.to_logs(), Some(logs));
+    }
+
+    #[test]
+    fn encoded_fields_decode_when_read() {
+        let fields = [Fr::ONE, -Fr::ONE, Fr::from_u128(u128::MAX)];
+        let path = EncodedFields::from_fields(&fields);
+        assert_eq!(path.len(), 3);
+        assert_eq!(path.get(1), Some(-Fr::ONE));
+        assert_eq!(path.get(3), None);
+        assert_eq!(path.to_fields(), Some(fields.to_vec()));
+
+        let mut modulus: Vec<u8> = Fr::MODULUS_LIMBS.iter().flat_map(|l| l.to_le_bytes()).collect();
+        let mut encoded = path.encoded().to_vec();
+        encoded.append(&mut modulus);
+        let invalid = EncodedFields(encoded);
+        assert_eq!(invalid.get(2), Some(Fr::from_u128(u128::MAX)));
+        assert_eq!(invalid.get(3), None);
+        assert_eq!(invalid.to_fields(), None);
     }
 }

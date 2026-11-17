@@ -338,7 +338,9 @@ impl<M: LowLevelMerkleDb> WorldState<M> {
 mod tests {
     use super::*;
     use crate::db::SequentialInsertionResult;
-    use crate::types::{GetLowIndexedLeafResponse, IndexedLeaf, LeafUpdateWitnessData};
+    use crate::types::{
+        EncodedFields, GetLowIndexedLeafResponse, IndexedLeaf, LeafUpdateWitnessData,
+    };
 
     /// Answers from plain sets and records nothing about tree shapes; enough to exercise the
     /// bookkeeping above it.
@@ -359,8 +361,8 @@ mod tests {
         fn get_tree_roots(&self) -> TreeSnapshots {
             TreeSnapshots::default()
         }
-        fn get_sibling_path(&self, _: MerkleTreeId, _: u64) -> Result<Vec<Fr>, DbError> {
-            Ok(Vec::new())
+        fn get_sibling_path(&self, _: MerkleTreeId, _: u64) -> Result<EncodedFields, DbError> {
+            Ok(EncodedFields::default())
         }
         fn get_low_indexed_leaf(
             &self,
