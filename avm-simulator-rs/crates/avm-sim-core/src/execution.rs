@@ -21,6 +21,7 @@ use crate::contracts::{Bytecodes, get_contract_instance};
 use crate::db::{ContractDb, LowLevelMerkleDb};
 use crate::errors::{ExecutionError, OpcodeError, SimulationError, StepError};
 use crate::gas;
+use crate::hashing::compute_leaf_slot;
 use crate::instruction::{MAX_ADDRESSES, Op};
 use crate::instruction_cache::CachedInstruction;
 use crate::memory::{Memory, MemoryAddress};
@@ -460,7 +461,8 @@ impl<'tx, C: ContractDb, M: LowLevelMerkleDb> Machine<'tx, C, M> {
                 let (value, slot) = (frame.memory.get(a0), frame.memory.get(a1));
                 check_inputs(spec, &[value, slot])?;
                 let (value, slot) = (value.to_fr(), slot.to_fr());
-                let written_before = self.world.was_storage_written(&frame.address, &slot);
+                let leaf_slot = compute_leaf_slot(&frame.address, &slot);
+                let written_before = self.world.was_leaf_slot_written(&leaf_slot);
                 charge(frame, Gas { l2_gas: 0, da_gas: u32::from(!written_before) })?;
                 if frame.is_static {
                     return halt(ExecutionError::StaticCallViolation);
@@ -470,7 +472,7 @@ impl<'tx, C: ContractDb, M: LowLevelMerkleDb> Machine<'tx, C, M> {
                 {
                     return halt(ExecutionError::SideEffectLimitReached);
                 }
-                self.world.storage_write(&frame.address, &slot, &value, false)?;
+                self.world.leaf_slot_write(&leaf_slot, &value, false)?;
                 Ok(Effect::Continue)
             }
             Op::NoteHashExists | Op::L1ToL2MsgExists => {

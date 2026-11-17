@@ -147,7 +147,17 @@ impl<M: LowLevelMerkleDb> WorldState<M> {
         value: &Fr,
         is_protocol_write: bool,
     ) -> Result<(), DbError> {
-        let leaf_slot = compute_leaf_slot(contract_address, slot);
+        self.leaf_slot_write(&compute_leaf_slot(contract_address, slot), value, is_protocol_write)
+    }
+
+    /// [`WorldState::storage_write`] to a public data leaf slot (see [`compute_leaf_slot`]).
+    pub fn leaf_slot_write(
+        &mut self,
+        leaf_slot: &Fr,
+        value: &Fr,
+        is_protocol_write: bool,
+    ) -> Result<(), DbError> {
+        let leaf_slot = *leaf_slot;
         self.db.insert_indexed_leaves_public_data_tree(&PublicDataLeafValue {
             slot: leaf_slot,
             value: *value,
@@ -167,7 +177,12 @@ impl<M: LowLevelMerkleDb> WorldState<M> {
     }
 
     pub fn was_storage_written(&self, contract_address: &AztecAddress, slot: &Fr) -> bool {
-        self.written_slots.contains(&compute_leaf_slot(contract_address, slot).key())
+        self.was_leaf_slot_written(&compute_leaf_slot(contract_address, slot))
+    }
+
+    /// [`WorldState::was_storage_written`] for a public data leaf slot.
+    pub fn was_leaf_slot_written(&self, leaf_slot: &Fr) -> bool {
+        self.written_slots.contains(&leaf_slot.key())
     }
 
     // Nullifiers.
