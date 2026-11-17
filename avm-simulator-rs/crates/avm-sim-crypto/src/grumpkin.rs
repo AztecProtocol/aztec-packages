@@ -70,7 +70,7 @@ mod tests {
 
     fn from_ark(p: ark_grumpkin::Affine) -> Point {
         match p.xy() {
-            Some((x, y)) => Point { x: Fr(x), y: Fr(y) },
+            Some((x, y)) => Point { x: Fr::from_ark(x), y: Fr::from_ark(y) },
             None => Point::INFINITY,
         }
     }

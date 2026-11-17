@@ -13,6 +13,8 @@ pub mod grumpkin;
 pub mod keccak;
 pub mod poseidon2;
 pub mod sha256;
+#[cfg(all(feature = "sp1", target_os = "zkvm"))]
+mod sp1;
 
 pub use fr::{Fr, FrKey};
 pub use grumpkin::Point;

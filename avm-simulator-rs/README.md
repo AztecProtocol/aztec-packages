@@ -15,7 +15,7 @@ work.
 
 | Crate | `std` | Contents |
 |---|---|---|
-| `avm-sim-crypto` | no | `Fr` facade over arkworks, Grumpkin, Poseidon2, Keccak-f[1600], SHA-256 compression, advice (values computed outside a zkVM proof and checked inside it) |
+| `avm-sim-crypto` | no | `Fr` (the canonical integer; multiplication through arkworks, or SP1's precompile with the `sp1` feature), Grumpkin, Poseidon2, Keccak-f[1600], SHA-256 compression, advice (values computed outside a zkVM proof and checked inside it) |
 | `avm-sim-core` | no | Types, generated constants, interpreter, transaction execution, DB traits, hinted DBs, public inputs |
 | `avm-sim-guest` | no | The guest program: postcard `GuestInput` in, postcard `GuestOutput` out |
 | `avm-sim-guest-riscv` | no | Bare-metal RISC-V shim around the guest (build-only, see its README) |

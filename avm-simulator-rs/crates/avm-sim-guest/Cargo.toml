@@ -11,5 +11,9 @@ avm-sim-core.workspace = true
 postcard.workspace = true
 serde.workspace = true
 
+[features]
+# Use SP1's precompiles in SP1 guests (see avm-sim-crypto).
+sp1 = ["avm-sim-core/sp1"]
+
 [lints]
 workspace = true

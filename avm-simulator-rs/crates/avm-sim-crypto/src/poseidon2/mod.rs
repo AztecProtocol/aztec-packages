@@ -2,33 +2,70 @@
 
 mod params;
 
-use ark_ff::{AdditiveGroup, Field};
-
 use crate::Fr;
-
-type F = ark_bn254::Fr;
+use element::{Element, element};
 
 const T: usize = 4;
 const RATE: usize = 3;
 const ROUNDS_F: usize = 8;
 const ROUNDS_P: usize = 56;
 
-const fn to_field(limbs: [u64; 4]) -> F {
-    Fr::from_canonical_limbs_const(limbs).0
+/// The permutation computes in whichever form multiplies fastest. In software that is arkworks'
+/// Montgomery form, since multiplying two [`Fr`] takes two Montgomery multiplications; the
+/// conversions at either end cost a few multiplications against the permutation's ~490.
+#[cfg(not(all(feature = "sp1", target_os = "zkvm")))]
+mod element {
+    use crate::Fr;
+
+    pub(super) type Element = ark_bn254::Fr;
+
+    pub(super) const fn element(limbs: [u64; 4]) -> Element {
+        ark_ff::Fp::new(ark_ff::BigInt(limbs))
+    }
+
+    pub(super) fn from_fr(v: Fr) -> Element {
+        v.to_ark()
+    }
+
+    pub(super) fn to_fr(v: Element) -> Fr {
+        Fr::from_ark(v)
+    }
 }
 
-const fn to_field_row(row: [[u64; 4]; 4]) -> [F; 4] {
-    [to_field(row[0]), to_field(row[1]), to_field(row[2]), to_field(row[3])]
+/// With SP1's precompile, [`Fr`] itself multiplies fastest.
+#[cfg(all(feature = "sp1", target_os = "zkvm"))]
+mod element {
+    use crate::Fr;
+
+    pub(super) type Element = Fr;
+
+    pub(super) const fn element(limbs: [u64; 4]) -> Element {
+        Fr::from_canonical_limbs_const(limbs)
+    }
+
+    pub(super) fn from_fr(v: Fr) -> Element {
+        v
+    }
+
+    pub(super) fn to_fr(v: Element) -> Fr {
+        v
+    }
 }
 
-const INTERNAL_DIAGONAL_MINUS_ONE: [F; T] =
-    to_field_row(params::INTERNAL_MATRIX_DIAGONAL_MINUS_ONE);
+#[cfg(not(all(feature = "sp1", target_os = "zkvm")))]
+use ark_ff::{AdditiveGroup as _, Field as _};
 
-const ROUND_CONSTANTS: [[F; T]; ROUNDS_F + ROUNDS_P] = {
-    let mut out = [[F::new(ark_ff::BigInt::new([0; 4])); T]; ROUNDS_F + ROUNDS_P];
+const fn row(limbs: [[u64; 4]; T]) -> [Element; T] {
+    [element(limbs[0]), element(limbs[1]), element(limbs[2]), element(limbs[3])]
+}
+
+const INTERNAL_DIAGONAL_MINUS_ONE: [Element; T] = row(params::INTERNAL_MATRIX_DIAGONAL_MINUS_ONE);
+
+const ROUND_CONSTANTS: [[Element; T]; ROUNDS_F + ROUNDS_P] = {
+    let mut out = [[element([0; 4]); T]; ROUNDS_F + ROUNDS_P];
     let mut i = 0;
     while i < ROUNDS_F + ROUNDS_P {
-        out[i] = to_field_row(params::ROUND_CONSTANTS[i]);
+        out[i] = row(params::ROUND_CONSTANTS[i]);
         i += 1;
     }
     out
@@ -36,7 +73,7 @@ const ROUND_CONSTANTS: [[F; T]; ROUNDS_F + ROUNDS_P] = {
 
 /// Multiplication by the external MDS matrix
 /// `[[5, 7, 1, 3], [4, 6, 1, 1], [1, 3, 5, 7], [1, 1, 4, 6]]`.
-fn external_linear_layer(s: &mut [F; T]) {
+fn external_linear_layer(s: &mut [Element; T]) {
     let t0 = s[0] + s[1];
     let t1 = s[2] + s[3];
     let t2 = s[1].double() + t1;
@@ -48,66 +85,68 @@ fn external_linear_layer(s: &mut [F; T]) {
     *s = [t6, t5, t7, t4];
 }
 
-fn internal_linear_layer(s: &mut [F; T]) {
+fn internal_linear_layer(s: &mut [Element; T]) {
     let sum = s[0] + s[1] + s[2] + s[3];
     for (x, d) in s.iter_mut().zip(INTERNAL_DIAGONAL_MINUS_ONE.iter()) {
-        *x = *x * d + sum;
+        *x = *x * *d + sum;
     }
 }
 
-fn sbox(x: &mut F) {
+fn sbox(x: &mut Element) {
     let x2 = x.square();
     *x *= x2.square();
 }
 
-fn full_round(s: &mut [F; T], rc: &[F; T]) {
+fn full_round(s: &mut [Element; T], rc: &[Element; T]) {
     for (x, c) in s.iter_mut().zip(rc.iter()) {
-        *x += c;
+        *x += *c;
         sbox(x);
     }
     external_linear_layer(s);
 }
 
-fn permute(s: &mut [F; T]) {
-    external_linear_layer(s);
+fn permute(state: &mut [Fr; T]) {
+    let mut s = state.map(element::from_fr);
+    external_linear_layer(&mut s);
     let (first, rest) = ROUND_CONSTANTS.split_at(ROUNDS_F / 2);
     let (partial, last) = rest.split_at(ROUNDS_P);
     for rc in first {
-        full_round(s, rc);
+        full_round(&mut s, rc);
     }
     for rc in partial {
         s[0] += rc[0];
         sbox(&mut s[0]);
-        internal_linear_layer(s);
+        internal_linear_layer(&mut s);
     }
     for rc in last {
-        full_round(s, rc);
+        full_round(&mut s, rc);
     }
+    *state = s.map(element::to_fr);
 }
 
 /// The Poseidon2 permutation.
 pub fn permutation(input: [Fr; 4]) -> [Fr; 4] {
-    let mut s = input.map(|x| x.0);
+    let mut s = input;
     permute(&mut s);
-    s.map(Fr)
+    s
 }
 
 /// The Poseidon2 sponge hash: rate 3, capacity 1, with the input length (shifted left by 64 bits)
 /// as the capacity IV. A partial final block is zero-padded.
 pub fn hash(input: &[Fr]) -> Fr {
-    let mut state = [F::from(0u64); T];
-    state[RATE] = F::from((input.len() as u128) << 64);
+    let mut state = [Fr::ZERO; T];
+    state[RATE] = Fr::from_u128((input.len() as u128) << 64);
     let mut chunks = input.chunks(RATE).peekable();
     if chunks.peek().is_none() {
         permute(&mut state);
     }
     for chunk in chunks {
         for (s, x) in state.iter_mut().zip(chunk.iter()) {
-            *s += x.0;
+            *s += *x;
         }
         permute(&mut state);
     }
-    Fr(state[0])
+    state[0]
 }
 
 #[cfg(test)]

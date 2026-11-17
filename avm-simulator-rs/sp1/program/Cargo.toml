@@ -10,7 +10,7 @@ publish = false
 
 [dependencies]
 sp1-zkvm = "=6.10.0"
-avm-sim-guest = { path = "../../crates/avm-sim-guest" }
+avm-sim-guest = { path = "../../crates/avm-sim-guest", features = ["sp1"] }
 
 [features]
 bump = ["sp1-zkvm/bump"]

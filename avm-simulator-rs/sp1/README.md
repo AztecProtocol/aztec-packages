@@ -57,7 +57,12 @@ cost a fixed 12 M cycles that would hide everything else in the measurements. Wi
 `full-output` feature the guest commits the whole output, as `avm_sim_guest::run` returns it. SP1
 hashes the committed bytes with SHA-256 inside the guest, in software. A guest error panics, so the program exits with a non-zero code and
 no valid proof exists; a reverted transaction is a successful run whose output says so. There are
-no precompiles and no `[patch]` entries: all cryptography is plain Rust.
+no `[patch]` entries.
+
+**Precompiles.** The program enables `avm-sim-guest`'s `sp1` feature, under which field
+multiplication uses SP1's `UINT256_MUL` precompile (`x * y mod p` in one call, about 38 cycles with
+the copies of its operands, against about 270 for a software multiplication). `Fr` holds its
+canonical integer, which the precompile multiplies directly. All other cryptography is plain Rust.
 
 **Advice.** Field inverses (Grumpkin point addition in `ECADD`, and `FDIV`) are cheaper to check
 than to compute: one multiplication against tens of thousands of cycles. The simulator obtains
@@ -154,7 +159,7 @@ With these defaults and the full output, `minimal_tx` proves in 136 s with a pea
 | `cycles` | RISC-V instructions executed in SP1 |
 | `cycles_per_avm_instruction`, `cycles_per_l2_gas` | `cycles` divided by the two above |
 | `cycles_decode`, `cycles_simulate`, `cycles_encode`, `cycles_commit` | Per stage (empty without `profiling`; `cycles_encode` only with `--full-output`) |
-| `precompile_calls` | SP1 6.10 counts only syscalls with their own chip, so this is the number of precompile calls; it must be 0 |
+| `precompile_calls` | SP1 6.10 counts only syscalls with their own chip, so this is the number of precompile calls (`UINT256_MUL`, one per field multiplication) |
 | `sp1_gas` | SP1's gas estimate for proving |
 | `execute_ms` | Wall time of the SP1 execution |
 

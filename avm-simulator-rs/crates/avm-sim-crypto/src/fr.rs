@@ -3,16 +3,21 @@
 use core::fmt;
 use core::ops::{Add, AddAssign, Mul, MulAssign, Neg, Sub, SubAssign};
 
-use ark_ff::{BigInt, BigInteger, Field, PrimeField, Zero};
+use ark_ff::{BigInt, BigInteger, Field, MontConfig, PrimeField};
 
 use crate::advice::{Advice, Advisor};
 
 /// An element of the BN254 scalar field (the AVM's native field, `FF` in C++).
 ///
+/// It holds its integer, which is below the modulus, as four little-endian 64-bit limbs, so that
+/// converting to and from bytes or integers costs nothing. Multiplication is [`mul_mod`]: SP1's
+/// 256-bit modular multiplication precompile in SP1 guests built with the `sp1` feature, and
+/// arkworks' Montgomery multiplication everywhere else.
+///
 /// `Fr` intentionally does not implement `Ord`: use [`Fr::lt`], [`Fr::gt`] or [`FrKey`] for numeric
 /// comparisons and ordered collections.
 #[derive(Clone, Copy, PartialEq, Eq, Default, Hash)]
-pub struct Fr(pub(crate) ark_bn254::Fr);
+pub struct Fr([u64; 4]);
 
 /// The canonical integer of an [`Fr`], as four 64-bit limbs, most significant first.
 ///
@@ -21,31 +26,34 @@ pub struct Fr(pub(crate) ark_bn254::Fr);
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Debug)]
 pub struct FrKey(pub [u64; 4]);
 
+type ArkFr = ark_bn254::Fr;
+
 impl Fr {
-    pub const ZERO: Fr = Fr::from_canonical_limbs_const([0, 0, 0, 0]);
-    pub const ONE: Fr = Fr::from_canonical_limbs_const([1, 0, 0, 0]);
+    pub const ZERO: Fr = Fr([0, 0, 0, 0]);
+    pub const ONE: Fr = Fr([1, 0, 0, 0]);
 
     /// The field modulus `p` as little-endian 64-bit limbs.
-    pub const MODULUS_LIMBS: [u64; 4] = <ark_bn254::FrConfig as ark_ff::MontConfig<4>>::MODULUS.0;
+    pub const MODULUS_LIMBS: [u64; 4] = <ark_bn254::FrConfig as MontConfig<4>>::MODULUS.0;
 
-    /// Builds a field element from little-endian 64-bit limbs of a value known to be below the
-    /// modulus. Intended for constants.
+    /// Builds a field element from little-endian 64-bit limbs of a value below the modulus.
+    /// Intended for constants: a value not below the modulus fails the build.
     pub const fn from_canonical_limbs_const(limbs: [u64; 4]) -> Fr {
-        Fr(ark_ff::Fp::new(BigInt::new(limbs)))
+        assert!(below_modulus(&limbs), "not below the modulus");
+        Fr(limbs)
     }
 
     /// Builds a field element from little-endian 64-bit limbs; `None` if the value is not below the
     /// modulus.
     pub fn from_canonical_limbs(limbs: [u64; 4]) -> Option<Fr> {
-        ark_bn254::Fr::from_bigint(BigInt::new(limbs)).map(Fr)
+        below_modulus(&limbs).then_some(Fr(limbs))
     }
 
     pub fn from_u64(v: u64) -> Fr {
-        Fr(ark_bn254::Fr::from(v))
+        Fr([v, 0, 0, 0])
     }
 
     pub fn from_u128(v: u128) -> Fr {
-        Fr(ark_bn254::Fr::from(v))
+        Fr([v as u64, (v >> 64) as u64, 0, 0])
     }
 
     pub fn from_bool(v: bool) -> Fr {
@@ -59,13 +67,12 @@ impl Fr {
 
     /// Parses big-endian bytes, reducing modulo `p`.
     pub fn from_be_bytes_reduce(bytes: &[u8]) -> Fr {
-        Fr(ark_bn254::Fr::from_be_bytes_mod_order(bytes))
+        Fr::from_ark(ArkFr::from_be_bytes_mod_order(bytes))
     }
 
     pub fn to_be_bytes(&self) -> [u8; 32] {
         let mut out = [0u8; 32];
-        let limbs = self.to_canonical_limbs();
-        for (chunk, limb) in out.chunks_exact_mut(8).zip(limbs.iter().rev()) {
+        for (chunk, limb) in out.chunks_exact_mut(8).zip(self.0.iter().rev()) {
             chunk.copy_from_slice(&limb.to_be_bytes());
         }
         out
@@ -73,11 +80,11 @@ impl Fr {
 
     /// The canonical integer as little-endian 64-bit limbs.
     pub fn to_canonical_limbs(&self) -> [u64; 4] {
-        self.0.into_bigint().0
+        self.0
     }
 
     pub fn key(&self) -> FrKey {
-        let [l0, l1, l2, l3] = self.to_canonical_limbs();
+        let [l0, l1, l2, l3] = self.0;
         FrKey([l3, l2, l1, l0])
     }
 
@@ -89,13 +96,13 @@ impl Fr {
 
     /// The low 128 bits of the canonical integer.
     pub fn low_u128(&self) -> u128 {
-        let [l0, l1, _, _] = self.to_canonical_limbs();
+        let [l0, l1, _, _] = self.0;
         (u128::from(l1) << 64) | u128::from(l0)
     }
 
     /// The low 64 bits of the canonical integer.
     pub fn low_u64(&self) -> u64 {
-        self.to_canonical_limbs()[0]
+        self.0[0]
     }
 
     /// The low 32 bits of the canonical integer.
@@ -120,13 +127,13 @@ impl Fr {
 
     /// The canonical integer if it fits in 128 bits.
     pub fn to_u128(&self) -> Option<u128> {
-        let [_, _, l2, l3] = self.to_canonical_limbs();
+        let [_, _, l2, l3] = self.0;
         (l2 == 0 && l3 == 0).then(|| self.low_u128())
     }
 
     /// The canonical integer if it fits in 64 bits.
     pub fn to_u64(&self) -> Option<u64> {
-        let [l0, l1, l2, l3] = self.to_canonical_limbs();
+        let [l0, l1, l2, l3] = self.0;
         (l1 == 0 && l2 == 0 && l3 == 0).then_some(l0)
     }
 
@@ -137,20 +144,20 @@ impl Fr {
 
     /// Number of significant bits of the canonical integer.
     pub fn num_bits(&self) -> u32 {
-        self.0.into_bigint().num_bits()
+        BigInt(self.0).num_bits()
     }
 
     /// Bit `i` (little-endian) of the canonical integer.
     pub fn bit(&self, i: u32) -> bool {
-        self.0.into_bigint().get_bit(i as usize)
+        BigInt(self.0).get_bit(i as usize)
     }
 
     pub fn is_zero(&self) -> bool {
-        self.0.is_zero()
+        *self == Fr::ZERO
     }
 
     pub fn inverse(&self) -> Option<Fr> {
-        self.0.inverse().map(Fr)
+        self.to_ark().inverse().map(Fr::from_ark)
     }
 
     /// The inverse, computed through `advisor` and checked with one multiplication; `None` for
@@ -165,7 +172,11 @@ impl Fr {
     }
 
     pub fn square(&self) -> Fr {
-        Fr(self.0.square())
+        *self * *self
+    }
+
+    pub fn double(&self) -> Fr {
+        *self + *self
     }
 
     /// Numeric comparison of canonical integers.
@@ -177,6 +188,37 @@ impl Fr {
     pub fn gt(&self, other: &Fr) -> bool {
         self.key() > other.key()
     }
+
+    /// The arkworks element with this value.
+    pub(crate) fn to_ark(self) -> ArkFr {
+        ArkFr::from_bigint(BigInt(self.0)).unwrap_or_default()
+    }
+
+    pub(crate) fn from_ark(v: ArkFr) -> Fr {
+        Fr(v.into_bigint().0)
+    }
+
+    /// The arkworks element whose internal Montgomery representation is this integer, that is
+    /// `self / R`. Addition and subtraction give the same integers in either form, so they run on
+    /// these unchanged.
+    fn as_montgomery(self) -> ArkFr {
+        ArkFr::new_unchecked(BigInt(self.0))
+    }
+
+    fn from_montgomery(v: ArkFr) -> Fr {
+        Fr(v.0.0)
+    }
+}
+
+const fn below_modulus(limbs: &[u64; 4]) -> bool {
+    let mut i = 4;
+    while i > 0 {
+        i -= 1;
+        if limbs[i] != Fr::MODULUS_LIMBS[i] {
+            return limbs[i] < Fr::MODULUS_LIMBS[i];
+        }
+    }
+    false
 }
 
 fn be_bytes_to_le_limbs(bytes: &[u8; 32]) -> [u64; 4] {
@@ -187,6 +229,20 @@ fn be_bytes_to_le_limbs(bytes: &[u8; 32]) -> [u64; 4] {
         *limb = u64::from_be_bytes(word);
     }
     limbs
+}
+
+/// `a * b mod p` with SP1's precompile.
+#[cfg(all(feature = "sp1", target_os = "zkvm"))]
+fn mul_mod(a: Fr, b: Fr) -> Fr {
+    Fr(crate::sp1::mul_mod(&a.0, &b.0, &Fr::MODULUS_LIMBS))
+}
+
+/// `a * b mod p` in software. A Montgomery multiplication of `a` and `b` gives `a * b / R`;
+/// multiplying that by `R^2` the same way gives `a * b`.
+#[cfg(not(all(feature = "sp1", target_os = "zkvm")))]
+fn mul_mod(a: Fr, b: Fr) -> Fr {
+    const R2: ArkFr = ArkFr::new_unchecked(<ark_bn254::FrConfig as MontConfig<4>>::R2);
+    Fr::from_montgomery(a.as_montgomery() * b.as_montgomery() * R2)
 }
 
 impl From<u64> for Fr {
@@ -213,13 +269,13 @@ impl From<bool> for Fr {
     }
 }
 
-/// The encoding is the internal (Montgomery) representation, as little-endian 64-bit limbs, so
-/// that decoding converts nothing; it rejects representations that are not below the modulus.
+/// The encoding is the canonical integer as little-endian 64-bit limbs; decoding rejects integers
+/// that are not below the modulus.
 impl Advice for Fr {
     const BYTES: usize = 32;
 
     fn encode(&self, out: &mut [u8]) {
-        for (chunk, limb) in out.chunks_exact_mut(8).zip(self.0.0.0) {
+        for (chunk, limb) in out.chunks_exact_mut(8).zip(self.0) {
             chunk.copy_from_slice(&limb.to_le_bytes());
         }
     }
@@ -232,55 +288,53 @@ impl Advice for Fr {
         for (limb, chunk) in limbs.iter_mut().zip(bytes.chunks_exact(8)) {
             *limb = u64::from_le_bytes(chunk.try_into().ok()?);
         }
-        let representation = BigInt::new(limbs);
-        (representation < <ark_bn254::FrConfig as ark_ff::MontConfig<4>>::MODULUS)
-            .then(|| Fr(ark_ff::Fp::new_unchecked(representation)))
+        Fr::from_canonical_limbs(limbs)
     }
 }
 
 impl Add for Fr {
     type Output = Fr;
     fn add(self, rhs: Fr) -> Fr {
-        Fr(self.0 + rhs.0)
+        Fr::from_montgomery(self.as_montgomery() + rhs.as_montgomery())
     }
 }
 
 impl Sub for Fr {
     type Output = Fr;
     fn sub(self, rhs: Fr) -> Fr {
-        Fr(self.0 - rhs.0)
+        Fr::from_montgomery(self.as_montgomery() - rhs.as_montgomery())
     }
 }
 
 impl Mul for Fr {
     type Output = Fr;
     fn mul(self, rhs: Fr) -> Fr {
-        Fr(self.0 * rhs.0)
+        mul_mod(self, rhs)
     }
 }
 
 impl Neg for Fr {
     type Output = Fr;
     fn neg(self) -> Fr {
-        Fr(-self.0)
+        Fr::from_montgomery(-self.as_montgomery())
     }
 }
 
 impl AddAssign for Fr {
     fn add_assign(&mut self, rhs: Fr) {
-        self.0 += rhs.0;
+        *self = *self + rhs;
     }
 }
 
 impl SubAssign for Fr {
     fn sub_assign(&mut self, rhs: Fr) {
-        self.0 -= rhs.0;
+        *self = *self - rhs;
     }
 }
 
 impl MulAssign for Fr {
     fn mul_assign(&mut self, rhs: Fr) {
-        self.0 *= rhs.0;
+        *self = *self * rhs;
     }
 }
 
@@ -369,6 +423,28 @@ mod tests {
         assert_eq!(Fr::ZERO.inverse(), None);
         let x = Fr::from_u64(7);
         assert_eq!(x * x.inverse().unwrap_or_default(), Fr::ONE);
+    }
+
+    #[test]
+    fn arithmetic_matches_arkworks() {
+        let values = [
+            Fr::ZERO,
+            Fr::ONE,
+            -Fr::ONE,
+            Fr::from_u64(u64::MAX),
+            Fr::from_u128(u128::MAX),
+            Fr::from_be_bytes_reduce(&[0xa5; 32]),
+            Fr::from_be_bytes_reduce(&[0x5a; 64]),
+        ];
+        for a in values {
+            for b in values {
+                assert_eq!(a + b, Fr::from_ark(a.to_ark() + b.to_ark()));
+                assert_eq!(a - b, Fr::from_ark(a.to_ark() - b.to_ark()));
+                assert_eq!(a * b, Fr::from_ark(a.to_ark() * b.to_ark()));
+            }
+            assert_eq!(-a, Fr::from_ark(-a.to_ark()));
+            assert_eq!(a.square(), Fr::from_ark(a.to_ark().square()));
+        }
     }
 
     #[test]

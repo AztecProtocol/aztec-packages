@@ -10,5 +10,9 @@ publish.workspace = true
 avm-sim-crypto.workspace = true
 serde.workspace = true
 
+[features]
+# See avm-sim-crypto.
+sp1 = ["avm-sim-crypto/sp1"]
+
 [lints]
 workspace = true
