@@ -5,7 +5,7 @@ use core::ops::{Add, AddAssign, Mul, MulAssign, Neg, Sub, SubAssign};
 
 use ark_ff::{BigInt, BigInteger, Field, MontConfig, PrimeField};
 
-use crate::advice::{Advice, Advisor};
+use crate::advice::{Advice, Advisor, Request};
 
 /// An element of the BN254 scalar field (the AVM's native field, `FF` in C++).
 ///
@@ -184,7 +184,9 @@ impl Fr {
             return None;
         }
         let x = *self;
-        Some(crate::advice!(advisor, compute: x.inverse().unwrap_or(Fr::ZERO),
+        Some(crate::advice!(advisor,
+                            request: Request::InverseMod { value: &x.0, modulus: &Fr::MODULUS_LIMBS },
+                            compute: x.inverse().unwrap_or(Fr::ZERO),
                             check: |inverse| *inverse * x == Fr::ONE))
     }
 

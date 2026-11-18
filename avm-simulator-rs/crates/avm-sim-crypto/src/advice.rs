@@ -7,22 +7,35 @@
 //! the check or does not decode stops the program: in a zkVM, no valid proof of that execution
 //! exists. The check must therefore accept only the right value.
 //!
-//! The advisor decides where the computation runs, and the program chooses the advisor:
-//! - [`InPlace`] runs it in place, for native builds and tests;
-//! - on SP1 it runs in SP1's unconstrained mode, whose execution is not proven, and the value
-//!   returns through SP1's hint stream (see the SP1 program in `sp1/program`);
-//! - on a zkVM without such a mode, a native run can record each value and the zkVM run read them
-//!   back from its input, in the same order.
+//! Each value comes with a [`Request`] that says what it is, and with the computation that
+//! produces it. The advisor decides how the value is obtained, and the program chooses the advisor:
+//! - [`InPlace`] runs the computation in place, for native builds and tests;
+//! - on SP1 the computation runs in SP1's unconstrained mode, whose execution is not proven, and
+//!   the value returns through SP1's hint stream (see the SP1 program in `sp1/program`);
+//! - ZisK cannot run arbitrary code outside the proof, but its emulator computes some values
+//!   natively when the guest asks (free calls), among them modular inverses; its advisor serves
+//!   the requests it recognizes that way (see the ZisK program in `zisk/program`).
 //!
 //! The crates of the simulator stay free of zkVM dependencies: the advisor is a trait object passed
 //! down from the program.
 
+/// What an advised value is, for advisors that compute the values they recognize with routines of
+/// their own instead of running the program's computation.
+#[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
+pub enum Request<'a> {
+    /// The inverse of `value` modulo `modulus`, both as little-endian 64-bit limbs, where `value`
+    /// is not zero modulo `modulus`. It is encoded as its four limbs, each as 8 little-endian
+    /// bytes.
+    InverseMod { value: &'a [u64; 4], modulus: &'a [u64; 4] },
+}
+
 /// Where advised values are computed.
 pub trait Advisor {
-    /// Fills `out` with the encoding of an advised value. `compute` writes the honest encoding into
-    /// its argument; the advisor may run it anywhere, or obtain the bytes some other way. The caller
-    /// checks whatever ends up in `out`.
-    fn advise(&self, out: &mut [u8], compute: &mut dyn FnMut(&mut [u8]));
+    /// Fills `out` with the encoding of the value `request` describes. `compute` writes the honest
+    /// encoding into its argument; the advisor may run it anywhere, compute the value some other
+    /// way, or obtain the bytes from elsewhere. The caller checks whatever ends up in `out`.
+    fn advise(&self, request: Request<'_>, out: &mut [u8], compute: &mut dyn FnMut(&mut [u8]));
 }
 
 /// Runs every computation in place.
@@ -30,7 +43,7 @@ pub trait Advisor {
 pub struct InPlace;
 
 impl Advisor for InPlace {
-    fn advise(&self, out: &mut [u8], compute: &mut dyn FnMut(&mut [u8])) {
+    fn advise(&self, _request: Request<'_>, out: &mut [u8], compute: &mut dyn FnMut(&mut [u8])) {
         compute(out);
     }
 }
@@ -49,8 +62,8 @@ pub trait Advice: Sized {
     fn decode(bytes: &[u8]) -> Option<Self>;
 }
 
-/// Obtains a value from `advisor`, computed by `compute` where the advisor runs it, and returns it
-/// once `check` accepts it.
+/// Obtains the value `request` describes from `advisor`, which may run `compute` to produce it, and
+/// returns it once `check` accepts it.
 ///
 /// # Panics
 ///
@@ -59,6 +72,7 @@ pub trait Advice: Sized {
 /// prover: stopping the program leaves no valid proof.
 pub fn advise<T: Advice>(
     advisor: &dyn Advisor,
+    request: Request<'_>,
     compute: impl FnOnce() -> T,
     check: impl FnOnce(&T) -> bool,
 ) -> T {
@@ -67,7 +81,7 @@ pub fn advise<T: Advice>(
         panic!("advice encodings are at most {MAX_ADVICE_BYTES} bytes")
     };
     let mut compute = Some(compute);
-    advisor.advise(out, &mut |out| {
+    advisor.advise(request, out, &mut |out| {
         if let Some(compute) = compute.take() {
             compute().encode(out);
         }
@@ -81,16 +95,20 @@ pub fn advise<T: Advice>(
 /// Obtains a value from an [`Advisor`] and returns it once a check accepts it (see [`advise`]):
 ///
 /// ```
-/// # use avm_sim_crypto::{Fr, advice, advice::InPlace};
+/// # use avm_sim_crypto::{Fr, advice, advice::{InPlace, Request}};
 /// let x = Fr::from_u64(3);
-/// let inverse = advice!(&InPlace, compute: x.inverse().unwrap_or(Fr::ZERO),
+/// let limbs = x.to_canonical_limbs();
+/// let inverse = advice!(&InPlace,
+///                       request: Request::InverseMod { value: &limbs, modulus: &Fr::MODULUS_LIMBS },
+///                       compute: x.inverse().unwrap_or(Fr::ZERO),
 ///                       check: |inverse| *inverse * x == Fr::ONE);
 /// assert_eq!(inverse * x, Fr::ONE);
 /// ```
 #[macro_export]
 macro_rules! advice {
-    ($advisor:expr, compute: $compute:expr, check: |$value:ident| $check:expr $(,)?) => {
-        $crate::advice::advise($advisor, || $compute, |$value| $check)
+    ($advisor:expr, request: $request:expr, compute: $compute:expr,
+     check: |$value:ident| $check:expr $(,)?) => {
+        $crate::advice::advise($advisor, $request, || $compute, |$value| $check)
     };
 }
 
@@ -103,7 +121,12 @@ mod tests {
     struct Fixed([u8; 32]);
 
     impl Advisor for Fixed {
-        fn advise(&self, out: &mut [u8], _compute: &mut dyn FnMut(&mut [u8])) {
+        fn advise(
+            &self,
+            _request: Request<'_>,
+            out: &mut [u8],
+            _compute: &mut dyn FnMut(&mut [u8]),
+        ) {
             out.copy_from_slice(&self.0);
         }
     }
@@ -114,10 +137,17 @@ mod tests {
         bytes
     }
 
+    /// The request for the inverse of `x`.
+    fn inverse_of(x: &[u64; 4]) -> Request<'_> {
+        Request::InverseMod { value: x, modulus: &Fr::MODULUS_LIMBS }
+    }
+
     #[test]
     fn in_place_runs_the_computation() {
         let x = Fr::from_u64(5);
-        let inverse = advice!(&InPlace, compute: x.inverse().unwrap_or(Fr::ZERO),
+        let limbs = x.to_canonical_limbs();
+        let inverse = advice!(&InPlace, request: inverse_of(&limbs),
+                              compute: x.inverse().unwrap_or(Fr::ZERO),
                               check: |inverse| *inverse * x == Fr::ONE);
         assert_eq!(inverse * x, Fr::ONE);
     }
@@ -127,7 +157,8 @@ mod tests {
         let x = Fr::from_u64(5);
         let right = x.inverse().unwrap_or(Fr::ZERO);
         let advisor = Fixed(encoding(right));
-        assert_eq!(advise(&advisor, || Fr::ZERO, |v| *v * x == Fr::ONE), right);
+        let limbs = x.to_canonical_limbs();
+        assert_eq!(advise(&advisor, inverse_of(&limbs), || Fr::ZERO, |v| *v * x == Fr::ONE), right);
     }
 
     #[test]
@@ -135,7 +166,7 @@ mod tests {
     fn a_wrong_value_is_rejected() {
         let x = Fr::from_u64(5);
         let advisor = Fixed(encoding(Fr::from_u64(2)));
-        advise(&advisor, || Fr::ZERO, |v| *v * x == Fr::ONE);
+        advise(&advisor, inverse_of(&x.to_canonical_limbs()), || Fr::ZERO, |v| *v * x == Fr::ONE);
     }
 
     #[test]
@@ -146,7 +177,7 @@ mod tests {
         for (chunk, limb) in bytes.chunks_exact_mut(8).zip(Fr::MODULUS_LIMBS) {
             chunk.copy_from_slice(&limb.to_le_bytes());
         }
-        advise(&Fixed(bytes), || Fr::ZERO, |_| true);
+        advise(&Fixed(bytes), inverse_of(&[2, 0, 0, 0]), || Fr::ZERO, |_| true);
     }
 
     #[test]
