@@ -17,6 +17,11 @@ default = ["dlmalloc"]
 # ZisK's dlmalloc heap, which frees, like SP1's default heap. Without it, ziskos's bump allocator,
 # which never frees (`zisk.sh --bump`).
 dlmalloc = ["ziskos/zisk-embedded-dlmalloc-alloc"]
+# memcpy, memmove, memset and memcmp as ordinary instructions, as in SP1, instead of ZisK's DMA
+# precompiles, each kind of which adds fixed-size segments to every proof (src/mem.rs). ZisK's
+# compiler also lowers copies to DMA instructions itself unless it builds with
+# `-C target-feature=-zisk-dma`, which `zisk.sh --no-dma` adds.
+no-dma = []
 
 [profile.release]
 lto = "fat"

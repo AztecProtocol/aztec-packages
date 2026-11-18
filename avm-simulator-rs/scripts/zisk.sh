@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Builds and runs the AVM simulator guest in ZisK (see zisk/README.md).
 #
-#   zisk.sh build [--bump]
+#   zisk.sh build [--bump] [--no-dma]
 #   zisk.sh check
-#   zisk.sh execute (--avm-inputs <file> | --guest-input <file>) [--bump]
-#   zisk.sh corpus <dir> [-o results.csv] [--bump]
-#   zisk.sh prove (--avm-inputs <file> | --guest-input <file>) [--aggregate] [--bump]
+#   zisk.sh execute (--avm-inputs <file> | --guest-input <file>) [--bump] [--no-dma]
+#   zisk.sh corpus <dir> [-o results.csv] [--bump] [--no-dma]
+#   zisk.sh prove (--avm-inputs <file> | --guest-input <file>) [--aggregate] [--bump] [--no-dma]
 #                 [--minimal-memory] [--max-witness-stored <bytes>] [--number-threads-witness <n>]
 #                 [-v...] [--cpus 32|64 | --cpu-list <list>] [--max-memory-gb <n>]
 #
@@ -15,7 +15,9 @@
 # (see prove), and the guest is rebuilt only when one of its sources is newer than its ELF.
 #
 # --bump builds the guest with ziskos's bump allocator, which never frees, instead of ZisK's
-# dlmalloc heap (the default, which frees as SP1's default heap does).
+# dlmalloc heap (the default, which frees as SP1's default heap does). --no-dma builds it with
+# memory copies, fills and comparisons as ordinary instructions, as in SP1, instead of ZisK's DMA
+# precompiles, each kind of which adds fixed-size segments to every proof.
 #
 # check runs cargo fmt on the guest, checks that it resolves the same versions as the main
 # workspace for every package of avm-sim-guest's dependency tree, and executes the committed
@@ -62,12 +64,14 @@ cmd=$1
 shift
 
 bump=0
+no_dma=0
 cpu_list=0-15,96-111
 max_memory_gb=50
 args=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --bump) bump=1 ;;
+    --no-dma) no_dma=1 ;;
     --cpus)
       case "${2:-}" in
         32) cpu_list=0-15,96-111 ;;
@@ -93,7 +97,13 @@ while [ $# -gt 0 ]; do
 done
 
 variant=default
-[ "$bump" -eq 0 ] || variant=bump
+if [ "$bump" -eq 1 ] && [ "$no_dma" -eq 1 ]; then
+  variant=bump-no-dma
+elif [ "$bump" -eq 1 ]; then
+  variant=bump
+elif [ "$no_dma" -eq 1 ]; then
+  variant=no-dma
+fi
 elf=$zisk_dir/program/target/avm-sim-zisk-program-$variant.elf
 tool=$root/target/release/avm-sim-zisk
 work_dir=$root/target/zisk-work/$variant
@@ -119,15 +129,23 @@ function guest_stale {
 
 # Builds the host tool, and the guest if it is stale, on the CPUs of the CPU list. cargo-zisk build
 # passes cargo a linker script at a new temporary path each time, so cargo rebuilds the whole guest
-# (about 3 minutes) on every call. Both variants build to the same path, so the ELF is copied to a
+# (about 3 minutes) on every call. All variants build to the same path, so the ELF is copied to a
 # name of its variant.
 function build {
-  local features=()
+  local features=() rustflags=
   [ "$bump" -eq 0 ] || features=(--no-default-features)
+  # ZisK's compiler lowers copies, fills and comparisons to DMA instructions itself (its target
+  # feature zisk-dma), and the program's no-dma feature replaces the C functions that remain.
+  if [ "$no_dma" -eq 1 ]; then
+    features+=(--features no-dma)
+    rustflags="-C target-feature=-zisk-dma"
+  fi
   export CARGO_BUILD_JOBS
   CARGO_BUILD_JOBS=$(cpu_count "$cpu_list")
   if guest_stale; then
-    (cd "$zisk_dir/program" && taskset -c "$cpu_list" cargo-zisk build --release "${features[@]}")
+    (cd "$zisk_dir/program" &&
+      CARGO_TARGET_RISCV64IMA_ZISK_ZKVM_ELF_RUSTFLAGS=$rustflags \
+        taskset -c "$cpu_list" cargo-zisk build --release "${features[@]}")
     cp "$zisk_dir/program/target/elf/riscv64ima-zisk-zkvm-elf/release/avm-sim-zisk-program" "$elf"
   fi
   (cd "$root" && taskset -c "$cpu_list" cargo build --release --locked -p avm-sim-zisk)

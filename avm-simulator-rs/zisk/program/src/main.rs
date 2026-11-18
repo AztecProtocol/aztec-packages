@@ -9,8 +9,15 @@
 //! emulator computes them natively when the guest asks, and the simulator checks them.
 //!
 //! **Unconstrained**: the simulation trusts the DB answers of its input (see `avm-sim-guest`).
+//!
+//! With the `no-dma` feature, the C memory functions run as ordinary instructions instead of ZisK's
+//! DMA precompiles (see `mem.rs`).
 #![no_main]
+#![cfg_attr(feature = "no-dma", no_builtins)]
 ziskos::entrypoint!(main);
+
+#[cfg(feature = "no-dma")]
+mod mem;
 
 use avm_sim_guest::GuestError;
 use avm_sim_guest::advice::{Advisor, Request};
