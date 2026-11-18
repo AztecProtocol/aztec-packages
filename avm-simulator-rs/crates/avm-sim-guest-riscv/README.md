@@ -10,8 +10,8 @@ exact build. `riscv64imac-unknown-none-elf` is the nearest bare-metal target of 
 toolchain and stands in for it where the SP1 toolchain is not installed, as in CI.
 `riscv32im-unknown-none-elf` is a secondary check that keeps a 32-bit zkVM possible.
 
-**The guest is unconstrained**: it trusts its hints, so a proof of its execution only shows that the
-outputs follow from whatever the hints claim.
+**The guest is unconstrained**: it trusts the DB answers of its input, so a proof of its execution
+only shows that the outputs follow from whatever those answers claim.
 
 ## Placeholder platform
 

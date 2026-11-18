@@ -15,8 +15,8 @@ use crate::db::{ContractDb, LowLevelMerkleDb, SequentialInsertionResult};
 use crate::errors::{DbError, DbQuery};
 use crate::types::{
     AppendOnlyTreeSnapshot, AztecAddress, ContractClass, ContractClassId, ContractDeploymentData,
-    ContractInstance, EncodedFields, ExecutionHints, GetLowIndexedLeafResponse, IndexedLeaf,
-    MerkleTreeId, NullifierLeafValue, PublicDataLeafValue, TreeSnapshots,
+    ContractInstance, ExecutionHints, GetLowIndexedLeafResponse, IndexedLeaf, MerkleTreeId,
+    NullifierLeafValue, PublicDataLeafValue, TreeSnapshots,
 };
 
 type SnapshotKey = (FrKey, u64);
@@ -250,11 +250,7 @@ impl LowLevelMerkleDb for HintedMerkleDb<'_> {
         self.roots
     }
 
-    fn get_sibling_path(
-        &self,
-        tree: MerkleTreeId,
-        leaf_index: u64,
-    ) -> Result<EncodedFields, DbError> {
+    fn get_sibling_path(&self, tree: MerkleTreeId, leaf_index: u64) -> Result<Vec<Fr>, DbError> {
         let key = (self.snapshot(tree)?, tree as u8, leaf_index);
         self.sibling_paths
             .get(&key)

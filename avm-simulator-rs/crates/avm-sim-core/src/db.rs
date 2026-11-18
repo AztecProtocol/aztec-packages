@@ -4,12 +4,15 @@
 //! a hinted backend can answer them. A live backend, or a wrapper that checks every answer against
 //! the tree roots, implements the same traits.
 
+use alloc::vec::Vec;
+
 use avm_sim_crypto::Fr;
+use serde::{Deserialize, Serialize};
 
 use crate::errors::DbError;
 use crate::types::{
     AztecAddress, ContractClass, ContractClassId, ContractDeploymentData, ContractInstance,
-    EncodedFields, GetLowIndexedLeafResponse, IndexedLeaf, LeafUpdateWitnessData, MerkleTreeId,
+    GetLowIndexedLeafResponse, IndexedLeaf, LeafUpdateWitnessData, MerkleTreeId,
     NullifierLeafValue, PublicDataLeafValue, TreeSnapshots,
 };
 
@@ -33,7 +36,7 @@ pub trait ContractDb {
 
 /// The result of inserting one leaf in an indexed tree: the low leaf before its update and the
 /// inserted leaf, with their sibling paths.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct SequentialInsertionResult<L> {
     pub low_leaf_witness_data: LeafUpdateWitnessData<L>,
     pub insertion_witness_data: LeafUpdateWitnessData<L>,
@@ -42,11 +45,7 @@ pub struct SequentialInsertionResult<L> {
 /// The world-state trees: note hashes, nullifiers, public data, L1-to-L2 messages.
 pub trait LowLevelMerkleDb {
     fn get_tree_roots(&self) -> TreeSnapshots;
-    fn get_sibling_path(
-        &self,
-        tree: MerkleTreeId,
-        leaf_index: u64,
-    ) -> Result<EncodedFields, DbError>;
+    fn get_sibling_path(&self, tree: MerkleTreeId, leaf_index: u64) -> Result<Vec<Fr>, DbError>;
     /// The leaf with the largest key not above `value`, and whether its key equals `value`.
     fn get_low_indexed_leaf(
         &self,
@@ -113,11 +112,7 @@ impl<T: LowLevelMerkleDb + ?Sized> LowLevelMerkleDb for &mut T {
     fn get_tree_roots(&self) -> TreeSnapshots {
         (**self).get_tree_roots()
     }
-    fn get_sibling_path(
-        &self,
-        tree: MerkleTreeId,
-        leaf_index: u64,
-    ) -> Result<EncodedFields, DbError> {
+    fn get_sibling_path(&self, tree: MerkleTreeId, leaf_index: u64) -> Result<Vec<Fr>, DbError> {
         (**self).get_sibling_path(tree, leaf_index)
     }
     fn get_low_indexed_leaf(

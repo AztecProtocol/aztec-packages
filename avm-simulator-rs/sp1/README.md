@@ -3,9 +3,10 @@
 The AVM simulator's generic guest (`avm-sim-guest`) as an [SP1](https://github.com/succinctlabs/sp1)
 program, and a host tool that executes it in SP1, measures its cost and proves it.
 
-**The guest is unconstrained**, like the simulator it wraps: it trusts its hints and performs no
-Merkle, hashing or derivation checks. A proof of its execution only shows that the outputs follow
-from whatever the hints claim, and cycle counts measured here are a lower bound for a sound guest.
+**The guest is unconstrained**, like the simulator it wraps: it trusts the DB answers it is given
+and performs no Merkle, hashing or derivation checks. A proof of its execution only shows that the
+outputs follow from whatever those answers claim, and cycle counts measured here are a lower bound
+for a sound guest.
 
 ## Layout
 
@@ -70,6 +71,14 @@ them through an `Advisor` (`avm_sim_guest::advice`) and checks each one. The pro
 computes them in SP1's unconstrained mode, which SP1 executes without proving, and reads them back
 from the hint stream; a value that fails its check stops the program. Natively, and in the tests,
 the inverses are computed in place.
+
+**DB answers.** The guest does not read the hints. The host builds its input by simulating the
+transaction natively against DBs that answer from the hints, and records every answer in the order
+the simulation asks (`avm_sim_guest::db_answers`). In SP1 the guest's DBs return those answers one
+after the other: decoding, indexing and searching the hints costs no cycles, and each contract's
+bytecode is copied once. SP1's unconstrained mode cannot host the hinted DBs instead: SP1 discards
+an unconstrained block's memory writes when it ends, so their state would not survive from one
+query to the next, and allows no syscall but `write` inside one, so it could not read the input.
 
 The guest prints `cycle-tracker-report-start/end` lines around each stage (`decode`, `simulate`,
 and `encode` with `full-output`) and around the commit.

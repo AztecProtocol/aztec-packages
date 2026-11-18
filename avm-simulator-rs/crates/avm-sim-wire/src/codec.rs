@@ -4,7 +4,7 @@ use std::fmt;
 
 use crate::msgpack::Value;
 use avm_sim_core::fixed_vec::FixedVec;
-use avm_sim_core::types::{EncodedFields, MerkleTreeId, RevertCode};
+use avm_sim_core::types::{MerkleTreeId, RevertCode};
 use avm_sim_core::{Fr, Point};
 
 /// A decoding failure, with the path of map keys and array indices where it happened.
@@ -258,21 +258,6 @@ impl Decode for Bytes {
 impl Encode for Bytes {
     fn encode(&self) -> Value {
         Value::Binary(self.0.clone())
-    }
-}
-
-/// The array of the field elements.
-impl Decode for EncodedFields {
-    fn decode(value: &Value) -> Result<EncodedFields> {
-        Vec::<Fr>::decode(value).map(|fields| EncodedFields::from_fields(&fields))
-    }
-}
-
-/// Writes each element's bytes as they are, without checking them.
-impl Encode for EncodedFields {
-    fn encode(&self) -> Value {
-        let element = |le: &[u8]| Value::Binary(le.iter().rev().copied().collect());
-        Value::Array(self.encoded().chunks_exact(32).map(element).collect())
     }
 }
 

@@ -7,9 +7,9 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use anyhow::{Context, Result, anyhow, bail};
-use avm_sim_core::simulate_fast_with_hinted_dbs;
 use avm_sim_core::types::TxSimulationResult;
 use avm_sim_guest::GuestInput;
+use avm_sim_guest::advice::InPlace;
 use clap::{Args, Parser, Subcommand};
 use sp1_sdk::blocking::{LightProver, ProveRequest, Prover, ProverClient};
 use sp1_sdk::{Elf, ExecutionReport, HashableKey, ProvingKey, SP1Proof, SP1ProofMode, SP1Stdin};
@@ -97,11 +97,13 @@ fn read(path: &Path) -> Result<Vec<u8>> {
     std::fs::read(path).with_context(|| format!("cannot read {}", path.display()))
 }
 
-/// Reads msgpack AvmProvingInputs as a guest input with the recorded prover id.
+/// Reads msgpack AvmProvingInputs as a guest input with the recorded prover id, which records
+/// the DB answers by simulating the transaction natively.
 fn load_avm_inputs(path: &Path) -> Result<GuestInput> {
     let inputs = avm_sim_wire::decode_avm_proving_inputs(&read(path)?)
         .with_context(|| format!("cannot decode {}", path.display()))?;
-    Ok(GuestInput::from_proving_inputs(inputs, None, false))
+    GuestInput::from_proving_inputs(inputs, None, false)
+        .map_err(|e| anyhow!("cannot build the guest input of {}: {e:?}", path.display()))
 }
 
 fn load_input(args: &InputArgs) -> Result<(PathBuf, GuestInput)> {
@@ -183,7 +185,7 @@ fn execute_input(client: &impl Prover, input: &GuestInput) -> Result<Execution> 
     let start = Instant::now();
     let native_values = native_public_values(&bytes)?;
     let native_ms = start.elapsed().as_secs_f64() * 1e3;
-    let native = simulate_fast_with_hinted_dbs(&input.hints, &input.config)
+    let native = avm_sim_guest::simulate_transaction(input, &InPlace)
         .map_err(|e| anyhow!("the native simulation failed: {e:?}"))?;
 
     let mut stdin = SP1Stdin::new();

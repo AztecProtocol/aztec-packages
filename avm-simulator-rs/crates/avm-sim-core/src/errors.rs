@@ -8,6 +8,7 @@
 
 use crate::tagged_value::TaggedValueError;
 use crate::types::MerkleTreeId;
+use serde::{Deserialize, Serialize};
 
 /// Why an instruction could not be fetched.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -96,7 +97,7 @@ impl From<FetchError> for OpcodeError {
 }
 
 /// A DB could not answer a query.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum DbError {
     /// No hint answers the query.
     MissingHint(DbQuery),
@@ -109,11 +110,12 @@ pub enum DbError {
 }
 
 /// The kind of DB query that failed.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum DbQuery {
     ContractInstance,
     ContractClass,
     BytecodeCommitment,
+    AddContracts,
     SiblingPath,
     LowIndexedLeaf,
     LeafValue,
@@ -122,6 +124,7 @@ pub enum DbQuery {
     InsertPublicData,
     InsertNullifier,
     AppendLeaves,
+    PadTree,
     CreateCheckpoint,
     CommitCheckpoint,
     RevertCheckpoint,

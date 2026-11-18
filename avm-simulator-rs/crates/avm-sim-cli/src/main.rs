@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::{Context, Result, bail};
-use avm_sim_core::types::{AvmProvingInputs, PublicInputs};
+use avm_sim_core::types::{AvmProvingInputs, SimulationConfig};
 use avm_sim_core::{Fr, simulate_fast_with_hinted_dbs};
 use avm_sim_guest::GuestInput;
 use clap::{Args, Parser, Subcommand};
@@ -21,7 +21,8 @@ enum Command {
     /// Simulates a transaction from msgpack AvmProvingInputs, as `bb-avm avm_simulate` does.
     #[command(name = "avm_simulate")]
     AvmSimulate(AvmSimulateArgs),
-    /// Converts msgpack AvmProvingInputs into the encoded input of the generic guest.
+    /// Converts msgpack AvmProvingInputs into the encoded input of the generic guest, recording the
+    /// answers of its DBs by simulating the transaction.
     GuestInput(GuestInputArgs),
     /// Runs the generic guest natively on an encoded input.
     GuestRun(GuestRunArgs),
@@ -93,19 +94,20 @@ fn load(path: &Path) -> Result<AvmProvingInputs> {
         .with_context(|| format!("cannot decode {}", path.display()))
 }
 
-/// The input file of `args` as the generic guest's input, with the configuration of `args`.
-fn load_guest_input(args: &ConfigArgs) -> Result<(GuestInput, PublicInputs)> {
-    let inputs = load(&args.avm_inputs)?;
-    let prover_id = args.prover_id.as_deref().map(parse_fr_hex).transpose()?;
-    let public_inputs = inputs.public_inputs.clone();
-    let input = GuestInput::from_proving_inputs(inputs, prover_id, args.skip_fee_enforcement);
-    Ok((input, public_inputs))
+fn prover_id(args: &ConfigArgs) -> Result<Option<Fr>> {
+    args.prover_id.as_deref().map(parse_fr_hex).transpose()
 }
 
 fn avm_simulate(args: &AvmSimulateArgs) -> Result<bool> {
-    let (input, recorded_public_inputs) = load_guest_input(&args.config)?;
-    let result = simulate_fast_with_hinted_dbs(&input.hints, &input.config)
+    let inputs = load(&args.config.avm_inputs)?;
+    let config = SimulationConfig {
+        prover_id: prover_id(&args.config)?.unwrap_or(inputs.public_inputs.prover_id),
+        skip_fee_enforcement: args.config.skip_fee_enforcement,
+        collect_public_inputs: true,
+    };
+    let result = simulate_fast_with_hinted_dbs(&inputs.hints, &config)
         .map_err(|e| anyhow::anyhow!("simulation failed: {e:?}"))?;
+    let recorded_public_inputs = inputs.public_inputs;
 
     if args.verbose {
         let g = &result.gas_used;
@@ -151,7 +153,13 @@ fn avm_simulate(args: &AvmSimulateArgs) -> Result<bool> {
 }
 
 fn guest_input(args: &GuestInputArgs) -> Result<bool> {
-    let (input, _) = load_guest_input(&args.config)?;
+    let inputs = load(&args.config.avm_inputs)?;
+    let input = GuestInput::from_proving_inputs(
+        inputs,
+        prover_id(&args.config)?,
+        args.config.skip_fee_enforcement,
+    )
+    .map_err(|e| anyhow::anyhow!("cannot build the guest input: {e:?}"))?;
     let bytes = avm_sim_guest::encode_input(&input)
         .map_err(|e| anyhow::anyhow!("cannot encode the guest input: {e:?}"))?;
     std::fs::write(&args.output, bytes)

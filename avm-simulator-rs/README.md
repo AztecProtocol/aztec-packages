@@ -17,7 +17,7 @@ work.
 |---|---|---|
 | `avm-sim-crypto` | no | `Fr` (the canonical integer; multiplication through arkworks, or SP1's precompile with the `sp1` feature), Grumpkin, Poseidon2, Keccak-f[1600], SHA-256 compression, advice (values computed outside a zkVM proof and checked inside it) |
 | `avm-sim-core` | no | Types, generated constants, interpreter, transaction execution, DB traits, hinted DBs, public inputs |
-| `avm-sim-guest` | no | The guest program: encoded `GuestInput` in, encoded `GuestOutput` out (`codec`: fixed-width little-endian, field elements as their four limbs) |
+| `avm-sim-guest` | no | The guest program: encoded `GuestInput` in, encoded `GuestOutput` out (`codec`: fixed-width little-endian, field elements as their four limbs). Its DBs replay answers recorded by a native simulation against the hinted DBs (`db_answers`) |
 | `avm-sim-guest-riscv` | no | Bare-metal RISC-V shim around the guest (build-only, see its README) |
 | `avm-sim-wire` | yes | barretenberg-compatible msgpack decoding and encoding of the core types |
 | `avm-sim-cli` | yes | The `avm-sim` binary |

@@ -57,16 +57,34 @@ impl ser::Error for Error {
 
 /// Encodes `value`.
 pub fn encode<T: Serialize + ?Sized>(value: &T) -> Result<Vec<u8>, Error> {
-    let mut encoder = Encoder { out: Vec::new() };
-    value.serialize(&mut encoder)?;
-    Ok(encoder.out)
+    let mut out = Vec::new();
+    encode_into(&mut out, value)?;
+    Ok(out)
+}
+
+/// Appends the encoding of `value` to `out`. On error, `out` may hold part of it.
+pub fn encode_into<T: Serialize + ?Sized>(out: &mut Vec<u8>, value: &T) -> Result<(), Error> {
+    let mut encoder = Encoder { out: core::mem::take(out) };
+    let result = value.serialize(&mut encoder);
+    *out = encoder.out;
+    result
 }
 
 /// Decodes a value that takes up all of `bytes`.
 pub fn decode<'de, T: de::Deserialize<'de>>(bytes: &'de [u8]) -> Result<T, Error> {
+    match decode_prefix(bytes)? {
+        (value, []) => Ok(value),
+        _ => Err(Error::TrailingBytes),
+    }
+}
+
+/// Decodes a value from the start of `bytes`, and returns it with the bytes after it.
+pub fn decode_prefix<'de, T: de::Deserialize<'de>>(
+    bytes: &'de [u8],
+) -> Result<(T, &'de [u8]), Error> {
     let mut decoder = Decoder { input: bytes };
     let value = T::deserialize(&mut decoder)?;
-    if decoder.input.is_empty() { Ok(value) } else { Err(Error::TrailingBytes) }
+    Ok((value, decoder.input))
 }
 
 struct Encoder {
@@ -498,7 +516,6 @@ mod tests {
     use alloc::vec;
 
     use avm_sim_core::Fr;
-    use avm_sim_core::types::EncodedFields;
     use serde::{Deserialize, Serialize};
 
     use super::*;
@@ -583,7 +600,6 @@ mod tests {
         assert_eq!(decode::<Shape>(&[4, 0, 0, 0]), Err(Error::Invalid));
         let modulus: Vec<u8> = Fr::MODULUS_LIMBS.iter().flat_map(|l| l.to_le_bytes()).collect();
         assert_eq!(decode::<Fr>(&modulus), Err(Error::Invalid));
-        assert_eq!(decode::<EncodedFields>(&[3, 0, 0, 0, 1, 2, 3]), Err(Error::Invalid));
         assert_eq!(encode(&1.5f64), Err(Error::Unsupported));
     }
 }

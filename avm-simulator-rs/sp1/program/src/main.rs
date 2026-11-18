@@ -7,7 +7,7 @@
 //! Advised values (field inverses, see `avm_sim_guest::advice`) are computed in SP1's
 //! unconstrained mode and checked by the simulator.
 //!
-//! **Unconstrained**: the simulation trusts its hints (see `avm-sim-guest`).
+//! **Unconstrained**: the simulation trusts the DB answers of its input (see `avm-sim-guest`).
 //!
 //! The `cycle-tracker-report-*` lines attribute cycles to each stage in SP1's execution report
 //! when the host enables `sp1-sdk`'s `profiling` feature; otherwise the executor just prints them.
