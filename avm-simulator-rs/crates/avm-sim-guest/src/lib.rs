@@ -19,6 +19,7 @@ extern crate alloc;
 pub mod codec;
 pub mod db_answers;
 
+use alloc::borrow::Cow;
 use alloc::vec::Vec;
 
 use advice::{Advisor, InPlace};
@@ -37,8 +38,9 @@ pub use avm_sim_core::crypto::advice;
 /// The version of the [`GuestInput`] encoding this guest accepts.
 pub const FORMAT_VERSION: u32 = 4;
 
+/// The guest's input, encoded by [`encode_input`].
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
-pub struct GuestInput {
+pub struct GuestInput<'a> {
     pub format_version: u32,
     /// `collect_public_inputs` is ignored: the guest always collects them.
     pub config: SimulationConfig,
@@ -46,10 +48,26 @@ pub struct GuestInput {
     /// The transaction, without its contract deployment data: only the contract DB reads it.
     pub tx: Tx,
     pub protocol_contracts: ProtocolContracts,
-    pub db_answers: DbAnswers,
+    /// Encoded after the other fields as two lists of words (see [`decode_input`]).
+    #[serde(skip)]
+    pub db_answers: DbAnswers<'a>,
 }
 
-impl GuestInput {
+impl GuestInput<'_> {
+    /// The input with its DB answers copied out of the words it was decoded from.
+    pub fn into_owned(self) -> GuestInput<'static> {
+        let DbAnswers { contract_db, merkle_db } = self.db_answers;
+        GuestInput {
+            db_answers: DbAnswers {
+                contract_db: Cow::Owned(contract_db.into_owned()),
+                merkle_db: Cow::Owned(merkle_db.into_owned()),
+            },
+            ..self
+        }
+    }
+}
+
+impl GuestInput<'static> {
     /// The input that simulates the transaction recorded in `inputs` (the input file of
     /// `bb-avm avm_simulate --avm-inputs`, decoded), with the recorded prover id unless `prover_id`
     /// replaces it. It simulates the transaction natively to record the answers of its DBs.
@@ -57,7 +75,7 @@ impl GuestInput {
         inputs: AvmProvingInputs,
         prover_id: Option<Fr>,
         skip_fee_enforcement: bool,
-    ) -> Result<GuestInput, GuestError> {
+    ) -> Result<GuestInput<'static>, GuestError> {
         let config = SimulationConfig {
             prover_id: prover_id.unwrap_or(inputs.public_inputs.prover_id),
             skip_fee_enforcement,
@@ -116,33 +134,49 @@ impl GuestError {
     }
 }
 
-pub fn encode_input(input: &GuestInput) -> Result<Vec<u8>, GuestError> {
-    codec::encode(input).map_err(|_| GuestError::Encoding)
+/// Encodes `input`: its fields but the DB answers, then the contract DB's answers and the
+/// world-state DB's answers, each as its length and its words.
+pub fn encode_input(input: &GuestInput<'_>) -> Result<Vec<u8>, GuestError> {
+    let mut words = codec::encode(input).map_err(|_| GuestError::Encoding)?;
+    codec::encode_words(&mut words, &input.db_answers.contract_db);
+    codec::encode_words(&mut words, &input.db_answers.merkle_db);
+    Ok(codec::to_bytes(&words))
 }
 
 pub fn decode_output(bytes: &[u8]) -> Result<GuestOutput, GuestError> {
-    codec::decode(bytes).map_err(|_| GuestError::InvalidInput)
+    let words = codec::from_bytes(bytes).map_err(|_| GuestError::InvalidInput)?;
+    codec::decode(&words).map_err(|_| GuestError::InvalidInput)
 }
 
-/// The first stage of [`run`]: decodes a [`GuestInput`] and checks its format version.
-pub fn decode_input(bytes: &[u8]) -> Result<GuestInput, GuestError> {
-    let input: GuestInput = codec::decode(bytes).map_err(|_| GuestError::InvalidInput)?;
+/// The first stage of [`run`]: decodes a [`GuestInput`] from the words of an [`encode_input`]d
+/// input and checks its format version. The DB answers are borrowed from `words`, not decoded:
+/// each is decoded when its query asks for it.
+pub fn decode_input(words: &[u64]) -> Result<GuestInput<'_>, GuestError> {
+    let (mut input, rest): (GuestInput<'_>, _) =
+        codec::decode_prefix(words).map_err(|_| GuestError::InvalidInput)?;
     if input.format_version != FORMAT_VERSION {
         return Err(GuestError::UnsupportedFormatVersion(input.format_version));
     }
+    let (contract_db, rest) = codec::decode_words(rest).map_err(|_| GuestError::InvalidInput)?;
+    let (merkle_db, rest) = codec::decode_words(rest).map_err(|_| GuestError::InvalidInput)?;
+    if !rest.is_empty() {
+        return Err(GuestError::InvalidInput);
+    }
+    input.db_answers =
+        DbAnswers { contract_db: Cow::Borrowed(contract_db), merkle_db: Cow::Borrowed(merkle_db) };
     Ok(input)
 }
 
 /// The second stage of [`run`]: simulates the transaction of `input`, computing everything in
 /// place.
-pub fn simulate(input: &GuestInput) -> Result<GuestOutput, GuestError> {
+pub fn simulate(input: &GuestInput<'_>) -> Result<GuestOutput, GuestError> {
     simulate_with_advisor(input, &InPlace)
 }
 
 /// [`simulate`], with the values that are cheaper to check than to compute coming through
 /// `advisor` (see [`avm_sim_core::crypto::advice`]).
 pub fn simulate_with_advisor(
-    input: &GuestInput,
+    input: &GuestInput<'_>,
     advisor: &dyn Advisor,
 ) -> Result<GuestOutput, GuestError> {
     let result = simulate_transaction(input, advisor)?;
@@ -156,7 +190,7 @@ pub fn simulate_with_advisor(
 /// The whole result of simulating the transaction of `input` against DBs that replay its answers,
 /// of which [`simulate_with_advisor`] keeps the output.
 pub fn simulate_transaction(
-    input: &GuestInput,
+    input: &GuestInput<'_>,
     advisor: &dyn Advisor,
 ) -> Result<TxSimulationResult, GuestError> {
     let config = SimulationConfig { collect_public_inputs: true, ..input.config };
@@ -179,7 +213,7 @@ pub fn simulate_transaction(
 
 /// The last stage of [`run`]: encodes the output.
 pub fn encode_output(output: &GuestOutput) -> Result<Vec<u8>, GuestError> {
-    codec::encode(output).map_err(|_| GuestError::Encoding)
+    codec::encode(output).map(|words| codec::to_bytes(&words)).map_err(|_| GuestError::Encoding)
 }
 
 /// The size of a [`summarize_output`] result.
@@ -256,14 +290,15 @@ pub fn summarize_output(output: &GuestOutput) -> [u8; SUMMARY_BYTES] {
 /// Runs the guest program on an encoded [`GuestInput`]: [`decode_input`], [`simulate`], then
 /// [`encode_output`].
 pub fn run(input: &[u8]) -> Result<Vec<u8>, GuestError> {
-    encode_output(&simulate(&decode_input(input)?)?)
+    let words = codec::from_bytes(input).map_err(|_| GuestError::InvalidInput)?;
+    encode_output(&simulate(&decode_input(&words)?)?)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn empty_input(format_version: u32) -> GuestInput {
+    fn empty_input(format_version: u32) -> GuestInput<'static> {
         GuestInput {
             format_version,
             config: SimulationConfig::default(),
@@ -327,7 +362,7 @@ mod tests {
     #[test]
     fn answers_left_over_are_rejected() {
         let mut input = empty_input(FORMAT_VERSION);
-        input.db_answers.merkle_db = alloc::vec![0];
+        input.db_answers.merkle_db = Cow::Owned(alloc::vec![0]);
         let bytes = encode_input(&input).unwrap_or_default();
         assert_eq!(run(&bytes), Err(GuestError::DbAnswers));
     }

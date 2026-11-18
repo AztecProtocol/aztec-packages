@@ -1,5 +1,5 @@
 //! The AVM simulator's generic guest as an SP1 program. It reads an encoded `GuestInput`
-//! (`avm_sim_guest::codec`), simulates the transaction and commits a summary of the result
+//! (`avm_sim_guest::encode_input`) as 64-bit words, simulates the transaction and commits a summary of the result
 //! (`avm_sim_guest::summarize_output`) as the public values; with the `full-output` feature it
 //! commits the whole encoded `GuestOutput` instead. A guest error panics, so the program exits with a non-zero code and no
 //! valid proof of it exists; a transaction revert is not an error, the revert code reports it.
@@ -42,11 +42,23 @@ fn check<T>(result: Result<T, GuestError>) -> T {
     result.unwrap_or_else(|e| panic!("avm-sim guest error {}: {e:?}", e.code()))
 }
 
+/// `bytes` as the 64-bit words it holds, where they are. SP1 reads each input to an address aligned
+/// for words, so the words of an encoded input need no copy.
+fn as_words(bytes: &[u8]) -> &[u64] {
+    assert!(
+        bytes.len() % 8 == 0 && bytes.as_ptr().cast::<u64>().is_aligned(),
+        "the input is not whole words aligned for them"
+    );
+    // SAFETY: the pointer is aligned for `u64` and valid for reading `bytes.len()` bytes, which is
+    // `bytes.len() / 8` words; any eight bytes are a valid `u64`, and the slice borrows `bytes`.
+    unsafe { core::slice::from_raw_parts(bytes.as_ptr().cast(), bytes.len() / 8) }
+}
+
 pub fn main() {
     let input = sp1_zkvm::io::read_vec();
 
     println!("cycle-tracker-report-start: decode");
-    let input = check(avm_sim_guest::decode_input(&input));
+    let input = check(avm_sim_guest::decode_input(as_words(&input)));
     println!("cycle-tracker-report-end: decode");
 
     println!("cycle-tracker-report-start: simulate");

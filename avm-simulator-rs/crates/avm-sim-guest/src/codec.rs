@@ -1,19 +1,23 @@
 //! The guest's binary encoding, for any type that implements serde's traits.
 //!
-//! Values are written in order with no field names or type markers:
-//! - `bool`: one byte, 0 or 1;
-//! - integers: fixed width, little-endian;
-//! - field elements: their canonical integer as four little-endian 64-bit limbs (32 bytes), so that
-//!   decoding one is a copy and a comparison with the modulus;
-//! - sequences, strings and byte strings: the length as a `u32`, then the items (UTF-8 for strings,
-//!   raw bytes for byte strings);
-//! - `Option`: a byte, 0 for `None` or 1 followed by the value;
-//! - enums: the variant's index as a `u32`, then its fields;
+//! A value is a sequence of 64-bit words, written in order with no field names or type markers:
+//! - `bool`, integers up to 64 bits, `Option` tags, enum variant indexes and lengths: one word each
+//!   (signed integers sign-extended);
+//! - 128-bit integers: two words, the low one first;
+//! - field elements: their canonical integer as four limbs, the low one first;
+//! - sequences: the length, then the items;
+//! - strings and byte strings: the length in bytes, then the bytes in words, eight to a word in
+//!   little-endian order, the last word padded with zero bytes;
+//! - `Option`: 0 for `None`, or 1 followed by the value;
+//! - enums: the variant's index, then its fields;
 //! - structs and tuples: their fields, with nothing around them.
 //!
-//! Decoding is the cost that matters: it runs inside the zkVM on every input byte, where a
-//! fixed-width read takes a few instructions and a variable-length integer a loop.
+//! Decoding is the cost that matters: it runs inside the zkVM. A zkVM program that reads its input
+//! into memory aligned for 64-bit words decodes it with one load a word, where reading a word at
+//! any byte offset takes a load per byte on targets without unaligned loads. As bytes (for files
+//! and byte streams), each word is its eight little-endian bytes.
 
+use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt;
 
@@ -25,10 +29,11 @@ use serde::ser::{self, Serialize};
 pub enum Error {
     /// The input ends inside a value.
     UnexpectedEnd,
-    /// Bytes are left after the value.
-    TrailingBytes,
-    /// A value is out of range: a `bool` other than 0 or 1, an `Option` tag other than 0 or 1, a
-    /// string that is not UTF-8, a length over `u32::MAX`, or a value its type rejects.
+    /// Words are left after the value.
+    TrailingWords,
+    /// A value is out of range: a `bool` or an `Option` tag other than 0 or 1, an integer too
+    /// large for its type, a string that is not UTF-8, nonzero padding, or a value its type
+    /// rejects; or bytes that are not whole words.
     Invalid,
     /// The type uses something the encoding does not have: floats, chars, maps, or
     /// self-describing deserialization.
@@ -56,57 +61,93 @@ impl ser::Error for Error {
 }
 
 /// Encodes `value`.
-pub fn encode<T: Serialize + ?Sized>(value: &T) -> Result<Vec<u8>, Error> {
+pub fn encode<T: Serialize + ?Sized>(value: &T) -> Result<Vec<u64>, Error> {
     let mut out = Vec::new();
     encode_into(&mut out, value)?;
     Ok(out)
 }
 
 /// Appends the encoding of `value` to `out`. On error, `out` may hold part of it.
-pub fn encode_into<T: Serialize + ?Sized>(out: &mut Vec<u8>, value: &T) -> Result<(), Error> {
+pub fn encode_into<T: Serialize + ?Sized>(out: &mut Vec<u64>, value: &T) -> Result<(), Error> {
     let mut encoder = Encoder { out: core::mem::take(out) };
     let result = value.serialize(&mut encoder);
     *out = encoder.out;
     result
 }
 
-/// Decodes a value that takes up all of `bytes`.
-pub fn decode<'de, T: de::Deserialize<'de>>(bytes: &'de [u8]) -> Result<T, Error> {
-    match decode_prefix(bytes)? {
+/// Decodes a value that takes up all of `words`.
+pub fn decode<'de, T: de::Deserialize<'de>>(words: &'de [u64]) -> Result<T, Error> {
+    match decode_prefix(words)? {
         (value, []) => Ok(value),
-        _ => Err(Error::TrailingBytes),
+        _ => Err(Error::TrailingWords),
     }
 }
 
-/// Decodes a value from the start of `bytes`, and returns it with the bytes after it.
+/// Decodes a value from the start of `words`, and returns it with the words after it.
 pub fn decode_prefix<'de, T: de::Deserialize<'de>>(
-    bytes: &'de [u8],
-) -> Result<(T, &'de [u8]), Error> {
-    let mut decoder = Decoder { input: bytes };
+    words: &'de [u64],
+) -> Result<(T, &'de [u64]), Error> {
+    let mut decoder = Decoder { input: words };
     let value = T::deserialize(&mut decoder)?;
     Ok((value, decoder.input))
 }
 
+/// Appends `list` to `out` as its length and its words.
+pub fn encode_words(out: &mut Vec<u64>, list: &[u64]) {
+    out.push(list.len() as u64);
+    out.extend_from_slice(list);
+}
+
+/// Splits a list written by [`encode_words`] from the start of `words`, without copying it, and
+/// returns it with the words after it.
+pub fn decode_words(words: &[u64]) -> Result<(&[u64], &[u64]), Error> {
+    let mut decoder = Decoder { input: words };
+    let len = decoder.length()?;
+    let list = decoder.take(len)?;
+    Ok((list, decoder.input))
+}
+
+/// `words` as bytes, each word as its eight little-endian bytes.
+pub fn to_bytes(words: &[u64]) -> Vec<u8> {
+    words.iter().flat_map(|w| w.to_le_bytes()).collect()
+}
+
+/// The words of `bytes`, eight little-endian bytes to a word.
+pub fn from_bytes(bytes: &[u8]) -> Result<Vec<u64>, Error> {
+    let (words, []) = bytes.as_chunks::<8>() else {
+        return Err(Error::Invalid);
+    };
+    Ok(words.iter().map(|w| u64::from_le_bytes(*w)).collect())
+}
+
 struct Encoder {
-    out: Vec<u8>,
+    out: Vec<u64>,
 }
 
 impl Encoder {
-    fn length(&mut self, len: usize) -> Result<(), Error> {
-        let len = u32::try_from(len).map_err(|_| Error::Invalid)?;
-        self.out.extend_from_slice(&len.to_le_bytes());
-        Ok(())
+    fn word(&mut self, word: u64) {
+        self.out.push(word);
     }
 
-    fn variant(&mut self, index: u32) {
-        self.out.extend_from_slice(&index.to_le_bytes());
+    fn length(&mut self, len: usize) -> Result<(), Error> {
+        self.word(u64::try_from(len).map_err(|_| Error::Invalid)?);
+        Ok(())
     }
 }
 
-macro_rules! encode_int {
+macro_rules! encode_unsigned {
     ($($method:ident: $ty:ty),*) => {
         $(fn $method(self, v: $ty) -> Result<(), Error> {
-            self.out.extend_from_slice(&v.to_le_bytes());
+            self.word(u64::from(v));
+            Ok(())
+        })*
+    };
+}
+
+macro_rules! encode_signed {
+    ($($method:ident: $ty:ty),*) => {
+        $(fn $method(self, v: $ty) -> Result<(), Error> {
+            self.word(i64::from(v) as u64);
             Ok(())
         })*
     };
@@ -132,13 +173,22 @@ impl ser::Serializer for &mut Encoder {
     type SerializeStructVariant = Self;
 
     fn serialize_bool(self, v: bool) -> Result<(), Error> {
-        self.out.push(u8::from(v));
+        self.word(u64::from(v));
         Ok(())
     }
 
-    encode_int!(serialize_u8: u8, serialize_u16: u16, serialize_u32: u32, serialize_u64: u64,
-                serialize_u128: u128, serialize_i8: i8, serialize_i16: i16, serialize_i32: i32,
-                serialize_i64: i64, serialize_i128: i128);
+    encode_unsigned!(serialize_u8: u8, serialize_u16: u16, serialize_u32: u32, serialize_u64: u64);
+    encode_signed!(serialize_i8: i8, serialize_i16: i16, serialize_i32: i32, serialize_i64: i64);
+
+    fn serialize_u128(self, v: u128) -> Result<(), Error> {
+        self.word(v as u64);
+        self.word((v >> 64) as u64);
+        Ok(())
+    }
+
+    fn serialize_i128(self, v: i128) -> Result<(), Error> {
+        self.serialize_u128(v as u128)
+    }
 
     unsupported!(serialize_f32(f32) -> (), serialize_f64(f64) -> (), serialize_char(char) -> (),
                  serialize_map(Option<usize>) -> Self::SerializeMap);
@@ -149,17 +199,23 @@ impl ser::Serializer for &mut Encoder {
 
     fn serialize_bytes(self, v: &[u8]) -> Result<(), Error> {
         self.length(v.len())?;
-        self.out.extend_from_slice(v);
+        for chunk in v.chunks(8) {
+            let mut word = [0u8; 8];
+            for (to, from) in word.iter_mut().zip(chunk) {
+                *to = *from;
+            }
+            self.word(u64::from_le_bytes(word));
+        }
         Ok(())
     }
 
     fn serialize_none(self) -> Result<(), Error> {
-        self.out.push(0);
+        self.word(0);
         Ok(())
     }
 
     fn serialize_some<T: Serialize + ?Sized>(self, value: &T) -> Result<(), Error> {
-        self.out.push(1);
+        self.word(1);
         value.serialize(self)
     }
 
@@ -177,7 +233,7 @@ impl ser::Serializer for &mut Encoder {
         index: u32,
         _: &'static str,
     ) -> Result<(), Error> {
-        self.variant(index);
+        self.word(u64::from(index));
         Ok(())
     }
 
@@ -196,7 +252,7 @@ impl ser::Serializer for &mut Encoder {
         _: &'static str,
         value: &T,
     ) -> Result<(), Error> {
-        self.variant(index);
+        self.word(u64::from(index));
         value.serialize(self)
     }
 
@@ -220,7 +276,7 @@ impl ser::Serializer for &mut Encoder {
         _: &'static str,
         _len: usize,
     ) -> Result<Self, Error> {
-        self.variant(index);
+        self.word(u64::from(index));
         Ok(self)
     }
 
@@ -235,7 +291,7 @@ impl ser::Serializer for &mut Encoder {
         _: &'static str,
         _len: usize,
     ) -> Result<Self, Error> {
-        self.variant(index);
+        self.word(u64::from(index));
         Ok(self)
     }
 
@@ -298,39 +354,58 @@ impl ser::SerializeStructVariant for &mut Encoder {
 }
 
 struct Decoder<'de> {
-    input: &'de [u8],
+    input: &'de [u64],
 }
 
 impl<'de> Decoder<'de> {
-    fn take(&mut self, n: usize) -> Result<&'de [u8], Error> {
+    fn word(&mut self) -> Result<u64, Error> {
+        let (first, rest) = self.input.split_first().ok_or(Error::UnexpectedEnd)?;
+        self.input = rest;
+        Ok(*first)
+    }
+
+    fn take(&mut self, n: usize) -> Result<&'de [u64], Error> {
         let (head, rest) = self.input.split_at_checked(n).ok_or(Error::UnexpectedEnd)?;
         self.input = rest;
         Ok(head)
     }
 
-    fn array<const N: usize>(&mut self) -> Result<[u8; N], Error> {
-        let (head, rest) = self.input.split_first_chunk::<N>().ok_or(Error::UnexpectedEnd)?;
-        self.input = rest;
-        Ok(*head)
-    }
-
     fn length(&mut self) -> Result<usize, Error> {
-        usize::try_from(u32::from_le_bytes(self.array()?)).map_err(|_| Error::Invalid)
+        usize::try_from(self.word()?).map_err(|_| Error::Invalid)
     }
 
     fn flag(&mut self) -> Result<bool, Error> {
-        match self.array::<1>()? {
-            [0] => Ok(false),
-            [1] => Ok(true),
+        match self.word()? {
+            0 => Ok(false),
+            1 => Ok(true),
             _ => Err(Error::Invalid),
         }
     }
+
+    fn bytes(&mut self) -> Result<Vec<u8>, Error> {
+        let len = self.length()?;
+        let words = self.take(len.div_ceil(8))?;
+        let mut bytes = to_bytes(words);
+        if bytes.get(len..).is_some_and(|padding| padding.iter().any(|b| *b != 0)) {
+            return Err(Error::Invalid);
+        }
+        bytes.truncate(len);
+        Ok(bytes)
+    }
 }
 
-macro_rules! decode_int {
+macro_rules! decode_unsigned {
     ($($method:ident: $ty:ty => $visit:ident),*) => {
         $(fn $method<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
-            visitor.$visit(<$ty>::from_le_bytes(self.array()?))
+            visitor.$visit(<$ty>::try_from(self.word()?).map_err(|_| Error::Invalid)?)
+        })*
+    };
+}
+
+macro_rules! decode_signed {
+    ($($method:ident: $ty:ty => $visit:ident),*) => {
+        $(fn $method<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
+            visitor.$visit(<$ty>::try_from(self.word()? as i64).map_err(|_| Error::Invalid)?)
         })*
     };
 }
@@ -356,20 +431,38 @@ impl<'de> de::Deserializer<'de> for &mut Decoder<'de> {
         deserialize_ignored_any
     );
 
-    decode_int!(deserialize_u8: u8 => visit_u8, deserialize_u16: u16 => visit_u16,
-                deserialize_u32: u32 => visit_u32, deserialize_u64: u64 => visit_u64,
-                deserialize_u128: u128 => visit_u128, deserialize_i8: i8 => visit_i8,
-                deserialize_i16: i16 => visit_i16, deserialize_i32: i32 => visit_i32,
-                deserialize_i64: i64 => visit_i64, deserialize_i128: i128 => visit_i128);
+    decode_unsigned!(deserialize_u8: u8 => visit_u8, deserialize_u16: u16 => visit_u16,
+                     deserialize_u32: u32 => visit_u32);
+    decode_signed!(deserialize_i8: i8 => visit_i8, deserialize_i16: i16 => visit_i16,
+                   deserialize_i32: i32 => visit_i32);
+
+    fn deserialize_u64<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
+        visitor.visit_u64(self.word()?)
+    }
+
+    fn deserialize_i64<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
+        visitor.visit_i64(self.word()? as i64)
+    }
+
+    fn deserialize_u128<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
+        let low = self.word()?;
+        let high = self.word()?;
+        visitor.visit_u128(u128::from(low) | (u128::from(high) << 64))
+    }
+
+    fn deserialize_i128<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
+        let low = self.word()?;
+        let high = self.word()?;
+        visitor.visit_i128((u128::from(low) | (u128::from(high) << 64)) as i128)
+    }
 
     fn deserialize_bool<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
         visitor.visit_bool(self.flag()?)
     }
 
     fn deserialize_str<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
-        let len = self.length()?;
-        let s = core::str::from_utf8(self.take(len)?).map_err(|_| Error::Invalid)?;
-        visitor.visit_borrowed_str(s)
+        let s = String::from_utf8(self.bytes()?).map_err(|_| Error::Invalid)?;
+        visitor.visit_string(s)
     }
 
     fn deserialize_string<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
@@ -377,8 +470,7 @@ impl<'de> de::Deserializer<'de> for &mut Decoder<'de> {
     }
 
     fn deserialize_bytes<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
-        let len = self.length()?;
-        visitor.visit_borrowed_bytes(self.take(len)?)
+        visitor.visit_byte_buf(self.bytes()?)
     }
 
     fn deserialize_byte_buf<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
@@ -480,7 +572,7 @@ impl<'de> de::EnumAccess<'de> for &mut Decoder<'de> {
     type Variant = Self;
 
     fn variant_seed<V: DeserializeSeed<'de>>(self, seed: V) -> Result<(V::Value, Self), Error> {
-        let index = u32::from_le_bytes(self.array()?);
+        let index = u32::try_from(self.word()?).map_err(|_| Error::Invalid)?;
         let variant = seed.deserialize(IntoDeserializer::<Error>::into_deserializer(index))?;
         Ok((variant, self))
     }
@@ -560,46 +652,77 @@ mod tests {
                 Shape::Named { label: "x".into() },
             ],
             pair: (300, 1),
-            text: "héllo".into(),
+            text: "héllo, world".into(),
         }
     }
 
     #[test]
     fn values_round_trip() {
         let value = sample();
-        let bytes = encode(&value).unwrap_or_default();
-        assert_eq!(decode::<Sample>(&bytes), Ok(value));
+        let words = encode(&value).unwrap_or_default();
+        assert_eq!(decode::<Sample>(&words), Ok(value));
+        assert_eq!(from_bytes(&to_bytes(&words)), Ok(words));
     }
 
     #[test]
-    fn the_layout_is_fixed_width_little_endian() {
-        let bytes =
-            encode(&(true, 0x0102u16, Some(3u8), vec![0xaau8], -Fr::ONE)).unwrap_or_default();
-        let mut expected = vec![1, 0x02, 0x01, 1, 3, 1, 0, 0, 0, 0xaa];
-        for limb in (-Fr::ONE).to_canonical_limbs() {
-            expected.extend_from_slice(&limb.to_le_bytes());
+    fn the_layout_is_whole_little_endian_words() {
+        let words = encode(&(true, 0x0102u16, Some(-2i8), vec![0xaau8], -Fr::ONE, 1u128 << 64))
+            .unwrap_or_default();
+        let mut expected = vec![1, 0x0102, 1, (-2i64) as u64, 1, 0xaa];
+        expected.extend((-Fr::ONE).to_canonical_limbs());
+        expected.extend([0, 1]);
+        assert_eq!(words, expected);
+        assert_eq!(encode(&Shape::Pair(1, true)), Ok(vec![2, 1, 1]));
+        assert_eq!(
+            encode(&serde_bytes_like(b"abcdefghi")),
+            Ok(vec![9, u64::from_le_bytes(*b"abcdefgh"), u64::from(b'i')])
+        );
+        assert_eq!(to_bytes(&[0x0102]), vec![2, 1, 0, 0, 0, 0, 0, 0]);
+    }
+
+    struct Bytes<'a>(&'a [u8]);
+
+    impl Serialize for Bytes<'_> {
+        fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+            serializer.serialize_bytes(self.0)
         }
-        assert_eq!(bytes, expected);
-        assert_eq!(encode(&Shape::Pair(1, true)), Ok(vec![2, 0, 0, 0, 1, 0, 1]));
+    }
+
+    fn serde_bytes_like(bytes: &[u8]) -> Bytes<'_> {
+        Bytes(bytes)
+    }
+
+    #[test]
+    fn word_lists_are_split_where_they_are() {
+        let mut words = vec![7];
+        encode_words(&mut words, &[1, 2, 3]);
+        words.push(9);
+        let (list, rest) = decode_words(words.get(1..).unwrap_or_default()).unwrap();
+        assert_eq!((list, rest), (&[1, 2, 3][..], &[9][..]));
+        assert_eq!(decode_words(&[4, 1, 2]), Err(Error::UnexpectedEnd));
     }
 
     #[test]
     fn malformed_input_is_rejected() {
-        let bytes = encode(&sample()).unwrap_or_default();
-        for len in [0, 1, bytes.len() / 2, bytes.len() - 1] {
+        let words = encode(&sample()).unwrap_or_default();
+        for len in [0, 1, words.len() / 2, words.len() - 1] {
             assert_eq!(
-                decode::<Sample>(bytes.get(..len).unwrap_or_default()),
+                decode::<Sample>(words.get(..len).unwrap_or_default()),
                 Err(Error::UnexpectedEnd)
             );
         }
-        let mut longer = bytes.clone();
+        let mut longer = words.clone();
         longer.push(0);
-        assert_eq!(decode::<Sample>(&longer), Err(Error::TrailingBytes));
+        assert_eq!(decode::<Sample>(&longer), Err(Error::TrailingWords));
         assert_eq!(decode::<bool>(&[2]), Err(Error::Invalid));
         assert_eq!(decode::<Option<u8>>(&[2, 0]), Err(Error::Invalid));
-        assert_eq!(decode::<Shape>(&[4, 0, 0, 0]), Err(Error::Invalid));
-        let modulus: Vec<u8> = Fr::MODULUS_LIMBS.iter().flat_map(|l| l.to_le_bytes()).collect();
-        assert_eq!(decode::<Fr>(&modulus), Err(Error::Invalid));
+        assert_eq!(decode::<u8>(&[256]), Err(Error::Invalid));
+        assert_eq!(decode::<i8>(&[(-129i64) as u64]), Err(Error::Invalid));
+        assert_eq!(decode::<Shape>(&[4]), Err(Error::Invalid));
+        assert_eq!(decode::<String>(&[1, 0x100 | u64::from(b'a')]), Err(Error::Invalid));
+        assert_eq!(decode::<String>(&[1, 0xff]), Err(Error::Invalid));
+        assert_eq!(decode::<Fr>(&Fr::MODULUS_LIMBS), Err(Error::Invalid));
+        assert_eq!(from_bytes(&[0; 9]), Err(Error::Invalid));
         assert_eq!(encode(&1.5f64), Err(Error::Unsupported));
     }
 }

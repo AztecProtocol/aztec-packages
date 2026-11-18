@@ -10,6 +10,7 @@
 //! that do not fit the queries, from another transaction or a dishonest host, make the replay fail
 //! when one does not decode as the answer to its query, when they run out, or when some are left.
 
+use alloc::borrow::Cow;
 use alloc::vec::Vec;
 use core::cell::{Cell, RefCell};
 
@@ -22,20 +23,19 @@ use avm_sim_core::simulate_fast;
 use avm_sim_core::types::{
     AztecAddress, ContractClass, ContractClassId, ContractDeploymentData, ContractInstance,
     ExecutionHints, GetLowIndexedLeafResponse, IndexedLeaf, MerkleTreeId, NullifierLeafValue,
-    PublicDataLeafValue, SimulationConfig, TreeSnapshots, byte_string,
+    PublicDataLeafValue, SimulationConfig, TreeSnapshots,
 };
+use serde::Serialize;
 use serde::de::DeserializeOwned;
-use serde::{Deserialize, Serialize};
 
 use crate::codec;
 
-/// The answers of the contract DB and of the world-state DB, each in the order of its queries.
-#[derive(Clone, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
-pub struct DbAnswers {
-    #[serde(with = "byte_string")]
-    pub contract_db: Vec<u8>,
-    #[serde(with = "byte_string")]
-    pub merkle_db: Vec<u8>,
+/// The answers of the contract DB and of the world-state DB, each encoded one after the other in
+/// the order of the queries. The guest borrows them from its input.
+#[derive(Clone, PartialEq, Eq, Default, Debug)]
+pub struct DbAnswers<'a> {
+    pub contract_db: Cow<'a, [u64]>,
+    pub merkle_db: Cow<'a, [u64]>,
 }
 
 /// Simulates the transaction of `hints` natively with `config`, against DBs that answer from the
@@ -44,7 +44,7 @@ pub struct DbAnswers {
 pub fn record(
     hints: &ExecutionHints,
     config: &SimulationConfig,
-) -> Result<DbAnswers, codec::Error> {
+) -> Result<DbAnswers<'static>, codec::Error> {
     let mut contract_db = Recorder::new(HintedContractDb::new(hints));
     let mut merkle_db = Recorder::new(HintedMerkleDb::new(hints));
     let _ = simulate_fast(
@@ -56,13 +56,16 @@ pub fn record(
         &hints.protocol_contracts,
         &InPlace,
     );
-    Ok(DbAnswers { contract_db: contract_db.answers()?, merkle_db: merkle_db.answers()? })
+    Ok(DbAnswers {
+        contract_db: Cow::Owned(contract_db.answers()?),
+        merkle_db: Cow::Owned(merkle_db.answers()?),
+    })
 }
 
 /// A DB that records each answer of `db`.
 struct Recorder<D> {
     db: D,
-    answers: RefCell<Vec<u8>>,
+    answers: RefCell<Vec<u64>>,
     error: Cell<Option<codec::Error>>,
 }
 
@@ -78,7 +81,7 @@ impl<D> Recorder<D> {
         answer
     }
 
-    fn answers(self) -> Result<Vec<u8>, codec::Error> {
+    fn answers(self) -> Result<Vec<u64>, codec::Error> {
         match self.error.get() {
             Some(e) => Err(e),
             None => Ok(self.answers.into_inner()),
@@ -193,12 +196,12 @@ impl<D: LowLevelMerkleDb> LowLevelMerkleDb for Recorder<D> {
 /// A query whose answer is missing or does not decode fails with [`DbError::MissingHint`], or, if it
 /// cannot fail, gets a default answer; either way the replay is no longer [`Replay::complete`].
 pub struct Replay<'a> {
-    answers: Cell<&'a [u8]>,
+    answers: Cell<&'a [u64]>,
     failed: Cell<bool>,
 }
 
 impl<'a> Replay<'a> {
-    pub fn new(answers: &'a [u8]) -> Replay<'a> {
+    pub fn new(answers: &'a [u64]) -> Replay<'a> {
         Replay { answers: Cell::new(answers), failed: Cell::new(false) }
     }
 
@@ -317,7 +320,7 @@ impl LowLevelMerkleDb for Replay<'_> {
 mod tests {
     use super::*;
 
-    fn answers(values: &[Result<Option<Fr>, DbError>]) -> Vec<u8> {
+    fn answers(values: &[Result<Option<Fr>, DbError>]) -> Vec<u64> {
         let mut out = Vec::new();
         for v in values {
             codec::encode_into(&mut out, v).unwrap();

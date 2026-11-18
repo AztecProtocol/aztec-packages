@@ -99,20 +99,22 @@ fn read(path: &Path) -> Result<Vec<u8>> {
 
 /// Reads msgpack AvmProvingInputs as a guest input with the recorded prover id, which records
 /// the DB answers by simulating the transaction natively.
-fn load_avm_inputs(path: &Path) -> Result<GuestInput> {
+fn load_avm_inputs(path: &Path) -> Result<GuestInput<'static>> {
     let inputs = avm_sim_wire::decode_avm_proving_inputs(&read(path)?)
         .with_context(|| format!("cannot decode {}", path.display()))?;
     GuestInput::from_proving_inputs(inputs, None, false)
         .map_err(|e| anyhow!("cannot build the guest input of {}: {e:?}", path.display()))
 }
 
-fn load_input(args: &InputArgs) -> Result<(PathBuf, GuestInput)> {
+fn load_input(args: &InputArgs) -> Result<(PathBuf, GuestInput<'static>)> {
     match (&args.avm_inputs, &args.guest_input) {
         (Some(path), _) => Ok((path.clone(), load_avm_inputs(path)?)),
         (None, Some(path)) => {
-            let input = avm_sim_guest::decode_input(&read(path)?)
+            let words = avm_sim_guest::codec::from_bytes(&read(path)?)
                 .map_err(|e| anyhow!("cannot decode {}: {e:?}", path.display()))?;
-            Ok((path.clone(), input))
+            let input = avm_sim_guest::decode_input(&words)
+                .map_err(|e| anyhow!("cannot decode {}: {e:?}", path.display()))?;
+            Ok((path.clone(), input.into_owned()))
         }
         (None, None) => bail!("no input given"),
     }
@@ -124,7 +126,9 @@ const PUBLIC_VALUES: &str = if cfg!(feature = "full-output") { "output" } else {
 
 /// The public values the guest commits for the encoded input `bytes`, from a native run.
 fn native_public_values(bytes: &[u8]) -> Result<Vec<u8>> {
-    let input = avm_sim_guest::decode_input(bytes)
+    let words = avm_sim_guest::codec::from_bytes(bytes)
+        .map_err(|e| anyhow!("the native guest failed: {e:?}"))?;
+    let input = avm_sim_guest::decode_input(&words)
         .map_err(|e| anyhow!("the native guest failed: {e:?}"))?;
     let output =
         avm_sim_guest::simulate(&input).map_err(|e| anyhow!("the native guest failed: {e:?}"))?;
@@ -178,7 +182,7 @@ fn ratio(numerator: u64, denominator: u64) -> f64 {
     if denominator == 0 { 0.0 } else { numerator as f64 / denominator as f64 }
 }
 
-fn execute_input(client: &impl Prover, input: &GuestInput) -> Result<Execution> {
+fn execute_input(client: &impl Prover, input: &GuestInput<'_>) -> Result<Execution> {
     let bytes = avm_sim_guest::encode_input(input)
         .map_err(|e| anyhow!("cannot encode the input: {e:?}"))?;
 

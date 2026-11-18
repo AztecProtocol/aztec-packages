@@ -76,7 +76,9 @@ the inverses are computed in place.
 transaction natively against DBs that answer from the hints, and records every answer in the order
 the simulation asks (`avm_sim_guest::db_answers`). In SP1 the guest's DBs return those answers one
 after the other: decoding, indexing and searching the hints costs no cycles, and each contract's
-bytecode is copied once. SP1's unconstrained mode cannot host the hinted DBs instead: SP1 discards
+bytecode is copied once. The input is encoded in 64-bit words, which SP1 reads to an address
+aligned for them, so the program uses them where they are (a word is one load; at an arbitrary
+byte offset it would be eight), and the answers are decoded only when their queries ask for them. SP1's unconstrained mode cannot host the hinted DBs instead: SP1 discards
 an unconstrained block's memory writes when it ends, so their state would not survive from one
 query to the next, and allows no syscall but `write` inside one, so it could not read the input.
 
