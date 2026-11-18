@@ -110,7 +110,7 @@ Every command that takes an input accepts `--avm-inputs` (msgpack `AvmProvingInp
 - `prove` sets up the keys, proves (`core`: one proof per shard; `compressed`: one recursive proof),
   verifies, and compares the proof's public values with the native guest's. `sp1.sh` runs it under
   `taskset`, on 32 CPUs by default (0-15,96-111: 16 cores with both threads, one NUMA node;
-  `--cpus 64` is 0-31,96-127), with shards of about 2^21 cycles (`--shard-log2`, see below), and
+  `--cpus 64` is 0-31,96-127), with shards of at most 48 × 2^21 trace elements (`--shard-log2`, see below), and
   kills the prover once its resident memory exceeds `--max-memory-gb` (default 50). It prints the
   sharding settings, the load average before the run, the time of each step (creating SP1's prover,
   key setup, proving, verification) and the wall time and peak memory after it. Creating the CPU
@@ -152,10 +152,13 @@ Measured with SP1 6.10.0's CPU prover (details in section 15 of `AVM_RUST_SIMULA
 
 SP1 cuts a shard when its trace area reaches `ELEMENT_THRESHOLD` or a table's height reaches
 `HEIGHT_THRESHOLD`; `SHARD_SIZE` only sizes preallocations. For this guest the area is reached
-first, at about 48 trace elements per cycle, so SP1's default area (2^28 + 2^27 elements) makes
-shards of about 7.4 M cycles. `sp1.sh prove --shard-log2 n` (default 21) sets
-`ELEMENT_THRESHOLD = 48 * 2^n`, `HEIGHT_THRESHOLD = 2^n` and `SHARD_SIZE = 2^n`, unless they are
-set in the environment: shards of about 1.8 M to 2.4 M cycles at the default. Smaller shards cost
+first. A cycle's area is its instruction's row (about 40 elements) plus 502 elements for every
+8-byte memory word the shard touches for the first time, or again after a precompile touched it.
+So the area per cycle depends on the transaction: about 48 elements when the guest was first
+measured, and 65 to 200 since field multiplication uses `UINT256_MUL`. `sp1.sh prove
+--shard-log2 n` (default 21) sets `ELEMENT_THRESHOLD = 48 * 2^n`, `HEIGHT_THRESHOLD = 2^n` and
+`SHARD_SIZE = 2^n`, unless they are set in the environment: shards of about 0.5 M to 2.4 M cycles
+at the default, depending on the transaction. Smaller shards cost
 little proving time on CPU (each shard uses every CPU), but a core proof has one proof per shard.
 With these defaults and the full output, `minimal_tx` proves in 136 s with a peak of 32 GB at 32 CPUs, against 143 s and
 49 GB with SP1's own sharding.

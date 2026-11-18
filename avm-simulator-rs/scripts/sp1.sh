@@ -33,13 +33,14 @@
 # mock checks the plumbing without proving).
 #
 # Proving memory grows with the size of the shards in flight (about 6.5 GiB for the prover plus up
-# to 22-24 GiB per shard of SP1's default size; see sp1/README.md). prove therefore cuts shards of
-# about 2^n cycles, --shard-log2 n, default 21: SP1 cuts a shard when its trace area reaches
+# to 22-24 GiB per shard of SP1's default size; see sp1/README.md). prove therefore cuts smaller
+# shards, --shard-log2 n, default 21: SP1 cuts a shard when its trace area reaches
 # ELEMENT_THRESHOLD or a table's height reaches HEIGHT_THRESHOLD, and for this guest the area is
-# reached first, at about 48 trace elements per cycle. prove sets ELEMENT_THRESHOLD = 48 * 2^n,
+# reached first, at 48 to 200 trace elements per cycle depending on how much memory the
+# transaction touches (see sp1/README.md). prove sets ELEMENT_THRESHOLD = 48 * 2^n,
 # HEIGHT_THRESHOLD = 2^n and SHARD_SIZE (record preallocation, in cycles) = 2^n, except for those
-# already set in the environment. SP1's own defaults are ELEMENT_THRESHOLD = 2^28 + 2^27, about
-# 7.4 M cycles of this guest. SP1_WORKER_NUM_CORE_WORKERS (default 4) sets how many shards are proven
+# already set in the environment. SP1's own defaults are ELEMENT_THRESHOLD = 2^28 + 2^27, four
+# times more. SP1_WORKER_NUM_CORE_WORKERS (default 4) sets how many shards are proven
 # at once. prove prints all of these, the load average before the run, and the wall time and peak
 # memory of the run.
 #
