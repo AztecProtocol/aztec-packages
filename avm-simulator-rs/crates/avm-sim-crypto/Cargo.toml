@@ -14,11 +14,14 @@ ark-ec.workspace = true
 serde.workspace = true
 
 [features]
-# Multiply field elements with SP1's precompile in SP1 guests (target_os = "zkvm"); the program
-# must link sp1-zkvm. Other targets ignore it.
+# Multiply field elements with SP1's precompile in SP1 guests (target riscv64im-succinct-zkvm-elf);
+# the program must link sp1-zkvm. Other targets ignore it (see build.rs).
 sp1 = []
+# Multiply field elements with ZisK's precompile in ZisK guests (target riscv64ima-zisk-zkvm-elf);
+# the program must link ziskos. Other targets ignore it (see build.rs).
+zisk = []
 
-# The workspace forbids unsafe code; here it is denied instead, so that the `sp1` module alone can
-# allow the syscall.
+# The workspace forbids unsafe code; here it is denied instead, so that the `sp1` and `zisk` modules
+# alone can allow their syscalls.
 [lints.rust]
 unsafe_code = "deny"

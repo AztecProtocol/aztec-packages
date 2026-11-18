@@ -11,8 +11,9 @@ avm-sim-core.workspace = true
 serde.workspace = true
 
 [features]
-# Use SP1's precompiles in SP1 guests (see avm-sim-crypto).
+# Use SP1's precompiles in SP1 guests, or ZisK's in ZisK guests (see avm-sim-crypto).
 sp1 = ["avm-sim-core/sp1"]
+zisk = ["avm-sim-core/zisk"]
 
 [lints]
 workspace = true

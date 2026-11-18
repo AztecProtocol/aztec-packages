@@ -13,7 +13,7 @@ const ROUNDS_P: usize = 56;
 /// The permutation computes in whichever form multiplies fastest. In software that is arkworks'
 /// Montgomery form, since multiplying two [`Fr`] takes two Montgomery multiplications; the
 /// conversions at either end cost a few multiplications against the permutation's ~490.
-#[cfg(not(all(feature = "sp1", target_os = "zkvm")))]
+#[cfg(not(mul_mod_precompile))]
 mod element {
     use crate::Fr;
 
@@ -32,8 +32,8 @@ mod element {
     }
 }
 
-/// With SP1's precompile, [`Fr`] itself multiplies fastest.
-#[cfg(all(feature = "sp1", target_os = "zkvm"))]
+/// With a zkVM's precompile, [`Fr`] itself multiplies fastest.
+#[cfg(mul_mod_precompile)]
 mod element {
     use crate::Fr;
 
@@ -52,7 +52,7 @@ mod element {
     }
 }
 
-#[cfg(not(all(feature = "sp1", target_os = "zkvm")))]
+#[cfg(not(mul_mod_precompile))]
 use ark_ff::{AdditiveGroup as _, Field as _};
 
 const fn row(limbs: [[u64; 4]; T]) -> [Element; T] {

@@ -13,6 +13,7 @@ serde.workspace = true
 [features]
 # See avm-sim-crypto.
 sp1 = ["avm-sim-crypto/sp1"]
+zisk = ["avm-sim-crypto/zisk"]
 
 [lints]
 workspace = true

@@ -10,9 +10,10 @@ use crate::advice::{Advice, Advisor, Request};
 /// An element of the BN254 scalar field (the AVM's native field, `FF` in C++).
 ///
 /// It holds its integer, which is below the modulus, as four little-endian 64-bit limbs, so that
-/// converting to and from bytes or integers costs nothing. Multiplication is [`mul_mod`]: SP1's
-/// 256-bit modular multiplication precompile in SP1 guests built with the `sp1` feature, and
-/// arkworks' Montgomery multiplication everywhere else.
+/// converting to and from bytes or integers costs nothing. Multiplication is [`mul_mod`]: the
+/// zkVM's 256-bit modular multiplication precompile in SP1 guests built with the `sp1` feature and
+/// ZisK guests built with the `zisk` feature, and arkworks' Montgomery multiplication everywhere
+/// else.
 ///
 /// `Fr` intentionally does not implement `Ord`: use [`Fr::lt`], [`Fr::gt`] or [`FrKey`] for numeric
 /// comparisons and ordered collections.
@@ -251,14 +252,20 @@ fn be_bytes_to_le_limbs(bytes: &[u8; 32]) -> [u64; 4] {
 }
 
 /// `a * b mod p` with SP1's precompile.
-#[cfg(all(feature = "sp1", target_os = "zkvm"))]
+#[cfg(zkvm = "sp1")]
 fn mul_mod(a: Fr, b: Fr) -> Fr {
     Fr(crate::sp1::mul_mod(&a.0, &b.0, &Fr::MODULUS_LIMBS))
 }
 
+/// `a * b mod p` with ZisK's precompile.
+#[cfg(zkvm = "zisk")]
+fn mul_mod(a: Fr, b: Fr) -> Fr {
+    Fr(crate::zisk::mul_mod(&a.0, &b.0, &Fr::MODULUS_LIMBS))
+}
+
 /// `a * b mod p` in software. A Montgomery multiplication of `a` and `b` gives `a * b / R`;
 /// multiplying that by `R^2` the same way gives `a * b`.
-#[cfg(not(all(feature = "sp1", target_os = "zkvm")))]
+#[cfg(not(mul_mod_precompile))]
 fn mul_mod(a: Fr, b: Fr) -> Fr {
     const R2: ArkFr = ArkFr::new_unchecked(<ark_bn254::FrConfig as MontConfig<4>>::R2);
     Fr::from_montgomery(a.as_montgomery() * b.as_montgomery() * R2)
