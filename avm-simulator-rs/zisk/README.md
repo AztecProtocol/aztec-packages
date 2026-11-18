@@ -1,0 +1,100 @@
+# avm-simulator-rs/zisk
+
+The AVM simulator's generic guest (`avm-sim-guest`) as a [ZisK](https://github.com/0xPolygonHermez/zisk)
+program, and a host tool that executes it in ZisK, measures its cost and proves it. It mirrors the
+SP1 prototype in `../sp1`, and the two share everything but the few lines that talk to the zkVM.
+
+**The guest is unconstrained**, like the simulator it wraps: it trusts the DB answers it is given
+and performs no Merkle, hashing or derivation checks (see `../sp1/README.md`).
+
+## Layout
+
+| Directory | Contents |
+|---|---|
+| `program/` | The guest, `avm-sim-zisk-program`, built for `riscv64ima-zisk-zkvm-elf` |
+| `script/` | The host tool, `avm-sim-zisk` |
+
+The guest is a standalone cargo workspace with its own `Cargo.lock`, built with ZisK's toolchain;
+the main workspace excludes it. The host tool has no ZisK dependency (it runs ZisK's command-line
+tools), so it is a member of the main workspace. `scripts/zisk.sh` builds and runs both.
+
+## Prerequisites
+
+ZisK 1.4.0-alpha, CPU build. Its installer, `ziskup`, puts the tools in `~/.zisk/bin` and links
+ZisK's Rust toolchain in rustup as `zisk`:
+
+```bash
+curl -sSfL https://raw.githubusercontent.com/0xPolygonHermez/zisk/v1.4.0-alpha/ziskup/ziskup -o ziskup
+bash ziskup --version 1.4.0-alpha --cpu --nokey -y
+```
+
+`--nokey` skips the proving key, which `prove` needs: a 6.5 GB download that unpacks to 19 GB in
+`~/.zisk/provingKey` (`zisk-provingkey-1.4.0-alpha.tar.gz` from `https://storage.googleapis.com/zisk-setup/`,
+with its `.md5`). After unpacking it, `cargo-zisk-dev check-setup --proving-key ~/.zisk/provingKey -a`
+writes its constant trees once (about a minute and 5 GB on 32 CPUs); the first proof also builds the
+aggregation's. Run both under the same CPU and memory limits as proving.
+
+The tools link OpenMPI (`libmpi.so.40`: `apt-get install libopenmpi-dev`). The guest's
+dependencies run bindgen, which needs libclang; `zisk.sh` points `LIBCLANG_PATH` at the libclang of
+the `clang` on the `PATH`, since without `llvm-config` bindgen can pick one that does not find its
+own C headers.
+
+| Toolchain | Version | Used for |
+|---|---|---|
+| `zisk` (`rustc +zisk --version`) | `rustc 1.99.0-dev`, LLVM 23.1.1 | the guest, target `riscv64ima-zisk-zkvm-elf` |
+| the main workspace's | see `../rust-toolchain.toml` | the host tool |
+
+The guest target is 64-bit RISC-V with atomics and the bit-manipulation extensions (`zba`, `zbb`,
+`zbkb`, `zbs`), and ZisK builds it with unaligned scalar memory accesses. SP1's target is plain
+`rv64im`, so the same Rust compiles to fewer instructions for ZisK.
+
+## The guest
+
+`program/src/main.rs` reads the encoded `GuestInput` with `ziskos::io::read_slice`, which returns
+the input where ZisK maps it, aligned for words, so the words are used without a copy. It decodes
+the input, simulates the transaction (`decode_input`, `simulate_with_advisor`) and commits the
+88-byte summary of the output (`avm_sim_guest::summarize_output`) with `ziskos::io::commit_slice`.
+ZisK's public outputs are 64 words of 32 bits, so the whole encoded `GuestOutput` (about 157 KB)
+does not fit, and the program has no `full-output` mode. A guest error panics, so the program exits
+with a non-zero code and no valid proof exists.
+
+**Precompiles.** As in SP1, field multiplication is the zkVM's 256-bit modular multiplication:
+`avm-sim-guest`'s `zisk` feature makes `Fr` multiply with ZisK's `ARITH256_MOD` precompile
+(`a * b + c mod m`, with `c = 0`), as the `sp1` feature does with SP1's `UINT256_MUL`
+(`avm-sim-crypto/build.rs` picks the one of the target). Both programs make the same number of
+calls on every input. All other cryptography is plain Rust in both. ZisK also turns `memcpy`,
+`memset` and `memcmp` into DMA precompiles of its own; that is part of ZisK, not of this program.
+
+**Advice.** The simulator obtains field inverses through an `Advisor` and checks each with one
+multiplication. SP1 runs the inverse's computation in its unconstrained mode. ZisK runs no code
+outside the proof, but its emulator computes some values natively when the guest asks (free calls,
+`fcall`); each advised value comes with a `Request` that says what it is, and the program's advisor
+answers `Request::InverseMod` with ZisK's `fcall_uint256_inv_mod`. Both get the inverse while the
+guest runs, and neither proves its computation.
+
+**DB answers.** As in SP1: the host records the DB answers by simulating the transaction natively,
+and the guest's DBs replay them from the input.
+
+**Allocator.** By default the program uses ZisK's dlmalloc heap, which frees, as SP1's default heap
+does. `--bump` builds it with ziskos's bump allocator, which never frees, as SP1's `--bump` does.
+ZisK gives the guest 512 MB of memory.
+
+## Running
+
+```bash
+scripts/zisk.sh execute --avm-inputs ../barretenberg/cpp/src/barretenberg/vm2/testing/minimal_tx.testdata.bin
+scripts/zisk.sh corpus corpus -o zisk.csv
+scripts/zisk.sh prove --avm-inputs corpus/avm_msm_scalar_modulus.002.bin --cpus 32 --max-memory-gb 50
+```
+
+`execute` and `corpus` run the guest in ZisK's emulator twice: once with its statistics (`-X`),
+for the step count, the precompile calls and ZisK's cost estimate, and once without, for the time.
+They compare the public outputs with the native guest's summary. The CSV has one row per input:
+`steps` is ZisK's count of executed instructions, the counterpart of SP1's cycles;
+`emulate_ms` is the emulator's own time, `emulator_wall_ms` its whole process, which also converts
+the ELF to ZisK's ROM (about 0.25 s).
+
+`prove` proves every segment of the execution with ZisK's CPU prover and verifies the proofs
+(`cargo-zisk-dev prove --no-aggregation -y`), the counterpart of SP1's core mode. `--aggregate`
+also aggregates them into one final proof (`cargo-zisk prove -y`), closer to SP1's compressed mode.
+See `scripts/zisk.sh` for the CPU and memory limits.

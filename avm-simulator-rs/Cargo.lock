@@ -277,6 +277,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "avm-sim-zisk"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "avm-sim-core",
+ "avm-sim-guest",
+ "avm-sim-wire",
+ "clap",
+]
+
+[[package]]
 name = "cfg-if"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -15,13 +15,14 @@ work.
 
 | Crate | `std` | Contents |
 |---|---|---|
-| `avm-sim-crypto` | no | `Fr` (the canonical integer; multiplication through arkworks, or SP1's precompile with the `sp1` feature), Grumpkin, Poseidon2, Keccak-f[1600], SHA-256 compression, advice (values computed outside a zkVM proof and checked inside it) |
+| `avm-sim-crypto` | no | `Fr` (the canonical integer; multiplication through arkworks, or the zkVM's precompile with the `sp1` or `zisk` feature), Grumpkin, Poseidon2, Keccak-f[1600], SHA-256 compression, advice (values computed outside a zkVM proof and checked inside it) |
 | `avm-sim-core` | no | Types, generated constants, interpreter, transaction execution, DB traits, hinted DBs, public inputs |
 | `avm-sim-guest` | no | The guest program: encoded `GuestInput` in, encoded `GuestOutput` out (`codec`: every value in whole 64-bit words, field elements as their four limbs). Its DBs replay answers recorded by a native simulation against the hinted DBs (`db_answers`) |
 | `avm-sim-guest-riscv` | no | Bare-metal RISC-V shim around the guest (build-only, see its README) |
 | `avm-sim-wire` | yes | barretenberg-compatible msgpack decoding and encoding of the core types |
 | `avm-sim-cli` | yes | The `avm-sim` binary |
 | `avm-sim-tests` | yes | Fixture, corpus parity and guest equivalence tests |
+| `avm-sim-zisk` (`zisk/script`) | yes | Executes and proves the guest in ZisK through ZisK's command-line tools (see [zisk/README.md](zisk/README.md)) |
 
 ## Build and test
 
@@ -101,3 +102,11 @@ runs the tests on `wasm32-wasip1` under `wasmtime`, the only place where the sim
 it: cycle counts per transaction, per stage, per AVM instruction and per L2 gas, and CPU proving.
 It is outside the main workspace and needs SP1's toolchain; `scripts/sp1.sh` wraps its commands.
 See [sp1/README.md](sp1/README.md).
+
+## ZisK
+
+`zisk/` runs the same guest as a [ZisK](https://github.com/0xPolygonHermez/zisk) 1.4.0-alpha program,
+with the same precompile (256-bit modular multiplication) and the same advice (field inverses
+computed outside the proof), and measures it in ZisK's emulator and CPU prover. The guest needs
+ZisK's toolchain and is outside the main workspace; the host tool is inside it. `scripts/zisk.sh`
+wraps their commands. See [zisk/README.md](zisk/README.md).
