@@ -46,7 +46,7 @@ fn check<T>(result: Result<T, GuestError>) -> T {
 /// for words, so the words of an encoded input need no copy.
 fn as_words(bytes: &[u8]) -> &[u64] {
     assert!(
-        bytes.len() % 8 == 0 && bytes.as_ptr().cast::<u64>().is_aligned(),
+        bytes.len().is_multiple_of(8) && bytes.as_ptr().cast::<u64>().is_aligned(),
         "the input is not whole words aligned for them"
     );
     // SAFETY: the pointer is aligned for `u64` and valid for reading `bytes.len()` bytes, which is

@@ -112,7 +112,9 @@ Every command that takes an input accepts `--avm-inputs` (msgpack `AvmProvingInp
   `taskset`, on 32 CPUs by default (0-15,96-111: 16 cores with both threads, one NUMA node;
   `--cpus 64` is 0-31,96-127), with shards of about 2^21 cycles (`--shard-log2`, see below), and
   kills the prover once its resident memory exceeds `--max-memory-gb` (default 50). It prints the
-  sharding settings, the load average before the run and the wall time and peak memory after it.
+  sharding settings, the load average before the run, the time of each step (creating SP1's prover,
+  key setup, proving, verification) and the wall time and peak memory after it. Creating the CPU
+  prover takes about 20 s, paid by every run.
   `SP1_PROVER=mock` checks the plumbing without proving.
 - `vkey` prints the verification key hash of the embedded guest.
 - `check` runs `cargo fmt --check` and clippy in both SP1 workspaces, which the main workspace's

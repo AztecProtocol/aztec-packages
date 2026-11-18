@@ -389,7 +389,9 @@ fn prove(args: &ProveArgs) -> Result<bool> {
     let native_values = native_public_values(&bytes)?;
     println!("input: {} ({} bytes as a guest input)", path.display(), bytes.len());
 
+    let start = Instant::now();
     let client = ProverClient::from_env();
+    println!("prover creation: {:.1} s", start.elapsed().as_secs_f64());
     let start = Instant::now();
     let pk = client.setup(elf()).map_err(|e| anyhow!("setup failed: {e}"))?;
     println!("setup: {:.1} s", start.elapsed().as_secs_f64());
