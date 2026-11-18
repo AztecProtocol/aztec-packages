@@ -62,8 +62,15 @@ with a non-zero code and no valid proof exists.
 `avm-sim-guest`'s `zisk` feature makes `Fr` multiply with ZisK's `ARITH256_MOD` precompile
 (`a * b + c mod m`, with `c = 0`), as the `sp1` feature does with SP1's `UINT256_MUL`
 (`avm-sim-crypto/build.rs` picks the one of the target). Both programs make the same number of
-calls on every input. All other cryptography is plain Rust in both. ZisK also turns `memcpy`,
-`memset` and `memcmp` into DMA precompiles of its own; that is part of ZisK, not of this program.
+calls on every input. All other cryptography is plain Rust in both.
+
+**DMA.** ZisK's compiler turns memory copies, fills and comparisons into DMA precompile operations
+(its target feature `zisk-dma`, on by default), and ziskos defines `memcpy`, `memmove`, `memset` and
+`memcmp` with them. SP1 runs these as instructions. `--no-dma` builds the guest that way too: with
+`-C target-feature=-zisk-dma`, and with the program's `no-dma` feature, which points those C
+functions at plain loops (`src/mem.rs`, linked in by `build.rs`). The guest then runs about 31% more
+steps, within 5% of SP1's cycles over the corpus, and each proof needs four fewer segments (see
+Proving).
 
 **Advice.** The simulator obtains field inverses through an `Advisor` and checks each with one
 multiplication. SP1 runs the inverse's computation in its unconstrained mode. ZisK runs no code
@@ -96,5 +103,35 @@ the ELF to ZisK's ROM (about 0.25 s).
 
 `prove` proves every segment of the execution with ZisK's CPU prover and verifies the proofs
 (`cargo-zisk-dev prove --no-aggregation -y`), the counterpart of SP1's core mode. `--aggregate`
-also aggregates them into one final proof (`cargo-zisk prove -y`), closer to SP1's compressed mode.
-See `scripts/zisk.sh` for the CPU and memory limits.
+also aggregates them into one final proof (`cargo-zisk prove -y`), closer to SP1's compressed mode,
+at about three times the cost. See `scripts/zisk.sh` for the CPU and memory limits.
+
+## Proving
+
+ZisK proves segments of fixed sizes, compiled into its binaries and its proving key (`pil/zisk.pil`
+in ZisK): a main segment holds 16.8 M steps, and every other kind has 1 to 8 M rows. A proof needs
+one segment of each kind the program uses, padded to its full size. So for every transaction that
+fits one set of segments (the whole corpus but `avm_bulk.001`), a ZisK proof costs about the same:
+
+- about 20 s of start-up (proving key, 29 GB of buffers, the ROM's Merkle root);
+- about 120 s (`--no-dma`, below) to 155 s (default) of proving with 32 CPUs, almost all of it
+  committing and proving rows the program does not use: MSM fills 9% of its main segment;
+- 39 GB of memory, almost all buffers sized for the largest segment.
+
+The options that lower it, measured on MSM in interleaved runs:
+
+```bash
+scripts/zisk.sh prove --no-dma --number-threads-witness 32 --minimal-memory --avm-inputs <file>
+```
+
+- `--no-dma` removes the four DMA segments.
+- `--number-threads-witness 32` gives each witness computation all the CPUs (ZisK's default is 8).
+- `--minimal-memory` was slightly faster here, at the same memory.
+
+Together they took 22% off MSM's proving time (155 → 120 s). `-v` makes ZisK log the time of every
+step and segment.
+
+Aggregation is what made the first proofs slow: with it, the minimal fixture took 700 s, 415 s of it
+recursion, and 54 s of one-time setup that is cached afterwards. A prover process that stays alive
+would save the start-up, but ZisK's worker always aggregates, and its in-process SDK means compiling
+ZisK's prover.
