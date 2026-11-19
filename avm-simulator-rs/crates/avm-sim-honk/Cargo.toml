@@ -1,0 +1,25 @@
+[package]
+name = "avm-sim-honk"
+description = "A verifier of Keccak UltraHonk rollup proofs for the AVM simulator's zkVM guests (no_std)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+avm-sim-chonk.workspace = true
+avm-sim-crypto.workspace = true
+
+[features]
+# The zkVMs' precompiles (see avm-sim-crypto).
+sp1 = ["avm-sim-chonk/sp1"]
+zisk = ["avm-sim-chonk/zisk"]
+# The KZG pairing check on arkworks, for the host (tests and the CLI). The guests bring their own.
+host = ["avm-sim-chonk/host"]
+# Counts the verifier's operations (native only): see `stats`.
+stats = ["avm-sim-chonk/stats"]
+# Prints every transcript read and challenge to stderr (needs std), to compare with bb.
+trace = []
+
+[lints]
+workspace = true
