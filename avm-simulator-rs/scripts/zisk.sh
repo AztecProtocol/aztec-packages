@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds and runs the AVM simulator guest in ZisK (see zisk/README.md).
 #
-#   zisk.sh build [--bump] [--no-dma]
+#   zisk.sh build [--bump] [--no-dma] [--no-lto]
 #   zisk.sh check
 #   zisk.sh execute (--avm-inputs <file|dir>... | --guest-input <file>) [--repeat <n>] [--bump]
 #                   [--no-dma]
@@ -15,7 +15,7 @@
 #   zisk.sh build|execute|prove|profile --program chonk ... --chonk <dir>... [--repeat <n>]
 #   zisk.sh build|execute|prove|profile --program honk ... --honk <dir>... [--repeat <n>]
 #
-# Every command takes the CPU options, which apply to builds too.
+# Every command takes the CPU options, which apply to builds too, and --no-lto.
 #
 # --program chonk builds and runs the Chonk verifier's program (zisk/program/src/bin/chonk.rs)
 # instead of the AVM simulator's, on the Chonk proofs of --chonk: directories with a `proof` and a
@@ -37,6 +37,11 @@
 # a directory of them, make one batch: the guest simulates their transactions in order, sharing the
 # bytecodes they retrieve, and commits the summary of the first. --repeat n makes the batch n copies
 # of them.
+#
+# --no-lto builds the guest without link-time optimization (cargo's lto = "off" instead of the
+# program's "fat"), to an ELF of its own: the fat LTO pass runs on one thread, so the build takes
+# about 40% less time, for about 15% more steps (the honk program). It suits measuring a change;
+# reported numbers come from the default build.
 #
 # check runs cargo fmt on the guest, checks that it resolves the same versions as the main
 # workspace for every package of avm-sim-guest's dependency tree, and executes the committed
@@ -92,6 +97,7 @@ shift
 
 bump=0
 no_dma=0
+no_lto=0
 program=avm
 cpu_list=0-15,96-111
 cpu_quota=
@@ -102,6 +108,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --bump) bump=1 ;;
     --no-dma) no_dma=1 ;;
+    --no-lto) no_lto=1 ;;
     --program)
       program=${2:-}
       case "$program" in
@@ -160,6 +167,7 @@ elif [ "$bump" -eq 1 ]; then
 elif [ "$no_dma" -eq 1 ]; then
   variant=no-dma
 fi
+[ "$no_lto" -eq 0 ] || variant=$variant-no-lto
 if [ "$program" != avm ]; then
   bin=$program
   work_dir=$root/target/zisk-work/$program-$variant
@@ -225,6 +233,7 @@ function build_guest {
     (cd "$zisk_dir/program" &&
       export CARGO_TARGET_RISCV64IMA_ZISK_ZKVM_ELF_RUSTFLAGS=$rustflags &&
       if [ -n "$debug" ]; then export CARGO_PROFILE_RELEASE_DEBUG=$debug; fi &&
+      if [ "$no_lto" -eq 1 ]; then export CARGO_PROFILE_RELEASE_LTO=off; fi &&
       on_cpus cargo-zisk build --release --bin "$bin" "${features[@]}")
     cp "$zisk_dir/program/target/elf/riscv64ima-zisk-zkvm-elf/release/$bin" "$out"
   fi
