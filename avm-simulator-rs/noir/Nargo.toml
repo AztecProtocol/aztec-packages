@@ -1,2 +1,7 @@
 [workspace]
-members = ["crates/chonk_wrapper_private", "crates/chonk_wrapper_public"]
+members = [
+  "crates/chonk_wrapper_private",
+  "crates/chonk_wrapper_public",
+  "crates/tx_base_private",
+  "crates/tx_base_public",
+]
