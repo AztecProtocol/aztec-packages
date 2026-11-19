@@ -6,6 +6,45 @@
 
 extern crate alloc;
 
+/// `x op &y` and `x op= &y` for a `Copy` field type, for generic code that borrows its operands.
+macro_rules! borrowed_operand_ops {
+    ($t:ty) => {
+        impl core::ops::Add<&$t> for $t {
+            type Output = $t;
+            fn add(self, rhs: &$t) -> $t {
+                self + *rhs
+            }
+        }
+        impl core::ops::Sub<&$t> for $t {
+            type Output = $t;
+            fn sub(self, rhs: &$t) -> $t {
+                self - *rhs
+            }
+        }
+        impl core::ops::Mul<&$t> for $t {
+            type Output = $t;
+            fn mul(self, rhs: &$t) -> $t {
+                self * *rhs
+            }
+        }
+        impl core::ops::AddAssign<&$t> for $t {
+            fn add_assign(&mut self, rhs: &$t) {
+                *self = *self + *rhs;
+            }
+        }
+        impl core::ops::SubAssign<&$t> for $t {
+            fn sub_assign(&mut self, rhs: &$t) {
+                *self = *self - *rhs;
+            }
+        }
+        impl core::ops::MulAssign<&$t> for $t {
+            fn mul_assign(&mut self, rhs: &$t) {
+                *self = *self * *rhs;
+            }
+        }
+    };
+}
+
 pub mod advice;
 mod affine;
 mod fq;
@@ -20,6 +59,9 @@ pub mod sha256;
 mod sp1;
 #[cfg(zkvm = "zisk")]
 mod zisk;
+
+borrowed_operand_ops!(Fr);
+borrowed_operand_ops!(Fq);
 
 pub use fq::Fq;
 pub use fr::{Fr, FrKey};
