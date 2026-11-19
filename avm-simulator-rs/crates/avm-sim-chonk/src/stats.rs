@@ -64,7 +64,8 @@ pub(crate) fn hash(len: usize) {
     let _ = len;
 }
 
-pub(crate) fn msm<P: 'static>(terms: usize) {
+/// Counts an MSM of `terms` terms.
+pub fn msm<P: 'static>(terms: usize) {
     #[cfg(feature = "stats")]
     {
         use counters::*;

@@ -45,10 +45,29 @@ pub fn msm<P: MsmPoint>(points: &[P], scalars: &[P::Scalar], advisor: &dyn Advis
             None => merged.push((*point, *scalar)),
         }
     }
-    let mut tables: Vec<[P; TABLE_SIZE]> = Vec::with_capacity(merged.len());
+    straus(merged, advisor)
+}
+
+/// [`msm`] without first merging the terms with equal points: the merge compares every pair of
+/// terms, which costs more than it saves in an MSM of many distinct points. Terms with equal points
+/// still give the right sum.
+pub fn msm_unmerged<P: MsmPoint>(points: &[P], scalars: &[P::Scalar], advisor: &dyn Advisor) -> P {
+    let terms = points
+        .iter()
+        .zip(scalars)
+        .filter(|(point, _)| !point.is_identity())
+        .map(|(point, scalar)| (*point, *scalar))
+        .collect();
+    straus(terms, advisor)
+}
+
+/// Straus's method (see [`msm`]) on terms without the identity.
+#[inline(always)]
+fn straus<P: MsmPoint>(terms: Vec<(P, P::Scalar)>, advisor: &dyn Advisor) -> P {
+    let mut tables: Vec<[P; TABLE_SIZE]> = Vec::with_capacity(terms.len());
     // Every non-zero digit, as (bit, term, digit).
-    let mut digits: Vec<(u16, u16, i8)> = Vec::with_capacity(merged.len() * 48);
-    for (point, scalar) in merged {
+    let mut digits: Vec<(u16, u16, i8)> = Vec::with_capacity(terms.len() * 48);
+    for (point, scalar) in terms {
         let term = tables.len() as u16;
         let before = digits.len();
         wnaf(P::scalar_limbs(&scalar), |bit, digit| digits.push((bit, term, digit)));
@@ -177,6 +196,15 @@ mod tests {
         let points = [multiple(3), multiple(5), multiple(3), multiple(1 << 50), G1::INFINITY];
         let scalars = [fr(&[0xa5; 32]), fr(&[0x17; 16]), fr(&[0x5a; 40]), -Fr::ONE, Fr::ONE];
         assert_eq!(msm(&points, &scalars, &InPlace), reference(&points, &scalars));
+    }
+
+    #[test]
+    fn unmerged_msm_matches_merged() {
+        let points = [multiple(3), multiple(5), multiple(3), multiple(3).neg(), G1::INFINITY];
+        let scalars = [fr(&[0xa5; 32]), fr(&[0x17; 16]), fr(&[0x5a; 40]), -Fr::ONE, Fr::ONE];
+        assert_eq!(msm_unmerged(&points, &scalars, &InPlace), msm(&points, &scalars, &InPlace));
+        let p = multiple(11);
+        assert_eq!(msm_unmerged(&[p, p], &[Fr::ONE, -Fr::ONE], &InPlace), G1::INFINITY);
     }
 
     #[test]

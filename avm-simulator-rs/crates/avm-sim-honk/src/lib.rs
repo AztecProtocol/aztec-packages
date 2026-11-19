@@ -23,7 +23,7 @@ pub mod verifier;
 pub mod vk;
 
 pub use avm_sim_chonk::VerifyError;
-pub use verifier::{IpaClaim, Reduced, RollupIo, reduce, verify};
+pub use verifier::{IpaClaim, PairingTerms, Reduced, RollupIo, pairing_points, reduce, verify};
 pub use vk::HonkVk;
 
 /// The aztec-packages commit whose Keccak rollup proof format this verifier matches.

@@ -1,7 +1,7 @@
 //! Shplemini without ZK or padding (bb `ShpleminiVerifier_::compute_batch_opening_claim`, the
 //! Solidity verifier's `verifyShplemini`) and the KZG reduction: the opening of every entity at the
-//! sumcheck challenge becomes one MSM `P0` and the point `P1 = -[W]` of a pairing check
-//! `e(P0, [1]₂) · e(P1, [x]₂) = 1`.
+//! sumcheck challenge becomes the scalars of an MSM `P0` and the point `P1 = -[W]` of a pairing
+//! check `e(P0, [1]₂) · e(P1, [x]₂) = 1`.
 
 use alloc::vec::Vec;
 
@@ -13,28 +13,37 @@ use crate::VerifyError;
 use crate::flavor::{NUM_ALL, NUM_UNSHIFTED, SHIFTED};
 use crate::transcript::Transcript;
 
-/// `P0 = Σ scalars_i · commitments_i` and the KZG quotient `W` (`P1 = -W`), before any MSM.
+/// The batched opening as the terms of `P0 = [Q] + Σ unshifted_scalars_i·[C_i] +
+/// Σ fold_scalars_j·[F_j] + constant_term·[1] + z·[W]`, where `C_i` are the commitments to the
+/// unshifted entities in layout order, and `P1 = -[W]`.
 pub struct KzgClaim {
-    pub commitments: Vec<G1>,
-    pub scalars: Vec<Fr>,
+    /// Shplonk's quotient, whose scalar is 1.
+    pub q: G1,
+    /// The shifts' scalars are folded into those of the commitments they shift.
+    pub unshifted_scalars: [Fr; NUM_UNSHIFTED],
+    /// Gemini's fold commitments and their scalars.
+    pub folds: Vec<G1>,
+    pub fold_scalars: Vec<Fr>,
+    /// The scalar of the generator `[1]`.
+    pub constant_term: Fr,
+    /// KZG's quotient `W` and the evaluation point `z`, its scalar in `P0`.
     pub quotient: G1,
+    pub z: Fr,
 }
 
-/// Reads the Gemini, Shplonk and KZG rounds and returns the terms of the batched opening of
-/// `unshifted` (the commitments to the unshifted entities, in layout order) and of their shifts,
-/// whose claimed values at `u` are `evaluations`.
+/// Reads the Gemini, Shplonk and KZG rounds and returns the batched opening of the unshifted
+/// entities and of their shifts, whose claimed values at `u` are `evaluations`.
 pub fn shplemini_verify(
     t: &mut Transcript,
-    unshifted: &[G1; NUM_UNSHIFTED],
     evaluations: &[Fr; NUM_ALL],
     u: &[Fr],
     advisor: &dyn Advisor,
 ) -> Result<KzgClaim, VerifyError> {
     let log_n = u.len();
     let rho = t.challenge("rho");
-    let mut fold_commitments = Vec::with_capacity(log_n - 1);
+    let mut folds = Vec::with_capacity(log_n - 1);
     for _ in 1..log_n {
-        fold_commitments.push(t.receive_g1("Gemini:FOLD")?);
+        folds.push(t.receive_g1("Gemini:FOLD")?);
     }
     let gemini_r = t.challenge("Gemini:r");
     let gemini_neg_evals = t.receive_frs("Gemini:a", log_n)?;
@@ -70,24 +79,18 @@ pub fn shplemini_verify(
     let unshifted_scalar = pos(0) + nu * neg(0);
     let shifted_scalar = r_inverse * (pos(0) - nu * neg(0));
 
-    let msm_size = 1 + NUM_UNSHIFTED + (log_n - 1) + 2;
-    let mut commitments = Vec::with_capacity(msm_size);
-    let mut scalars = Vec::with_capacity(msm_size);
-    commitments.push(q);
-    scalars.push(Fr::ONE);
-
     // The unshifted entities, then the shifts folded into their originals' scalars: both batched
     // with consecutive powers of rho.
+    let mut unshifted_scalars = [Fr::ZERO; NUM_UNSHIFTED];
     let mut batching = Fr::ONE;
     let mut batched_evaluation = Fr::ZERO;
-    for (c, e) in unshifted.iter().zip(evaluations) {
-        commitments.push(*c);
-        scalars.push(-unshifted_scalar * batching);
+    for (scalar, e) in unshifted_scalars.iter_mut().zip(evaluations) {
+        *scalar = -unshifted_scalar * batching;
         batched_evaluation += *e * batching;
         batching *= rho;
     }
     for (s, e) in SHIFTED.iter().zip(&evaluations[NUM_UNSHIFTED..]) {
-        scalars[1 + *s as usize] -= shifted_scalar * batching;
+        unshifted_scalars[*s as usize] -= shifted_scalar * batching;
         batched_evaluation += *e * batching;
         batching *= rho;
     }
@@ -105,18 +108,14 @@ pub fn shplemini_verify(
     let mut constant_term = fold_pos[0] * pos(0) + gemini_neg_evals[0] * nu * neg(0);
     let nu_sqr = nu * nu;
     let mut nu_power = nu_sqr;
-    for (l, fold) in fold_commitments.iter().enumerate().map(|(i, c)| (i + 1, c)) {
+    let mut fold_scalars = Vec::with_capacity(log_n - 1);
+    for l in 1..log_n {
         let scaling_pos = nu_power * pos(l);
         let scaling_neg = nu_power * nu * neg(l);
-        scalars.push(-(scaling_neg + scaling_pos));
-        commitments.push(*fold);
+        fold_scalars.push(-(scaling_neg + scaling_pos));
         constant_term += scaling_neg * gemini_neg_evals[l] + scaling_pos * fold_pos[l];
         nu_power *= nu_sqr;
     }
 
-    commitments.push(G1::GENERATOR);
-    scalars.push(constant_term);
-    commitments.push(w);
-    scalars.push(z);
-    Ok(KzgClaim { commitments, scalars, quotient: w })
+    Ok(KzgClaim { q, unshifted_scalars, folds, fold_scalars, constant_term, quotient: w, z })
 }

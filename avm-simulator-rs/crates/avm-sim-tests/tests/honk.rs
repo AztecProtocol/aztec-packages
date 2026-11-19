@@ -121,7 +121,8 @@ fn malformed_inputs_are_errors() {
 
 #[test]
 fn a_batch_is_checked_with_one_aggregated_pairing() {
-    use avm_sim_honk::batch::{aggregate_multiple, digest, verify_encoded};
+    use avm_sim_honk::batch::{digest, verify_encoded};
+    use avm_sim_honk::{pairing_points, reduce};
     let files = |kind: &str| {
         let dir = testdata_dir().join("honk").join(kind);
         (read(&dir.join("vk")), read(&dir.join("public_inputs")), read(&dir.join("proof")))
@@ -135,18 +136,22 @@ fn a_batch_is_checked_with_one_aggregated_pairing() {
     let batch_digest = verify_encoded(&batch, &ArkworksPairing::new(), &InPlace)
         .unwrap_or_else(|e| panic!("{e:?}"));
 
-    let reduced: Vec<_> = [PRIVATE_ONLY, PUBLIC, PRIVATE_ONLY]
+    let vectors: Vec<Vector> =
+        [PRIVATE_ONLY, PUBLIC, PRIVATE_ONLY].iter().map(|k| load(k)).collect();
+    let mut reduced: Vec<_> = vectors
         .iter()
-        .map(|kind| {
-            let v = load(kind);
-            avm_sim_honk::reduce(&v.vk, &v.public_inputs, &v.proof, &InPlace).expect("reduces")
-        })
+        .map(|v| reduce(&v.vk, &v.public_inputs, &v.proof, &InPlace).expect("reduces"))
         .collect();
     assert_eq!(digest(&reduced), batch_digest);
 
     let pairing = ArkworksPairing::new();
-    let mut pairs: Vec<_> = reduced.iter().map(|r| r.pairing_points).collect();
-    assert!(aggregate_multiple(&pairs, &InPlace).check(&pairing));
-    pairs[1].p1 = pairs[1].p1.neg();
-    assert!(!aggregate_multiple(&pairs, &InPlace).check(&pairing));
+    let check = |reduced: &[avm_sim_honk::Reduced]| {
+        let terms: Vec<_> =
+            vectors.iter().zip(reduced).map(|(v, r)| (&v.vk, &r.pairing_terms)).collect();
+        pairing_points(&terms, &InPlace).check(&pairing)
+    };
+    assert!(check(&reduced));
+    // One proof's KZG quotient with the opposite sign in P1 only: no longer a valid opening.
+    reduced[1].pairing_terms.p1_scalars[1] = -reduced[1].pairing_terms.p1_scalars[1];
+    assert!(!check(&reduced));
 }
