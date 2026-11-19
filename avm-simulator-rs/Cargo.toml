@@ -4,6 +4,7 @@ members = [
   "crates/avm-sim-crypto",
   "crates/avm-sim-chonk",
   "crates/avm-sim-honk",
+  "crates/avm-sim-epoch",
   "crates/avm-sim-core",
   "crates/avm-sim-guest",
   "crates/avm-sim-guest-riscv",
@@ -20,6 +21,7 @@ default-members = [
   "crates/avm-sim-crypto",
   "crates/avm-sim-chonk",
   "crates/avm-sim-honk",
+  "crates/avm-sim-epoch",
   "crates/avm-sim-core",
   "crates/avm-sim-guest",
   "crates/avm-sim-wire",
@@ -38,6 +40,7 @@ publish = false
 avm-sim-crypto = { path = "crates/avm-sim-crypto" }
 avm-sim-chonk = { path = "crates/avm-sim-chonk" }
 avm-sim-honk = { path = "crates/avm-sim-honk" }
+avm-sim-epoch = { path = "crates/avm-sim-epoch" }
 avm-sim-core = { path = "crates/avm-sim-core" }
 avm-sim-guest = { path = "crates/avm-sim-guest" }
 avm-sim-wire = { path = "crates/avm-sim-wire" }

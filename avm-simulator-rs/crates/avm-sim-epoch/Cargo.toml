@@ -1,0 +1,15 @@
+[package]
+name = "avm-sim-epoch"
+description = "The epoch program: verifies an epoch's tx base proofs and simulates its public transactions (no_std)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+avm-sim-core.workspace = true
+avm-sim-crypto.workspace = true
+serde.workspace = true
+
+[lints]
+workspace = true

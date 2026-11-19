@@ -259,6 +259,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "avm-sim-epoch"
+version = "0.1.0"
+dependencies = [
+ "avm-sim-core",
+ "avm-sim-crypto",
+ "serde",
+]
+
+[[package]]
 name = "avm-sim-guest"
 version = "0.1.0"
 dependencies = [

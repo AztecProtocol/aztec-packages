@@ -1,0 +1,232 @@
+//! The private kernels' outputs as the tx base circuits expose them: the serialized
+//! `PrivateToRollupKernelCircuitPublicInputs` of a private-only transaction, or
+//! `PrivateToPublicKernelCircuitPublicInputs` of one with public calls, then the tx hash and the
+//! anchor block header's hash (`noir/crates/tx_base_{private,public}`).
+//!
+//! Only the fields the epoch program reads are decoded, at their offsets in the serialization.
+
+use avm_sim_core::constants::generated::{
+    MAX_CONTRACT_CLASS_LOGS_PER_TX, MAX_ENQUEUED_CALLS_PER_TX, MAX_L2_TO_L1_MSGS_PER_TX,
+    MAX_NOTE_HASHES_PER_TX, MAX_NULLIFIERS_PER_TX, MAX_PRIVATE_LOGS_PER_TX,
+};
+use avm_sim_core::types::{
+    AztecAddress, Gas, GasFees, GasSettings, L2ToL1Message, PublicCallRequest, ScopedL2ToL1Message,
+};
+use avm_sim_crypto::Fr;
+
+use crate::EpochError;
+
+/// The kind of a transaction, and of the tx base circuit that proves it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
+pub enum TxKind {
+    /// Private-only: `PrivateToRollupKernelCircuitPublicInputs`.
+    Private,
+    /// With public calls: `PrivateToPublicKernelCircuitPublicInputs`.
+    Public,
+}
+
+const fn n(constant: u128) -> usize {
+    constant as usize
+}
+
+const BLOCK_HEADER: usize = 23;
+const GAS_SETTINGS: usize = 8;
+const TX_CONTEXT: usize = 2 + GAS_SETTINGS;
+const TX_CONSTANT_DATA: usize = BLOCK_HEADER + TX_CONTEXT + 2;
+const SCOPED_L2_TO_L1_MESSAGE: usize = 3;
+const PRIVATE_LOG: usize = 16 + 1;
+const SCOPED_LOG_HASH: usize = 3;
+const PUBLIC_CALL_REQUEST: usize = 4;
+
+const NOTE_HASHES: usize = 0;
+const NULLIFIERS: usize = NOTE_HASHES + n(MAX_NOTE_HASHES_PER_TX);
+const L2_TO_L1_MSGS: usize = NULLIFIERS + n(MAX_NULLIFIERS_PER_TX);
+const PRIVATE_LOGS: usize = L2_TO_L1_MSGS + n(MAX_L2_TO_L1_MSGS_PER_TX) * SCOPED_L2_TO_L1_MESSAGE;
+const CONTRACT_CLASS_LOGS: usize = PRIVATE_LOGS + n(MAX_PRIVATE_LOGS_PER_TX) * PRIVATE_LOG;
+/// `PrivateToRollupAccumulatedData`.
+const ROLLUP_ACCUMULATED_DATA: usize =
+    CONTRACT_CLASS_LOGS + n(MAX_CONTRACT_CLASS_LOGS_PER_TX) * SCOPED_LOG_HASH;
+const PUBLIC_CALL_REQUESTS: usize = ROLLUP_ACCUMULATED_DATA;
+/// `PrivateToPublicAccumulatedData`.
+const PUBLIC_ACCUMULATED_DATA: usize =
+    PUBLIC_CALL_REQUESTS + n(MAX_ENQUEUED_CALLS_PER_TX) * PUBLIC_CALL_REQUEST;
+
+const CHAIN_ID: usize = BLOCK_HEADER;
+const VERSION: usize = CHAIN_ID + 1;
+const GAS_SETTINGS_AT: usize = VERSION + 1;
+const VK_TREE_ROOT: usize = BLOCK_HEADER + TX_CONTEXT;
+const PROTOCOL_CONTRACTS_HASH: usize = VK_TREE_ROOT + 1;
+
+const NON_REVERTIBLE: usize = TX_CONSTANT_DATA;
+const REVERTIBLE: usize = NON_REVERTIBLE + PUBLIC_ACCUMULATED_DATA;
+const TEARDOWN: usize = REVERTIBLE + PUBLIC_ACCUMULATED_DATA;
+
+/// The fields after the accumulated data: gas used, fee payer, expiration timestamp.
+const TAIL: usize = 2 + 1 + 1;
+
+impl TxKind {
+    /// The number of fields of the kernel's output.
+    pub const fn kernel_length(self) -> usize {
+        match self {
+            TxKind::Private => TX_CONSTANT_DATA + ROLLUP_ACCUMULATED_DATA + TAIL,
+            TxKind::Public => TEARDOWN + PUBLIC_CALL_REQUEST + TAIL,
+        }
+    }
+
+    /// The number of the tx base circuit's public inputs: the kernel's, the tx hash and the anchor
+    /// block header's hash.
+    pub const fn public_inputs_length(self) -> usize {
+        self.kernel_length() + 2
+    }
+
+    const fn tail(self) -> usize {
+        self.kernel_length() - TAIL
+    }
+}
+
+/// One half of a public transaction's accumulated data.
+#[derive(Clone, Copy)]
+pub enum Half {
+    NonRevertible,
+    Revertible,
+}
+
+/// A tx base circuit's public inputs.
+pub struct Kernel<'a> {
+    kind: TxKind,
+    fields: &'a [Fr],
+}
+
+impl<'a> Kernel<'a> {
+    /// The kernel output of a tx base circuit of `kind` whose public inputs are `public_inputs`.
+    pub fn new(kind: TxKind, public_inputs: &'a [Fr]) -> Result<Kernel<'a>, EpochError> {
+        if public_inputs.len() != kind.public_inputs_length() {
+            return Err(EpochError::Input("tx base public inputs of the wrong length"));
+        }
+        Ok(Kernel { kind, fields: public_inputs })
+    }
+
+    fn at(&self, i: usize) -> Fr {
+        self.fields[i]
+    }
+
+    fn u32_at(&self, i: usize) -> Result<u32, EpochError> {
+        self.at(i).to_u32().ok_or(EpochError::Input("kernel output: integer out of range"))
+    }
+
+    fn u128_at(&self, i: usize) -> Result<u128, EpochError> {
+        self.at(i).to_u128().ok_or(EpochError::Input("kernel output: integer out of range"))
+    }
+
+    fn gas_at(&self, i: usize) -> Result<Gas, EpochError> {
+        Ok(Gas { da_gas: self.u32_at(i)?, l2_gas: self.u32_at(i + 1)? })
+    }
+
+    fn gas_fees_at(&self, i: usize) -> Result<GasFees, EpochError> {
+        Ok(GasFees { fee_per_da_gas: self.u128_at(i)?, fee_per_l2_gas: self.u128_at(i + 1)? })
+    }
+
+    pub fn kind(&self) -> TxKind {
+        self.kind
+    }
+
+    /// The tx hash, computed by the tx base circuit.
+    pub fn tx_hash(&self) -> Fr {
+        self.at(self.kind.kernel_length())
+    }
+
+    /// The hash of the anchor block header, computed by the tx base circuit.
+    pub fn anchor_block_header_hash(&self) -> Fr {
+        self.at(self.kind.kernel_length() + 1)
+    }
+
+    pub fn chain_id(&self) -> Fr {
+        self.at(CHAIN_ID)
+    }
+
+    pub fn version(&self) -> Fr {
+        self.at(VERSION)
+    }
+
+    pub fn vk_tree_root(&self) -> Fr {
+        self.at(VK_TREE_ROOT)
+    }
+
+    pub fn protocol_contracts_hash(&self) -> Fr {
+        self.at(PROTOCOL_CONTRACTS_HASH)
+    }
+
+    pub fn gas_settings(&self) -> Result<GasSettings, EpochError> {
+        let at = GAS_SETTINGS_AT;
+        Ok(GasSettings {
+            gas_limits: self.gas_at(at)?,
+            teardown_gas_limits: self.gas_at(at + 2)?,
+            max_fees_per_gas: self.gas_fees_at(at + 4)?,
+            max_priority_fees_per_gas: self.gas_fees_at(at + 6)?,
+        })
+    }
+
+    pub fn gas_used(&self) -> Result<Gas, EpochError> {
+        self.gas_at(self.kind.tail())
+    }
+
+    pub fn fee_payer(&self) -> AztecAddress {
+        self.at(self.kind.tail() + 2)
+    }
+
+    /// The offset of a half's accumulated data; a private-only transaction has one, its `end`, at
+    /// the offset of the non-revertible half.
+    fn accumulated(&self, half: Half) -> usize {
+        match half {
+            Half::NonRevertible => NON_REVERTIBLE,
+            Half::Revertible => REVERTIBLE,
+        }
+    }
+
+    pub fn note_hashes(&self, half: Half) -> &'a [Fr] {
+        let at = self.accumulated(half) + NOTE_HASHES;
+        &self.fields[at..at + n(MAX_NOTE_HASHES_PER_TX)]
+    }
+
+    pub fn nullifiers(&self, half: Half) -> &'a [Fr] {
+        let at = self.accumulated(half) + NULLIFIERS;
+        &self.fields[at..at + n(MAX_NULLIFIERS_PER_TX)]
+    }
+
+    pub fn l2_to_l1_msg(&self, half: Half, i: usize) -> ScopedL2ToL1Message {
+        let at = self.accumulated(half) + L2_TO_L1_MSGS + i * SCOPED_L2_TO_L1_MESSAGE;
+        ScopedL2ToL1Message {
+            message: L2ToL1Message { recipient: self.at(at), content: self.at(at + 1) },
+            contract_address: self.at(at + 2),
+        }
+    }
+
+    /// The public call requests of a half (setup for the non-revertible one, app logic for the
+    /// revertible one), or the teardown call request when `half` is `None`. Only for a public
+    /// transaction.
+    pub fn public_call_request(&self, half: Option<Half>, i: usize) -> PublicCallRequest {
+        let at = match half {
+            Some(half) => self.accumulated(half) + PUBLIC_CALL_REQUESTS + i * PUBLIC_CALL_REQUEST,
+            None => TEARDOWN,
+        };
+        PublicCallRequest {
+            msg_sender: self.at(at),
+            contract_address: self.at(at + 1),
+            is_static_call: !self.at(at + 2).is_zero(),
+            calldata_hash: self.at(at + 3),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lengths_match_the_protocol_constants() {
+        // PRIVATE_TO_ROLLUP_KERNEL_CIRCUIT_PUBLIC_INPUTS_LENGTH and
+        // PRIVATE_TO_PUBLIC_KERNEL_CIRCUIT_PUBLIC_INPUTS_LENGTH.
+        assert_eq!(TxKind::Private.kernel_length(), 1282);
+        assert_eq!(TxKind::Public.kernel_length(), 2785);
+    }
+}
