@@ -26,6 +26,26 @@ enum Command {
     GuestInput(GuestInputArgs),
     /// Runs the generic guest natively on an encoded input.
     GuestRun(GuestRunArgs),
+    /// Chonk (client) proofs.
+    #[command(subcommand)]
+    Chonk(ChonkCommand),
+}
+
+#[derive(Subcommand)]
+enum ChonkCommand {
+    /// Writes the hiding kernel's verification key, the `vk` of the last entry of a flow's
+    /// `ivc-inputs.msgpack`, as bb writes it (32 big-endian bytes per field).
+    ExtractVk(ExtractVkArgs),
+}
+
+#[derive(Args)]
+struct ExtractVkArgs {
+    /// Path to the flow's ivc-inputs.msgpack.
+    #[arg(long = "ivc-inputs")]
+    ivc_inputs: PathBuf,
+    /// Where to write the verification key.
+    #[arg(short = 'o', long = "output")]
+    output: PathBuf,
 }
 
 #[derive(Args)]
@@ -178,12 +198,31 @@ fn guest_run(args: &GuestRunArgs) -> Result<bool> {
     Ok(true)
 }
 
+fn extract_vk(args: &ExtractVkArgs) -> Result<bool> {
+    use avm_sim_wire::msgpack::Value;
+    let path = &args.ivc_inputs;
+    let bytes = std::fs::read(path).with_context(|| format!("cannot read {}", path.display()))?;
+    let value = avm_sim_wire::msgpack::read(&bytes)
+        .map_err(|e| anyhow::anyhow!("{} is not msgpack: {e}", path.display()))?;
+    let Value::Array(stack) = value else { bail!("{} is not a list of circuits", path.display()) };
+    let Some(Value::Map(last)) = stack.last() else { bail!("the last circuit is not a map") };
+    let vk = last.iter().find_map(|(key, value)| match (key.as_str(), value) {
+        (Some("vk"), Value::Binary(vk)) => Some(vk),
+        _ => None,
+    });
+    let Some(vk) = vk else { bail!("the last circuit has no binary vk") };
+    std::fs::write(&args.output, vk)
+        .with_context(|| format!("cannot write {}", args.output.display()))?;
+    Ok(true)
+}
+
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let outcome = match &cli.command {
         Command::AvmSimulate(args) => avm_simulate(args),
         Command::GuestInput(args) => guest_input(args),
         Command::GuestRun(args) => guest_run(args),
+        Command::Chonk(ChonkCommand::ExtractVk(args)) => extract_vk(args),
     };
     match outcome {
         Ok(true) => ExitCode::SUCCESS,
