@@ -1,5 +1,6 @@
-//! ZisK's 256-bit modular multiply-add precompile (`ARITH256_MOD`), for ZisK guests built with the
-//! `zisk` feature. The program links `ziskos`, which provides the syscall.
+//! ZisK's precompiles, for ZisK guests built with the `zisk` feature: the 256-bit modular
+//! multiply-add (`ARITH256_MOD`) and SHA-256's compression (`SHA256F`). The program links `ziskos`,
+//! which provides the syscalls.
 #![allow(unsafe_code)]
 
 use core::mem::MaybeUninit;
@@ -19,6 +20,10 @@ unsafe extern "C" {
     /// Sets `*d = (*a * *b + *c) mod *module`, all little-endian. `a`, `b` and `c` may be any
     /// 256-bit values; `d` is reduced.
     fn syscall_arith256_mod(params: *mut Params);
+    /// Compresses the 64 bytes at `input`, in message order, into the SHA-256 state at `state`,
+    /// and adds the state it started from. The state is eight 32-bit words, two to each 64-bit
+    /// word, the first in the low half.
+    fn syscall_sha256_f(state: *mut [u64; 4], input: *const [u64; 8]);
 }
 
 /// ZisK's precompile modulo one value, with its parameters kept in memory between calls: a call
@@ -64,4 +69,40 @@ pub(crate) fn mul_mod(a: &[u64; 4], b: &[u64; 4], m: &[u64; 4]) -> [u64; 4] {
     unsafe { syscall_arith256_mod(&mut params) };
     // SAFETY: the syscall wrote all of `d`.
     unsafe { d.assume_init() }
+}
+
+/// A SHA-256 state in the layout of ZisK's precompile.
+pub(crate) struct Sha256State([u64; 4]);
+
+impl Sha256State {
+    pub(crate) fn new(iv: &[u32; 8]) -> Sha256State {
+        let mut state = [0u64; 4];
+        let (pairs, _) = iv.as_chunks::<2>();
+        for (s, [low, high]) in state.iter_mut().zip(pairs) {
+            *s = u64::from(*low) | (u64::from(*high) << 32);
+        }
+        Sha256State(state)
+    }
+
+    /// Compresses one block of the message into the state.
+    pub(crate) fn compress(&mut self, block: &[u8; 64]) {
+        let mut input = [0u64; 8];
+        let (words, _) = block.as_chunks::<8>();
+        for (to, from) in input.iter_mut().zip(words) {
+            *to = u64::from_le_bytes(*from);
+        }
+        // SAFETY: `state` is valid for reading and writing 32 bytes and `input` for reading 64, and
+        // both are aligned to 8 bytes, which is all the syscall accesses.
+        unsafe { syscall_sha256_f(&mut self.0, &input) };
+    }
+
+    pub(crate) fn words(&self) -> [u32; 8] {
+        let mut words = [0u32; 8];
+        let (pairs, _) = words.as_chunks_mut::<2>();
+        for ([low, high], s) in pairs.iter_mut().zip(self.0) {
+            *low = s as u32;
+            *high = (s >> 32) as u32;
+        }
+        words
+    }
 }

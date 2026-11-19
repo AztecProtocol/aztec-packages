@@ -1,10 +1,17 @@
-//! SP1's 256-bit modular multiplication precompile (`UINT256_MUL`), for SP1 guests built with the
-//! `sp1` feature. The program links `sp1-zkvm`, which provides the syscall.
+//! SP1's precompiles, for SP1 guests built with the `sp1` feature: the 256-bit modular
+//! multiplication (`UINT256_MUL`) and SHA-256's message schedule (`SHA_EXTEND`) and compression
+//! (`SHA_COMPRESS`). The program links `sp1-zkvm`, which provides the syscalls.
 #![allow(unsafe_code)]
 
 unsafe extern "C" {
     /// Sets `*x = *x * y mod m`, where `y` points at `y` followed by `m`, both little-endian.
     fn syscall_uint256_mulmod(x: *mut [u64; 4], y: *const [u64; 4]);
+    /// Extends the first 16 words of `w` to SHA-256's 64-word message schedule. Each word is a
+    /// 32-bit value in the low half of its 64 bits.
+    fn syscall_sha256_extend(w: *mut [u64; 64]);
+    /// Compresses the message schedule `w` into the SHA-256 state, eight words laid out as `w`'s,
+    /// and adds the state it started from.
+    fn syscall_sha256_compress(w: *mut [u64; 64], state: *mut [u64; 8]);
 }
 
 /// `a * b mod m`. SP1 constrains the result to be below `m`.
@@ -17,4 +24,36 @@ pub(crate) fn mul_mod(a: &[u64; 4], b: &[u64; 4], m: &[u64; 4]) -> [u64; 4] {
     // both are aligned to 8 bytes, which is all the syscall accesses.
     unsafe { syscall_uint256_mulmod(&mut x, y_and_modulus.as_ptr().cast()) };
     x
+}
+
+/// A SHA-256 state in the layout of SP1's precompiles, with the message schedule they compress it
+/// with. Each block overwrites the whole schedule, so it is kept between blocks.
+pub(crate) struct Sha256State {
+    state: [u64; 8],
+    schedule: [u64; 64],
+}
+
+impl Sha256State {
+    pub(crate) fn new(iv: &[u32; 8]) -> Sha256State {
+        Sha256State { state: iv.map(u64::from), schedule: [0; 64] }
+    }
+
+    /// Compresses one block of the message into the state.
+    pub(crate) fn compress(&mut self, block: &[u8; 64]) {
+        let (words, _) = block.as_chunks::<4>();
+        for (w, word) in self.schedule.iter_mut().zip(words) {
+            *w = u64::from(u32::from_be_bytes(*word));
+        }
+        // SAFETY: `schedule` is valid for reading and writing 512 bytes and `state` for 64, and both
+        // are aligned to 8 bytes, which is all the syscalls access.
+        unsafe {
+            syscall_sha256_extend(&mut self.schedule);
+            syscall_sha256_compress(&mut self.schedule, &mut self.state);
+        }
+    }
+
+    pub(crate) fn words(&self) -> [u32; 8] {
+        // The precompile writes 32-bit values, so the casts drop only zeros.
+        self.state.map(|word| word as u32)
+    }
 }

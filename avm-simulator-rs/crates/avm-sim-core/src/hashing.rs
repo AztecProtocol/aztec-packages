@@ -1,6 +1,6 @@
 //! Hashes that derive tree leaves and contract class ids from the values the AVM sees.
 
-use avm_sim_crypto::{Fr, poseidon2};
+use avm_sim_crypto::{Fr, poseidon2, sha256};
 
 use crate::constants::{
     DOM_SEP__NOTE_HASH_NONCE, DOM_SEP__PUBLIC_BYTECODE, DOM_SEP__PUBLIC_LEAF_SLOT,
@@ -31,6 +31,13 @@ pub fn compute_public_bytecode_commitment(bytecode: &[u8]) -> Fr {
         sponge.absorb(Fr::from_be_bytes_31(&padded));
     }
     sponge.squeeze()
+}
+
+/// The SHA-256 of `bytecode`: a bytecode commitment that zkVMs compute with their SHA-256
+/// precompiles, far more cheaply than [`compute_public_bytecode_commitment`]. Contract class ids
+/// do not derive from it, so it matches no commitment of the protocol.
+pub fn compute_public_bytecode_sha256(bytecode: &[u8]) -> [u8; 32] {
+    sha256(bytecode)
 }
 
 /// The public data tree key of a contract's storage slot.

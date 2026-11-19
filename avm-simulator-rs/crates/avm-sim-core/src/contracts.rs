@@ -8,7 +8,7 @@ use avm_sim_crypto::{Fr, FrKey};
 use crate::constants::{MAX_PROTOCOL_CONTRACTS, MAX_PUBLIC_CALLS_TO_UNIQUE_CONTRACT_CLASS_IDS};
 use crate::db::{ContractDb, LowLevelMerkleDb};
 use crate::errors::{BytecodeRetrievalError, FetchError, SimulationError, StepError};
-use crate::hashing::compute_public_bytecode_commitment;
+use crate::hashing::compute_public_bytecode_sha256;
 use crate::instruction_cache::{CachedInstruction, InstructionCache};
 use crate::types::{AztecAddress, ContractInstance, ProtocolContracts};
 use crate::world_state::WorldState;
@@ -53,9 +53,9 @@ pub fn get_contract_instance<C: ContractDb, M: LowLevelMerkleDb>(
 /// The bytecodes retrieved in the transaction, by contract class, with their decoded instructions.
 ///
 /// The number of distinct classes whose bytecode is retrieved is limited per transaction. The
-/// class id identifies the bytecode. Each class's bytecode is hashed to its public bytecode
-/// commitment ([`compute_public_bytecode_commitment`]) once per transaction, when it is first
-/// retrieved; the commitment is not checked.
+/// class id identifies the bytecode. Each class's bytecode is hashed with SHA-256
+/// ([`compute_public_bytecode_sha256`]) once per transaction, when it is first retrieved; the
+/// digest is not checked.
 #[derive(Default)]
 pub struct Bytecodes {
     retrieved_classes: BTreeSet<FrKey>,
@@ -96,8 +96,8 @@ impl Bytecodes {
         let class = contract_db
             .get_contract_class(&class_id)?
             .ok_or(SimulationError::ContractClassNotFound)?;
-        // Nothing reads the commitment, so without `black_box` the compiler could drop the hash.
-        core::hint::black_box(compute_public_bytecode_commitment(&class.packed_bytecode));
+        // Nothing reads the digest, so without `black_box` the compiler could drop the hash.
+        core::hint::black_box(compute_public_bytecode_sha256(&class.packed_bytecode));
         let index = self.code.len();
         let cache = InstructionCache::new(class.packed_bytecode.len());
         self.code.push((class.packed_bytecode, cache));

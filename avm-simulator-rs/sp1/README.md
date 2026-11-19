@@ -4,9 +4,9 @@ The AVM simulator's generic guest (`avm-sim-guest`) as an [SP1](https://github.c
 program, and a host tool that executes it in SP1, measures its cost and proves it.
 
 **The guest is unconstrained**, like the simulator it wraps: it trusts the DB answers it is given
-and performs no Merkle, hashing or derivation checks: it hashes each bytecode it runs to its
-public bytecode commitment, as checking its class id needs, but does not check the commitment. A
-proof of its execution only shows that the outputs follow from whatever those answers claim, and
+and performs no Merkle, hashing or derivation checks. It does hash each bytecode it runs, with
+SHA-256 rather than the Poseidon2 of the protocol's bytecode commitment, which costs far more in a
+zkVM, but checks nothing against the digest. A proof of its execution only shows that the outputs follow from whatever those answers claim, and
 cycle counts measured here are a lower bound for a sound guest.
 
 ## Layout
@@ -64,7 +64,9 @@ no `[patch]` entries.
 **Precompiles.** The program enables `avm-sim-guest`'s `sp1` feature, under which field
 multiplication uses SP1's `UINT256_MUL` precompile (`x * y mod p` in one call, about 38 cycles with
 the copies of its operands, against about 270 for a software multiplication). `Fr` holds its
-canonical integer, which the precompile multiplies directly. All other cryptography is plain Rust.
+canonical integer, which the precompile multiplies directly. The SHA-256 of each bytecode
+compresses every block with the `SHA_EXTEND` and `SHA_COMPRESS` precompiles. All other
+cryptography, the AVM's SHA-256 compression opcode included, is plain Rust.
 
 **Advice.** Field inverses (Grumpkin point addition in `ECADD`, and `FDIV`) are cheaper to check
 than to compute: one multiplication against tens of thousands of cycles. The simulator obtains

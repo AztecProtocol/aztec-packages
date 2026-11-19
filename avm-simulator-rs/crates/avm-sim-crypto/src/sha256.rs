@@ -1,4 +1,18 @@
-//! The SHA-256 compression function.
+//! SHA-256: its compression function, and the hash, which compresses each block with the zkVM's
+//! precompiles in SP1 and ZisK guests built with the `sp1` or `zisk` feature.
+
+#[cfg(zkvm = "sp1")]
+use crate::sp1::Sha256State as State;
+#[cfg(zkvm = "zisk")]
+use crate::zisk::Sha256State as State;
+
+const IV: [u32; 8] = [
+    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+];
+
+const BLOCK_BYTES: usize = 64;
+/// The bytes that end the last block: the message's length in bits.
+const LENGTH_BYTES: usize = 8;
 
 const ROUND_CONSTANTS: [u32; 64] = [
     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
@@ -46,14 +60,109 @@ pub fn sha256_compression(state: &[u32; 8], input: &[u32; 16]) -> [u32; 8] {
     out
 }
 
+/// The SHA-256 digest of `message`.
+pub fn sha256(message: &[u8]) -> [u8; 32] {
+    let mut state = State::new(&IV);
+    let (blocks, rest) = message.as_chunks::<BLOCK_BYTES>();
+    for block in blocks {
+        state.compress(block);
+    }
+    let mut last = [0u8; BLOCK_BYTES];
+    last[..rest.len()].copy_from_slice(rest);
+    last[rest.len()] = 0x80;
+    if rest.len() + 1 + LENGTH_BYTES > BLOCK_BYTES {
+        state.compress(&last);
+        last = [0; BLOCK_BYTES];
+    }
+    let bits = (message.len() as u64).wrapping_mul(8);
+    last[BLOCK_BYTES - LENGTH_BYTES..].copy_from_slice(&bits.to_be_bytes());
+    state.compress(&last);
+
+    let mut digest = [0u8; 32];
+    let (out, _) = digest.as_chunks_mut::<4>();
+    for (o, word) in out.iter_mut().zip(state.words()) {
+        *o = word.to_be_bytes();
+    }
+    digest
+}
+
+/// A SHA-256 state, compressed in software.
+#[cfg(not(any(zkvm = "sp1", zkvm = "zisk")))]
+struct State([u32; 8]);
+
+#[cfg(not(any(zkvm = "sp1", zkvm = "zisk")))]
+impl State {
+    fn new(iv: &[u32; 8]) -> State {
+        State(*iv)
+    }
+
+    fn compress(&mut self, block: &[u8; BLOCK_BYTES]) {
+        let mut words = [0u32; 16];
+        let (chunks, _) = block.as_chunks::<4>();
+        for (w, chunk) in words.iter_mut().zip(chunks) {
+            *w = u32::from_be_bytes(*chunk);
+        }
+        self.0 = sha256_compression(&self.0, &words);
+    }
+
+    fn words(&self) -> [u32; 8] {
+        self.0
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    const IV: [u32; 8] = [
-        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
-        0x5be0cd19,
-    ];
+    fn digest(hex: &str) -> [u8; 32] {
+        let mut out = [0u8; 32];
+        for (byte, pair) in out.iter_mut().zip(hex.as_bytes().chunks(2)) {
+            *byte = u8::from_str_radix(core::str::from_utf8(pair).unwrap(), 16).unwrap();
+        }
+        out
+    }
+
+    /// The test vectors of FIPS 180-2 and of the empty message.
+    #[test]
+    fn sha256_test_vectors() {
+        let cases: [(&[u8], &str); 4] = [
+            (b"", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
+            (b"abc", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),
+            (
+                b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq",
+                "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1",
+            ),
+            (
+                b"abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu",
+                "cf5b16a778af8380036ce59e7b0492370b249b11e8f07a51afac45037afee9d1",
+            ),
+        ];
+        for (message, expected) in cases {
+            assert_eq!(sha256(message), digest(expected), "{message:?}");
+        }
+        assert_eq!(
+            sha256(&alloc::vec![b'a'; 1_000_000]),
+            digest("cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0")
+        );
+    }
+
+    /// Messages whose padding fits in their last block or needs one more, against Python's hashlib.
+    #[test]
+    fn sha256_pads_either_side_of_a_block_boundary() {
+        let cases = [
+            (55, "e7313d333c272e639f790978283f9eb392e843d0f29b7016828bb1daa4aac70b"),
+            (56, "4324d65f3c103567f5589c710bc08f8523f929a9272e3af36fc968e52abc6c27"),
+            (63, "81c80242132f230c3bd41b3e63bbcff16107339549214a99614ff26664625055"),
+            (64, "39e3d7b6b5d075d37d053ad89b24b41bef4f3c29760c84447cab3f3be1882241"),
+            (65, "aacca6ff74fdbb296d165a45cecfa04e5127bc008770fbbdd48006f2d2fae95e"),
+            (119, "9ce7368e4daf32341631b492e80359dc9f594b48453cd0dd5bf0b19279cc177e"),
+            (120, "7836b787757e95e58b3ca5aec90b1b004e8deba1e50e9675af9cabf1a13a04b5"),
+        ];
+        for (len, expected) in cases {
+            let message: alloc::vec::Vec<u8> = (0..len).map(|i: u32| (i * 7 + 3) as u8).collect();
+            assert_eq!(sha256(&message), digest(expected), "length {len}");
+        }
+    }
 
     #[test]
     fn single_block_abc() {

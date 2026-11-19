@@ -65,8 +65,10 @@ with a non-zero code and no valid proof exists.
 `avm-sim-guest`'s `zisk` feature makes `Fr` multiply with ZisK's `ARITH256_MOD` precompile
 (`a * b + c mod m`), as the `sp1` feature does with SP1's `UINT256_MUL` (`avm-sim-crypto/build.rs`
 picks the one of the target). Poseidon2 also computes its linear layers with the precompile's
-addition, so ZisK makes more of these calls than SP1, which adds in software. All other
-cryptography is plain Rust in both.
+addition, so ZisK makes more of these calls than SP1, which adds in software. The SHA-256 of each
+bytecode compresses every block with ZisK's `SHA256F` precompile, in one call, as SP1 does with
+`SHA_EXTEND` and `SHA_COMPRESS`, in two. All other cryptography, the AVM's SHA-256 compression
+opcode included, is plain Rust in both.
 
 **DMA.** ZisK's compiler turns memory copies, fills and comparisons into DMA precompile operations
 (its target feature `zisk-dma`, on by default), and ziskos defines `memcpy`, `memmove`, `memset` and

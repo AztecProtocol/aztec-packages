@@ -21,4 +21,4 @@ mod zisk;
 pub use fr::{Fr, FrKey};
 pub use grumpkin::Point;
 pub use keccak::keccakf1600;
-pub use sha256::sha256_compression;
+pub use sha256::{sha256, sha256_compression};
