@@ -5,8 +5,8 @@
 //! It drives ZisK's command-line tools, which must be on the `PATH` (`scripts/zisk.sh` puts
 //! `~/.zisk/bin` there): `ziskemu` executes the guest, `cargo-zisk` and `cargo-zisk-dev` prove it.
 
-mod chonk;
 mod profile;
+mod proofs;
 
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -62,6 +62,11 @@ struct InputArgs {
     /// hiding kernel's `vk` (as `scripts/gen_chonk_vectors.sh` writes them), verified as one batch.
     #[arg(long = "chonk", num_args = 1..)]
     chonk: Vec<PathBuf>,
+    /// For the Keccak UltraHonk verifier's program: rollup proofs, each a directory with the
+    /// `proof`, `public_inputs` and `vk` (as `scripts/gen_honk_vectors.sh` writes them), verified
+    /// as one batch.
+    #[arg(long = "honk", num_args = 1..)]
+    honk: Vec<PathBuf>,
 }
 
 #[derive(Args)]
@@ -593,9 +598,8 @@ fn corpus(args: &CorpusArgs) -> Result<bool> {
 }
 
 fn execute(args: &ExecuteArgs) -> Result<bool> {
-    if !args.input.chonk.is_empty() {
-        let batch = chonk::load(&args.input.chonk, args.repeat.times)?;
-        return Ok(chonk::execute(&batch, &args.guest)?.1);
+    if let Some(batch) = proofs::from_args(&args.input, args.repeat.times)? {
+        return Ok(proofs::execute(&batch, &args.guest)?.1);
     }
     let (name, inputs) = load_batch(&args.input, args.repeat.times)?;
     let execution = execute_input(&inputs, args.repeat.times, &args.guest)?;
@@ -640,7 +644,11 @@ fn proving_seconds(lines: &[String]) -> Option<f64> {
 }
 
 fn prove(args: &ProveArgs) -> Result<bool> {
-    let public_values_match = if args.input.chonk.is_empty() {
+    let public_values_match = if let Some(batch) =
+        proofs::from_args(&args.input, args.repeat.times)?
+    {
+        proofs::execute(&batch, &args.guest)?.1
+    } else {
         let (name, inputs) = load_batch(&args.input, args.repeat.times)?;
         let execution = execute_input(&inputs, args.repeat.times, &args.guest)?;
         println!(
@@ -653,9 +661,6 @@ fn prove(args: &ProveArgs) -> Result<bool> {
             execution.report.steps
         );
         execution.public_values_match
-    } else {
-        let batch = chonk::load(&args.input.chonk, args.repeat.times)?;
-        chonk::execute(&batch, &args.guest)?.1
     };
     let input_file = args.guest.work_dir.join("input.bin");
     let proof = args.guest.work_dir.join("proof");
@@ -704,14 +709,14 @@ fn prove(args: &ProveArgs) -> Result<bool> {
 }
 
 fn profile(args: &ProfileArgs) -> Result<bool> {
-    let (name, input_file) = if args.input.chonk.is_empty() {
+    let (name, input_file) = if let Some(batch) = proofs::from_args(&args.input, args.repeat.times)?
+    {
+        let input_file = proofs::write_input(&batch, &args.guest.work_dir)?;
+        (batch.name, input_file)
+    } else {
         let (name, inputs) = load_batch(&args.input, args.repeat.times)?;
         let (input_file, _) = prepare_input(&inputs, &args.guest.work_dir)?;
         (format!("{name}, a batch of {} transactions", inputs.len()), input_file)
-    } else {
-        let batch = chonk::load(&args.input.chonk, args.repeat.times)?;
-        let input_file = chonk::write_input(&batch, &args.guest.work_dir)?;
-        (batch.name, input_file)
     };
     let disassembly = args.guest.work_dir.join("profile.dis");
     let stats = run(Command::new("ziskemu")

@@ -308,6 +308,7 @@ dependencies = [
  "avm-sim-chonk",
  "avm-sim-core",
  "avm-sim-guest",
+ "avm-sim-honk",
  "avm-sim-wire",
  "clap",
 ]

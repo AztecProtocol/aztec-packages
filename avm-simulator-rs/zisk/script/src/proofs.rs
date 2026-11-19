@@ -1,4 +1,5 @@
-//! Inputs and runs of the Chonk verifier's program (`zisk/program/src/bin/chonk.rs`).
+//! Inputs and runs of the proof verifiers' programs: the Chonk verifier's
+//! (`zisk/program/src/bin/chonk.rs`) and the Keccak UltraHonk verifier's (`.../honk.rs`).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -8,35 +9,73 @@ use anyhow::{Context, Result, anyhow, bail};
 use avm_sim_chonk::host::ArkworksPairing;
 use avm_sim_guest::advice::InPlace;
 
-use crate::{GuestArgs, outputs_match, parse_report, read, run, write_zisk_input};
+use crate::{GuestArgs, InputArgs, outputs_match, parse_report, read, run, write_zisk_input};
 
-/// A batch of Chonk proofs with their VKs, as bb writes them.
-pub struct Batch {
-    pub name: String,
-    pub proofs: Vec<(Vec<u8>, Vec<u8>)>,
+/// The verifier a batch is for.
+#[derive(Clone, Copy)]
+pub enum Verifier {
+    Chonk,
+    Honk,
 }
 
-/// The vectors of `dirs` (each with a `vk` and a `proof`), `times` times over.
-pub fn load(dirs: &[PathBuf], times: u64) -> Result<Batch> {
+impl Verifier {
+    /// The files of a proof's directory, in the order the program reads them.
+    fn files(self) -> &'static [&'static str] {
+        match self {
+            Verifier::Chonk => &["vk", "proof"],
+            Verifier::Honk => &["vk", "public_inputs", "proof"],
+        }
+    }
+
+    /// The start of the program's panic message on a rejected proof.
+    fn rejection(self) -> &'static str {
+        match self {
+            Verifier::Chonk => "Chonk verification failed",
+            Verifier::Honk => "Honk verification failed",
+        }
+    }
+}
+
+/// A batch of proofs with their VKs (and public inputs), as bb writes them.
+pub struct Batch {
+    pub verifier: Verifier,
+    pub name: String,
+    /// Each proof's files, in [`Verifier::files`] order.
+    pub proofs: Vec<Vec<Vec<u8>>>,
+}
+
+/// The batch of `--chonk` or `--honk`, if one is given.
+pub fn from_args(input: &InputArgs, times: u64) -> Result<Option<Batch>> {
+    if !input.chonk.is_empty() {
+        load(Verifier::Chonk, &input.chonk, times).map(Some)
+    } else if !input.honk.is_empty() {
+        load(Verifier::Honk, &input.honk, times).map(Some)
+    } else {
+        Ok(None)
+    }
+}
+
+/// The vectors of `dirs` (each with the verifier's files), `times` times over.
+pub fn load(verifier: Verifier, dirs: &[PathBuf], times: u64) -> Result<Batch> {
     let mut proofs = Vec::new();
     for _ in 0..times {
         for dir in dirs {
-            proofs.push((read(&dir.join("vk"))?, read(&dir.join("proof"))?));
+            let files = verifier.files().iter().map(|f| read(&dir.join(f)));
+            proofs.push(files.collect::<Result<Vec<_>>>()?);
         }
     }
     let given: Vec<String> = dirs.iter().map(|d| d.display().to_string()).collect();
     let name = format!("{} ({} proofs)", given.join(" "), proofs.len());
-    Ok(Batch { name, proofs })
+    Ok(Batch { verifier, name, proofs })
 }
 
-/// Writes the program's input: the number of proofs as 8 little-endian bytes, then for each its VK
-/// and its proof.
+/// Writes the program's input: the number of proofs as 8 little-endian bytes, then each proof's
+/// files.
 pub fn write_input(batch: &Batch, work_dir: &Path) -> Result<PathBuf> {
     let count = (batch.proofs.len() as u64).to_le_bytes();
     let mut frames: Vec<&[u8]> = vec![&count];
-    for (vk, proof) in &batch.proofs {
-        frames.push(vk);
-        frames.push(proof);
+    for files in &batch.proofs {
+        frames.extend(files.iter().map(Vec::as_slice));
     }
     std::fs::create_dir_all(work_dir)
         .with_context(|| format!("cannot create {}", work_dir.display()))?;
@@ -48,11 +87,24 @@ pub fn write_input(batch: &Batch, work_dir: &Path) -> Result<PathBuf> {
 /// The digest the program commits, from a native run, or the native verifier's error; and that
 /// run's time in milliseconds.
 pub fn native_digest(batch: &Batch) -> (Result<[u8; 32]>, f64) {
-    let encoded: Vec<(&[u8], &[u8])> =
-        batch.proofs.iter().map(|(vk, p)| (vk.as_slice(), p.as_slice())).collect();
+    let pairing = ArkworksPairing::new();
     let start = Instant::now();
-    let digest = avm_sim_chonk::batch::verify_encoded(&encoded, &ArkworksPairing::new(), &InPlace)
-        .map_err(|e| anyhow!("the native verifier rejects the batch: {e:?}"));
+    let digest = match batch.verifier {
+        Verifier::Chonk => {
+            let encoded: Vec<(&[u8], &[u8])> =
+                batch.proofs.iter().map(|f| (f[0].as_slice(), f[1].as_slice())).collect();
+            avm_sim_chonk::batch::verify_encoded(&encoded, &pairing, &InPlace)
+        }
+        Verifier::Honk => {
+            let encoded: Vec<(&[u8], &[u8], &[u8])> = batch
+                .proofs
+                .iter()
+                .map(|f| (f[0].as_slice(), f[1].as_slice(), f[2].as_slice()))
+                .collect();
+            avm_sim_honk::batch::verify_encoded(&encoded, &pairing, &InPlace)
+        }
+    };
+    let digest = digest.map_err(|e| anyhow!("the native verifier rejects the batch: {e:?}"));
     (digest, start.elapsed().as_secs_f64() * 1e3)
 }
 
@@ -78,7 +130,7 @@ pub fn execute(batch: &Batch, guest: &GuestArgs) -> Result<(PathBuf, bool)> {
             let panic = stdout
                 .lines()
                 .chain(String::from_utf8_lossy(&output.stderr).lines())
-                .find(|l| l.contains("Chonk verification failed"))
+                .find(|l| l.contains(batch.verifier.rejection()))
                 .map(str::to_string);
             println!(
                 "ziskemu: {} ({})",

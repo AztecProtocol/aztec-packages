@@ -13,6 +13,7 @@
 #   zisk.sh profile (--avm-inputs <file|dir>... | --guest-input <file>) [--repeat <n>] [--bump]
 #                   [--no-dma] [--top <n>]
 #   zisk.sh build|execute|prove|profile --program chonk ... --chonk <dir>... [--repeat <n>]
+#   zisk.sh build|execute|prove|profile --program honk ... --honk <dir>... [--repeat <n>]
 #
 # Every command takes the CPU options, which apply to builds too.
 #
@@ -20,7 +21,9 @@
 # instead of the AVM simulator's, on the Chonk proofs of --chonk: directories with a `proof` and a
 # `vk`, as gen_chonk_vectors.sh writes them, verified as one batch (--repeat n times over). The
 # program commits a digest of the proofs' results, which execute and prove compare with a native
-# run. Each program builds alone (`cargo-zisk build --bin`).
+# run. --program honk does the same with the Keccak UltraHonk verifier's program (honk.rs) on the
+# rollup proofs of --honk: directories with a `proof`, `public_inputs` and `vk`, as
+# gen_honk_vectors.sh writes them. Each program builds alone (`cargo-zisk build --bin`).
 #
 # The guest (zisk/program) builds with ZisK's toolchain through `cargo-zisk build`; the host tool
 # (zisk/script, crate avm-sim-zisk) is a member of the main workspace and drives ZisK's
@@ -102,9 +105,9 @@ while [ $# -gt 0 ]; do
     --program)
       program=${2:-}
       case "$program" in
-        avm | chonk) ;;
+        avm | chonk | honk) ;;
         *)
-          echo "--program takes avm or chonk" >&2
+          echo "--program takes avm, chonk or honk" >&2
           exit 1
           ;;
       esac
@@ -157,9 +160,9 @@ elif [ "$bump" -eq 1 ]; then
 elif [ "$no_dma" -eq 1 ]; then
   variant=no-dma
 fi
-if [ "$program" = chonk ]; then
-  bin=chonk
-  work_dir=$root/target/zisk-work/chonk-$variant
+if [ "$program" != avm ]; then
+  bin=$program
+  work_dir=$root/target/zisk-work/$program-$variant
 else
   bin=avm-sim-zisk-program
   work_dir=$root/target/zisk-work/$variant
