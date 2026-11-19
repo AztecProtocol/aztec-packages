@@ -193,6 +193,6 @@ time at about 14 s each (18 and 17 of them), so it grows with the segments, not 
 ZisK's CPU prover has one proving stream, so its proofs run one after another, and its CPUs were
 busy (27 of 32 on average). Giving the witnesses 32 threads, through `cargo-zisk-dev prove`
 without `--no-aggregation`, which takes `--number-threads-witness`, sped up the segments only as
-much as the recursion, which does not depend on it: no gain beyond the host's load. A prover process that stays alive
-would save the start-up, but ZisK's worker always aggregates, and its in-process SDK means compiling
-ZisK's prover.
+much as the recursion, which does not depend on it: no gain beyond the host's load. A prover
+process that stays alive would save the start-up, but ZisK's worker always aggregates, and its
+in-process SDK means compiling ZisK's prover.
