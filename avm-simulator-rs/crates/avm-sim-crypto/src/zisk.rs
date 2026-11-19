@@ -1,6 +1,7 @@
 //! ZisK's precompiles, for ZisK guests built with the `zisk` feature: the 256-bit modular
-//! multiply-add (`ARITH256_MOD`), SHA-256's compression (`SHA256F`) and BN254's G1 addition and
-//! doubling. The program links `ziskos`, which provides the syscalls.
+//! multiply-add (`ARITH256_MOD`), SHA-256's compression (`SHA256F`), BN254's G1 addition and
+//! doubling, and Keccak-f[1600] (`KECCAKF`). The program links `ziskos`, which provides the
+//! syscalls.
 #![allow(unsafe_code)]
 
 use core::mem::MaybeUninit;
@@ -29,6 +30,15 @@ unsafe extern "C" {
     fn syscall_bn254_curve_add(p1: *mut [u64; 8], p2: *const [u64; 8]);
     /// Sets `*p = 2 * *p` on BN254's G1, for a finite point on the curve with canonical coordinates.
     fn syscall_bn254_curve_dbl(p: *mut [u64; 8]);
+    /// Applies Keccak-f[1600] to the 25 lanes at `state`, lane `(x, y)` at index `x + 5 * y`.
+    fn syscall_keccak_f(state: *mut [u64; 25]);
+}
+
+/// Keccak-f[1600] in place.
+pub(crate) fn keccakf1600(state: &mut [u64; 25]) {
+    // SAFETY: the pointer is valid and aligned to 8 bytes for the 200 bytes the syscall reads and
+    // writes.
+    unsafe { syscall_keccak_f(state) };
 }
 
 /// `p + q` on BN254's G1, each point as `x` then `y` in little-endian limbs: finite points on the

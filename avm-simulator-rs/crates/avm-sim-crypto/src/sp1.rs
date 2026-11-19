@@ -1,7 +1,7 @@
 //! SP1's precompiles, for SP1 guests built with the `sp1` feature: the 256-bit modular
 //! multiplication (`UINT256_MUL`), SHA-256's message schedule (`SHA_EXTEND`) and compression
-//! (`SHA_COMPRESS`), and BN254's G1 addition and doubling. The program links `sp1-zkvm`, which
-//! provides the syscalls.
+//! (`SHA_COMPRESS`), BN254's G1 addition and doubling, and Keccak-f[1600] (`KECCAK_PERMUTE`). The
+//! program links `sp1-zkvm`, which provides the syscalls.
 #![allow(unsafe_code)]
 
 unsafe extern "C" {
@@ -18,6 +18,15 @@ unsafe extern "C" {
     fn syscall_bn254_add(p: *mut [u64; 8], q: *const [u64; 8]);
     /// Sets `*p = 2 * *p` on BN254's G1, for a finite point on the curve.
     fn syscall_bn254_double(p: *mut [u64; 8]);
+    /// Applies Keccak-f[1600] to the 25 lanes at `state`, lane `(x, y)` at index `x + 5 * y`.
+    fn syscall_keccak_permute(state: *mut [u64; 25]);
+}
+
+/// Keccak-f[1600] in place.
+pub(crate) fn keccakf1600(state: &mut [u64; 25]) {
+    // SAFETY: the pointer is valid and aligned to 8 bytes for the 200 bytes the syscall reads and
+    // writes.
+    unsafe { syscall_keccak_permute(state) };
 }
 
 /// `p + q` on BN254's G1, each point as `x` then `y` in little-endian limbs: finite points on the

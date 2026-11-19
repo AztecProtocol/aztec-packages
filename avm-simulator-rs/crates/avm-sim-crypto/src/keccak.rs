@@ -1,4 +1,5 @@
-//! The Keccak-f[1600] permutation.
+//! The Keccak-f[1600] permutation: the zkVM's precompile in SP1 and ZisK guests built with the
+//! `sp1` or `zisk` feature, software everywhere else.
 
 const ROUND_CONSTANTS: [u64; 24] = [
     0x0000000000000001,
@@ -37,6 +38,16 @@ const PI: [usize; 24] =
 
 /// Applies Keccak-f[1600] in place. Lane `(x, y)` is `state[x + 5 * y]`.
 pub fn keccakf1600(state: &mut [u64; 25]) {
+    #[cfg(zkvm = "sp1")]
+    crate::sp1::keccakf1600(state);
+    #[cfg(zkvm = "zisk")]
+    crate::zisk::keccakf1600(state);
+    #[cfg(not(any(zkvm = "sp1", zkvm = "zisk")))]
+    keccakf1600_software(state);
+}
+
+#[cfg_attr(any(zkvm = "sp1", zkvm = "zisk"), allow(dead_code))]
+fn keccakf1600_software(state: &mut [u64; 25]) {
     for rc in ROUND_CONSTANTS {
         // theta
         let mut c = [0u64; 5];
