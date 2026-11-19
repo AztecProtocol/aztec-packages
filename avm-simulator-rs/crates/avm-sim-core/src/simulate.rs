@@ -190,6 +190,8 @@ pub fn simulate_fast_in_batch<C: ContractDb, M: LowLevelMerkleDb>(
         public_inputs: None,
         instructions_executed: machine.instructions_executed,
     };
+    // Asked whether or not the public inputs are collected, so that the DBs see the same queries.
+    let end_tree_snapshots = machine.world.tree_roots();
     if config.collect_public_inputs {
         result.public_inputs = Some(build_public_inputs(
             tx,
@@ -197,7 +199,7 @@ pub fn simulate_fast_in_batch<C: ContractDb, M: LowLevelMerkleDb>(
             protocol_contracts,
             config.prover_id,
             start_tree_snapshots,
-            machine.world.tree_roots(),
+            end_tree_snapshots,
             side_effects,
             &result,
         )?);
