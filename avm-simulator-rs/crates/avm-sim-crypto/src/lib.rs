@@ -67,5 +67,5 @@ pub use fq::Fq;
 pub use fr::{Fr, FrKey};
 pub use g1::G1;
 pub use grumpkin::Point;
-pub use keccak::keccakf1600;
+pub use keccak::{Keccak256, keccak256, keccakf1600};
 pub use sha256::{sha256, sha256_compression};

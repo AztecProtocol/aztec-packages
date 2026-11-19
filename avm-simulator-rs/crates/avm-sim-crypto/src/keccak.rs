@@ -1,5 +1,5 @@
 //! The Keccak-f[1600] permutation: the zkVM's precompile in SP1 and ZisK guests built with the
-//! `sp1` or `zisk` feature, software everywhere else.
+//! `sp1` or `zisk` feature, software everywhere else. Keccak-256 on top of it.
 
 const ROUND_CONSTANTS: [u64; 24] = [
     0x0000000000000001,
@@ -88,9 +88,103 @@ fn keccakf1600_software(state: &mut [u64; 25]) {
     }
 }
 
+/// Keccak-256's rate in bytes.
+const RATE: usize = 136;
+
+/// Keccak-256 as Ethereum defines it (Keccak's original padding, not SHA-3's), fed incrementally.
+#[derive(Clone)]
+pub struct Keccak256 {
+    state: [u64; 25],
+    block: [u8; RATE],
+    filled: usize,
+}
+
+impl Default for Keccak256 {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Keccak256 {
+    pub fn new() -> Keccak256 {
+        Keccak256 { state: [0; 25], block: [0; RATE], filled: 0 }
+    }
+
+    pub fn update(&mut self, mut data: &[u8]) {
+        while !data.is_empty() {
+            let n = data.len().min(RATE - self.filled);
+            self.block[self.filled..self.filled + n].copy_from_slice(&data[..n]);
+            self.filled += n;
+            data = &data[n..];
+            if self.filled == RATE {
+                self.absorb_block();
+            }
+        }
+    }
+
+    pub fn finalize(mut self) -> [u8; 32] {
+        self.block[self.filled..].fill(0);
+        self.block[self.filled] ^= 0x01;
+        self.block[RATE - 1] ^= 0x80;
+        self.absorb_block();
+        let mut out = [0u8; 32];
+        let (words, _) = out.as_chunks_mut::<8>();
+        for (word, lane) in words.iter_mut().zip(&self.state) {
+            *word = lane.to_le_bytes();
+        }
+        out
+    }
+
+    fn absorb_block(&mut self) {
+        let (words, _) = self.block.as_chunks::<8>();
+        for (lane, word) in self.state.iter_mut().zip(words) {
+            *lane ^= u64::from_le_bytes(*word);
+        }
+        keccakf1600(&mut self.state);
+        self.filled = 0;
+    }
+}
+
+/// Keccak-256 of `data`.
+pub fn keccak256(data: &[u8]) -> [u8; 32] {
+    let mut hasher = Keccak256::new();
+    hasher.update(data);
+    hasher.finalize()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn hex(digest: [u8; 32]) -> alloc::string::String {
+        digest.iter().map(|b| alloc::format!("{b:02x}")).collect()
+    }
+
+    /// Digests from Foundry's `cast keccak`; 135 and 136 bytes straddle the padding's block
+    /// boundary, 300 bytes take three blocks.
+    #[test]
+    fn keccak256_known_digests() {
+        let cases: [(&[u8], &str); 5] = [
+            (b"", "c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470"),
+            (b"abc", "4e03657aea45a94fc7d47ba826c8d667c0d1e6e33a64a036ec44f58fa12d6c45"),
+            (&[b'z'; 135], "796f5184228df590c13bfb8992d2c10b6562903362103899249736357eb573fd"),
+            (&[b'y'; 136], "299eb9c75467c19fbc1653d67b1f49ff3bb50fc9c1c9ce98c205e5ac6a05b9c8"),
+            (&[b'x'; 300], "956875d0d3af4718863b89e475911881cebd1cd08cfe3c2fcd0890d29def1e37"),
+        ];
+        for (data, digest) in cases {
+            assert_eq!(hex(keccak256(data)), digest);
+        }
+    }
+
+    #[test]
+    fn keccak256_in_pieces_matches_one_update() {
+        let data = [0x5au8; 300];
+        let mut hasher = Keccak256::new();
+        for piece in data.chunks(7) {
+            hasher.update(piece);
+        }
+        assert_eq!(hasher.finalize(), keccak256(&data));
+    }
 
     const ZERO_STATE_OUTPUT: [u64; 25] = [
         0xF1258F7940E1DDE7,
