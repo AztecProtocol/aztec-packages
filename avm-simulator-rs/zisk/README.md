@@ -50,11 +50,11 @@ The guest target is 64-bit RISC-V with atomics and the bit-manipulation extensio
 
 ## The guest
 
-`program/src/main.rs` reads the encoded `GuestInput` with `ziskos::io::read_slice`, which returns
-the input where ZisK maps it, aligned for words, so the words are used without a copy, then a
-repetition count, the input's second frame. It decodes the input and simulates the transaction that
-many times, one after the other (`avm_sim_guest::summarize_repeated`), as a batch of as many
-transactions of its size would, and commits the 88-byte summary of the first one's output
+`program/src/main.rs` reads its input in frames with `ziskos::io::read_slice`, which returns each
+where ZisK maps it, aligned for words, so the words are used without a copy: a header with the
+number of transactions and a repetition count, then each transaction's encoded `GuestInput`. It
+decodes and simulates the transactions in order, as a batch of them would, that many times over
+(`avm_sim_guest::summarize_batch`), and commits the 88-byte summary of the first one's output
 (`avm_sim_guest::summarize_output`) with `ziskos::io::commit_slice`: a batch has one output, so the
 others are not summarized.
 ZisK's public outputs are 64 words of 32 bits, so the whole encoded `GuestOutput` (about 157 KB)
@@ -99,11 +99,14 @@ scripts/zisk.sh execute --avm-inputs ../barretenberg/cpp/src/barretenberg/vm2/te
 scripts/zisk.sh corpus corpus -o zisk.csv
 scripts/zisk.sh prove --avm-inputs corpus/avm_msm_scalar_modulus.002.bin --cpus 32 --max-memory-gb 50
 scripts/zisk.sh prove --avm-inputs corpus/avm_check_circuit_token.003.bin --repeat 72 --cpu-quota 32
+scripts/zisk.sh prove --avm-inputs corpus --cpu-quota 32
 ```
 
-`--repeat n` (`execute` and `prove`) simulates the transaction n times in one run of the guest: a
-stand-in for a batch of n transactions of its size, such as a checkpoint. The steps and costs are
-then those of the whole batch.
+`execute` and `prove` take several `--avm-inputs`, and a directory stands for its inputs, as
+`corpus` finds them: the guest simulates all their transactions in one run, in order, as one batch
+such as a checkpoint, and the steps and costs are those of the whole batch. Its public outputs are
+the summary of the first transaction. `--repeat n` simulates the batch n times over: with one input,
+a stand-in for a batch of n transactions of its size.
 
 `execute` and `corpus` run the guest in ZisK's emulator twice: once with its statistics (`-X`),
 for the step count, the precompile calls and ZisK's cost estimate, and once without, for the time.

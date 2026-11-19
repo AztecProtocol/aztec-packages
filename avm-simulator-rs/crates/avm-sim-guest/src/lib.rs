@@ -287,28 +287,33 @@ pub fn summarize_output(output: &GuestOutput) -> [u8; SUMMARY_BYTES] {
     summary
 }
 
-/// Decodes the words of an [`encode_input`]d input and simulates its transaction `times` times, one
-/// after the other, as a batch of `times` transactions of this size would, and returns the summary
+/// Decodes the words of each [`encode_input`]d input and simulates its transaction, one after the
+/// other, as a batch of these transactions would, `times` times over, and returns the summary
 /// ([`summarize_output`]) of the first simulation's output. A batch such as a checkpoint has one
 /// output, not one per transaction, so the other outputs are not summarized.
 ///
 /// # Errors
 ///
-/// [`GuestError::InvalidInput`] if `times` is zero, or the error of a decoding or a simulation.
-pub fn summarize_repeated(
-    words: &[u64],
+/// [`GuestError::InvalidInput`] if there are no inputs or `times` is zero, or the error of a
+/// decoding or a simulation.
+pub fn summarize_batch(
+    inputs: &[&[u64]],
     times: u64,
     advisor: &dyn Advisor,
 ) -> Result<[u8; SUMMARY_BYTES], GuestError> {
-    if times == 0 {
-        return Err(GuestError::InvalidInput);
+    let mut summary = None;
+    for _ in 0..times {
+        for words in inputs {
+            let output = simulate_with_advisor(&decode_input(words)?, advisor)?;
+            if summary.is_none() {
+                summary = Some(summarize_output(&output));
+            } else {
+                // Nothing reads this output, so without `black_box` the compiler could drop its work.
+                core::hint::black_box(output);
+            }
+        }
     }
-    let summary = summarize_output(&simulate_with_advisor(&decode_input(words)?, advisor)?);
-    for _ in 1..times {
-        // Nothing reads these outputs, so without `black_box` the compiler could drop their work.
-        core::hint::black_box(simulate_with_advisor(&decode_input(words)?, advisor)?);
-    }
-    Ok(summary)
+    summary.ok_or(GuestError::InvalidInput)
 }
 
 /// Runs the guest program on an encoded [`GuestInput`]: [`decode_input`], [`simulate`], then

@@ -3,10 +3,11 @@
 #
 #   zisk.sh build [--bump] [--no-dma]
 #   zisk.sh check
-#   zisk.sh execute (--avm-inputs <file> | --guest-input <file>) [--repeat <n>] [--bump] [--no-dma]
+#   zisk.sh execute (--avm-inputs <file|dir>... | --guest-input <file>) [--repeat <n>] [--bump]
+#                   [--no-dma]
 #   zisk.sh corpus <dir> [-o results.csv] [--bump] [--no-dma]
-#   zisk.sh prove (--avm-inputs <file> | --guest-input <file>) [--repeat <n>] [--aggregate] [--bump]
-#                 [--no-dma] [--minimal-memory] [--max-witness-stored <bytes>]
+#   zisk.sh prove (--avm-inputs <file|dir>... | --guest-input <file>) [--repeat <n>] [--aggregate]
+#                 [--bump] [--no-dma] [--minimal-memory] [--max-witness-stored <bytes>]
 #                 [--number-threads-witness <n>] [-v...]
 #                 [--cpus 32|64 | --cpu-list <list> | --cpu-quota <n>] [--max-memory-gb <n>]
 #
@@ -20,9 +21,9 @@
 # --bump builds the guest with ziskos's bump allocator, which never frees, instead of ZisK's
 # dlmalloc heap (the default, which frees as SP1's default heap does). --no-dma builds it with
 # memory copies, fills and comparisons as ordinary instructions, as in SP1, instead of ZisK's DMA
-# precompiles, each kind of which adds fixed-size segments to every proof. --repeat n makes the
-# guest simulate the transaction n times, one after the other, as a batch of n transactions of its
-# size would.
+# precompiles, each kind of which adds fixed-size segments to every proof. Several --avm-inputs, or
+# a directory of them, make one batch: the guest simulates their transactions in order, and commits
+# the summary of the first. --repeat n makes it simulate the batch n times over.
 #
 # check runs cargo fmt on the guest, checks that it resolves the same versions as the main
 # workspace for every package of avm-sim-guest's dependency tree, and executes the committed

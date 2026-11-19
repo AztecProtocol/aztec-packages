@@ -34,7 +34,7 @@ enum Action {
     /// Executes every input of a directory (`*.bin`, except `*.cpp_result.bin`) as `execute`
     /// does, and writes one CSV row per input.
     Corpus(CorpusArgs),
-    /// Proves the guest on an input with ZisK's CPU prover, verifies the proof and compares the
+    /// Proves the guest on its inputs with ZisK's CPU prover, verifies the proof and compares the
     /// public outputs of an emulator run with the native guest's summary.
     Prove(ProveArgs),
 }
@@ -42,9 +42,11 @@ enum Action {
 #[derive(Args)]
 #[group(required = true, multiple = false)]
 struct InputArgs {
-    /// msgpack AvmProvingInputs, the input file of `bb-avm avm_simulate`.
-    #[arg(long = "avm-inputs")]
-    avm_inputs: Option<PathBuf>,
+    /// msgpack AvmProvingInputs, input files of `bb-avm avm_simulate`; a directory stands for its
+    /// inputs, as `corpus` finds them. With several, the guest simulates their transactions in
+    /// order, as one batch, and commits the summary of the first.
+    #[arg(long = "avm-inputs", num_args = 1..)]
+    avm_inputs: Vec<PathBuf>,
     /// Encoded GuestInput, as `avm-sim guest-input` writes it.
     #[arg(long = "guest-input")]
     guest_input: Option<PathBuf>,
@@ -62,8 +64,8 @@ struct GuestArgs {
 
 #[derive(Args)]
 struct RepeatArgs {
-    /// Simulate the transaction this many times in one run of the guest, one after the other, as a
-    /// batch of as many transactions of its size would.
+    /// Simulate the inputs' transactions this many times over in one run of the guest, as a batch
+    /// of as many copies of them would.
     #[arg(long = "repeat", default_value_t = 1, value_parser = clap::value_parser!(u64).range(1..))]
     times: u64,
 }
@@ -134,18 +136,31 @@ fn load_avm_inputs(path: &Path) -> Result<GuestInput<'static>> {
         .map_err(|e| anyhow!("cannot build the guest input of {}: {e:?}", path.display()))
 }
 
-fn load_input(args: &InputArgs) -> Result<(PathBuf, GuestInput<'static>)> {
-    match (&args.avm_inputs, &args.guest_input) {
-        (Some(path), _) => Ok((path.clone(), load_avm_inputs(path)?)),
-        (None, Some(path)) => {
-            let words = avm_sim_guest::codec::from_bytes(&read(path)?)
-                .map_err(|e| anyhow!("cannot decode {}: {e:?}", path.display()))?;
-            let input = avm_sim_guest::decode_input(&words)
-                .map_err(|e| anyhow!("cannot decode {}: {e:?}", path.display()))?;
-            Ok((path.clone(), input.into_owned()))
-        }
-        (None, None) => bail!("no input given"),
+/// The guest inputs of the arguments' transactions, in order, and a name for them.
+fn load_batch(args: &InputArgs) -> Result<(String, Vec<GuestInput<'static>>)> {
+    if let Some(path) = &args.guest_input {
+        let words = avm_sim_guest::codec::from_bytes(&read(path)?)
+            .map_err(|e| anyhow!("cannot decode {}: {e:?}", path.display()))?;
+        let input = avm_sim_guest::decode_input(&words)
+            .map_err(|e| anyhow!("cannot decode {}: {e:?}", path.display()))?;
+        return Ok((path.display().to_string(), vec![input.into_owned()]));
     }
+    let mut paths = Vec::new();
+    for path in &args.avm_inputs {
+        if path.is_dir() {
+            paths.extend(corpus_inputs(path)?);
+        } else {
+            paths.push(path.clone());
+        }
+    }
+    let given: Vec<String> = args.avm_inputs.iter().map(|p| p.display().to_string()).collect();
+    let name = match paths.as_slice() {
+        [] => bail!("no inputs in {}", given.join(" ")),
+        [path] => path.display().to_string(),
+        _ => format!("{} ({} transactions)", given.join(" "), paths.len()),
+    };
+    let inputs = paths.iter().map(|path| load_avm_inputs(path)).collect::<Result<_>>()?;
+    Ok((name, inputs))
 }
 
 /// The summary the guest commits for the encoded input `bytes`, from a native run.
@@ -251,14 +266,17 @@ fn run(command: &mut Command) -> Result<String> {
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-/// One execution of the guest in ZisK's emulator, with the native run it is compared with.
+/// One execution of the guest in ZisK's emulator, with the native runs it is compared with.
 struct Execution {
+    /// The bytes of all the encoded guest inputs.
     guest_input_bytes: usize,
-    /// How many times the guest simulated the transaction.
+    /// How many times the guest simulated the batch.
     repetitions: u64,
     public_values_bytes: usize,
-    /// The simulation result of the native run, for the instruction count and the gas used.
-    native: TxSimulationResult,
+    /// The simulation results of native runs, one per transaction of the batch, for the
+    /// instruction counts and the gas used.
+    native: Vec<TxSimulationResult>,
+    /// The native guest's time for the batch once.
     native_ms: f64,
     report: EmulatorReport,
     /// The emulator's own time for the execution, without loading the ELF.
@@ -273,30 +291,49 @@ fn ratio(numerator: u64, denominator: u64) -> f64 {
     if denominator == 0 { 0.0 } else { numerator as f64 / denominator as f64 }
 }
 
-/// Writes the ZisK input file of `input`, to be simulated `repetitions` times, in `work_dir`, and
-/// returns its path and the encoded input.
+/// Writes the ZisK input file of the batch `inputs`, to be simulated `repetitions` times, in
+/// `work_dir`, and returns its path and the encoded inputs. Its first frame is the header the guest
+/// reads: the number of transactions and the repetition count.
 fn prepare_input(
-    input: &GuestInput<'_>,
+    inputs: &[GuestInput<'_>],
     repetitions: u64,
     work_dir: &Path,
-) -> Result<(PathBuf, Vec<u8>)> {
-    let bytes = avm_sim_guest::encode_input(input)
-        .map_err(|e| anyhow!("cannot encode the input: {e:?}"))?;
+) -> Result<(PathBuf, Vec<Vec<u8>>)> {
+    let encoded = inputs
+        .iter()
+        .map(|input| {
+            avm_sim_guest::encode_input(input).map_err(|e| anyhow!("cannot encode an input: {e:?}"))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let header = [(inputs.len() as u64).to_le_bytes(), repetitions.to_le_bytes()].concat();
+    let frames: Vec<&[u8]> =
+        std::iter::once(header.as_slice()).chain(encoded.iter().map(Vec::as_slice)).collect();
     std::fs::create_dir_all(work_dir)
         .with_context(|| format!("cannot create {}", work_dir.display()))?;
     let path = work_dir.join("input.bin");
-    write_zisk_input(&path, &[&bytes, &repetitions.to_le_bytes()])?;
-    Ok((path, bytes))
+    write_zisk_input(&path, &frames)?;
+    Ok((path, encoded))
 }
 
-fn execute_input(input: &GuestInput<'_>, repetitions: u64, guest: &GuestArgs) -> Result<Execution> {
-    let (input_file, bytes) = prepare_input(input, repetitions, &guest.work_dir)?;
+fn execute_input(
+    inputs: &[GuestInput<'_>],
+    repetitions: u64,
+    guest: &GuestArgs,
+) -> Result<Execution> {
+    let (input_file, encoded) = prepare_input(inputs, repetitions, &guest.work_dir)?;
 
     let start = Instant::now();
-    let summary = native_summary(&bytes)?;
+    let summaries =
+        encoded.iter().map(|bytes| native_summary(bytes)).collect::<Result<Vec<_>>>()?;
     let native_ms = start.elapsed().as_secs_f64() * 1e3;
-    let native = avm_sim_guest::simulate_transaction(input, &InPlace)
-        .map_err(|e| anyhow!("the native simulation failed: {e:?}"))?;
+    let summary = summaries.into_iter().next().context("no inputs")?;
+    let native = inputs
+        .iter()
+        .map(|input| {
+            avm_sim_guest::simulate_transaction(input, &InPlace)
+                .map_err(|e| anyhow!("the native simulation failed: {e:?}"))
+        })
+        .collect::<Result<Vec<_>>>()?;
 
     // The statistics slow the emulator down, so the time comes from a second run without them.
     let outputs_file = guest.work_dir.join("outputs.bin");
@@ -327,7 +364,7 @@ fn execute_input(input: &GuestInput<'_>, repetitions: u64, guest: &GuestArgs) ->
         * 1e3;
 
     Ok(Execution {
-        guest_input_bytes: bytes.len(),
+        guest_input_bytes: encoded.iter().map(Vec::len).sum(),
         repetitions,
         public_values_bytes: summary.len(),
         native,
@@ -340,41 +377,63 @@ fn execute_input(input: &GuestInput<'_>, repetitions: u64, guest: &GuestArgs) ->
 }
 
 impl Execution {
-    /// Public L2 gas: setup, app logic and teardown, as used rather than as billed.
-    fn l2_gas_used(&self) -> u32 {
-        self.native.gas_used.public_gas.l2_gas
+    /// The transactions the guest simulated: each of the batch, `repetitions` times.
+    fn simulations(&self) -> u64 {
+        self.native.len() as u64 * self.repetitions
+    }
+
+    /// The AVM instructions of the batch, once.
+    fn instructions(&self) -> u64 {
+        self.native.iter().map(|r| r.instructions_executed).sum()
+    }
+
+    /// The batch's public L2 gas, once: setup, app logic and teardown, as used rather than as
+    /// billed.
+    fn l2_gas_used(&self) -> u64 {
+        self.native.iter().map(|r| u64::from(r.gas_used.public_gas.l2_gas)).sum()
     }
 }
 
-fn print_execution(name: &Path, e: &Execution) {
+fn print_execution(name: &str, e: &Execution) {
     let steps = e.report.steps;
-    println!("input: {}", name.display());
+    println!("input: {name}");
     println!(
         "guest input {} bytes, public values (summary) {} bytes",
         e.guest_input_bytes, e.public_values_bytes
     );
-    println!(
-        "revert code {:?}, {} AVM instructions, {} public L2 gas",
-        e.native.revert_code,
-        e.native.instructions_executed,
-        e.l2_gas_used()
-    );
+    match e.native.as_slice() {
+        [one] => println!(
+            "revert code {:?}, {} AVM instructions, {} public L2 gas",
+            one.revert_code,
+            e.instructions(),
+            e.l2_gas_used()
+        ),
+        all => println!(
+            "{} transactions, {} of them reverted, {} AVM instructions, {} public L2 gas",
+            all.len(),
+            all.iter().filter(|r| r.revert_code as u8 != 0).count(),
+            e.instructions(),
+            e.l2_gas_used()
+        ),
+    }
     println!(
         "native guest: {:.1} ms; ZisK emulation: {:.1} ms ({:.1} ms for the whole ziskemu process)",
         e.native_ms, e.emulate_ms, e.emulator_wall_ms
     );
-    if e.repetitions > 1 {
+    if e.simulations() > 1 {
         println!(
-            "the guest simulated the transaction {} times: the steps, calls, cost and emulation \
-             time below are for all of them, the native guest's time above for one",
-            e.repetitions
+            "the guest simulated {} transactions ({} times each of {}): the steps, calls, cost and \
+             emulation time below are for all of them, the native guest's time above for each once",
+            e.simulations(),
+            e.repetitions,
+            e.native.len()
         );
     }
-    println!("steps: {steps} ({:.0} per transaction)", ratio(steps, e.repetitions));
+    println!("steps: {steps} ({:.0} per transaction)", ratio(steps, e.simulations()));
     println!(
         "steps per AVM instruction: {:.1}; steps per L2 gas: {:.2}",
-        ratio(steps, e.repetitions * e.native.instructions_executed),
-        ratio(steps, e.repetitions * u64::from(e.l2_gas_used()))
+        ratio(steps, e.repetitions * e.instructions()),
+        ratio(steps, e.repetitions * e.l2_gas_used())
     );
     let precompiles: Vec<String> =
         e.report.precompiles.iter().map(|(name, n)| format!("{name} {n}")).collect();
@@ -394,11 +453,11 @@ fn csv_row(name: &str, e: &Execution) -> String {
         "{name},{},{},{},{},{},{steps},{:.2},{:.3},{},{},{},{},{:.1},{:.1}",
         e.guest_input_bytes,
         e.public_values_bytes,
-        e.native.revert_code as u8,
-        e.native.instructions_executed,
+        e.native.first().map_or(0, |r| r.revert_code as u8),
+        e.instructions(),
         e.l2_gas_used(),
-        ratio(steps, e.native.instructions_executed),
-        ratio(steps, u64::from(e.l2_gas_used())),
+        ratio(steps, e.instructions()),
+        ratio(steps, e.l2_gas_used()),
         e.report.precompile_calls("arith256_mod"),
         e.report.fcalls,
         e.report.variable_cost,
@@ -432,7 +491,8 @@ fn corpus(args: &CorpusArgs) -> Result<bool> {
     let mut executions = Vec::new();
     for (i, path) in inputs.iter().enumerate() {
         let name = path.file_stem().and_then(|n| n.to_str()).unwrap_or("").to_string();
-        let outcome = load_avm_inputs(path).and_then(|input| execute_input(&input, 1, &args.guest));
+        let outcome = load_avm_inputs(path)
+            .and_then(|input| execute_input(std::slice::from_ref(&input), 1, &args.guest));
         match outcome {
             Ok(e) => {
                 eprintln!(
@@ -440,7 +500,7 @@ fn corpus(args: &CorpusArgs) -> Result<bool> {
                     i + 1,
                     inputs.len(),
                     e.report.steps,
-                    e.native.instructions_executed,
+                    e.instructions(),
                     e.emulate_ms,
                     if e.public_values_match { "" } else { ", public values DIFFER" }
                 );
@@ -466,8 +526,8 @@ fn corpus(args: &CorpusArgs) -> Result<bool> {
     }
 
     let total_steps: u64 = executions.iter().map(|e| e.report.steps).sum();
-    let total_instructions: u64 = executions.iter().map(|e| e.native.instructions_executed).sum();
-    let total_gas: u64 = executions.iter().map(|e| u64::from(e.l2_gas_used())).sum();
+    let total_instructions: u64 = executions.iter().map(Execution::instructions).sum();
+    let total_gas: u64 = executions.iter().map(Execution::l2_gas_used).sum();
     let total_ms: f64 = executions.iter().map(|e| e.emulate_ms).sum();
     eprintln!(
         "{} inputs, {} executed, {} failed; {total_steps} steps for {total_instructions} AVM \
@@ -486,9 +546,9 @@ fn corpus(args: &CorpusArgs) -> Result<bool> {
 }
 
 fn execute(args: &ExecuteArgs) -> Result<bool> {
-    let (path, input) = load_input(&args.input)?;
-    let execution = execute_input(&input, args.repeat.times, &args.guest)?;
-    print_execution(&path, &execution);
+    let (name, inputs) = load_batch(&args.input)?;
+    let execution = execute_input(&inputs, args.repeat.times, &args.guest)?;
+    print_execution(&name, &execution);
     Ok(execution.public_values_match)
 }
 
@@ -529,12 +589,12 @@ fn proving_seconds(lines: &[String]) -> Option<f64> {
 }
 
 fn prove(args: &ProveArgs) -> Result<bool> {
-    let (path, input) = load_input(&args.input)?;
-    let execution = execute_input(&input, args.repeat.times, &args.guest)?;
+    let (name, inputs) = load_batch(&args.input)?;
+    let execution = execute_input(&inputs, args.repeat.times, &args.guest)?;
     println!(
-        "input: {} ({} bytes as a guest input), simulated {} times, {} steps",
-        path.display(),
+        "input: {name} ({} bytes as guest inputs), {} transactions simulated {} times, {} steps",
         execution.guest_input_bytes,
+        execution.native.len(),
         execution.repetitions,
         execution.report.steps
     );

@@ -1,8 +1,9 @@
-//! The AVM simulator's generic guest as a ZisK program. It reads an encoded `GuestInput`
-//! (`avm_sim_guest::encode_input`) as 64-bit words, then a repetition count, simulates the
-//! transaction that many times, as a batch of as many transactions of its size would, and commits
-//! a summary of the first result (`avm_sim_guest::summarize_output`) as the public outputs. ZisK
-//! has at most 64 public output words of 32 bits, so the whole encoded `GuestOutput` does not fit.
+//! The AVM simulator's generic guest as a ZisK program. It reads a header, the number of
+//! transactions and a repetition count, then each transaction's encoded `GuestInput`
+//! (`avm_sim_guest::encode_input`) as 64-bit words. It simulates the transactions in order, as a
+//! batch of them would, that many times over, and commits a summary of the first result
+//! (`avm_sim_guest::summarize_output`) as the public outputs. ZisK has at most 64 public output
+//! words of 32 bits, so the whole encoded `GuestOutput` does not fit.
 //! A guest error panics, so the program exits with a non-zero code and no valid proof of it exists;
 //! a transaction revert is not an error, the revert code reports it.
 //!
@@ -60,14 +61,16 @@ fn as_words(bytes: &[u8]) -> &[u64] {
     unsafe { core::slice::from_raw_parts(bytes.as_ptr().cast(), bytes.len() / 8) }
 }
 
-/// The repetition count of the input's second frame: a little-endian `u64`.
-fn repetitions(bytes: &[u8]) -> u64 {
-    u64::from_le_bytes(bytes.try_into().expect("the repetition count is not 8 bytes"))
+/// The input's first frame: the number of transactions, then the repetition count.
+fn header(bytes: &[u8]) -> (u64, u64) {
+    let [transactions, times] = as_words(bytes).try_into().expect("the header is not two words");
+    (transactions, times)
 }
 
 fn main() {
-    let input = as_words(ziskos::io::read_slice());
-    let times = repetitions(ziskos::io::read_slice());
-    let summary = check(avm_sim_guest::summarize_repeated(input, times, &FreeCalls));
+    let (transactions, times) = header(ziskos::io::read_slice());
+    let inputs: Vec<&[u64]> =
+        (0..transactions).map(|_| as_words(ziskos::io::read_slice())).collect();
+    let summary = check(avm_sim_guest::summarize_batch(&inputs, times, &FreeCalls));
     ziskos::io::commit_slice(&summary);
 }
