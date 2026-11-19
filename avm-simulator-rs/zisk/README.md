@@ -185,6 +185,10 @@ bytecode would take 1.77 M steps and 86 k multiplications per retrieval: 36 tran
 retrieve and commit to it prove in 651 s, 18.1 s per transaction.
 
 Aggregation is what made the first proofs slow: with it, the minimal fixture took 700 s, 415 s of it
-recursion, and 54 s of one-time setup that is cached afterwards. A prover process that stays alive
+recursion, and 54 s of one-time setup that is cached afterwards. The 72 transfers, in 18 segments,
+prove with `--aggregate` in 756 s, 10.5 s per transaction, with 47 GB of memory, on a busy host.
+The recursion proves each segment's proof again and then merges the proofs in pairs, one proof at a
+time at about 14 s each (18 and 17 of them), so it grows with the segments, not the transactions;
+and `--number-threads-witness` does not apply, so the segments themselves prove slower too. A prover process that stays alive
 would save the start-up, but ZisK's worker always aggregates, and its in-process SDK means compiling
 ZisK's prover.
