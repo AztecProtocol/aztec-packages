@@ -12,14 +12,17 @@
 #   sp1.sh vkey [--bump] [--full-output]
 #   sp1.sh execute --program chonk --chonk <dir>... [--repeat <n>] [--no-profiling]
 #   sp1.sh execute --program honk --honk <dir>... [--repeat <n>] [--no-profiling]
+#   sp1.sh execute --program epoch --epoch <dir> [--repeat <n>] [--no-profiling]
 #
 # --program chonk executes the Chonk verifier's program (program/src/bin/chonk.rs) instead of the
 # AVM simulator's, on the Chonk proofs of --chonk: directories with a `proof` and a `vk`, as
 # gen_chonk_vectors.sh writes them, verified as one batch (--repeat n times over). The program
 # commits a digest of the proofs' results, compared with a native run's. --program honk does the
 # same with the Keccak UltraHonk verifier's program (honk.rs) on the rollup proofs of --honk:
-# directories with a `proof`, `public_inputs` and `vk`, as gen_honk_vectors.sh writes them. All the
-# programs are built together.
+# directories with a `proof`, `public_inputs` and `vk`, as gen_honk_vectors.sh writes them.
+# --program epoch executes the epoch program (epoch.rs) on the fixture directory of --epoch, as
+# gen_epoch_fixture.sh writes it, with its checkpoints --repeat n times over, and compares the
+# digest of its output with a native run's. All the programs are built together.
 #
 # check runs cargo fmt and clippy in both SP1 workspaces (the main workspace excludes them), checks
 # that the guest resolves the same versions as the main workspace for every package of
@@ -87,9 +90,9 @@ while [ $# -gt 0 ]; do
     --program)
       program=${2:-}
       case "$program" in
-        avm | chonk | honk) ;;
+        avm | chonk | honk | epoch) ;;
         *)
-          echo "--program takes avm, chonk or honk" >&2
+          echo "--program takes avm, chonk, honk or epoch" >&2
           exit 1
           ;;
       esac

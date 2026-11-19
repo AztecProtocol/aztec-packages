@@ -337,6 +337,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "avm-sim-epoch"
+version = "0.1.0"
+dependencies = [
+ "avm-sim-chonk",
+ "avm-sim-core",
+ "avm-sim-crypto",
+ "avm-sim-guest",
+ "avm-sim-honk",
+ "avm-sim-wire",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "avm-sim-guest"
 version = "0.1.0"
 dependencies = [
@@ -359,6 +373,7 @@ dependencies = [
  "anyhow",
  "avm-sim-chonk",
  "avm-sim-core",
+ "avm-sim-epoch",
  "avm-sim-guest",
  "avm-sim-honk",
  "avm-sim-wire",

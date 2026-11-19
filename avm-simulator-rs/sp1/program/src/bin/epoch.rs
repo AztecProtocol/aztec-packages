@@ -1,0 +1,43 @@
+//! The epoch program as an SP1 program (`avm_sim_epoch`). It reads the epoch's input frame by frame
+//! (`avm_sim_epoch::input`), verifies the tx base proofs, ties and simulates the public
+//! transactions, and commits the output's Keccak-256 digest as its public values. A rejected epoch
+//! panics, so no valid proof of the execution exists.
+//!
+//! Field inverses are computed in SP1's unconstrained mode, the pairing check uses
+//! `substrate-bn-succinct-rs`, and Keccak-f runs on SP1's precompile, as in the Honk verifier's
+//! program.
+//!
+//! **Unconstrained**: the simulations trust the DB answers of their inputs (see `avm-sim-guest`).
+#![no_main]
+sp1_zkvm::entrypoint!(main);
+
+#[path = "../pairing.rs"]
+mod pairing;
+#[path = "../unconstrained.rs"]
+mod unconstrained;
+#[path = "../words.rs"]
+mod words;
+
+use avm_sim_epoch::input::Frames;
+use pairing::Sp1Pairing;
+use unconstrained::Unconstrained;
+
+/// The input's frames, each read into memory SP1 aligns for words and kept for the whole run.
+struct Sp1Frames;
+
+impl Frames<'static> for Sp1Frames {
+    fn bytes(&mut self) -> Option<&'static [u8]> {
+        Some(sp1_zkvm::io::read_vec().leak())
+    }
+
+    fn words(&mut self) -> Option<&'static [u64]> {
+        Some(words::as_words(sp1_zkvm::io::read_vec().leak()))
+    }
+}
+
+pub fn main() {
+    let pairing = Sp1Pairing::new();
+    let digest = avm_sim_epoch::run_frames(&mut Sp1Frames, &pairing, &Unconstrained)
+        .unwrap_or_else(|e| panic!("epoch program failed: {e:?}"));
+    sp1_zkvm::io::commit_slice(&digest);
+}

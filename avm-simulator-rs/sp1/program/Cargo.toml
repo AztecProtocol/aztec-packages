@@ -14,6 +14,7 @@ avm-sim-guest = { path = "../../crates/avm-sim-guest", features = ["sp1"] }
 avm-sim-crypto = { path = "../../crates/avm-sim-crypto", features = ["sp1"] }
 avm-sim-chonk = { path = "../../crates/avm-sim-chonk", features = ["sp1"] }
 avm-sim-honk = { path = "../../crates/avm-sim-honk", features = ["sp1"] }
+avm-sim-epoch = { path = "../../crates/avm-sim-epoch", features = ["sp1"] }
 # The BN254 pairing on SP1's precompiles, for the proof verifiers' programs.
 substrate-bn = { package = "substrate-bn-succinct-rs", version = "=0.6.1" }
 
