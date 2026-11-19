@@ -111,6 +111,7 @@ scripts/zisk.sh corpus corpus -o zisk.csv
 scripts/zisk.sh prove --avm-inputs corpus/avm_msm_scalar_modulus.002.bin --cpus 32 --max-memory-gb 50
 scripts/zisk.sh prove --avm-inputs corpus/avm_check_circuit_token.003.bin --repeat 72 --cpu-quota 32
 scripts/zisk.sh prove --avm-inputs corpus --cpu-quota 32
+scripts/zisk.sh profile --no-dma --avm-inputs corpus/avm_check_circuit_token.003.bin --repeat 72
 ```
 
 `execute` and `prove` take several `--avm-inputs`, and a directory stands for its inputs, as
@@ -126,6 +127,15 @@ They compare the public outputs with the native guest's summary. The CSV has one
 `steps` is ZisK's count of executed instructions, the counterpart of SP1's cycles;
 `emulate_ms` is the emulator's own time, `emulator_wall_ms` its whole process, which also converts
 the ELF to ZisK's ROM (about 0.25 s).
+
+`profile` shows where the steps go. It builds a copy of the guest with line tables (an ELF ending in
+`-lines.elf`; line tables do not change the code, so it runs the same steps), executes it in the
+emulator with the count of every instruction, and maps each instruction to its function, its line
+and the calls inlined there with LLVM's `llvm-symbolizer`. It prints the steps by function, by part
+of `Machine::step` (fetching and decoding the instruction, and the arm of each opcode), by source
+line and by innermost inlined function. Each step counts once, in the function its instruction ends
+up in after inlining. ziskemu's own report, which also counts each function's callees, is kept in
+the work directory.
 
 `prove` proves every segment of the execution with ZisK's CPU prover and verifies the proofs
 (`cargo-zisk-dev prove --no-aggregation -y`), the counterpart of SP1's core mode. `--aggregate`

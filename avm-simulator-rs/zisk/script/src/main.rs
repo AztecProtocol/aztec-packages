@@ -5,6 +5,8 @@
 //! It drives ZisK's command-line tools, which must be on the `PATH` (`scripts/zisk.sh` puts
 //! `~/.zisk/bin` there): `ziskemu` executes the guest, `cargo-zisk` and `cargo-zisk-dev` prove it.
 
+mod profile;
+
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
@@ -38,6 +40,10 @@ enum Action {
     /// Proves the guest on its inputs with ZisK's CPU prover, verifies the proof and compares the
     /// public outputs of an emulator run with the native guest's summary.
     Prove(ProveArgs),
+    /// Executes the guest in ZisK's emulator with the count of every instruction, and prints where
+    /// the steps go: by function, by part of `Machine::step` (fetch and opcodes), by source line
+    /// and by inlined function. The ELF needs line tables (`zisk.sh profile` builds one).
+    Profile(ProfileArgs),
 }
 
 #[derive(Args)]
@@ -118,6 +124,22 @@ struct ProveArgs {
     /// ZisK's `-v`, repeated: more of the prover's log, with the time of each step.
     #[arg(short = 'v', action = clap::ArgAction::Count)]
     verbose: u8,
+}
+
+#[derive(Args)]
+struct ProfileArgs {
+    #[command(flatten)]
+    input: InputArgs,
+    #[command(flatten)]
+    guest: GuestArgs,
+    #[command(flatten)]
+    repeat: RepeatArgs,
+    /// LLVM's symbolizer, which maps each executed address to its function, line and inlined calls.
+    #[arg(long, default_value = "llvm-symbolizer")]
+    symbolizer: PathBuf,
+    /// The rows of each part of the report.
+    #[arg(long, default_value_t = 25)]
+    top: usize,
 }
 
 const CSV_HEADER: &str = "input,guest_input_bytes,public_values_bytes,revert_code,avm_instructions,\
@@ -666,12 +688,43 @@ fn prove(args: &ProveArgs) -> Result<bool> {
     Ok(execution.public_values_match)
 }
 
+fn profile(args: &ProfileArgs) -> Result<bool> {
+    let (name, inputs) = load_batch(&args.input, args.repeat.times)?;
+    let (input_file, _) = prepare_input(&inputs, &args.guest.work_dir)?;
+    let disassembly = args.guest.work_dir.join("profile.dis");
+    let stats = run(Command::new("ziskemu")
+        .arg("-e")
+        .arg(&args.guest.elf)
+        .arg("-i")
+        .arg(&input_file)
+        .args(["-X", "-S", "--disasm"])
+        .arg(&disassembly))?;
+    let report = parse_report(&stats)?;
+    let report_file = args.guest.work_dir.join("profile-report.txt");
+    std::fs::write(&report_file, &stats)
+        .with_context(|| format!("cannot write {}", report_file.display()))?;
+    let disassembly_text = std::fs::read_to_string(&disassembly)
+        .with_context(|| format!("cannot read {}", disassembly.display()))?;
+
+    println!("input: {name}, a batch of {} transactions", inputs.len());
+    let counted = profile::print(&args.guest.elf, &args.symbolizer, &disassembly_text, args.top)?;
+    println!(
+        "\nziskemu's report, with the steps of each function and of what it calls: {}",
+        report_file.display()
+    );
+    if counted != report.steps {
+        bail!("the disassembly counts {counted} steps, the report {}", report.steps);
+    }
+    Ok(true)
+}
+
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let outcome = match &cli.command {
         Action::Execute(args) => execute(args),
         Action::Corpus(args) => corpus(args),
         Action::Prove(args) => prove(args),
+        Action::Profile(args) => profile(args),
     };
     match outcome {
         Ok(true) => ExitCode::SUCCESS,

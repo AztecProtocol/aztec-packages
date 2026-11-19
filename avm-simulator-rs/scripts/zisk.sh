@@ -10,6 +10,8 @@
 #                 [--bump] [--no-dma] [--minimal-memory] [--max-witness-stored <bytes>]
 #                 [--number-threads-witness <n>] [-v...]
 #                 [--cpus 32|64 | --cpu-list <list> | --cpu-quota <n>] [--max-memory-gb <n>]
+#   zisk.sh profile (--avm-inputs <file|dir>... | --guest-input <file>) [--repeat <n>] [--bump]
+#                   [--no-dma] [--top <n>]
 #
 # Every command takes the CPU options, which apply to builds too.
 #
@@ -43,6 +45,12 @@
 # the page cache of the proving key. --minimal-memory and --max-witness-stored are ZisK's options to
 # lower its memory use, --number-threads-witness sets the threads of each witness computation (8 by
 # default), and -v makes ZisK log the time of each step.
+#
+# profile builds a copy of the guest with line tables (cargo's debug = "line-tables-only", in an
+# ELF named *-lines.elf), which leave its code as it is, executes it in ziskemu with the count of
+# every instruction, and prints where the steps go: by function, by part of Machine::step (its
+# fetch, and the arms of its match on the opcode), by source line and by inlined function. It needs
+# LLVM's llvm-symbolizer, or llvm-symbolizer-<version>, on the PATH (Ubuntu package llvm).
 #
 # Needs ZisK 1.4.0-alpha (`ziskup --version 1.4.0-alpha --cpu`, which installs the `zisk` toolchain
 # and the tools in ~/.zisk/bin), its proving key for prove, OpenMPI's runtime (libmpi.so.40, Ubuntu
@@ -131,6 +139,7 @@ elif [ "$no_dma" -eq 1 ]; then
   variant=no-dma
 fi
 elf=$zisk_dir/program/target/avm-sim-zisk-program-$variant.elf
+lines_elf=$zisk_dir/program/target/avm-sim-zisk-program-$variant-lines.elf
 tool=$root/target/release/avm-sim-zisk
 work_dir=$root/target/zisk-work/$variant
 
@@ -163,18 +172,19 @@ function on_cpus {
   fi
 }
 
-# Whether a source of the guest is newer than its ELF, or there is no ELF.
+# Whether a source of the guest is newer than the ELF $1, or there is no such ELF.
 function guest_stale {
-  [ ! -f "$elf" ] || [ -n "$(find "$root/crates" "$zisk_dir/program/src" \
-    "$zisk_dir/program/Cargo.toml" "$zisk_dir/program/Cargo.lock" -newer "$elf" -print -quit)" ]
+  [ ! -f "$1" ] || [ -n "$(find "$root/crates" "$zisk_dir/program/src" \
+    "$zisk_dir/program/Cargo.toml" "$zisk_dir/program/Cargo.lock" -newer "$1" -print -quit)" ]
 }
 
-# Builds the host tool, and the guest if it is stale, on the CPUs of the CPU options. cargo-zisk
+# Builds the guest of the variant to the ELF $1 if it is stale, on the CPUs of the CPU options,
+# with the debug information $2 (cargo's profile setting `debug`; none by default). cargo-zisk
 # build passes cargo a linker script at a new temporary path each time, so cargo rebuilds the whole
 # guest (about 3 minutes) on every call. All variants build to the same path, so the ELF is copied
 # to a name of its variant.
-function build {
-  local features=() rustflags=
+function build_guest {
+  local out=$1 debug=${2:-} features=() rustflags=
   [ "$bump" -eq 0 ] || features=(--no-default-features)
   # ZisK's compiler lowers copies, fills and comparisons to DMA instructions itself (its target
   # feature zisk-dma), and the program's no-dma feature replaces the C functions that remain.
@@ -183,13 +193,25 @@ function build {
     rustflags="-C target-feature=-zisk-dma"
   fi
   export CARGO_BUILD_JOBS=$threads
-  if guest_stale; then
+  if guest_stale "$out"; then
     (cd "$zisk_dir/program" &&
       export CARGO_TARGET_RISCV64IMA_ZISK_ZKVM_ELF_RUSTFLAGS=$rustflags &&
+      if [ -n "$debug" ]; then export CARGO_PROFILE_RELEASE_DEBUG=$debug; fi &&
       on_cpus cargo-zisk build --release "${features[@]}")
-    cp "$zisk_dir/program/target/elf/riscv64ima-zisk-zkvm-elf/release/avm-sim-zisk-program" "$elf"
+    cp "$zisk_dir/program/target/elf/riscv64ima-zisk-zkvm-elf/release/avm-sim-zisk-program" "$out"
   fi
+}
+
+# Builds the host tool, and the guest if it is stale.
+function build {
+  build_guest "$elf"
   (cd "$root" && on_cpus cargo build --release --locked -p avm-sim-zisk)
+}
+
+# LLVM's symbolizer: llvm-symbolizer, or the llvm-symbolizer-<version> of the latest version.
+function symbolizer {
+  command -v llvm-symbolizer ||
+    compgen -c | grep -E '^llvm-symbolizer-[0-9]+$' | sort -t- -k3 -n | tail -n 1 || true
 }
 
 # Prints "name version" for each package of a cargo tree, run with the extra arguments given.
@@ -289,6 +311,17 @@ case "$cmd" in
   execute | corpus)
     build
     exec "$tool" "$cmd" --elf "$elf" --work-dir "$work_dir" "${args[@]}"
+    ;;
+  profile)
+    llvm_symbolizer=$(symbolizer)
+    if [ -z "$llvm_symbolizer" ]; then
+      echo "profile needs LLVM's llvm-symbolizer on the PATH" >&2
+      exit 1
+    fi
+    build_guest "$lines_elf" line-tables-only
+    (cd "$root" && on_cpus cargo build --release --locked -p avm-sim-zisk)
+    exec "$tool" profile --elf "$lines_elf" --work-dir "$work_dir" --symbolizer "$llvm_symbolizer" \
+      "${args[@]}"
     ;;
   *)
     usage
