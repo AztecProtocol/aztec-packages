@@ -15,6 +15,7 @@ path = "src/main.rs"
 [dependencies]
 sp1-sdk = { version = "=6.10.0", features = ["blocking"] }
 avm-sim-chonk = { path = "../../crates/avm-sim-chonk", features = ["host"] }
+avm-sim-honk = { path = "../../crates/avm-sim-honk", features = ["host"] }
 avm-sim-core = { path = "../../crates/avm-sim-core" }
 avm-sim-guest = { path = "../../crates/avm-sim-guest" }
 avm-sim-wire = { path = "../../crates/avm-sim-wire" }

@@ -345,6 +345,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "avm-sim-honk"
+version = "0.1.0"
+dependencies = [
+ "avm-sim-chonk",
+ "avm-sim-crypto",
+]
+
+[[package]]
 name = "avm-sim-sp1"
 version = "0.1.0"
 dependencies = [
@@ -352,6 +360,7 @@ dependencies = [
  "avm-sim-chonk",
  "avm-sim-core",
  "avm-sim-guest",
+ "avm-sim-honk",
  "avm-sim-wire",
  "bincode",
  "cargo_metadata",

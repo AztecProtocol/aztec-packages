@@ -1,4 +1,4 @@
-//! Builds the guest programs in ../program (the AVM simulator's and the Chonk verifier's) with the
+//! Builds the guest programs in ../program (the AVM simulator's and the proof verifiers') with the
 //! guest features matching this build's (`bump`, `full-output`), and copies their ELFs to OUT_DIR
 //! for `src/main.rs` to embed. Cargo keeps one
 //! OUT_DIR per feature set, while the `SP1_ELF_*` path that `include_elf!` uses is in the guest's
@@ -25,10 +25,12 @@ fn main() {
         .expect("cargo metadata of the guest");
     let elfs = sp1_build::generate_elf_paths(&metadata, Some(&args)).expect("guest ELF paths");
     let out_dir = PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR is set"));
-    // The AVM simulator's program and the Chonk verifier's.
-    for (binary, variable) in
-        [("avm-sim-sp1-program", "AVM_SIM_SP1_ELF"), ("chonk", "AVM_SIM_SP1_CHONK_ELF")]
-    {
+    // The AVM simulator's program and the proof verifiers'.
+    for (binary, variable) in [
+        ("avm-sim-sp1-program", "AVM_SIM_SP1_ELF"),
+        ("chonk", "AVM_SIM_SP1_CHONK_ELF"),
+        ("honk", "AVM_SIM_SP1_HONK_ELF"),
+    ] {
         let Some((_, elf)) = elfs.iter().find(|(name, _)| name == binary) else {
             panic!("no guest binary {binary} in {elfs:?}");
         };

@@ -2,7 +2,7 @@
 //! public values it commits equal those of the same guest run natively: the output's summary, or
 //! the whole output with the `full-output` feature.
 
-mod chonk;
+mod proofs;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -46,7 +46,10 @@ enum Command {
     Vkey,
     /// Executes the Chonk verifier's program on Chonk proofs in SP1's executor (no proof) and
     /// compares its public values with a native run's digest.
-    ChonkExecute(chonk::ChonkArgs),
+    ChonkExecute(proofs::ChonkArgs),
+    /// Executes the Keccak UltraHonk verifier's program on rollup proofs in SP1's executor (no
+    /// proof) and compares its public values with a native run's digest.
+    HonkExecute(proofs::HonkArgs),
 }
 
 #[derive(Args)]
@@ -461,7 +464,8 @@ fn main() -> ExitCode {
         Command::Corpus(args) => corpus(args),
         Command::Prove(args) => prove(args),
         Command::Vkey => vkey(),
-        Command::ChonkExecute(args) => chonk::execute(args),
+        Command::ChonkExecute(args) => proofs::execute_chonk(args),
+        Command::HonkExecute(args) => proofs::execute_honk(args),
     };
     match outcome {
         Ok(true) => ExitCode::SUCCESS,

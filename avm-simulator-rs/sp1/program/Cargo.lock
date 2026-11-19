@@ -210,12 +210,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "avm-sim-honk"
+version = "0.1.0"
+dependencies = [
+ "avm-sim-chonk",
+ "avm-sim-crypto",
+]
+
+[[package]]
 name = "avm-sim-sp1-program"
 version = "0.1.0"
 dependencies = [
  "avm-sim-chonk",
  "avm-sim-crypto",
  "avm-sim-guest",
+ "avm-sim-honk",
  "sp1-zkvm",
  "substrate-bn-succinct-rs",
 ]
