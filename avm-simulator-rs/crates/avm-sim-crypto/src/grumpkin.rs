@@ -93,6 +93,9 @@ impl MsmPoint for Point {
     fn double(&self, advisor: &dyn Advisor) -> Point {
         Point::double(self, advisor)
     }
+    fn neg(&self) -> Point {
+        Point::neg(self)
+    }
     fn scalar_limbs(s: &Fq) -> [u64; 4] {
         s.to_canonical_limbs()
     }

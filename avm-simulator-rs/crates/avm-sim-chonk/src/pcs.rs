@@ -13,7 +13,7 @@ use avm_sim_crypto::G1;
 use avm_sim_crypto::advice::Advisor;
 
 use crate::VerifyError;
-use crate::field::FieldLike;
+use crate::field::{FieldLike, batch_invert};
 use crate::group::{Bn254, Curve, GroupLike, PairingPoints};
 use crate::transcript::Transcript;
 
@@ -97,9 +97,7 @@ pub fn small_ipa_check_consistency<C: Curve>(
         denominators.push(running_power.clone() * r - &one);
         running_power *= &g_inv;
     }
-    for d in denominators.iter_mut() {
-        *d = d.invert(advisor);
-    }
+    batch_invert(&mut denominators, advisor);
     let numerator = vanishing_poly_eval.clone() * &F::<C>::from_u64(n as u64).invert(advisor);
     let mut challenge_poly = F::<C>::zero();
     for (c, d) in challenge_coeffs.iter().zip(&denominators) {
@@ -251,9 +249,7 @@ pub fn shplemini_verify<C: Curve>(
         inverse_vanishing_evals.push(z.clone() - rp);
         inverse_vanishing_evals.push(z.clone() + rp);
     }
-    for d in inverse_vanishing_evals.iter_mut() {
-        *d = d.invert(advisor);
-    }
+    batch_invert(&mut inverse_vanishing_evals, advisor);
 
     // ClaimBatcher::compute_scalars_for_each_batch
     let unshifted_scalar =
@@ -380,9 +376,7 @@ pub fn shplemini_verify<C: Curve>(
         denominators.push(z.clone() - challenge);
         commitments.push(comm.clone());
     }
-    for d in denominators.iter_mut() {
-        *d = F::<C>::one().div(d, advisor);
-    }
+    batch_invert(&mut denominators, advisor);
     let mut power = 2 * virtual_log_n + NUM_SMALL_IPA_OPENING_CLAIMS;
     for (evals, denominator) in sumcheck_round_evaluations.iter().zip(&denominators) {
         let mut batched_scalar = F::<C>::zero();
@@ -475,8 +469,9 @@ pub fn shplonk_batch_claim<C: Curve>(
     scalars.push(C::Fr::one());
     let mut identity_scalar = C::Fr::zero();
     // bb `accumulate_claims`: every inverse first, then the batching
-    let inverse_vanishing_evals: Vec<C::Fr> =
-        claims.iter().map(|c| (z.clone() - &c.challenge).invert(advisor)).collect();
+    let mut inverse_vanishing_evals: Vec<C::Fr> =
+        claims.iter().map(|c| z.clone() - &c.challenge).collect();
+    batch_invert(&mut inverse_vanishing_evals, advisor);
     for ((c, nu_pow), inv) in claims.iter().zip(&nu_pows).zip(&inverse_vanishing_evals) {
         let factor = nu_pow.clone() * inv;
         commitments.push(c.commitment.clone());

@@ -95,6 +95,18 @@ pub(crate) fn mul_mod(a: &[u64; 4], b: &[u64; 4], m: &[u64; 4]) -> [u64; 4] {
     unsafe { d.assume_init() }
 }
 
+/// `(a * b + c) mod m`, for any 256-bit `a`, `b` and `c`. ZisK constrains the result to be below
+/// `m`.
+pub(crate) fn mul_add_mod(a: &[u64; 4], b: &[u64; 4], c: &[u64; 4], m: &[u64; 4]) -> [u64; 4] {
+    let mut d = MaybeUninit::<[u64; 4]>::uninit();
+    let mut params = Params { a, b, c, module: m, d: d.as_mut_ptr() };
+    // SAFETY: every pointer of `params` is valid and aligned to 8 bytes for the 32 bytes the
+    // syscall reads or, for `d`, writes.
+    unsafe { syscall_arith256_mod(&mut params) };
+    // SAFETY: the syscall wrote all of `d`.
+    unsafe { d.assume_init() }
+}
+
 /// A SHA-256 state in the layout of ZisK's precompile.
 pub(crate) struct Sha256State([u64; 4]);
 

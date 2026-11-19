@@ -113,6 +113,9 @@ impl MsmPoint for G1 {
     fn double(&self, advisor: &dyn Advisor) -> G1 {
         G1::double(self, advisor)
     }
+    fn neg(&self) -> G1 {
+        G1::neg(self)
+    }
     fn scalar_limbs(s: &Fr) -> [u64; 4] {
         s.to_canonical_limbs()
     }

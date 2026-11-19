@@ -321,6 +321,12 @@ impl Fr {
     pub(crate) fn unreduced(self) -> Unreduced {
         Unreduced(self.0)
     }
+
+    /// `a * b + c mod p`, for any 256-bit `a`, `b` and `c`, in one multiply-add.
+    #[cfg(zkvm = "zisk")]
+    pub(crate) fn mul_add_unreduced(a: &[u64; 4], b: &[u64; 4], c: &[u64; 4]) -> Fr {
+        Fr(crate::zisk::mul_add_mod(a, b, c, &Fr::MODULUS_LIMBS))
+    }
 }
 
 /// The limbs of field elements where they are, for ZisK's precompile to read or, for a result
