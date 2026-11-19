@@ -141,7 +141,7 @@ builds the tool without it in `script/target/no-profiling`, and `prove` always u
 
 ### Proving memory
 
-Measured with SP1 6.10.0's CPU prover (details in section 15 of `AVM_RUST_SIMULATOR_SP1_PLAN.md`):
+Measured with SP1 6.10.0's CPU prover (details in section 15 of `SP1_PLAN.md`):
 
 - **Base: about 6.5 GiB**, taken while the prover is created (about 25 s). It holds the recursion
   programs and their proving keys, which only compressed, Groth16 and PLONK proofs use.
