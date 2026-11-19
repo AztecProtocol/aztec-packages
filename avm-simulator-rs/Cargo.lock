@@ -295,6 +295,7 @@ name = "avm-sim-zisk"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "avm-sim-chonk",
  "avm-sim-core",
  "avm-sim-guest",
  "avm-sim-wire",

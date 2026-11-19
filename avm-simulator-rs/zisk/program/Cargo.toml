@@ -11,6 +11,8 @@ publish = false
 [dependencies]
 ziskos = { version = "=1.4.0-alpha", default-features = false }
 avm-sim-guest = { path = "../../crates/avm-sim-guest", features = ["zisk"] }
+avm-sim-crypto = { path = "../../crates/avm-sim-crypto", features = ["zisk"] }
+avm-sim-chonk = { path = "../../crates/avm-sim-chonk", features = ["zisk"] }
 
 [features]
 default = ["dlmalloc"]

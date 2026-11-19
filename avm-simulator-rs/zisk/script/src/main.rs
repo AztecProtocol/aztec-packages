@@ -5,6 +5,7 @@
 //! It drives ZisK's command-line tools, which must be on the `PATH` (`scripts/zisk.sh` puts
 //! `~/.zisk/bin` there): `ziskemu` executes the guest, `cargo-zisk` and `cargo-zisk-dev` prove it.
 
+mod chonk;
 mod profile;
 
 use std::io::{BufRead, BufReader};
@@ -57,6 +58,10 @@ struct InputArgs {
     /// Encoded GuestInput, as `avm-sim guest-input` writes it.
     #[arg(long = "guest-input")]
     guest_input: Option<PathBuf>,
+    /// For the Chonk verifier's program: Chonk proofs, each a directory with the `proof` and the
+    /// hiding kernel's `vk` (as `scripts/gen_chonk_vectors.sh` writes them), verified as one batch.
+    #[arg(long = "chonk", num_args = 1..)]
+    chonk: Vec<PathBuf>,
 }
 
 #[derive(Args)]
@@ -588,6 +593,10 @@ fn corpus(args: &CorpusArgs) -> Result<bool> {
 }
 
 fn execute(args: &ExecuteArgs) -> Result<bool> {
+    if !args.input.chonk.is_empty() {
+        let batch = chonk::load(&args.input.chonk, args.repeat.times)?;
+        return Ok(chonk::execute(&batch, &args.guest)?.1);
+    }
     let (name, inputs) = load_batch(&args.input, args.repeat.times)?;
     let execution = execute_input(&inputs, args.repeat.times, &args.guest)?;
     print_execution(&name, &execution);
@@ -631,17 +640,23 @@ fn proving_seconds(lines: &[String]) -> Option<f64> {
 }
 
 fn prove(args: &ProveArgs) -> Result<bool> {
-    let (name, inputs) = load_batch(&args.input, args.repeat.times)?;
-    let execution = execute_input(&inputs, args.repeat.times, &args.guest)?;
-    println!(
-        "input: {name} ({} bytes as guest inputs), a batch of {} transactions ({} times each of \
-         {}), {} steps",
-        execution.guest_input_bytes,
-        execution.simulations(),
-        execution.repetitions,
-        execution.simulations() / execution.repetitions,
-        execution.report.steps
-    );
+    let public_values_match = if args.input.chonk.is_empty() {
+        let (name, inputs) = load_batch(&args.input, args.repeat.times)?;
+        let execution = execute_input(&inputs, args.repeat.times, &args.guest)?;
+        println!(
+            "input: {name} ({} bytes as guest inputs), a batch of {} transactions ({} times each \
+             of {}), {} steps",
+            execution.guest_input_bytes,
+            execution.simulations(),
+            execution.repetitions,
+            execution.simulations() / execution.repetitions,
+            execution.report.steps
+        );
+        execution.public_values_match
+    } else {
+        let batch = chonk::load(&args.input.chonk, args.repeat.times)?;
+        chonk::execute(&batch, &args.guest)?.1
+    };
     let input_file = args.guest.work_dir.join("input.bin");
     let proof = args.guest.work_dir.join("proof");
 
@@ -680,17 +695,24 @@ fn prove(args: &ProveArgs) -> Result<bool> {
         None => println!("prove: - (ZisK reported no proving time)"),
     }
     println!("prover process: {wall:.1} s");
-    if execution.public_values_match {
-        println!("public values: equal to the native guest's summary (emulator run)");
+    if public_values_match {
+        println!("public values: equal to the native run's (emulator run)");
     } else {
-        println!("public values: DIFFER from the native guest's summary (emulator run)");
+        println!("public values: DIFFER from the native run's (emulator run)");
     }
-    Ok(execution.public_values_match)
+    Ok(public_values_match)
 }
 
 fn profile(args: &ProfileArgs) -> Result<bool> {
-    let (name, inputs) = load_batch(&args.input, args.repeat.times)?;
-    let (input_file, _) = prepare_input(&inputs, &args.guest.work_dir)?;
+    let (name, input_file) = if args.input.chonk.is_empty() {
+        let (name, inputs) = load_batch(&args.input, args.repeat.times)?;
+        let (input_file, _) = prepare_input(&inputs, &args.guest.work_dir)?;
+        (format!("{name}, a batch of {} transactions", inputs.len()), input_file)
+    } else {
+        let batch = chonk::load(&args.input.chonk, args.repeat.times)?;
+        let input_file = chonk::write_input(&batch, &args.guest.work_dir)?;
+        (batch.name, input_file)
+    };
     let disassembly = args.guest.work_dir.join("profile.dis");
     let stats = run(Command::new("ziskemu")
         .arg("-e")
@@ -706,7 +728,7 @@ fn profile(args: &ProfileArgs) -> Result<bool> {
     let disassembly_text = std::fs::read_to_string(&disassembly)
         .with_context(|| format!("cannot read {}", disassembly.display()))?;
 
-    println!("input: {name}, a batch of {} transactions", inputs.len());
+    println!("input: {name}");
     let counted = profile::print(&args.guest.elf, &args.symbolizer, &disassembly_text, args.top)?;
     println!(
         "\nziskemu's report, with the steps of each function and of what it calls: {}",

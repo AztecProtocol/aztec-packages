@@ -12,8 +12,15 @@
 #                 [--cpus 32|64 | --cpu-list <list> | --cpu-quota <n>] [--max-memory-gb <n>]
 #   zisk.sh profile (--avm-inputs <file|dir>... | --guest-input <file>) [--repeat <n>] [--bump]
 #                   [--no-dma] [--top <n>]
+#   zisk.sh build|execute|prove|profile --program chonk ... --chonk <dir>... [--repeat <n>]
 #
 # Every command takes the CPU options, which apply to builds too.
+#
+# --program chonk builds and runs the Chonk verifier's program (zisk/program/src/bin/chonk.rs)
+# instead of the AVM simulator's, on the Chonk proofs of --chonk: directories with a `proof` and a
+# `vk`, as gen_chonk_vectors.sh writes them, verified as one batch (--repeat n times over). The
+# program commits a digest of the proofs' results, which execute and prove compare with a native
+# run. Each program builds alone (`cargo-zisk build --bin`).
 #
 # The guest (zisk/program) builds with ZisK's toolchain through `cargo-zisk build`; the host tool
 # (zisk/script, crate avm-sim-zisk) is a member of the main workspace and drives ZisK's
@@ -82,6 +89,7 @@ shift
 
 bump=0
 no_dma=0
+program=avm
 cpu_list=0-15,96-111
 cpu_quota=
 cpu_options=0
@@ -91,6 +99,17 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --bump) bump=1 ;;
     --no-dma) no_dma=1 ;;
+    --program)
+      program=${2:-}
+      case "$program" in
+        avm | chonk) ;;
+        *)
+          echo "--program takes avm or chonk" >&2
+          exit 1
+          ;;
+      esac
+      shift
+      ;;
     --cpus)
       case "${2:-}" in
         32) cpu_list=0-15,96-111 ;;
@@ -138,10 +157,16 @@ elif [ "$bump" -eq 1 ]; then
 elif [ "$no_dma" -eq 1 ]; then
   variant=no-dma
 fi
-elf=$zisk_dir/program/target/avm-sim-zisk-program-$variant.elf
-lines_elf=$zisk_dir/program/target/avm-sim-zisk-program-$variant-lines.elf
+if [ "$program" = chonk ]; then
+  bin=chonk
+  work_dir=$root/target/zisk-work/chonk-$variant
+else
+  bin=avm-sim-zisk-program
+  work_dir=$root/target/zisk-work/$variant
+fi
+elf=$zisk_dir/program/target/$bin-$variant.elf
+lines_elf=$zisk_dir/program/target/$bin-$variant-lines.elf
 tool=$root/target/release/avm-sim-zisk
-work_dir=$root/target/zisk-work/$variant
 
 # The number of CPUs in a list such as 0-15,96-111.
 function cpu_count {
@@ -197,8 +222,8 @@ function build_guest {
     (cd "$zisk_dir/program" &&
       export CARGO_TARGET_RISCV64IMA_ZISK_ZKVM_ELF_RUSTFLAGS=$rustflags &&
       if [ -n "$debug" ]; then export CARGO_PROFILE_RELEASE_DEBUG=$debug; fi &&
-      on_cpus cargo-zisk build --release "${features[@]}")
-    cp "$zisk_dir/program/target/elf/riscv64ima-zisk-zkvm-elf/release/avm-sim-zisk-program" "$out"
+      on_cpus cargo-zisk build --release --bin "$bin" "${features[@]}")
+    cp "$zisk_dir/program/target/elf/riscv64ima-zisk-zkvm-elf/release/$bin" "$out"
   fi
 }
 

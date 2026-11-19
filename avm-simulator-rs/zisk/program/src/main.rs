@@ -21,29 +21,10 @@ ziskos::entrypoint!(main);
 #[cfg(feature = "no-dma")]
 mod mem;
 
+mod free_calls;
+
 use avm_sim_guest::GuestError;
-use avm_sim_guest::advice::{Advisor, Request};
-use ziskos::zisklib::{ModInvResult, fcall_uint256_inv_mod};
-
-/// Obtains advised values from ZisK's free calls, which the emulator computes outside the proof.
-/// ZisK runs no other code outside the proof, so a request without a free call is computed in place.
-struct FreeCalls;
-
-impl Advisor for FreeCalls {
-    fn advise(&self, request: Request<'_>, out: &mut [u8], compute: &mut dyn FnMut(&mut [u8])) {
-        match request {
-            Request::InverseMod { value, modulus } => {
-                // Without an inverse, `out` stays zero and the check rejects it.
-                if let ModInvResult::Inverse(inverse) = fcall_uint256_inv_mod(value, modulus) {
-                    for (chunk, limb) in out.chunks_exact_mut(8).zip(inverse) {
-                        chunk.copy_from_slice(&limb.to_le_bytes());
-                    }
-                }
-            }
-            _ => compute(out),
-        }
-    }
-}
+use free_calls::FreeCalls;
 
 fn check<T>(result: Result<T, GuestError>) -> T {
     result.unwrap_or_else(|e| panic!("avm-sim guest error {}: {e:?}", e.code()))
