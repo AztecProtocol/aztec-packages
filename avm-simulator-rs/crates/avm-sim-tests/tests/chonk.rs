@@ -1,0 +1,145 @@
+//! The Chonk verifier against real proofs: the committed vectors always, and every flow of a
+//! directory made by `scripts/gen_chonk_vectors.sh` when `AVM_SIM_CHONK_VECTORS_DIR` names one.
+
+use std::path::Path;
+
+use avm_sim_chonk::host::ArkworksPairing;
+use avm_sim_chonk::proof::fields_from_bytes;
+use avm_sim_chonk::{HidingVk, verify};
+use avm_sim_crypto::Fr;
+use avm_sim_crypto::advice::InPlace;
+use avm_sim_tests::{read, testdata_dir};
+
+fn load(dir: &Path) -> (HidingVk, Vec<Fr>) {
+    let vk = HidingVk::from_bytes(&read(&dir.join("vk")))
+        .unwrap_or_else(|e| panic!("{}: bad VK: {e:?}", dir.display()));
+    let proof = fields_from_bytes(&read(&dir.join("proof")))
+        .unwrap_or_else(|e| panic!("{}: bad proof: {e:?}", dir.display()));
+    (vk, proof)
+}
+
+#[test]
+fn committed_vectors_verify() {
+    for flow in
+        ["ecdsar1+transfer_0_recursions+sponsored_fpc", "ecdsar1+transfer_0_recursions+private_fpc"]
+    {
+        let (vk, proof) = load(&testdata_dir().join("chonk").join(flow));
+        let reduced = verify(&vk, &proof, &ArkworksPairing::new(), &InPlace);
+        assert!(reduced.is_ok(), "{flow}: {:?}", reduced.err());
+    }
+}
+
+const PRIVATE_ONLY: &str = "ecdsar1+transfer_0_recursions+sponsored_fpc";
+const PUBLIC: &str = "ecdsar1+transfer_0_recursions+private_fpc";
+
+/// Segment offsets: the merge, ECCVM, TripleIPA and joint segments have fixed lengths and end the
+/// proof; the hiding kernel's Oink (public inputs, then 12 commitments) takes the rest.
+fn segment_start(proof: &[Fr], segment: &str) -> usize {
+    let merge = proof.len() - (41 + 556 + 70 + 478);
+    match segment {
+        "oink" => 0,
+        "merge" => merge,
+        "eccvm" => merge + 41,
+        "joint" => merge + 41 + 556 + 70,
+        _ => unreachable!(),
+    }
+}
+
+fn flip_low_bit(proof: &mut [Fr], at: usize) {
+    let mut limbs = proof[at].to_canonical_limbs();
+    limbs[0] ^= 1;
+    proof[at] = Fr::from_canonical_limbs(limbs).expect("still below the modulus");
+}
+
+/// Proofs that must be rejected, each with what was changed: a scalar of each segment that has
+/// one (its low bit, so it stays a valid field element and a check rejects it, not decoding), a
+/// kernel public input, and a commitment replaced by its negation (still on the curve).
+fn tampered(proof: &[Fr]) -> Vec<(&'static str, Vec<Fr>)> {
+    let num_public_inputs = proof.len() - 48 - (41 + 556 + 70 + 478);
+    let mut variants = Vec::new();
+    for (name, segment, offset) in [
+        ("merge evaluation", "merge", 20),
+        ("ECCVM Libra sum", "eccvm", 180),
+        ("joint Libra sum", "joint", 52),
+        ("kernel public input", "oink", 0),
+    ] {
+        let mut p = proof.to_vec();
+        flip_low_bit(&mut p, segment_start(proof, segment) + offset);
+        variants.push((name, p));
+    }
+    // The y coordinate of the Oink's first commitment, `w_l`, as two limbs split at bit 136.
+    let mut p = proof.to_vec();
+    let y = num_public_inputs + 2;
+    let limb = |f: Fr| f.to_canonical_limbs();
+    let (lo, hi) = (limb(p[y]), limb(p[y + 1]));
+    let y_value = avm_sim_crypto::Fq::from_canonical_limbs([
+        lo[0],
+        lo[1],
+        lo[2] | (hi[0] << 8),
+        (hi[0] >> 56) | (hi[1] << 8),
+    ])
+    .expect("a canonical coordinate");
+    let neg = (-y_value).to_canonical_limbs();
+    p[y] = Fr::from_canonical_limbs([neg[0], neg[1], neg[2] & 0xff, 0]).expect("136 bits");
+    p[y + 1] = Fr::from_canonical_limbs([(neg[2] >> 8) | (neg[3] << 56), neg[3] >> 8, 0, 0])
+        .expect("118 bits");
+    variants.push(("negated commitment", p));
+    variants
+}
+
+#[test]
+fn tampered_proofs_are_rejected() {
+    for flow in [PRIVATE_ONLY, PUBLIC] {
+        let (vk, proof) = load(&testdata_dir().join("chonk").join(flow));
+        for (name, bad) in tampered(&proof) {
+            assert_ne!(bad, proof);
+            let verdict = verify(&vk, &bad, &ArkworksPairing::new(), &InPlace);
+            assert!(verdict.is_err(), "{flow}: {name} was accepted");
+            eprintln!("{flow}: {name}: {:?}", verdict.err());
+        }
+    }
+}
+
+#[test]
+fn another_kinds_vk_is_rejected() {
+    let (private_vk, private_proof) = load(&testdata_dir().join("chonk").join(PRIVATE_ONLY));
+    let (public_vk, public_proof) = load(&testdata_dir().join("chonk").join(PUBLIC));
+    assert!(verify(&public_vk, &private_proof, &ArkworksPairing::new(), &InPlace).is_err());
+    assert!(verify(&private_vk, &public_proof, &ArkworksPairing::new(), &InPlace).is_err());
+}
+
+#[test]
+fn malformed_proofs_are_errors() {
+    let (vk, proof) = load(&testdata_dir().join("chonk").join(PRIVATE_ONLY));
+    assert!(verify(&vk, &proof[..proof.len() - 1], &ArkworksPairing::new(), &InPlace).is_err());
+    assert!(verify(&vk, &proof[..100], &ArkworksPairing::new(), &InPlace).is_err());
+    let mut bytes = read(&testdata_dir().join("chonk").join(PRIVATE_ONLY).join("proof"));
+    bytes[32 * 1400] = 0xff;
+    assert!(fields_from_bytes(&bytes).is_err());
+}
+
+/// The environment variable naming a directory of vectors made by `scripts/gen_chonk_vectors.sh`.
+const VECTORS_DIR_VAR: &str = "AVM_SIM_CHONK_VECTORS_DIR";
+
+#[test]
+fn generated_vectors_verify() {
+    let Some(dir) = std::env::var_os(VECTORS_DIR_VAR) else {
+        eprintln!(
+            "{VECTORS_DIR_VAR} is not set: skipping the generated Chonk vectors (see scripts/gen_chonk_vectors.sh)"
+        );
+        return;
+    };
+    let mut flows: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap_or_else(|e| panic!("cannot read {}: {e}", Path::new(&dir).display()))
+        .filter_map(|entry| entry.ok().map(|e| e.path()))
+        .filter(|path| path.join("proof").is_file() && path.join("vk").is_file())
+        .collect();
+    flows.sort();
+    assert!(!flows.is_empty(), "no vectors in {}", Path::new(&dir).display());
+    for flow in &flows {
+        let (vk, proof) = load(flow);
+        let verdict = verify(&vk, &proof, &ArkworksPairing::new(), &InPlace);
+        assert!(verdict.is_ok(), "{}: {:?}", flow.display(), verdict.err());
+        eprintln!("ok {}", flow.display());
+    }
+}

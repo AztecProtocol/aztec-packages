@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
   "crates/avm-sim-crypto",
+  "crates/avm-sim-chonk",
   "crates/avm-sim-core",
   "crates/avm-sim-guest",
   "crates/avm-sim-guest-riscv",
@@ -16,6 +17,7 @@ exclude = ["sp1", "zisk/program"]
 # The RISC-V guest binary only builds for bare-metal targets (scripts/check_embedded.sh).
 default-members = [
   "crates/avm-sim-crypto",
+  "crates/avm-sim-chonk",
   "crates/avm-sim-core",
   "crates/avm-sim-guest",
   "crates/avm-sim-wire",
@@ -32,6 +34,7 @@ publish = false
 
 [workspace.dependencies]
 avm-sim-crypto = { path = "crates/avm-sim-crypto" }
+avm-sim-chonk = { path = "crates/avm-sim-chonk" }
 avm-sim-core = { path = "crates/avm-sim-core" }
 avm-sim-guest = { path = "crates/avm-sim-guest" }
 avm-sim-wire = { path = "crates/avm-sim-wire" }

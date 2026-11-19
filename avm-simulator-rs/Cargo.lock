@@ -215,6 +215,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
+name = "avm-sim-chonk"
+version = "0.1.0"
+dependencies = [
+ "ark-bn254",
+ "ark-ec",
+ "ark-ff",
+ "avm-sim-crypto",
+]
+
+[[package]]
 name = "avm-sim-cli"
 version = "0.1.0"
 dependencies = [
@@ -264,7 +274,9 @@ dependencies = [
 name = "avm-sim-tests"
 version = "0.1.0"
 dependencies = [
+ "avm-sim-chonk",
  "avm-sim-core",
+ "avm-sim-crypto",
  "avm-sim-guest",
  "avm-sim-wire",
 ]
