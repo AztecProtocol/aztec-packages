@@ -43,10 +43,12 @@ mod element {
         Fr::from_canonical_limbs_const(limbs)
     }
 
+    #[cfg(not(zkvm = "zisk"))]
     pub(super) fn from_fr(v: Fr) -> Element {
         v
     }
 
+    #[cfg(not(zkvm = "zisk"))]
     pub(super) fn to_fr(v: Element) -> Fr {
         v
     }
@@ -72,7 +74,9 @@ const ROUND_CONSTANTS: [[Element; T]; ROUNDS_F + ROUNDS_P] = {
 };
 
 /// Multiplication by the external MDS matrix
-/// `[[5, 7, 1, 3], [4, 6, 1, 1], [1, 3, 5, 7], [1, 1, 4, 6]]`.
+/// `[[5, 7, 1, 3], [4, 6, 1, 1], [1, 3, 5, 7], [1, 1, 4, 6]]` (`zisk.rs` computes it with the
+/// precompile's multiply-add on ZisK).
+#[cfg(not(zkvm = "zisk"))]
 fn external_linear_layer(s: &mut [Element; T]) {
     let t0 = s[0] + s[1];
     let t1 = s[2] + s[3];
@@ -85,6 +89,9 @@ fn external_linear_layer(s: &mut [Element; T]) {
     *s = [t6, t5, t7, t4];
 }
 
+/// Multiplication by the internal matrix, the all-ones matrix plus a diagonal (`zisk.rs` computes
+/// it in the precompile's multiply-add on ZisK).
+#[cfg(not(zkvm = "zisk"))]
 fn internal_linear_layer(s: &mut [Element; T]) {
     let sum = s[0] + s[1] + s[2] + s[3];
     for (x, d) in s.iter_mut().zip(INTERNAL_DIAGONAL_MINUS_ONE.iter()) {
@@ -92,19 +99,36 @@ fn internal_linear_layer(s: &mut [Element; T]) {
     }
 }
 
-fn sbox(x: &mut Element) {
+/// `x = (x + c)^5`.
+#[cfg(not(mul_mod_precompile))]
+fn add_constant_sbox(x: &mut Element, c: Element) {
+    *x += c;
     let x2 = x.square();
     *x *= x2.square();
 }
 
+/// `x = (x + c)^5`. SP1's precompile multiplies the sum unreduced: it is below `2p`.
+#[cfg(zkvm = "sp1")]
+fn add_constant_sbox(x: &mut Element, c: Element) {
+    let y = x.unreduced().add(c);
+    let y2 = y.mul(y);
+    *x = (y2 * y2).unreduced().mul(y);
+}
+
+#[cfg(not(zkvm = "zisk"))]
 fn full_round(s: &mut [Element; T], rc: &[Element; T]) {
     for (x, c) in s.iter_mut().zip(rc.iter()) {
-        *x += *c;
-        sbox(x);
+        add_constant_sbox(x, *c);
     }
     external_linear_layer(s);
 }
 
+#[cfg(zkvm = "zisk")]
+mod zisk;
+#[cfg(zkvm = "zisk")]
+use zisk::permute;
+
+#[cfg(not(zkvm = "zisk"))]
 fn permute(state: &mut [Fr; T]) {
     let mut s = state.map(element::from_fr);
     external_linear_layer(&mut s);
@@ -114,8 +138,7 @@ fn permute(state: &mut [Fr; T]) {
         full_round(&mut s, rc);
     }
     for rc in partial {
-        s[0] += rc[0];
-        sbox(&mut s[0]);
+        add_constant_sbox(&mut s[0], rc[0]);
         internal_linear_layer(&mut s);
     }
     for rc in last {

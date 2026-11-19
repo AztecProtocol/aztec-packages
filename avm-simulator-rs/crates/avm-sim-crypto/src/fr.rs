@@ -263,16 +263,78 @@ fn be_bytes_to_le_limbs(bytes: &[u8; 32]) -> [u64; 4] {
     limbs
 }
 
-/// `a * b mod p` with SP1's precompile.
+/// `a * b mod p` with SP1's precompile, for any 256-bit `a` and `b`.
 #[cfg(zkvm = "sp1")]
-fn mul_mod(a: Fr, b: Fr) -> Fr {
-    Fr(crate::sp1::mul_mod(&a.0, &b.0, &Fr::MODULUS_LIMBS))
+fn mul_mod_limbs(a: &[u64; 4], b: &[u64; 4]) -> [u64; 4] {
+    crate::sp1::mul_mod(a, b, &Fr::MODULUS_LIMBS)
 }
 
-/// `a * b mod p` with ZisK's precompile.
+/// `a * b mod p` with ZisK's precompile, for any 256-bit `a` and `b`.
 #[cfg(zkvm = "zisk")]
+fn mul_mod_limbs(a: &[u64; 4], b: &[u64; 4]) -> [u64; 4] {
+    crate::zisk::mul_mod(a, b, &Fr::MODULUS_LIMBS)
+}
+
+/// `a * b mod p` with the zkVM's precompile.
+#[cfg(mul_mod_precompile)]
 fn mul_mod(a: Fr, b: Fr) -> Fr {
-    Fr(crate::zisk::mul_mod(&a.0, &b.0, &Fr::MODULUS_LIMBS))
+    Fr(mul_mod_limbs(&a.0, &b.0))
+}
+
+/// A sum of field elements that is not reduced modulo `p`, for a multiplication to reduce: the
+/// zkVMs' precompiles multiply any values below `2^256` and reduce the result. Whoever adds to one
+/// keeps it below `2^256`; since `p < 2^254`, a sum of four elements always is.
+#[cfg(mul_mod_precompile)]
+#[derive(Clone, Copy)]
+pub(crate) struct Unreduced([u64; 4]);
+
+#[cfg(mul_mod_precompile)]
+impl Unreduced {
+    /// `self + x`, not reduced. The sum must be below `2^256`.
+    pub(crate) fn add(self, x: Fr) -> Unreduced {
+        let mut sum = [0u64; 4];
+        let mut carry = false;
+        for ((s, a), b) in sum.iter_mut().zip(self.0).zip(x.0) {
+            let (t, c1) = a.overflowing_add(b);
+            let (t, c2) = t.overflowing_add(u64::from(carry));
+            *s = t;
+            carry = c1 | c2;
+        }
+        Unreduced(sum)
+    }
+
+    /// `self * rhs mod p`.
+    #[cfg(zkvm = "sp1")]
+    pub(crate) fn mul(self, rhs: Unreduced) -> Fr {
+        Fr(mul_mod_limbs(&self.0, &rhs.0))
+    }
+
+    /// The limbs, where they are, for a precompile to read.
+    #[cfg(zkvm = "zisk")]
+    pub(crate) fn limbs(&self) -> &[u64; 4] {
+        &self.0
+    }
+}
+
+#[cfg(mul_mod_precompile)]
+impl Fr {
+    pub(crate) fn unreduced(self) -> Unreduced {
+        Unreduced(self.0)
+    }
+}
+
+/// The limbs of field elements where they are, for ZisK's precompile to read or, for a result
+/// below the modulus, write.
+#[cfg(zkvm = "zisk")]
+impl Fr {
+    pub(crate) fn limbs(&self) -> &[u64; 4] {
+        &self.0
+    }
+
+    /// The limbs to write a value below the modulus into.
+    pub(crate) fn limbs_mut(&mut self) -> &mut [u64; 4] {
+        &mut self.0
+    }
 }
 
 /// `a * b mod p` in software. A Montgomery multiplication of `a` and `b` gives `a * b / R`;
