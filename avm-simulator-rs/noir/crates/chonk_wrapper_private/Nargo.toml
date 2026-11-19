@@ -1,0 +1,7 @@
+[package]
+name = "chonk_wrapper_private"
+type = "bin"
+authors = [""]
+
+[dependencies]
+types = { path = "../../../../noir-projects/fnd/noir-protocol-circuits/crates/types" }
