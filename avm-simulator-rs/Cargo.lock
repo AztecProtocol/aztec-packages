@@ -233,6 +233,7 @@ dependencies = [
  "avm-sim-core",
  "avm-sim-crypto",
  "avm-sim-guest",
+ "avm-sim-honk",
  "avm-sim-wire",
  "clap",
  "hex",
