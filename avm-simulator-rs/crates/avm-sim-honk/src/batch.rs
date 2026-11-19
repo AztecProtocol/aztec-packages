@@ -21,8 +21,7 @@ pub fn verify_encoded(
     advisor: &dyn Advisor,
 ) -> Result<[u8; 32], VerifyError> {
     let mut vks: Vec<(&[u8], HonkVk)> = Vec::new();
-    let mut digested = Vec::with_capacity(batch.len() * DIGESTED_BYTES);
-    let mut reduced = Vec::with_capacity(batch.len());
+    let mut proofs = Vec::with_capacity(batch.len());
     for (vk_bytes, public_inputs, proof) in batch {
         let index = match vks.iter().position(|(bytes, _)| bytes == vk_bytes) {
             Some(index) => index,
@@ -31,15 +30,35 @@ pub fn verify_encoded(
                 vks.len() - 1
             }
         };
-        let r = reduce(&vks[index].1, words(public_inputs)?, words(proof)?, advisor)?;
-        append_digested(&r, &mut digested);
-        reduced.push((index, r.pairing_terms));
+        proofs.push((index, *public_inputs, *proof));
     }
-    let terms: Vec<_> = reduced.iter().map(|(index, terms)| (&vks[*index].1, terms)).collect();
+    let vks: Vec<HonkVk> = vks.into_iter().map(|(_, vk)| vk).collect();
+    Ok(digest(&verify_with_vks(&vks, &proofs, pairing, advisor)?))
+}
+
+/// Verifies every proof of the batch, each a `(vk index, public inputs, proof)` against `vks`,
+/// with one pairing check for all of them ([`pairing_points`]), and returns what each one reduces
+/// to, in order: its public inputs and IPA claim.
+pub fn verify_with_vks(
+    vks: &[HonkVk],
+    proofs: &[(usize, &[u8], &[u8])],
+    pairing: &dyn KzgPairingCheck,
+    advisor: &dyn Advisor,
+) -> Result<Vec<Reduced>, VerifyError> {
+    let mut reduced = Vec::with_capacity(proofs.len());
+    for (index, public_inputs, proof) in proofs {
+        let vk = vks.get(*index).ok_or(VerifyError::Malformed("no VK at the proof's index"))?;
+        reduced.push(reduce(vk, words(public_inputs)?, words(proof)?, advisor)?);
+    }
+    let terms: Vec<_> = proofs
+        .iter()
+        .zip(&reduced)
+        .map(|((index, ..), r)| (&vks[*index], &r.pairing_terms))
+        .collect();
     if !terms.is_empty() && !pairing_points(&terms, advisor).check(pairing) {
         return Err(VerifyError::Rejected("pairing"));
     }
-    Ok(sha256(&digested))
+    Ok(reduced)
 }
 
 /// The bytes of one proof's result that the digest covers.
