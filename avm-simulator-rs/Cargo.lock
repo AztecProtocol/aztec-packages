@@ -323,6 +323,7 @@ dependencies = [
  "anyhow",
  "avm-sim-chonk",
  "avm-sim-core",
+ "avm-sim-epoch",
  "avm-sim-guest",
  "avm-sim-honk",
  "avm-sim-wire",

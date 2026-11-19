@@ -1,5 +1,6 @@
-//! Inputs and runs of the proof verifiers' programs: the Chonk verifier's
-//! (`zisk/program/src/bin/chonk.rs`) and the Keccak UltraHonk verifier's (`.../honk.rs`).
+//! Inputs and runs of the programs that commit a digest: the Chonk verifier's
+//! (`zisk/program/src/bin/chonk.rs`), the Keccak UltraHonk verifier's (`.../honk.rs`) and the epoch
+//! program (`.../epoch.rs`).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -7,15 +8,17 @@ use std::time::Instant;
 
 use anyhow::{Context, Result, anyhow, bail};
 use avm_sim_chonk::host::ArkworksPairing;
+use avm_sim_epoch::input::{EpochInput, Frame, FrameReader};
 use avm_sim_guest::advice::InPlace;
 
 use crate::{GuestArgs, InputArgs, outputs_match, parse_report, read, run, write_zisk_input};
 
-/// The verifier a batch is for.
+/// The program a batch is for.
 #[derive(Clone, Copy)]
 pub enum Verifier {
     Chonk,
     Honk,
+    Epoch,
 }
 
 impl Verifier {
@@ -24,6 +27,7 @@ impl Verifier {
         match self {
             Verifier::Chonk => &["vk", "proof"],
             Verifier::Honk => &["vk", "public_inputs", "proof"],
+            Verifier::Epoch => &[],
         }
     }
 
@@ -32,27 +36,50 @@ impl Verifier {
         match self {
             Verifier::Chonk => "Chonk verification failed",
             Verifier::Honk => "Honk verification failed",
+            Verifier::Epoch => "epoch program failed",
+        }
+    }
+
+    /// What the batch's items are.
+    fn unit(self) -> &'static str {
+        match self {
+            Verifier::Chonk | Verifier::Honk => "proof",
+            Verifier::Epoch => "transaction",
         }
     }
 }
 
-/// A batch of proofs with their VKs (and public inputs), as bb writes them.
+/// A batch of proofs with their VKs (and public inputs), as bb writes them, or an epoch.
 pub struct Batch {
     pub verifier: Verifier,
     pub name: String,
-    /// Each proof's files, in [`Verifier::files`] order.
+    /// Each proof's files, in [`Verifier::files`] order; for an epoch, its transactions' count.
     pub proofs: Vec<Vec<Vec<u8>>>,
+    /// An epoch's input.
+    pub epoch: Vec<Frame>,
 }
 
-/// The batch of `--chonk` or `--honk`, if one is given.
+/// The batch of `--chonk`, `--honk` or `--epoch`, if one is given.
 pub fn from_args(input: &InputArgs, times: u64) -> Result<Option<Batch>> {
     if !input.chonk.is_empty() {
         load(Verifier::Chonk, &input.chonk, times).map(Some)
     } else if !input.honk.is_empty() {
         load(Verifier::Honk, &input.honk, times).map(Some)
+    } else if let Some(fixture) = &input.epoch {
+        load_epoch(fixture, times).map(Some)
     } else {
         Ok(None)
     }
+}
+
+/// The epoch of the fixture directory `fixture`, with its checkpoints `times` times over.
+pub fn load_epoch(fixture: &Path, times: u64) -> Result<Batch> {
+    let epoch = avm_sim_epoch::fixture::load(fixture, times as usize).map_err(|e| anyhow!(e))?;
+    let input = EpochInput::read(&mut FrameReader::new(&epoch))
+        .map_err(|e| anyhow!("bad epoch input: {e:?}"))?;
+    let txs = input.txs.len();
+    let name = format!("{} ({txs} transactions)", fixture.display());
+    Ok(Batch { verifier: Verifier::Epoch, name, proofs: vec![Vec::new(); txs], epoch })
 }
 
 /// The vectors of `dirs` (each with the verifier's files), `times` times over.
@@ -66,16 +93,22 @@ pub fn load(verifier: Verifier, dirs: &[PathBuf], times: u64) -> Result<Batch> {
     }
     let given: Vec<String> = dirs.iter().map(|d| d.display().to_string()).collect();
     let name = format!("{} ({} proofs)", given.join(" "), proofs.len());
-    Ok(Batch { verifier, name, proofs })
+    Ok(Batch { verifier, name, proofs, epoch: Vec::new() })
 }
 
 /// Writes the program's input: the number of proofs as 8 little-endian bytes, then each proof's
-/// files.
+/// files; or an epoch's frames.
 pub fn write_input(batch: &Batch, work_dir: &Path) -> Result<PathBuf> {
     let count = (batch.proofs.len() as u64).to_le_bytes();
-    let mut frames: Vec<&[u8]> = vec![&count];
-    for files in &batch.proofs {
-        frames.extend(files.iter().map(Vec::as_slice));
+    let epoch: Vec<Vec<u8>> = batch.epoch.iter().map(Frame::to_bytes).collect();
+    let mut frames: Vec<&[u8]> = Vec::new();
+    if let Verifier::Epoch = batch.verifier {
+        frames.extend(epoch.iter().map(Vec::as_slice));
+    } else {
+        frames.push(&count);
+        for files in &batch.proofs {
+            frames.extend(files.iter().map(Vec::as_slice));
+        }
     }
     std::fs::create_dir_all(work_dir)
         .with_context(|| format!("cannot create {}", work_dir.display()))?;
@@ -94,6 +127,7 @@ pub fn native_digest(batch: &Batch) -> (Result<[u8; 32]>, f64) {
             let encoded: Vec<(&[u8], &[u8])> =
                 batch.proofs.iter().map(|f| (f[0].as_slice(), f[1].as_slice())).collect();
             avm_sim_chonk::batch::verify_encoded(&encoded, &pairing, &InPlace)
+                .map_err(|e| format!("{e:?}"))
         }
         Verifier::Honk => {
             let encoded: Vec<(&[u8], &[u8], &[u8])> = batch
@@ -102,9 +136,14 @@ pub fn native_digest(batch: &Batch) -> (Result<[u8; 32]>, f64) {
                 .map(|f| (f[0].as_slice(), f[1].as_slice(), f[2].as_slice()))
                 .collect();
             avm_sim_honk::batch::verify_encoded(&encoded, &pairing, &InPlace)
+                .map_err(|e| format!("{e:?}"))
+        }
+        Verifier::Epoch => {
+            avm_sim_epoch::run_frames(&mut FrameReader::new(&batch.epoch), &pairing, &InPlace)
+                .map_err(|e| format!("{e:?}"))
         }
     };
-    let digest = digest.map_err(|e| anyhow!("the native verifier rejects the batch: {e:?}"));
+    let digest = digest.map_err(|e| anyhow!("the native verifier rejects the batch: {e}"));
     (digest, start.elapsed().as_secs_f64() * 1e3)
 }
 
@@ -156,7 +195,12 @@ pub fn execute(batch: &Batch, guest: &GuestArgs) -> Result<(PathBuf, bool)> {
     let proofs = batch.proofs.len() as u64;
     println!("input: {}", batch.name);
     println!("native verifier: {native_ms:.1} ms; ziskemu with statistics: {wall_ms:.0} ms");
-    println!("steps: {} ({} per proof)", report.steps, report.steps / proofs.max(1));
+    println!(
+        "steps: {} ({} per {})",
+        report.steps,
+        report.steps / proofs.max(1),
+        batch.verifier.unit()
+    );
     let precompiles: Vec<String> =
         report.precompiles.iter().map(|(name, n)| format!("{name} {n}")).collect();
     println!("precompiled opcodes: {}", precompiles.join(", "));

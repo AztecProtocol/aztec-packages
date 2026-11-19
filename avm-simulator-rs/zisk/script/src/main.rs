@@ -67,6 +67,10 @@ struct InputArgs {
     /// as one batch.
     #[arg(long = "honk", num_args = 1..)]
     honk: Vec<PathBuf>,
+    /// For the epoch program: an epoch fixture directory, as `scripts/gen_epoch_fixture.sh`
+    /// writes it; with `--repeat`, its checkpoints that many times over.
+    #[arg(long = "epoch")]
+    epoch: Option<PathBuf>,
 }
 
 #[derive(Args)]

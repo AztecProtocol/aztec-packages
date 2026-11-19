@@ -1,0 +1,45 @@
+//! The epoch program as a ZisK program (`avm_sim_epoch`). It reads the epoch's input frame by frame
+//! (`avm_sim_epoch::input`), verifies the tx base proofs, ties and simulates the public
+//! transactions, and commits the output's Keccak-256 digest as its public output. A rejected
+//! epoch panics, so no valid proof of the execution exists.
+//!
+//! Field inverses come from ZisK's free calls, the pairing check from ziskos's BN254 pairing, and
+//! Keccak-f from ZisK's precompile, as in the Honk verifier's program.
+//!
+//! **Unconstrained**: the simulations trust the DB answers of their inputs (see `avm-sim-guest`).
+#![no_main]
+#![cfg_attr(feature = "no-dma", no_builtins)]
+ziskos::entrypoint!(main);
+
+#[path = "../free_calls.rs"]
+mod free_calls;
+#[cfg(feature = "no-dma")]
+#[path = "../mem.rs"]
+mod mem;
+#[path = "../pairing.rs"]
+mod pairing;
+#[path = "../words.rs"]
+mod words;
+
+use avm_sim_epoch::input::Frames;
+use free_calls::FreeCalls;
+use pairing::ZiskPairing;
+
+/// The input's frames, where ZisK maps them.
+struct ZiskFrames;
+
+impl Frames<'static> for ZiskFrames {
+    fn bytes(&mut self) -> Option<&'static [u8]> {
+        Some(ziskos::io::read_slice())
+    }
+
+    fn words(&mut self) -> Option<&'static [u64]> {
+        Some(words::as_words(ziskos::io::read_slice()))
+    }
+}
+
+fn main() {
+    let digest = avm_sim_epoch::run_frames(&mut ZiskFrames, &ZiskPairing, &FreeCalls)
+        .unwrap_or_else(|e| panic!("epoch program failed: {e:?}"));
+    ziskos::io::commit_slice(&digest);
+}

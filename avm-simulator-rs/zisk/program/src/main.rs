@@ -22,24 +22,13 @@ ziskos::entrypoint!(main);
 mod mem;
 
 mod free_calls;
+mod words;
 
 use avm_sim_guest::GuestError;
 use free_calls::FreeCalls;
 
 fn check<T>(result: Result<T, GuestError>) -> T {
     result.unwrap_or_else(|e| panic!("avm-sim guest error {}: {e:?}", e.code()))
-}
-
-/// `bytes` as the 64-bit words it holds, where they are. ZisK maps each input at an address
-/// aligned for words, so the words of an encoded input need no copy.
-fn as_words(bytes: &[u8]) -> &[u64] {
-    assert!(
-        bytes.len().is_multiple_of(8) && bytes.as_ptr().cast::<u64>().is_aligned(),
-        "the input is not whole words aligned for them"
-    );
-    // SAFETY: the pointer is aligned for `u64` and valid for reading `bytes.len()` bytes, which is
-    // `bytes.len() / 8` words; any eight bytes are a valid `u64`, and the slice borrows `bytes`.
-    unsafe { core::slice::from_raw_parts(bytes.as_ptr().cast(), bytes.len() / 8) }
 }
 
 /// The input's first frame: the number of transactions, a little-endian `u64`.
@@ -50,7 +39,7 @@ fn transactions(bytes: &[u8]) -> u64 {
 fn main() {
     let transactions = transactions(ziskos::io::read_slice());
     let inputs: Vec<&[u64]> =
-        (0..transactions).map(|_| as_words(ziskos::io::read_slice())).collect();
+        (0..transactions).map(|_| words::as_words(ziskos::io::read_slice())).collect();
     let summary = check(avm_sim_guest::summarize_batch(&inputs, &FreeCalls));
     ziskos::io::commit_slice(&summary);
 }
