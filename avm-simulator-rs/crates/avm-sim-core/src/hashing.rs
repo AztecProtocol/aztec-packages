@@ -1,13 +1,37 @@
-//! Hashes that derive tree leaves from the values the AVM sees.
+//! Hashes that derive tree leaves and contract class ids from the values the AVM sees.
 
 use avm_sim_crypto::{Fr, poseidon2};
 
 use crate::constants::{
-    DOM_SEP__NOTE_HASH_NONCE, DOM_SEP__PUBLIC_LEAF_SLOT, DOM_SEP__PUBLIC_STORAGE_MAP_SLOT,
-    DOM_SEP__SILOED_NOTE_HASH, DOM_SEP__SILOED_NULLIFIER, DOM_SEP__UNIQUE_NOTE_HASH,
-    FEE_JUICE_BALANCES_SLOT,
+    DOM_SEP__NOTE_HASH_NONCE, DOM_SEP__PUBLIC_BYTECODE, DOM_SEP__PUBLIC_LEAF_SLOT,
+    DOM_SEP__PUBLIC_STORAGE_MAP_SLOT, DOM_SEP__SILOED_NOTE_HASH, DOM_SEP__SILOED_NULLIFIER,
+    DOM_SEP__UNIQUE_NOTE_HASH, FEE_JUICE_BALANCES_SLOT,
 };
 use crate::types::AztecAddress;
+
+/// The bytes of bytecode in each field of its commitment's preimage.
+const BYTECODE_BYTES_PER_FIELD: usize = 31;
+
+/// The public bytecode commitment of `bytecode`, from which its contract class id derives: the
+/// Poseidon2 hash of the domain separator plus the bytecode's length in bytes shifted left by 32,
+/// then of the bytecode as big-endian fields of 31 bytes, the last one padded with zeros.
+pub fn compute_public_bytecode_commitment(bytecode: &[u8]) -> Fr {
+    let (chunks, last) = bytecode.as_chunks::<BYTECODE_BYTES_PER_FIELD>();
+    let fields = chunks.len() + usize::from(!last.is_empty());
+    let mut sponge = poseidon2::Sponge::new(1 + fields);
+    sponge.absorb(DOM_SEP__PUBLIC_BYTECODE + Fr::from_u128((bytecode.len() as u128) << 32));
+    for chunk in chunks {
+        sponge.absorb(Fr::from_be_bytes_31(chunk));
+    }
+    if !last.is_empty() {
+        let mut padded = [0u8; BYTECODE_BYTES_PER_FIELD];
+        for (to, from) in padded.iter_mut().zip(last) {
+            *to = *from;
+        }
+        sponge.absorb(Fr::from_be_bytes_31(&padded));
+    }
+    sponge.squeeze()
+}
 
 /// The public data tree key of a contract's storage slot.
 pub fn compute_leaf_slot(contract_address: &AztecAddress, slot: &Fr) -> Fr {

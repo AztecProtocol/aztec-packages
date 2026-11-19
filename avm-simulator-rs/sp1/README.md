@@ -4,9 +4,10 @@ The AVM simulator's generic guest (`avm-sim-guest`) as an [SP1](https://github.c
 program, and a host tool that executes it in SP1, measures its cost and proves it.
 
 **The guest is unconstrained**, like the simulator it wraps: it trusts the DB answers it is given
-and performs no Merkle, hashing or derivation checks. A proof of its execution only shows that the
-outputs follow from whatever those answers claim, and cycle counts measured here are a lower bound
-for a sound guest.
+and performs no Merkle, hashing or derivation checks: it hashes each bytecode it runs to its
+public bytecode commitment, as checking its class id needs, but does not check the commitment. A
+proof of its execution only shows that the outputs follow from whatever those answers claim, and
+cycle counts measured here are a lower bound for a sound guest.
 
 ## Layout
 

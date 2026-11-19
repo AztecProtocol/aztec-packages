@@ -134,19 +134,50 @@ pub fn permutation(input: [Fr; 4]) -> [Fr; 4] {
 /// The Poseidon2 sponge hash: rate 3, capacity 1, with the input length (shifted left by 64 bits)
 /// as the capacity IV. A partial final block is zero-padded.
 pub fn hash(input: &[Fr]) -> Fr {
-    let mut state = [Fr::ZERO; T];
-    state[RATE] = Fr::from_u128((input.len() as u128) << 64);
-    let mut chunks = input.chunks(RATE).peekable();
-    if chunks.peek().is_none() {
-        permute(&mut state);
+    let mut sponge = Sponge::new(input.len());
+    for x in input {
+        sponge.absorb(*x);
     }
-    for chunk in chunks {
-        for (s, x) in state.iter_mut().zip(chunk.iter()) {
-            *s += *x;
+    sponge.squeeze()
+}
+
+/// The sponge of [`hash`], absorbing its input one element at a time, so that an input computed
+/// element by element is hashed without first being collected.
+pub struct Sponge {
+    state: [Fr; T],
+    /// The elements absorbed into the current block.
+    pending: usize,
+    /// Whether any block has been permuted.
+    permuted: bool,
+}
+
+impl Sponge {
+    /// A sponge for an input of `len` elements, the length that [`hash`] puts in its IV. Absorbing
+    /// any other number of elements gives a hash of a different IV.
+    pub fn new(len: usize) -> Sponge {
+        let mut state = [Fr::ZERO; T];
+        state[RATE] = Fr::from_u128((len as u128) << 64);
+        Sponge { state, pending: 0, permuted: false }
+    }
+
+    pub fn absorb(&mut self, x: Fr) {
+        if let Some(s) = self.state.get_mut(self.pending) {
+            *s += x;
         }
-        permute(&mut state);
+        self.pending += 1;
+        if self.pending == RATE {
+            permute(&mut self.state);
+            self.pending = 0;
+            self.permuted = true;
+        }
     }
-    state[0]
+
+    pub fn squeeze(mut self) -> Fr {
+        if self.pending > 0 || !self.permuted {
+            permute(&mut self.state);
+        }
+        self.state[0]
+    }
 }
 
 #[cfg(test)]

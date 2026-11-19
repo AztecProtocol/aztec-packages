@@ -102,6 +102,7 @@ pub const DOM_SEP__UNIQUE_NOTE_HASH: Fr = to_fr(g::DOM_SEP__UNIQUE_NOTE_HASH);
 pub const DOM_SEP__NOTE_HASH_NONCE: Fr = to_fr(g::DOM_SEP__NOTE_HASH_NONCE);
 pub const DOM_SEP__SILOED_NULLIFIER: Fr = to_fr(g::DOM_SEP__SILOED_NULLIFIER);
 pub const DOM_SEP__PUBLIC_STORAGE_MAP_SLOT: Fr = to_fr(g::DOM_SEP__PUBLIC_STORAGE_MAP_SLOT);
+pub const DOM_SEP__PUBLIC_BYTECODE: Fr = to_fr(g::DOM_SEP__PUBLIC_BYTECODE);
 
 #[cfg(test)]
 mod tests {

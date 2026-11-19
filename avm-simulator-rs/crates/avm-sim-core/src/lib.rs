@@ -1,7 +1,9 @@
 //! The AVM fast simulator.
 //!
 //! This simulator is unconstrained: it trusts the answers of its world-state and contract DBs and
-//! performs no Merkle, hashing or derivation checks, exactly like the C++ fast simulator.
+//! performs no Merkle, hashing or derivation checks, like the C++ fast simulator. Unlike it, it
+//! hashes each bytecode it retrieves to its public bytecode commitment, from which the class id
+//! derives, but does not check it.
 #![no_std]
 #![cfg_attr(
     not(test),

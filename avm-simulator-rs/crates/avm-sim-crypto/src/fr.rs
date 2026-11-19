@@ -82,6 +82,18 @@ impl Fr {
         Fr::from_canonical_limbs(be_bytes_to_le_limbs(bytes))
     }
 
+    /// Parses 31 big-endian bytes, a value below `2^248` and so below the modulus.
+    pub fn from_be_bytes_31(bytes: &[u8; 31]) -> Fr {
+        let (high, low) = bytes.split_at(7);
+        let mut limbs = [0u64; 4];
+        let (words, _) = low.as_chunks::<8>();
+        for (limb, word) in limbs.iter_mut().rev().skip(1).zip(words) {
+            *limb = u64::from_be_bytes(*word);
+        }
+        limbs[3] = high.iter().fold(0, |top, b| top << 8 | u64::from(*b));
+        Fr(limbs)
+    }
+
     /// Parses big-endian bytes, reducing modulo `p`.
     pub fn from_be_bytes_reduce(bytes: &[u8]) -> Fr {
         Fr::from_ark(ArkFr::from_be_bytes_mod_order(bytes))
@@ -413,6 +425,18 @@ mod tests {
         assert_eq!(Fr::from_be_bytes_canonical(&x.to_be_bytes()), Some(x));
         let minus_one = -Fr::ONE;
         assert_eq!(Fr::from_be_bytes_canonical(&minus_one.to_be_bytes()), Some(minus_one));
+    }
+
+    #[test]
+    fn thirty_one_bytes_parse_as_their_big_endian_value() {
+        let mut bytes = [0u8; 31];
+        for (i, b) in bytes.iter_mut().enumerate() {
+            *b = i as u8 + 1;
+        }
+        let mut padded = [0u8; 32];
+        padded[1..].copy_from_slice(&bytes);
+        assert_eq!(Some(Fr::from_be_bytes_31(&bytes)), Fr::from_be_bytes_canonical(&padded));
+        assert_eq!(Fr::from_be_bytes_31(&[0xff; 31]), Fr::from_be_bytes_reduce(&[0xff; 31]));
     }
 
     #[test]
