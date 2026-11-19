@@ -27,7 +27,7 @@ use avm_sim_core::types::{
     AvmProvingInputs, GasUsed, GlobalVariables, ProtocolContracts, PublicInputs, RevertCode,
     SimulationConfig, Tx, TxSimulationResult,
 };
-use avm_sim_core::{Fr, SimulationError, simulate_fast};
+use avm_sim_core::{BatchBytecodes, Fr, SimulationError, simulate_fast_in_batch};
 use db_answers::{DbAnswers, Replay};
 use serde::{Deserialize, Serialize};
 
@@ -76,13 +76,32 @@ impl GuestInput<'static> {
         prover_id: Option<Fr>,
         skip_fee_enforcement: bool,
     ) -> Result<GuestInput<'static>, GuestError> {
+        Self::from_proving_inputs_in_batch(
+            inputs,
+            prover_id,
+            skip_fee_enforcement,
+            &mut BatchBytecodes::new(),
+        )
+    }
+
+    /// [`GuestInput::from_proving_inputs`] for a transaction of a batch, whose earlier
+    /// transactions' inputs were made with the same `bytecodes`: its DB answers leave out the
+    /// classes they retrieved (see [`db_answers::record_in_batch`]), so the guest must simulate it
+    /// after them, with [`summarize_batch`] or [`simulate_transaction_in_batch`].
+    pub fn from_proving_inputs_in_batch(
+        inputs: AvmProvingInputs,
+        prover_id: Option<Fr>,
+        skip_fee_enforcement: bool,
+        bytecodes: &mut BatchBytecodes,
+    ) -> Result<GuestInput<'static>, GuestError> {
         let config = SimulationConfig {
             prover_id: prover_id.unwrap_or(inputs.public_inputs.prover_id),
             skip_fee_enforcement,
             collect_public_inputs: true,
         };
         let hints = inputs.hints;
-        let db_answers = db_answers::record(&hints, &config).map_err(|_| GuestError::Encoding)?;
+        let db_answers = db_answers::record_in_batch(&hints, &config, bytecodes)
+            .map_err(|_| GuestError::Encoding)?;
         let mut tx = hints.tx;
         tx.non_revertible_contract_deployment_data = Default::default();
         tx.revertible_contract_deployment_data = Default::default();
@@ -180,11 +199,15 @@ pub fn simulate_with_advisor(
     advisor: &dyn Advisor,
 ) -> Result<GuestOutput, GuestError> {
     let result = simulate_transaction(input, advisor)?;
-    Ok(GuestOutput {
+    Ok(output_of(result))
+}
+
+fn output_of(result: TxSimulationResult) -> GuestOutput {
+    GuestOutput {
         revert_code: result.revert_code,
         gas_used: result.gas_used,
         public_inputs: result.public_inputs.unwrap_or_default(),
-    })
+    }
 }
 
 /// The whole result of simulating the transaction of `input` against DBs that replay its answers,
@@ -193,10 +216,21 @@ pub fn simulate_transaction(
     input: &GuestInput<'_>,
     advisor: &dyn Advisor,
 ) -> Result<TxSimulationResult, GuestError> {
+    simulate_transaction_in_batch(input, advisor, &mut BatchBytecodes::new())
+}
+
+/// [`simulate_transaction`] for the input of a transaction of a batch
+/// ([`GuestInput::from_proving_inputs_in_batch`]), after the batch's earlier transactions, which
+/// retrieved `bytecodes`.
+pub fn simulate_transaction_in_batch(
+    input: &GuestInput<'_>,
+    advisor: &dyn Advisor,
+    bytecodes: &mut BatchBytecodes,
+) -> Result<TxSimulationResult, GuestError> {
     let config = SimulationConfig { collect_public_inputs: true, ..input.config };
     let mut contract_db = Replay::new(&input.db_answers.contract_db);
     let mut merkle_db = Replay::new(&input.db_answers.merkle_db);
-    let result = simulate_fast(
+    let result = simulate_fast_in_batch(
         &mut contract_db,
         &mut merkle_db,
         &config,
@@ -204,6 +238,7 @@ pub fn simulate_transaction(
         &input.global_variables,
         &input.protocol_contracts,
         advisor,
+        bytecodes,
     );
     if !(contract_db.complete() && merkle_db.complete()) {
         return Err(GuestError::DbAnswers);
@@ -287,30 +322,29 @@ pub fn summarize_output(output: &GuestOutput) -> [u8; SUMMARY_BYTES] {
     summary
 }
 
-/// Decodes the words of each [`encode_input`]d input and simulates its transaction, one after the
-/// other, as a batch of these transactions would, `times` times over, and returns the summary
-/// ([`summarize_output`]) of the first simulation's output. A batch such as a checkpoint has one
-/// output, not one per transaction, so the other outputs are not summarized.
+/// Decodes the words of each [`encode_input`]d input of a batch
+/// ([`GuestInput::from_proving_inputs_in_batch`]) and simulates its transaction, in order, sharing
+/// the retrieved bytecodes, and returns the summary ([`summarize_output`]) of the first
+/// transaction's output. A batch such as a checkpoint has one output, not one per transaction, so
+/// the other outputs are not summarized.
 ///
 /// # Errors
 ///
-/// [`GuestError::InvalidInput`] if there are no inputs or `times` is zero, or the error of a
-/// decoding or a simulation.
+/// [`GuestError::InvalidInput`] if there are no inputs, or the error of a decoding or a
+/// simulation.
 pub fn summarize_batch(
     inputs: &[&[u64]],
-    times: u64,
     advisor: &dyn Advisor,
 ) -> Result<[u8; SUMMARY_BYTES], GuestError> {
+    let mut bytecodes = BatchBytecodes::new();
     let mut summary = None;
-    for _ in 0..times {
-        for words in inputs {
-            let output = simulate_with_advisor(&decode_input(words)?, advisor)?;
-            if summary.is_none() {
-                summary = Some(summarize_output(&output));
-            } else {
-                // Nothing reads this output, so without `black_box` the compiler could drop its work.
-                core::hint::black_box(output);
-            }
+    for words in inputs {
+        let result = simulate_transaction_in_batch(&decode_input(words)?, advisor, &mut bytecodes)?;
+        if summary.is_none() {
+            summary = Some(summarize_output(&output_of(result)));
+        } else {
+            // Nothing reads this result, so without `black_box` the compiler could drop its work.
+            core::hint::black_box(result);
         }
     }
     summary.ok_or(GuestError::InvalidInput)

@@ -17,7 +17,7 @@ use crate::constants::{
     MAX_PUBLIC_DATA_UPDATE_REQUESTS_PER_TX, NOTE_HASH_TREE_LEAF_COUNT, PUBLIC_LOG_HEADER_LENGTH,
 };
 use crate::context::{CallResult, Calldata, Frame};
-use crate::contracts::{Bytecodes, get_contract_instance};
+use crate::contracts::{BatchBytecodes, Bytecodes, get_contract_instance};
 use crate::db::{ContractDb, LowLevelMerkleDb};
 use crate::errors::{ExecutionError, OpcodeError, SimulationError, StepError};
 use crate::gas;
@@ -63,7 +63,7 @@ enum Effect<'tx> {
 pub struct Machine<'tx, C, M> {
     pub contract_db: C,
     pub world: WorldState<M>,
-    pub bytecodes: Bytecodes,
+    pub bytecodes: Bytecodes<'tx>,
     pub globals: &'tx GlobalVariables,
     pub protocol_contracts: &'tx ProtocolContracts,
     /// Where field inverses are computed (see [`avm_sim_crypto::advice`]).
@@ -130,6 +130,7 @@ impl<'tx, C: ContractDb, M: LowLevelMerkleDb> Machine<'tx, C, M> {
     pub fn new(
         contract_db: C,
         world: WorldState<M>,
+        bytecodes: &'tx mut BatchBytecodes,
         globals: &'tx GlobalVariables,
         protocol_contracts: &'tx ProtocolContracts,
         advisor: &'tx dyn Advisor,
@@ -137,7 +138,7 @@ impl<'tx, C: ContractDb, M: LowLevelMerkleDb> Machine<'tx, C, M> {
         Machine {
             contract_db,
             world,
-            bytecodes: Bytecodes::new(),
+            bytecodes: Bytecodes::new(bytecodes),
             globals,
             protocol_contracts,
             advisor,

@@ -50,22 +50,34 @@ pub fn get_contract_instance<C: ContractDb, M: LowLevelMerkleDb>(
     instance.map(Some).ok_or(SimulationError::Assertion("deployed contract instance not found"))
 }
 
-/// The bytecodes retrieved in the transaction, by contract class, with their decoded instructions.
+/// The bytecodes a batch of transactions, such as a checkpoint, has retrieved, by contract class,
+/// with their decoded instructions. A transaction alone is a batch of one.
 ///
-/// The number of distinct classes whose bytecode is retrieved is limited per transaction. The
-/// class id identifies the bytecode. Each class's bytecode is hashed with SHA-256
-/// ([`compute_public_bytecode_sha256`]) once per transaction, when it is first retrieved; the
-/// digest is not checked.
+/// The class id identifies the bytecode, so a class that one transaction retrieved serves the
+/// later ones: the contract DB is asked for it, and its bytecode hashed with SHA-256
+/// ([`compute_public_bytecode_sha256`]) and decoded, once per batch. The digest is not checked.
 #[derive(Default)]
-pub struct Bytecodes {
-    retrieved_classes: BTreeSet<FrKey>,
+pub struct BatchBytecodes {
     index_by_class: BTreeMap<FrKey, usize>,
     code: Vec<(Vec<u8>, InstructionCache)>,
 }
 
-impl Bytecodes {
-    pub fn new() -> Bytecodes {
-        Bytecodes::default()
+impl BatchBytecodes {
+    pub fn new() -> BatchBytecodes {
+        BatchBytecodes::default()
+    }
+}
+
+/// The bytecodes a transaction retrieves, from those of its batch. The number of distinct classes
+/// whose bytecode a transaction retrieves is limited, whatever the batch retrieved before.
+pub struct Bytecodes<'b> {
+    retrieved_classes: BTreeSet<FrKey>,
+    batch: &'b mut BatchBytecodes,
+}
+
+impl<'b> Bytecodes<'b> {
+    pub fn new(batch: &'b mut BatchBytecodes) -> Bytecodes<'b> {
+        Bytecodes { retrieved_classes: BTreeSet::new(), batch }
     }
 
     /// Retrieves the bytecode of the contract at `address` and returns its index.
@@ -90,7 +102,8 @@ impl Bytecodes {
             )));
         }
         self.retrieved_classes.insert(key);
-        if let Some(&index) = self.index_by_class.get(&key) {
+        let batch = &mut *self.batch;
+        if let Some(&index) = batch.index_by_class.get(&key) {
             return Ok(index);
         }
         let class = contract_db
@@ -98,16 +111,16 @@ impl Bytecodes {
             .ok_or(SimulationError::ContractClassNotFound)?;
         // Nothing reads the digest, so without `black_box` the compiler could drop the hash.
         core::hint::black_box(compute_public_bytecode_sha256(&class.packed_bytecode));
-        let index = self.code.len();
+        let index = batch.code.len();
         let cache = InstructionCache::new(class.packed_bytecode.len());
-        self.code.push((class.packed_bytecode, cache));
-        self.index_by_class.insert(key, index);
+        batch.code.push((class.packed_bytecode, cache));
+        batch.index_by_class.insert(key, index);
         Ok(index)
     }
 
     /// The instruction at `pc` of the bytecode at `index`.
     pub fn instruction(&mut self, index: usize, pc: u32) -> Result<&CachedInstruction, FetchError> {
-        match self.code.get_mut(index) {
+        match self.batch.code.get_mut(index) {
             Some((code, cache)) => cache.get(code, pc),
             None => Err(FetchError::PcOutOfRange),
         }

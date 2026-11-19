@@ -19,12 +19,12 @@ use avm_sim_core::crypto::advice::InPlace;
 use avm_sim_core::db::{ContractDb, LowLevelMerkleDb, SequentialInsertionResult};
 use avm_sim_core::errors::{DbError, DbQuery};
 use avm_sim_core::hinted_db::{HintedContractDb, HintedMerkleDb};
-use avm_sim_core::simulate_fast;
 use avm_sim_core::types::{
     AztecAddress, ContractClass, ContractClassId, ContractDeploymentData, ContractInstance,
     ExecutionHints, GetLowIndexedLeafResponse, IndexedLeaf, MerkleTreeId, NullifierLeafValue,
     PublicDataLeafValue, SimulationConfig, TreeSnapshots,
 };
+use avm_sim_core::{BatchBytecodes, simulate_fast_in_batch};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
@@ -45,9 +45,20 @@ pub fn record(
     hints: &ExecutionHints,
     config: &SimulationConfig,
 ) -> Result<DbAnswers<'static>, codec::Error> {
+    record_in_batch(hints, config, &mut BatchBytecodes::new())
+}
+
+/// [`record`] for a transaction of a batch, whose earlier transactions retrieved `bytecodes`: the
+/// contract DB is not asked for their classes again, so the answers leave them out. The guest
+/// replays them with the bytecodes of the same transactions, in the same order.
+pub fn record_in_batch(
+    hints: &ExecutionHints,
+    config: &SimulationConfig,
+    bytecodes: &mut BatchBytecodes,
+) -> Result<DbAnswers<'static>, codec::Error> {
     let mut contract_db = Recorder::new(HintedContractDb::new(hints));
     let mut merkle_db = Recorder::new(HintedMerkleDb::new(hints));
-    let _ = simulate_fast(
+    let _ = simulate_fast_in_batch(
         &mut contract_db,
         &mut merkle_db,
         config,
@@ -55,6 +66,7 @@ pub fn record(
         &hints.global_variables,
         &hints.protocol_contracts,
         &InPlace,
+        bytecodes,
     );
     Ok(DbAnswers {
         contract_db: Cow::Owned(contract_db.answers()?),

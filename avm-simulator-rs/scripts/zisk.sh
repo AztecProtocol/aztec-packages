@@ -22,8 +22,9 @@
 # dlmalloc heap (the default, which frees as SP1's default heap does). --no-dma builds it with
 # memory copies, fills and comparisons as ordinary instructions, as in SP1, instead of ZisK's DMA
 # precompiles, each kind of which adds fixed-size segments to every proof. Several --avm-inputs, or
-# a directory of them, make one batch: the guest simulates their transactions in order, and commits
-# the summary of the first. --repeat n makes it simulate the batch n times over.
+# a directory of them, make one batch: the guest simulates their transactions in order, sharing the
+# bytecodes they retrieve, and commits the summary of the first. --repeat n makes the batch n copies
+# of them.
 #
 # check runs cargo fmt on the guest, checks that it resolves the same versions as the main
 # workspace for every package of avm-sim-guest's dependency tree, and executes the committed

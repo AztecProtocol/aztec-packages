@@ -7,6 +7,7 @@ use crate::constants::{
     MAX_ENQUEUED_CALLS_PER_TX, MAX_L2_TO_L1_MSGS_PER_TX, MAX_NOTE_HASHES_PER_TX,
     MAX_NULLIFIERS_PER_TX,
 };
+use crate::contracts::BatchBytecodes;
 use crate::db::{ContractDb, LowLevelMerkleDb};
 use crate::errors::SimulationError;
 use crate::execution::Machine;
@@ -136,6 +137,31 @@ pub fn simulate_fast<C: ContractDb, M: LowLevelMerkleDb>(
     protocol_contracts: &ProtocolContracts,
     advisor: &dyn Advisor,
 ) -> Result<TxSimulationResult, SimulationError> {
+    simulate_fast_in_batch(
+        contract_db,
+        merkle_db,
+        config,
+        tx,
+        global_variables,
+        protocol_contracts,
+        advisor,
+        &mut BatchBytecodes::new(),
+    )
+}
+
+/// [`simulate_fast`] for a transaction of a batch, whose earlier transactions retrieved
+/// `bytecodes`. It retrieves the classes they did not from the contract DB, and adds them.
+#[allow(clippy::too_many_arguments)]
+pub fn simulate_fast_in_batch<C: ContractDb, M: LowLevelMerkleDb>(
+    contract_db: &mut C,
+    merkle_db: &mut M,
+    config: &SimulationConfig,
+    tx: &Tx,
+    global_variables: &GlobalVariables,
+    protocol_contracts: &ProtocolContracts,
+    advisor: &dyn Advisor,
+    bytecodes: &mut BatchBytecodes,
+) -> Result<TxSimulationResult, SimulationError> {
     let first_nullifier = *tx
         .non_revertible_accumulated_data
         .nullifiers
@@ -146,7 +172,7 @@ pub fn simulate_fast<C: ContractDb, M: LowLevelMerkleDb>(
 
     let world = crate::world_state::WorldState::new(merkle_db, first_nullifier);
     let mut machine =
-        Machine::new(contract_db, world, global_variables, protocol_contracts, advisor);
+        Machine::new(contract_db, world, bytecodes, global_variables, protocol_contracts, advisor);
     let outcome = execute_tx(&mut machine, tx, config.skip_fee_enforcement)?;
 
     let side_effects = machine.world.side_effects();

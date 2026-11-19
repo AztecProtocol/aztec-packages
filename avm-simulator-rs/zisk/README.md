@@ -51,10 +51,10 @@ The guest target is 64-bit RISC-V with atomics and the bit-manipulation extensio
 ## The guest
 
 `program/src/main.rs` reads its input in frames with `ziskos::io::read_slice`, which returns each
-where ZisK maps it, aligned for words, so the words are used without a copy: a header with the
-number of transactions and a repetition count, then each transaction's encoded `GuestInput`. It
-decodes and simulates the transactions in order, as a batch of them would, that many times over
-(`avm_sim_guest::summarize_batch`), and commits the 88-byte summary of the first one's output
+where ZisK maps it, aligned for words, so the words are used without a copy: the number of
+transactions, then each transaction's encoded `GuestInput`. It decodes and simulates the
+transactions in order, as a batch such as a checkpoint would (`avm_sim_guest::summarize_batch`),
+and commits the 88-byte summary of the first one's output
 (`avm_sim_guest::summarize_output`) with `ziskos::io::commit_slice`: a batch has one output, so the
 others are not summarized.
 ZisK's public outputs are 64 words of 32 bits, so the whole encoded `GuestOutput` (about 157 KB)
@@ -88,6 +88,14 @@ guest runs, and neither proves its computation.
 **DB answers.** As in SP1: the host records the DB answers by simulating the transaction natively,
 and the guest's DBs replay them from the input.
 
+**Batches.** The transactions of a batch share the bytecodes they retrieve
+(`avm_sim_core::BatchBytecodes`): a class id identifies its bytecode, so the guest asks the contract
+DB for each class, hashes its bytecode and decodes its instructions once per batch. The host records
+each transaction's DB answers after the earlier ones, with the same bytecodes
+(`GuestInput::from_proving_inputs_in_batch`), so a later transaction's input leaves out the classes
+already retrieved. The limit on the distinct classes a transaction retrieves still applies to each
+transaction, and every transaction gives the result it gives alone.
+
 **Allocator.** By default the program uses ZisK's dlmalloc heap, which frees, as SP1's default heap
 does. `--bump` builds it with ziskos's bump allocator, which never frees, as SP1's `--bump` does.
 ZisK gives the guest 512 MB of memory.
@@ -105,8 +113,9 @@ scripts/zisk.sh prove --avm-inputs corpus --cpu-quota 32
 `execute` and `prove` take several `--avm-inputs`, and a directory stands for its inputs, as
 `corpus` finds them: the guest simulates all their transactions in one run, in order, as one batch
 such as a checkpoint, and the steps and costs are those of the whole batch. Its public outputs are
-the summary of the first transaction. `--repeat n` simulates the batch n times over: with one input,
-a stand-in for a batch of n transactions of its size.
+the summary of the first transaction. `--repeat n` makes the batch n copies of the given
+transactions: with one input, a stand-in for a checkpoint of n transactions like it, which share its
+bytecodes as different transactions of the same contracts would.
 
 `execute` and `corpus` run the guest in ZisK's emulator twice: once with its statistics (`-X`),
 for the step count, the precompile calls and ZisK's cost estimate, and once without, for the time.
