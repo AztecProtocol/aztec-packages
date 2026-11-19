@@ -54,8 +54,9 @@ The guest target is 64-bit RISC-V with atomics and the bit-manipulation extensio
 the input where ZisK maps it, aligned for words, so the words are used without a copy, then a
 repetition count, the input's second frame. It decodes the input and simulates the transaction that
 many times, one after the other (`avm_sim_guest::summarize_repeated`), as a batch of as many
-transactions of its size would, and commits the 88-byte summary of the output
-(`avm_sim_guest::summarize_output`) with `ziskos::io::commit_slice`.
+transactions of its size would, and commits the 88-byte summary of the first one's output
+(`avm_sim_guest::summarize_output`) with `ziskos::io::commit_slice`: a batch has one output, so the
+others are not summarized.
 ZisK's public outputs are 64 words of 32 bits, so the whole encoded `GuestOutput` (about 157 KB)
 does not fit, and the program has no `full-output` mode. A guest error panics, so the program exits
 with a non-zero code and no valid proof exists.

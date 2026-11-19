@@ -289,30 +289,26 @@ pub fn summarize_output(output: &GuestOutput) -> [u8; SUMMARY_BYTES] {
 
 /// Decodes the words of an [`encode_input`]d input and simulates its transaction `times` times, one
 /// after the other, as a batch of `times` transactions of this size would, and returns the summary
-/// of the output ([`summarize_output`]).
+/// ([`summarize_output`]) of the first simulation's output. A batch such as a checkpoint has one
+/// output, not one per transaction, so the other outputs are not summarized.
 ///
 /// # Errors
 ///
 /// [`GuestError::InvalidInput`] if `times` is zero, or the error of a decoding or a simulation.
-///
-/// # Panics
-///
-/// If two simulations give different outputs, which they cannot unless the simulation depends on
-/// something other than its input.
 pub fn summarize_repeated(
     words: &[u64],
     times: u64,
     advisor: &dyn Advisor,
 ) -> Result<[u8; SUMMARY_BYTES], GuestError> {
-    let mut summary = None;
-    for _ in 0..times {
-        let next = summarize_output(&simulate_with_advisor(&decode_input(words)?, advisor)?);
-        if let Some(first) = summary {
-            assert!(first == next, "a repeated simulation gave a different output");
-        }
-        summary = Some(next);
+    if times == 0 {
+        return Err(GuestError::InvalidInput);
     }
-    summary.ok_or(GuestError::InvalidInput)
+    let summary = summarize_output(&simulate_with_advisor(&decode_input(words)?, advisor)?);
+    for _ in 1..times {
+        // Nothing reads these outputs, so without `black_box` the compiler could drop their work.
+        core::hint::black_box(simulate_with_advisor(&decode_input(words)?, advisor)?);
+    }
+    Ok(summary)
 }
 
 /// Runs the guest program on an encoded [`GuestInput`]: [`decode_input`], [`simulate`], then
