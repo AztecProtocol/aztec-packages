@@ -1,0 +1,180 @@
+#!/usr/bin/env bash
+# Makes the epoch program's fixture: a few real transactions with their tx base proofs and AVM
+# inputs, and the blocks and checkpoints that hold them.
+#
+# Usage: gen_epoch_fixture.sh [-o <dir>] [-r <raw dir>]
+#
+# 1. Runs the end-to-end test scripts/epoch_fixture.test.ts (copied into labs' end-to-end/src/automine
+#    for the run, and removed afterwards) with DUMP_AVM_INPUTS_TO_DIR set. It proves two private
+#    transfers and two public ones for real with the PXE, over two blocks, and writes their kernel
+#    public inputs, Chonk proofs, the hiding kernels' VKs and VK tree paths, and the blocks'
+#    and checkpoints' data to <raw dir> (default corpus/epoch-raw). With -r, an existing <raw dir>
+#    is reused and the test is not run.
+# 2. Proves each transaction's tx base circuit (noir/crates/tx_base_{private,public}) with bb as a
+#    Keccak rollup circuit (--scheme ultra_honk --oracle_hash keccak --ipa_accumulation), as
+#    gen_honk_vectors.sh proves the Chonk wrappers.
+# 3. Writes the fixture to <dir> (default testdata/epoch): fixture.json (from the test, with each
+#    transaction's directory), vks/{private,public} (the tx base VKs), and for each transaction
+#    txs/<n>/{proof,public_inputs} and, for a public one, avm_inputs.bin. manifest.tsv records each
+#    tx base circuit's gate count, log_n, proving time and peak memory, the commit and the date.
+#
+# Requires what gen_corpus.sh's end-to-end tests need (the labs TypeScript project built, anvil), bb
+# (barretenberg/cpp/build/bin/bb, or $BB) and nargo (noir/noir-repo/target/release/nargo, or $NARGO).
+# The test and bb run under systemd-run with at most 32 CPUs and 50 GB of memory.
+set -euo pipefail
+
+root=$(git rev-parse --show-toplevel)
+here="$root/avm-simulator-rs"
+bb=${BB:-$root/barretenberg/cpp/build/bin/bb}
+nargo=${NARGO:-$root/noir/noir-repo/target/release/nargo}
+out="$here/testdata/epoch"
+raw="$here/corpus/epoch-raw"
+reuse_raw=0
+
+while getopts "o:r:" opt; do
+  case $opt in
+    o) out=$OPTARG ;;
+    r) raw=$OPTARG; reuse_raw=1 ;;
+    *) echo "usage: $0 [-o <dir>] [-r <raw dir>]" >&2; exit 1 ;;
+  esac
+done
+[ -x "$bb" ] || { echo "bb not found at $bb" >&2; exit 1; }
+[ -x "$nargo" ] || { echo "nargo not found at $nargo" >&2; exit 1; }
+raw=$(realpath -m "$raw")
+out=$(realpath -m "$out")
+
+limited() {
+  systemd-run --user --scope --quiet -p CPUQuota=3200% -p MemoryMax=50G "$@"
+}
+
+if [ $reuse_raw = 0 ]; then
+  e2e="$root/labs/yarn-project/end-to-end"
+  test_copy="$e2e/src/automine/avm_sim_epoch_fixture.test.ts"
+  trap 'rm -f "$test_copy"' EXIT
+  rm -rf "$raw"
+  mkdir -p "$raw/avm"
+  cp "$here/scripts/epoch_fixture.test.ts" "$test_copy"
+  echo "Running the end-to-end test (log: $raw/e2e.log)"
+  (cd "$e2e" && limited env -u root -u ci3 DUMP_AVM_INPUTS_TO_DIR="$raw/avm" EPOCH_FIXTURE_OUT="$raw" \
+    LOG_LEVEL=info ./scripts/test_simple.sh src/automine/avm_sim_epoch_fixture.test.ts) > "$raw/e2e.log" 2>&1 \
+    || { echo "the end-to-end test failed, see $raw/e2e.log" >&2; exit 1; }
+  rm -f "$test_copy"
+  trap - EXIT
+fi
+[ -f "$raw/fixture.json" ] || { echo "$raw/fixture.json not found" >&2; exit 1; }
+
+(cd "$here" && cargo build --quiet --release -p avm-sim-cli)
+avm_sim="$here/target/release/avm-sim"
+
+flags=(--scheme ultra_honk --oracle_hash keccak --ipa_accumulation)
+
+# `fields <file> [<first> <count>]`: a TOML array of the file's fields first..first+count-1 (from 1).
+fields() {
+  if [ $# -eq 1 ]; then
+    xxd -p -c 32 "$1"
+  else
+    xxd -p -c 32 "$1" | tail -n +"$2" | head -n "$3"
+  fi | sed 's/^/"0x/; s/$/"/' | paste -sd, | sed 's/^/[/; s/$/]/'
+}
+
+# `vk_data <hiding kernel circuit>`: the TOML of the hiding kernel's VkData.
+vk_data() {
+  python3 -I - "$raw/vks/$1.json" <<'EOF'
+import json, sys
+d = json.load(open(sys.argv[1]))
+q = lambda xs: "[" + ",".join(f'"{x}"' for x in xs) + "]"
+print("[vk_data]")
+print(f"leaf_index = {d['leafIndex']}")
+print(f"sibling_path = {q(d['siblingPath'])}")
+print("[vk_data.vk]")
+print(f"key = {q(d['key'])}")
+print(f"hash = \"{d['hash']}\"")
+EOF
+}
+
+noir="$here/noir"
+(cd "$noir" && "$nargo" compile --workspace --silence-warnings)
+
+logs=$(mktemp -d)
+rm -rf "$out"
+mkdir -p "$out/vks" "$out/txs"
+manifest="$out/manifest.tsv"
+commit=$(git -C "$root" rev-parse --short=10 HEAD)
+date=$(date -u +%Y-%m-%d)
+printf 'kind\tgates\tlog_n\tprove_s\tprove_peak_mb\tcommit\tdate\n' > "$manifest"
+
+# The transactions in order, as "<kind> <hash>" lines.
+mapfile -t txs < <(python3 -I -c '
+import json, sys
+for c in json.load(open(sys.argv[1]))["checkpoints"]:
+    for b in c["blocks"]:
+        for t in b["txs"]:
+            print(t["kind"], t["hash"])' "$raw/fixture.json")
+
+n=0
+declare -A have_vk
+for line in "${txs[@]}"; do
+  read -r kind hash <<< "$line"
+  case $kind in
+    private) circuit=tx_base_private; hiding=HidingKernelToRollup ;;
+    public) circuit=tx_base_public; hiding=HidingKernelToPublic ;;
+  esac
+  src="$raw/txs/$hash"
+  dir="$out/txs/$n"
+  mkdir -p "$dir"
+  echo "== tx $n: $kind $hash"
+
+  "$avm_sim" chonk verify -p "$src/chonk_proof" -k "$raw/vks/$hiding.vk" > "$logs/$n.chonk.log" \
+    || { echo "the Chonk verifier rejected $hash, see $logs/$n.chonk.log" >&2; exit 1; }
+  num_public_inputs=$(($(stat -c %s "$src/kernel_public_inputs") / 32))
+  {
+    echo "kernel_public_inputs = $(fields "$src/kernel_public_inputs")"
+    echo "proof = $(fields "$src/chonk_proof" $((num_public_inputs + 1)) 100000)"
+    vk_data "$hiding"
+  } > "$noir/crates/$circuit/Prover.toml"
+  (cd "$noir" && "$nargo" execute --package "$circuit" --silence-warnings > /dev/null)
+
+  bytecode="$noir/target/$circuit.json"
+  witness="$noir/target/$circuit.gz"
+  vk="$out/vks/$kind"
+  if [ -z "${have_vk[$kind]:-}" ]; then
+    # Without a witness the circuit's in-circuit checks fail and bb logs it; the counts are unaffected.
+    gates=$("$bb" gates "${flags[@]}" -b "$bytecode" 2> "$logs/$kind.gates.log" \
+      | sed -n 's/.*"circuit_size": \([0-9]*\).*/\1/p')
+    limited "$bb" write_vk "${flags[@]}" -b "$bytecode" -o "$logs/$kind" > "$logs/$kind.write_vk.log" 2>&1 \
+      || { echo "bb write_vk failed, see $logs/$kind.write_vk.log" >&2; exit 1; }
+    cp "$logs/$kind/vk" "$vk"
+    log_n=$((16#$(xxd -p -c 32 -l 32 "$vk")))
+  fi
+  limited /usr/bin/time -f '%e %M' -o "$logs/$n.prove.time" \
+    "$bb" prove "${flags[@]}" -b "$bytecode" -w "$witness" -k "$vk" -o "$dir" > "$logs/$n.prove.log" 2>&1 \
+    || { echo "bb prove failed, see $logs/$n.prove.log" >&2; exit 1; }
+  "$bb" verify "${flags[@]}" -p "$dir/proof" -i "$dir/public_inputs" -k "$vk" > "$logs/$n.verify.log" 2>&1 \
+    || { echo "bb verify rejected tx $n, see $logs/$n.verify.log" >&2; exit 1; }
+  if [ -z "${have_vk[$kind]:-}" ]; then
+    read -r prove_s prove_kb < "$logs/$n.prove.time"
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$kind" "$gates" "$log_n" "$prove_s" "$((prove_kb / 1024))" \
+      "$commit" "$date" >> "$manifest"
+    have_vk[$kind]=1
+  fi
+  if [ "$kind" = public ]; then
+    cp "$raw/avm/avm-circuit-inputs-tx-$hash.bin" "$dir/avm_inputs.bin"
+  fi
+  n=$((n + 1))
+done
+
+python3 -I - "$raw/fixture.json" "$out/fixture.json" <<'EOF'
+import json, sys
+d = json.load(open(sys.argv[1]))
+n = 0
+for c in d["checkpoints"]:
+    for b in c["blocks"]:
+        for t in b["txs"]:
+            t["dir"] = f"txs/{n}"
+            n += 1
+json.dump(d, open(sys.argv[2], "w"), indent=2)
+open(sys.argv[2], "a").write("\n")
+EOF
+rm -f "$noir"/crates/tx_base_*/Prover.toml
+rm -r "$logs"
+column -t -s $'\t' "$manifest"
