@@ -88,6 +88,10 @@ pub struct PairingTerms {
 
 /// bb `compute_public_input_delta`: the public inputs' contribution to the permutation argument,
 /// `Π_i (γ + x_i + β·(SEPARATOR + offset + i)) / Π_i (γ + x_i - β·(offset + 1 + i))`.
+///
+/// The terms' `β·i` parts advance by `STRIDE·β` once per `STRIDE` inputs, and in between by
+/// `k·β` (`k < STRIDE`), added unreduced into the multiplication with `x_i`: a sum of three values
+/// below `p` fits the multiplication's operands, so most inputs take no modular addition.
 fn public_input_delta(
     public_inputs: &[Fr],
     beta: Fr,
@@ -95,16 +99,31 @@ fn public_input_delta(
     offset: Fr,
     advisor: &dyn Advisor,
 ) -> Fr {
+    const STRIDE: usize = 4;
+    let mut steps = [Fr::ZERO; STRIDE];
+    for k in 1..STRIDE {
+        steps[k] = steps[k - 1] + beta;
+    }
+    let stride = steps[STRIDE - 1] + beta;
+    let negated_steps = steps.map(|step| -step);
     let mut numerator = Fr::ONE;
     let mut denominator = Fr::ONE;
-    let mut numerator_acc =
+    let mut numerator_base =
         gamma + beta * (Fr::from_u64(PERMUTATION_ARGUMENT_VALUE_SEPARATOR) + offset);
-    let mut denominator_acc = gamma - beta * (offset + Fr::ONE);
-    for x in public_inputs {
-        numerator = numerator.mul_sum(numerator_acc, *x);
-        denominator = denominator.mul_sum(denominator_acc, *x);
-        numerator_acc += beta;
-        denominator_acc -= beta;
+    let mut denominator_base = gamma - beta * (offset + Fr::ONE);
+    for chunk in public_inputs.chunks(STRIDE) {
+        for ((x, step), negated_step) in chunk.iter().zip(&steps).zip(&negated_steps) {
+            // Most public inputs are zero padding.
+            if x.is_zero() {
+                numerator = numerator.mul_sum(numerator_base, *step);
+                denominator = denominator.mul_sum(denominator_base, *negated_step);
+            } else {
+                numerator = numerator.mul_sum3(numerator_base, *step, *x);
+                denominator = denominator.mul_sum3(denominator_base, *negated_step, *x);
+            }
+        }
+        numerator_base += stride;
+        denominator_base -= stride;
     }
     numerator.div(&denominator, advisor)
 }

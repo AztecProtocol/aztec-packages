@@ -417,6 +417,24 @@ impl Fr {
     pub fn mul_sum(self, a: Fr, b: Fr) -> Fr {
         Fr(mul_mod_limbs(&self.0, a.unreduced().add(b).limbs()))
     }
+
+    /// `self · (a + b + c)`.
+    #[cfg(not(mul_mod_precompile))]
+    pub fn mul_sum3(self, a: Fr, b: Fr, c: Fr) -> Fr {
+        self * (a + b + c)
+    }
+
+    /// `self · (a + b + c)`, with the sum, below `3p`, unreduced as in [`Fr::mul_sum`].
+    #[cfg(zkvm = "sp1")]
+    pub fn mul_sum3(self, a: Fr, b: Fr, c: Fr) -> Fr {
+        a.unreduced().add(b).add(c).mul(self.unreduced())
+    }
+
+    /// `self · (a + b + c)`, with the sum, below `3p`, unreduced as in [`Fr::mul_sum`].
+    #[cfg(zkvm = "zisk")]
+    pub fn mul_sum3(self, a: Fr, b: Fr, c: Fr) -> Fr {
+        Fr(mul_mod_limbs(&self.0, a.unreduced().add(b).add(c).limbs()))
+    }
 }
 
 impl Add for Fr {
