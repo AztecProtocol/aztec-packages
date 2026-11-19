@@ -32,6 +32,25 @@ enum Command {
     /// UltraHonk rollup proofs with a Keccak transcript.
     #[command(subcommand)]
     Honk(HonkCommand),
+    /// The epoch program.
+    #[command(subcommand)]
+    Epoch(EpochCommand),
+}
+
+#[derive(Subcommand)]
+enum EpochCommand {
+    /// Runs the epoch program natively on a fixture directory (scripts/gen_epoch_fixture.sh), and
+    /// prints its output, the digest, the transactions and the operations it took.
+    Run(EpochRunArgs),
+}
+
+#[derive(Args)]
+struct EpochRunArgs {
+    /// The fixture directory, such as testdata/epoch.
+    fixture: PathBuf,
+    /// Repeat the fixture's checkpoints this many times.
+    #[arg(long, default_value_t = 1)]
+    repeat: usize,
 }
 
 #[derive(Subcommand)]
@@ -367,6 +386,68 @@ fn honk_verify(args: &HonkVerifyArgs) -> Result<bool> {
     Ok(true)
 }
 
+fn epoch_run(args: &EpochRunArgs) -> Result<bool> {
+    use avm_sim_epoch::input::{EpochInput, FrameReader};
+    let frames =
+        avm_sim_epoch::fixture::load(&args.fixture, args.repeat).map_err(anyhow::Error::msg)?;
+    let input = EpochInput::read(&mut FrameReader::new(&frames))
+        .map_err(|e| anyhow::anyhow!("bad input: {e:?}"))?;
+    avm_sim_honk::stats::take();
+    let advisor = CountingAdvisor::default();
+    let start = std::time::Instant::now();
+    let verdict =
+        avm_sim_epoch::run(&input, &avm_sim_chonk::host::ArkworksPairing::new(), &advisor);
+    let elapsed = start.elapsed();
+    let stats = avm_sim_honk::stats::take();
+    let outcome = match verdict {
+        Ok(outcome) => outcome,
+        Err(e) => {
+            println!("rejected: {e:?}");
+            return Ok(false);
+        }
+    };
+    let out = &outcome.output;
+    let c = &out.constants;
+    println!("ran in {:.3} s", elapsed.as_secs_f64());
+    println!(
+        "transactions: {} private-only, {} public ({} reverted), in {} checkpoints",
+        outcome.private_txs,
+        outcome.public_txs,
+        outcome.reverted_txs,
+        out.checkpoint_header_hashes.len()
+    );
+    println!("output:");
+    println!("  chain_id: {}", c.chain_id);
+    println!("  version: {}", c.version);
+    println!("  vk_tree_root: {}", c.vk_tree_root);
+    println!("  protocol_contracts_hash: {}", c.protocol_contracts_hash);
+    println!("  prover_id: {}", c.prover_id);
+    println!("  tx_base_vk_hashes: {}, {}", out.tx_base_vk_hashes[0], out.tx_base_vk_hashes[1]);
+    println!("  previous_archive_root: {}", out.previous_archive_root);
+    println!("  new_archive_root: {}", out.new_archive_root);
+    for (i, (hash, fee)) in out.checkpoint_header_hashes.iter().zip(&out.fees).enumerate() {
+        println!("  checkpoint {i}: header hash {hash}, fees {} to {}", fee.amount, fee.coinbase);
+    }
+    println!("  out_hash: {}", out.out_hash);
+    println!("  previous_inbox_rolling_hash: {}", out.previous_inbox_rolling_hash);
+    println!("  end_inbox_rolling_hash: {}", out.end_inbox_rolling_hash);
+    println!("  blob_commitments_hash: {}, z: {}", out.blob.blob_commitments_hash, out.blob.z);
+    println!("digest: 0x{}", hex::encode(outcome.digest));
+    println!("how each output field is obtained:");
+    for (field, how) in avm_sim_epoch::output::FIELDS {
+        println!("  {field}: {how}");
+    }
+    println!("operations:");
+    println!("  Keccak-f permutations: {}", stats.keccak_permutations);
+    println!("  G1 MSMs: {} with {} terms", stats.g1_msms, stats.g1_msm_terms);
+    println!("  pairing checks: {}", stats.pairing_checks);
+    println!(
+        "  Poseidon2 permutations (calldata, protocol contracts): {}",
+        outcome.poseidon2_permutations
+    );
+    Ok(true)
+}
+
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let outcome = match &cli.command {
@@ -376,6 +457,7 @@ fn main() -> ExitCode {
         Command::Chonk(ChonkCommand::ExtractVk(args)) => extract_vk(args),
         Command::Chonk(ChonkCommand::Verify(args)) => chonk_verify(args),
         Command::Honk(HonkCommand::Verify(args)) => honk_verify(args),
+        Command::Epoch(EpochCommand::Run(args)) => epoch_run(args),
     };
     match outcome {
         Ok(true) => ExitCode::SUCCESS,
