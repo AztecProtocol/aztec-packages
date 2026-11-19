@@ -4,8 +4,9 @@
 use alloc::vec::Vec;
 
 use avm_sim_chonk::codec::Transcriptable;
+use avm_sim_chonk::field::FieldLike;
 use avm_sim_chonk::group::{KzgPairingCheck, PairingPoints};
-use avm_sim_chonk::oink::compute_public_input_delta;
+use avm_sim_chonk::oink::PERMUTATION_ARGUMENT_VALUE_SEPARATOR;
 use avm_sim_crypto::advice::Advisor;
 use avm_sim_crypto::msm::msm_unmerged;
 use avm_sim_crypto::{Fq, Fr, G1, Point};
@@ -85,6 +86,29 @@ pub struct PairingTerms {
     pub binding: Fr,
 }
 
+/// bb `compute_public_input_delta`: the public inputs' contribution to the permutation argument,
+/// `Π_i (γ + x_i + β·(SEPARATOR + offset + i)) / Π_i (γ + x_i - β·(offset + 1 + i))`.
+fn public_input_delta(
+    public_inputs: &[Fr],
+    beta: Fr,
+    gamma: Fr,
+    offset: Fr,
+    advisor: &dyn Advisor,
+) -> Fr {
+    let mut numerator = Fr::ONE;
+    let mut denominator = Fr::ONE;
+    let mut numerator_acc =
+        gamma + beta * (Fr::from_u64(PERMUTATION_ARGUMENT_VALUE_SEPARATOR) + offset);
+    let mut denominator_acc = gamma - beta * (offset + Fr::ONE);
+    for x in public_inputs {
+        numerator = numerator.mul_sum(numerator_acc, *x);
+        denominator = denominator.mul_sum(denominator_acc, *x);
+        numerator_acc += beta;
+        denominator_acc -= beta;
+    }
+    numerator.div(&denominator, advisor)
+}
+
 /// What a proof reduces to.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Reduced {
@@ -143,11 +167,11 @@ pub fn reduce(
     let [beta, gamma] = t.challenges(["beta", "gamma"]);
     receive(&mut t, Ent::lookup_inverses)?;
     receive(&mut t, Ent::z_perm)?;
-    let public_input_delta = compute_public_input_delta(
+    let public_input_delta = public_input_delta(
         &all_public_inputs,
-        &beta,
-        &gamma,
-        &Fr::from_u64(vk.vk.pub_inputs_offset),
+        beta,
+        gamma,
+        Fr::from_u64(vk.vk.pub_inputs_offset),
         advisor,
     );
     let eta_two = eta * eta;

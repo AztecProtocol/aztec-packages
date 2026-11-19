@@ -398,6 +398,27 @@ impl Advice for Fr {
     }
 }
 
+impl Fr {
+    /// `self · (a + b)`.
+    #[cfg(not(mul_mod_precompile))]
+    pub fn mul_sum(self, a: Fr, b: Fr) -> Fr {
+        self * (a + b)
+    }
+
+    /// `self · (a + b)`. The precompile reduces any operands below `2^256`, so the sum, below
+    /// `2p`, is not reduced first, which saves most of the addition's cost.
+    #[cfg(zkvm = "sp1")]
+    pub fn mul_sum(self, a: Fr, b: Fr) -> Fr {
+        a.unreduced().add(b).mul(self.unreduced())
+    }
+
+    /// `self · (a + b)`, with the sum unreduced as in SP1.
+    #[cfg(zkvm = "zisk")]
+    pub fn mul_sum(self, a: Fr, b: Fr) -> Fr {
+        Fr(mul_mod_limbs(&self.0, a.unreduced().add(b).limbs()))
+    }
+}
+
 impl Add for Fr {
     type Output = Fr;
     fn add(self, rhs: Fr) -> Fr {
