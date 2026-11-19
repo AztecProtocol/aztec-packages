@@ -1,7 +1,8 @@
 //! The Grumpkin curve `y^2 = x^3 - 17` over the BN254 scalar field.
 
-use crate::Fr;
 use crate::advice::Advisor;
+use crate::msm::MsmPoint;
+use crate::{Fq, Fr, affine};
 
 /// The curve's constant term, `-17`.
 const B: Fr = Fr::from_canonical_limbs_const([
@@ -59,6 +60,44 @@ impl Point {
         let x = slope.square() - self.x - other.x;
         let y = slope * (self.x - x) - self.y;
         Some(Point { x, y })
+    }
+
+    /// `self + other`, for points on the curve, which this does not check.
+    pub fn add(&self, other: &Point, advisor: &dyn Advisor) -> Point {
+        let (x, y) = affine::add((self.x, self.y), (other.x, other.y), advisor);
+        Point { x, y }
+    }
+
+    /// `2 * self`, for a point on the curve, which this does not check.
+    pub fn double(&self, advisor: &dyn Advisor) -> Point {
+        let (x, y) = affine::double((self.x, self.y), advisor);
+        Point { x, y }
+    }
+
+    pub fn neg(&self) -> Point {
+        if self.is_infinity() { *self } else { Point { x: self.x, y: -self.y } }
+    }
+}
+
+/// Grumpkin's scalar field is the BN254 base field.
+impl MsmPoint for Point {
+    type Scalar = Fq;
+    const IDENTITY: Point = Point::INFINITY;
+
+    fn is_identity(&self) -> bool {
+        self.is_infinity()
+    }
+    fn add(&self, other: &Point, advisor: &dyn Advisor) -> Point {
+        Point::add(self, other, advisor)
+    }
+    fn double(&self, advisor: &dyn Advisor) -> Point {
+        Point::double(self, advisor)
+    }
+    fn scalar_limbs(s: &Fq) -> [u64; 4] {
+        s.to_canonical_limbs()
+    }
+    fn add_scalars(a: &Fq, b: &Fq) -> Fq {
+        *a + *b
     }
 }
 
@@ -135,6 +174,15 @@ mod tests {
             assert_eq!(p.checked_add(&q, &InPlace), Some(expected), "{a}G + {b}G");
             assert!(expected.is_on_curve());
         }
+    }
+
+    #[test]
+    fn unchecked_operations_match_checked_addition() {
+        let (p, q) = (multiple(5), multiple(9));
+        assert_eq!(Some(p.add(&q, &InPlace)), p.checked_add(&q, &InPlace));
+        assert_eq!(Some(p.double(&InPlace)), p.checked_add(&p, &InPlace));
+        assert_eq!(p.add(&p.neg(), &InPlace), Point::INFINITY);
+        assert_eq!(Point::INFINITY.neg(), Point::INFINITY);
     }
 
     #[test]
