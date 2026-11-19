@@ -14,29 +14,10 @@
 #![no_main]
 sp1_zkvm::entrypoint!(main);
 
+mod unconstrained;
+
 use avm_sim_guest::GuestError;
-use avm_sim_guest::advice::{Advisor, Request};
-
-/// Computes advised values in SP1's unconstrained mode, whatever they are. SP1 executes that mode
-/// without proving it and undoes its memory writes when it ends, so the value leaves through the
-/// hint stream and the proven execution reads it back; the simulator checks it.
-struct Unconstrained;
-
-impl Advisor for Unconstrained {
-    fn advise(&self, _request: Request<'_>, out: &mut [u8], compute: &mut dyn FnMut(&mut [u8])) {
-        // SAFETY: the block between the two syscalls only computes and writes to the hint stream;
-        // SP1 restores the registers and memory of the entry point when it exits.
-        if unsafe { sp1_zkvm::lib::syscall_enter_unconstrained() } {
-            compute(out);
-            sp1_zkvm::io::hint_slice(out);
-            unsafe { sp1_zkvm::lib::syscall_exit_unconstrained() };
-        }
-        // A hint read must go to memory never written before, which `read_vec` provides.
-        let advice = sp1_zkvm::io::read_vec();
-        assert_eq!(advice.len(), out.len(), "advice of the wrong size");
-        out.copy_from_slice(&advice);
-    }
-}
+use unconstrained::Unconstrained;
 
 fn check<T>(result: Result<T, GuestError>) -> T {
     result.unwrap_or_else(|e| panic!("avm-sim guest error {}: {e:?}", e.code()))

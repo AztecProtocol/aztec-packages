@@ -2,6 +2,8 @@
 //! public values it commits equal those of the same guest run natively: the output's summary, or
 //! the whole output with the `full-output` feature.
 
+mod chonk;
+
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
@@ -42,6 +44,9 @@ enum Command {
     Prove(ProveArgs),
     /// Prints the verification key hash of the embedded guest.
     Vkey,
+    /// Executes the Chonk verifier's program on Chonk proofs in SP1's executor (no proof) and
+    /// compares its public values with a native run's digest.
+    ChonkExecute(chonk::ChonkArgs),
 }
 
 #[derive(Args)]
@@ -456,6 +461,7 @@ fn main() -> ExitCode {
         Command::Corpus(args) => corpus(args),
         Command::Prove(args) => prove(args),
         Command::Vkey => vkey(),
+        Command::ChonkExecute(args) => chonk::execute(args),
     };
     match outcome {
         Ok(true) => ExitCode::SUCCESS,

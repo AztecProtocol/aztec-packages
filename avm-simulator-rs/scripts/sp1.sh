@@ -10,6 +10,13 @@
 #                [-o proof.bin] [--bump] [--full-output] [--shard-log2 <n>]
 #                [--cpus 32|64 | --cpu-list <list>] [--max-memory-gb <n>]
 #   sp1.sh vkey [--bump] [--full-output]
+#   sp1.sh execute --program chonk --chonk <dir>... [--repeat <n>] [--no-profiling]
+#
+# --program chonk executes the Chonk verifier's program (program/src/bin/chonk.rs) instead of the
+# AVM simulator's, on the Chonk proofs of --chonk: directories with a `proof` and a `vk`, as
+# gen_chonk_vectors.sh writes them, verified as one batch (--repeat n times over). The program
+# commits a digest of the proofs' results, compared with a native run's. Both programs are built
+# together.
 #
 # check runs cargo fmt and clippy in both SP1 workspaces (the main workspace excludes them), checks
 # that the guest resolves the same versions as the main workspace for every package of
@@ -64,6 +71,7 @@ cmd=$1
 shift
 
 bump=0
+program=avm
 full_output=0
 profiling=1
 cpu_list=0-15,96-111
@@ -73,6 +81,17 @@ args=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --bump) bump=1 ;;
+    --program)
+      program=${2:-}
+      case "$program" in
+        avm | chonk) ;;
+        *)
+          echo "--program takes avm or chonk" >&2
+          exit 1
+          ;;
+      esac
+      shift
+      ;;
     --full-output) full_output=1 ;;
     --no-profiling) profiling=0 ;;
     --cpus)
@@ -222,6 +241,10 @@ case "$cmd" in
     ;;
   execute | corpus | vkey)
     build
+    if [ "$program" = chonk ]; then
+      [ "$cmd" = execute ] || { echo "--program chonk takes execute only" >&2; exit 1; }
+      exec "$tool" chonk-execute "${args[@]}"
+    fi
     exec "$tool" "$cmd" "${args[@]}"
     ;;
   *)
