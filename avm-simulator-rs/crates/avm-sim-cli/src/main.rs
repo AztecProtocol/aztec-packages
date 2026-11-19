@@ -36,6 +36,19 @@ enum ChonkCommand {
     /// Writes the hiding kernel's verification key, the `vk` of the last entry of a flow's
     /// `ivc-inputs.msgpack`, as bb writes it (32 big-endian bytes per field).
     ExtractVk(ExtractVkArgs),
+    /// Verifies a Chonk proof against the hiding kernel's VK (both as bb writes them), up to the
+    /// TripleIPA claim, and prints what it reduces to and the operations it took.
+    Verify(ChonkVerifyArgs),
+}
+
+#[derive(Args)]
+struct ChonkVerifyArgs {
+    /// Path to the proof.
+    #[arg(short = 'p', long)]
+    proof: PathBuf,
+    /// Path to the hiding kernel's VK.
+    #[arg(short = 'k', long)]
+    vk: PathBuf,
 }
 
 #[derive(Args)]
@@ -216,6 +229,82 @@ fn extract_vk(args: &ExtractVkArgs) -> Result<bool> {
     Ok(true)
 }
 
+/// Runs every computation in place and counts the inverses requested, by modulus.
+#[derive(Default)]
+struct CountingAdvisor {
+    fr: std::cell::Cell<u64>,
+    fq: std::cell::Cell<u64>,
+}
+
+impl avm_sim_crypto::advice::Advisor for CountingAdvisor {
+    fn advise(
+        &self,
+        request: avm_sim_crypto::advice::Request<'_>,
+        out: &mut [u8],
+        compute: &mut dyn FnMut(&mut [u8]),
+    ) {
+        let avm_sim_crypto::advice::Request::InverseMod { modulus, .. } = request else {
+            return compute(out);
+        };
+        let counter =
+            if *modulus == avm_sim_crypto::Fr::MODULUS_LIMBS { &self.fr } else { &self.fq };
+        counter.set(counter.get() + 1);
+        compute(out);
+    }
+}
+
+fn chonk_verify(args: &ChonkVerifyArgs) -> Result<bool> {
+    use avm_sim_chonk::proof::fields_from_bytes;
+    let read = |path: &Path| {
+        std::fs::read(path).with_context(|| format!("cannot read {}", path.display()))
+    };
+    let vk = avm_sim_chonk::HidingVk::from_bytes(&read(&args.vk)?)
+        .map_err(|e| anyhow::anyhow!("bad VK: {e:?}"))?;
+    let proof =
+        fields_from_bytes(&read(&args.proof)?).map_err(|e| anyhow::anyhow!("bad proof: {e:?}"))?;
+    avm_sim_chonk::stats::take();
+    let advisor = CountingAdvisor::default();
+    let start = std::time::Instant::now();
+    let verdict =
+        avm_sim_chonk::verify(&vk, &proof, &avm_sim_chonk::host::ArkworksPairing::new(), &advisor);
+    let elapsed = start.elapsed();
+    let stats = avm_sim_chonk::stats::take();
+    let reduced = match verdict {
+        Ok(reduced) => reduced,
+        Err(e) => {
+            println!("rejected: {e:?}");
+            return Ok(false);
+        }
+    };
+    let claim = &reduced.triple_ipa.claim;
+    println!("verified in {:.3} s", elapsed.as_secs_f64());
+    println!("vk hash: {}", reduced.vk_hash);
+    println!("kernel public inputs: {}", reduced.public_inputs.len());
+    println!("TripleIPA claim:");
+    for (name, point, evaluation) in [
+        ("unshifted", &claim.unshifted_commitment, &claim.unshifted_evaluation),
+        ("shifted", &claim.shifted_commitment, &claim.shifted_evaluation),
+        ("univariate", &claim.univariate_commitment, &claim.univariate_evaluation),
+    ] {
+        println!("  {name}: ({}, {}) opens to {evaluation}", point.x, point.y);
+    }
+    println!("  univariate challenge: {}", claim.univariate_challenge);
+    println!("operations:");
+    println!("  Poseidon2 permutations: {}", stats.poseidon2_permutations);
+    println!("  G1 MSMs: {} with {} terms", stats.g1_msms, stats.g1_msm_terms);
+    println!("  Grumpkin MSMs: {} with {} terms", stats.grumpkin_msms, stats.grumpkin_msm_terms);
+    println!("  field inversions: {} Fr, {} Fq", stats.fr_inversions, stats.fq_inversions);
+    // Every affine curve addition or doubling takes one inverse in its base field: Fq for G1,
+    // Fr for Grumpkin.
+    println!(
+        "  curve additions and doublings: {} G1, {} Grumpkin",
+        advisor.fq.get() - stats.fq_inversions,
+        advisor.fr.get() - stats.fr_inversions
+    );
+    println!("  pairing checks: {}", stats.pairing_checks);
+    Ok(true)
+}
+
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let outcome = match &cli.command {
@@ -223,6 +312,7 @@ fn main() -> ExitCode {
         Command::GuestInput(args) => guest_input(args),
         Command::GuestRun(args) => guest_run(args),
         Command::Chonk(ChonkCommand::ExtractVk(args)) => extract_vk(args),
+        Command::Chonk(ChonkCommand::Verify(args)) => chonk_verify(args),
     };
     match outcome {
         Ok(true) => ExitCode::SUCCESS,

@@ -11,7 +11,9 @@ name = "avm-sim"
 path = "src/main.rs"
 
 [dependencies]
+avm-sim-chonk = { workspace = true, features = ["host", "stats"] }
 avm-sim-core.workspace = true
+avm-sim-crypto.workspace = true
 avm-sim-guest.workspace = true
 avm-sim-wire.workspace = true
 anyhow.workspace = true
