@@ -8,6 +8,7 @@
 extern crate alloc;
 
 pub mod advice;
+mod fq;
 mod fr;
 pub mod grumpkin;
 pub mod keccak;
@@ -18,6 +19,7 @@ mod sp1;
 #[cfg(zkvm = "zisk")]
 mod zisk;
 
+pub use fq::Fq;
 pub use fr::{Fr, FrKey};
 pub use grumpkin::Point;
 pub use keccak::keccakf1600;
