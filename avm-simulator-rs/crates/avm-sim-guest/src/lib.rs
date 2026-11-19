@@ -233,7 +233,7 @@ pub fn simulate_transaction_in_batch(
 
 /// [`simulate_transaction_in_batch`], which builds the public inputs only if
 /// `collect_public_inputs`.
-fn replay_in_batch(
+pub fn replay_in_batch(
     input: &GuestInput<'_>,
     advisor: &dyn Advisor,
     bytecodes: &mut BatchBytecodes,

@@ -1,0 +1,205 @@
+//! The epoch program's input: a header, then the two tx base VKs, then each transaction's tx base
+//! public inputs and proof and, for a public one, its simulation input.
+//!
+//! The input is a sequence of frames, which the zkVM programs read one by one where their zkVM puts
+//! them, without copies:
+//!
+//! 1. the [`Header`], in the guest's encoding (`avm_sim_guest::codec`), as words;
+//! 2. the private tx base VK, then the public one, as bb writes them (bytes);
+//! 3. for each transaction, in the order of the header's blocks: its tx base public inputs and
+//!    proof, as bb writes them (bytes), then for a public transaction its encoded `GuestInput`
+//!    (`avm_sim_guest::encode_input`, made in order for the whole epoch with one
+//!    `BatchBytecodes`), as words.
+
+use alloc::vec::Vec;
+
+use avm_sim_core::types::GlobalVariables;
+use avm_sim_crypto::Fr;
+use avm_sim_guest::codec;
+use serde::{Deserialize, Serialize};
+
+use crate::EpochError;
+use crate::kernel::TxKind;
+
+/// The version of the [`Header`] encoding this program accepts.
+pub const FORMAT_VERSION: u32 = 1;
+
+/// The epoch's constants. Every transaction is checked against them.
+#[derive(Clone, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
+pub struct Constants {
+    pub chain_id: Fr,
+    pub version: Fr,
+    pub vk_tree_root: Fr,
+    pub protocol_contracts_hash: Fr,
+    pub prover_id: Fr,
+}
+
+/// The root rollup's blob accumulator (`FinalBlobAccumulator`).
+#[derive(Clone, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
+pub struct BlobAccumulator {
+    pub blob_commitments_hash: Fr,
+    pub z: Fr,
+    /// A BLS12-381 scalar, as 32 big-endian bytes in four limbs, the most significant first.
+    pub y: [u64; 4],
+    /// The compressed commitment, in two fields of 31 and 17 bytes.
+    pub c: [Fr; 2],
+}
+
+/// The output fields the program does not compute yet. It passes them through.
+#[derive(Clone, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
+pub struct Hints {
+    pub previous_archive_root: Fr,
+    pub new_archive_root: Fr,
+    pub out_hash: Fr,
+    pub previous_inbox_rolling_hash: Fr,
+    pub end_inbox_rolling_hash: Fr,
+    pub blob: BlobAccumulator,
+}
+
+#[derive(Clone, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
+pub struct Block {
+    pub global_variables: GlobalVariables,
+    /// The kinds of the block's transactions, in order.
+    pub txs: Vec<TxKind>,
+}
+
+#[derive(Clone, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
+pub struct Checkpoint {
+    /// Hint: the hash of the checkpoint's header.
+    pub header_hash: Fr,
+    /// Hint: the checkpoint's coinbase, an Ethereum address.
+    pub coinbase: Fr,
+    /// Hint: the fees the checkpoint pays its coinbase.
+    pub fees: Fr,
+    pub blocks: Vec<Block>,
+}
+
+#[derive(Clone, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
+pub struct Header {
+    pub format_version: u32,
+    pub constants: Constants,
+    pub hints: Hints,
+    pub checkpoints: Vec<Checkpoint>,
+}
+
+impl Header {
+    /// The epoch's blocks, in order.
+    pub fn blocks(&self) -> impl Iterator<Item = &Block> {
+        self.checkpoints.iter().flat_map(|c| c.blocks.iter())
+    }
+
+    /// The epoch's transactions, in order, each with its block.
+    pub fn txs(&self) -> impl Iterator<Item = (&Block, TxKind)> {
+        self.blocks().flat_map(|b| b.txs.iter().map(move |kind| (b, *kind)))
+    }
+}
+
+/// A transaction's frames.
+#[derive(Clone, Copy, Debug)]
+pub struct Tx<'a> {
+    pub public_inputs: &'a [u8],
+    pub proof: &'a [u8],
+    /// The encoded `GuestInput` of a public transaction.
+    pub simulation: Option<&'a [u64]>,
+}
+
+/// An epoch input, read from its frames.
+pub struct EpochInput<'a> {
+    pub header: Header,
+    /// The private tx base VK, then the public one.
+    pub vks: [&'a [u8]; 2],
+    pub txs: Vec<Tx<'a>>,
+}
+
+/// Where a program reads the frames of its input from.
+pub trait Frames<'a> {
+    fn bytes(&mut self) -> Option<&'a [u8]>;
+    fn words(&mut self) -> Option<&'a [u64]>;
+}
+
+impl<'a> EpochInput<'a> {
+    /// Reads an input from its frames.
+    pub fn read(frames: &mut impl Frames<'a>) -> Result<EpochInput<'a>, EpochError> {
+        const MISSING: EpochError = EpochError::Input("a frame is missing");
+        let header: Header = codec::decode(frames.words().ok_or(MISSING)?)
+            .map_err(|_| EpochError::Input("the header does not decode"))?;
+        if header.format_version != FORMAT_VERSION {
+            return Err(EpochError::Input("unsupported format version"));
+        }
+        let vks = [frames.bytes().ok_or(MISSING)?, frames.bytes().ok_or(MISSING)?];
+        let mut txs = Vec::new();
+        for (_, kind) in header.txs() {
+            txs.push(Tx {
+                public_inputs: frames.bytes().ok_or(MISSING)?,
+                proof: frames.bytes().ok_or(MISSING)?,
+                simulation: match kind {
+                    TxKind::Private => None,
+                    TxKind::Public => Some(frames.words().ok_or(MISSING)?),
+                },
+            });
+        }
+        Ok(EpochInput { header, vks, txs })
+    }
+}
+
+/// A frame of an input held in memory, for the host.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Frame {
+    Bytes(Vec<u8>),
+    Words(Vec<u64>),
+}
+
+impl Frame {
+    /// The frame's bytes; words as their eight little-endian bytes each.
+    pub fn to_bytes(&self) -> Vec<u8> {
+        match self {
+            Frame::Bytes(bytes) => bytes.clone(),
+            Frame::Words(words) => codec::to_bytes(words),
+        }
+    }
+}
+
+/// The frames of an input, in order.
+pub fn frames(
+    header: &Header,
+    vks: [Vec<u8>; 2],
+    txs: impl IntoIterator<Item = (Vec<u8>, Vec<u8>, Option<Vec<u64>>)>,
+) -> Result<Vec<Frame>, EpochError> {
+    let header =
+        codec::encode(header).map_err(|_| EpochError::Input("the header does not encode"))?;
+    let mut frames = alloc::vec![Frame::Words(header)];
+    frames.extend(vks.map(Frame::Bytes));
+    for (public_inputs, proof, simulation) in txs {
+        frames.push(Frame::Bytes(public_inputs));
+        frames.push(Frame::Bytes(proof));
+        frames.extend(simulation.map(Frame::Words));
+    }
+    Ok(frames)
+}
+
+/// Reads frames held in memory.
+pub struct FrameReader<'a> {
+    frames: core::slice::Iter<'a, Frame>,
+}
+
+impl<'a> FrameReader<'a> {
+    pub fn new(frames: &'a [Frame]) -> FrameReader<'a> {
+        FrameReader { frames: frames.iter() }
+    }
+}
+
+impl<'a> Frames<'a> for FrameReader<'a> {
+    fn bytes(&mut self) -> Option<&'a [u8]> {
+        match self.frames.next()? {
+            Frame::Bytes(bytes) => Some(bytes),
+            Frame::Words(_) => None,
+        }
+    }
+
+    fn words(&mut self) -> Option<&'a [u64]> {
+        match self.frames.next()? {
+            Frame::Words(words) => Some(words),
+            Frame::Bytes(_) => None,
+        }
+    }
+}
