@@ -222,10 +222,10 @@ template <typename VK> std::vector<uint256_t> vk_to_uint256_fields(const VK& vk)
 
 /**
  * @brief Validate rollup circuit settings
- * @details Rollup circuits require poseidon2 oracle hash for efficient recursion.
- *          The disable_zk flag is ignored - rollup always uses UltraFlavor (non-ZK).
+ * @details Rollup circuits use poseidon2 for efficient recursion, or keccak for verifiers outside a circuit that have
+ *          a keccak precompile. The disable_zk flag is ignored - rollup proofs are always non-ZK.
  *
- * @throws If oracle_hash_type is not poseidon2
+ * @throws If oracle_hash_type is neither poseidon2 nor keccak
  */
 inline void validate_rollup_settings(const ProofSystemSettings& settings)
 {
@@ -233,10 +233,10 @@ inline void validate_rollup_settings(const ProofSystemSettings& settings)
         return; // Not a rollup circuit, no validation needed
     }
 
-    // Rollup circuits must use poseidon2 for efficient recursive verification
-    if (settings.oracle_hash_type != "poseidon2") {
-        throw_or_abort("Rollup circuits (ipa_accumulation=true) must use oracle_hash_type='poseidon2', got '" +
-                       settings.oracle_hash_type + "'");
+    if (settings.oracle_hash_type != "poseidon2" && settings.oracle_hash_type != "keccak") {
+        throw_or_abort(
+            "Rollup circuits (ipa_accumulation=true) must use oracle_hash_type='poseidon2' or 'keccak', got '" +
+            settings.oracle_hash_type + "'");
     }
 }
 
@@ -246,8 +246,9 @@ inline void validate_rollup_settings(const ProofSystemSettings& settings)
  * parameters.
  *
  * Rollup Path:
- * - When ipa_accumulation=true, uses UltraFlavor with RollupIO (includes IPA claim for ECCVM)
- * - Validates that rollup settings are compatible (poseidon2, disable_zk=true)
+ * - When ipa_accumulation=true, uses RollupIO (includes IPA claim for ECCVM) with UltraFlavor, or with
+ *   UltraKeccakFlavor when oracle_hash_type is keccak
+ * - Validates that rollup settings are compatible (poseidon2 or keccak, disable_zk ignored)
  *
  * Non-Rollup Paths:
  * - Routes to appropriate Flavor based on oracle_hash_type and disable_zk
@@ -260,9 +261,12 @@ inline void validate_rollup_settings(const ProofSystemSettings& settings)
  */
 template <typename Operation> auto dispatch_by_settings(const ProofSystemSettings& settings, Operation&& operation)
 {
-    // Rollup circuits: UltraFlavor with RollupIO (includes IPA accumulation for ECCVM)
+    // Rollup circuits: RollupIO (includes IPA accumulation for ECCVM)
     if (settings.ipa_accumulation) {
         validate_rollup_settings(settings);
+        if (settings.oracle_hash_type == "keccak") {
+            return operation.template operator()<UltraKeccakFlavor, RollupIO>();
+        }
         return operation.template operator()<UltraFlavor, RollupIO>();
     }
 

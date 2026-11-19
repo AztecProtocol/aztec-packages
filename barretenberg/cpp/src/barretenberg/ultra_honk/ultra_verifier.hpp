@@ -125,7 +125,7 @@ template <typename Flavor, class IO> class UltraVerifier_ {
     {
         if constexpr (!IsRecursive) {
             // Native only: create IPA transcript
-            ipa_transcript = std::make_shared<Transcript>();
+            ipa_transcript = std::make_shared<NativeTranscript>();
         } else {
             // Recursive only: extract builder from VKAndHash for later use
             // Safe since VKAndHash contains field_t elements (hash) with builder context
@@ -217,7 +217,8 @@ template <typename Flavor, class IO> class UltraVerifier_ {
     std::shared_ptr<VKAndHash> vk_and_hash;
     std::shared_ptr<Instance> verifier_instance;
     std::shared_ptr<Transcript> transcript;
-    std::shared_ptr<Transcript> ipa_transcript; // Native only
+    // Native only. The deferred IPA proof is produced with the Poseidon2 transcript whatever the flavor's transcript.
+    std::shared_ptr<NativeTranscript> ipa_transcript;
 
     // Builder pointer (extracted from VKAndHash for recursive, nullptr for native)
     Builder* builder = nullptr;
@@ -227,6 +228,7 @@ template <typename Flavor, class IO> class UltraVerifier_ {
 using UltraVerifier = UltraVerifier_<UltraFlavor, DefaultIO>;
 using UltraZKVerifier = UltraVerifier_<UltraZKFlavor, DefaultIO>;
 using UltraRollupVerifier = UltraVerifier_<UltraFlavor, RollupIO>;
+using UltraKeccakRollupVerifier = UltraVerifier_<UltraKeccakFlavor, RollupIO>;
 using UltraKeccakVerifier = UltraVerifier_<UltraKeccakFlavor, DefaultIO>;
 using UltraKeccakZKVerifier = UltraVerifier_<UltraKeccakZKFlavor, DefaultIO>;
 using MegaVerifier = UltraVerifier_<MegaFlavor, DefaultIO>;

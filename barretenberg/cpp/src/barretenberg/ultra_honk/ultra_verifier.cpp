@@ -78,7 +78,7 @@ bool UltraVerifier_<Flavor, IO>::verify_ipa(const Proof& ipa_proof, const IPACla
     requires(!IsRecursiveFlavor<Flavor> && IO::HasIPA)
 {
     VerifierCommitmentKey<curve::Grumpkin> ipa_verification_key(1 << CONST_ECCVM_LOG_N);
-    ipa_transcript->load_proof(ipa_proof);
+    ipa_transcript->load_proof(NativeTranscript::Proof(ipa_proof.begin(), ipa_proof.end()));
     bool ipa_verified = IPA<curve::Grumpkin>::reduce_verify(ipa_verification_key, ipa_claim, ipa_transcript);
     ipa_transcript->enforce_proof_fully_consumed("UltraVerifier IPA");
     vinfo("UltraVerifier: IPA check: ", ipa_verified ? "true" : "false");
@@ -284,6 +284,7 @@ template class UltraVerifier_<UltraZKFlavor, DefaultIO>;
 template class UltraVerifier_<UltraKeccakFlavor, DefaultIO>;
 template class UltraVerifier_<UltraKeccakZKFlavor, DefaultIO>;
 template class UltraVerifier_<UltraFlavor, RollupIO>; // Rollup uses UltraFlavor + RollupIO
+template class UltraVerifier_<UltraKeccakFlavor, RollupIO>;
 template class UltraVerifier_<MegaFlavor, DefaultIO>;
 template class UltraVerifier_<MegaZKFlavor, DefaultIO>;
 template class UltraVerifier_<MegaZKFlavor, HidingKernelIO>; // Chonk
