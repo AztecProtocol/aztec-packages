@@ -1,8 +1,14 @@
 //! BN254's G1, the curve `y^2 = x^3 + 3` over the BN254 base field.
 
 use crate::advice::Advisor;
+#[cfg(not(any(zkvm = "zisk", zkvm = "sp1")))]
+use crate::affine;
 use crate::msm::MsmPoint;
-use crate::{Fq, Fr, affine};
+#[cfg(zkvm = "sp1")]
+use crate::sp1 as precompile;
+#[cfg(zkvm = "zisk")]
+use crate::zisk as precompile;
+use crate::{Fq, Fr};
 
 const B: Fq = Fq::from_canonical_limbs_const([3, 0, 0, 0]);
 
@@ -27,16 +33,66 @@ impl G1 {
         self.is_infinity() || self.y.square() == self.x.square() * self.x + B
     }
 
-    /// `self + other`, for points on the curve, which this does not check.
+    /// `self + other`, for points on the curve, which this does not check. In a zkVM guest with
+    /// the precompiles, the zkVM's curve addition, which takes neither equal nor opposite points
+    /// nor the point at infinity: those cases are handled here first.
     pub fn add(&self, other: &G1, advisor: &dyn Advisor) -> G1 {
-        let (x, y) = affine::add((self.x, self.y), (other.x, other.y), advisor);
-        G1 { x, y }
+        #[cfg(any(zkvm = "zisk", zkvm = "sp1"))]
+        {
+            if self.is_infinity() {
+                return *other;
+            }
+            if other.is_infinity() {
+                return *self;
+            }
+            if self.x == other.x {
+                return if self.y == other.y { self.double(advisor) } else { G1::INFINITY };
+            }
+            G1::from_words(&precompile::bn254_add(&self.words(), &other.words()))
+        }
+        #[cfg(not(any(zkvm = "zisk", zkvm = "sp1")))]
+        {
+            let (x, y) = affine::add((self.x, self.y), (other.x, other.y), advisor);
+            G1 { x, y }
+        }
     }
 
-    /// `2 * self`, for a point on the curve, which this does not check.
+    /// `2 * self`, for a point on the curve, which this does not check. In a zkVM guest with the
+    /// precompiles, the zkVM's curve doubling.
     pub fn double(&self, advisor: &dyn Advisor) -> G1 {
-        let (x, y) = affine::double((self.x, self.y), advisor);
-        G1 { x, y }
+        #[cfg(any(zkvm = "zisk", zkvm = "sp1"))]
+        {
+            let _ = advisor;
+            // A point with `y = 0` would have order two, which G1 has not.
+            if self.is_infinity() || self.y.is_zero() {
+                return G1::INFINITY;
+            }
+            G1::from_words(&precompile::bn254_double(&self.words()))
+        }
+        #[cfg(not(any(zkvm = "zisk", zkvm = "sp1")))]
+        {
+            let (x, y) = affine::double((self.x, self.y), advisor);
+            G1 { x, y }
+        }
+    }
+
+    /// The coordinates in the precompiles' layout: `x` then `y`, little-endian limbs.
+    #[cfg(any(zkvm = "zisk", zkvm = "sp1"))]
+    fn words(&self) -> [u64; 8] {
+        let mut words = [0u64; 8];
+        words[..4].copy_from_slice(&self.x.to_canonical_limbs());
+        words[4..].copy_from_slice(&self.y.to_canonical_limbs());
+        words
+    }
+
+    /// A point from a precompile's result, whose coordinates the zkVM constrains to be canonical.
+    #[cfg(any(zkvm = "zisk", zkvm = "sp1"))]
+    fn from_words(words: &[u64; 8]) -> G1 {
+        let [x0, x1, x2, x3, y0, y1, y2, y3] = *words;
+        G1 {
+            x: Fq::from_reduced_limbs([x0, x1, x2, x3]),
+            y: Fq::from_reduced_limbs([y0, y1, y2, y3]),
+        }
     }
 
     pub fn neg(&self) -> G1 {

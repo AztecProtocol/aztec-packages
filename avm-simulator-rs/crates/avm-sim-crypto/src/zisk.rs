@@ -1,6 +1,6 @@
 //! ZisK's precompiles, for ZisK guests built with the `zisk` feature: the 256-bit modular
-//! multiply-add (`ARITH256_MOD`) and SHA-256's compression (`SHA256F`). The program links `ziskos`,
-//! which provides the syscalls.
+//! multiply-add (`ARITH256_MOD`), SHA-256's compression (`SHA256F`) and BN254's G1 addition and
+//! doubling. The program links `ziskos`, which provides the syscalls.
 #![allow(unsafe_code)]
 
 use core::mem::MaybeUninit;
@@ -24,6 +24,30 @@ unsafe extern "C" {
     /// and adds the state it started from. The state is eight 32-bit words, two to each 64-bit
     /// word, the first in the low half.
     fn syscall_sha256_f(state: *mut [u64; 4], input: *const [u64; 8]);
+    /// Sets `*p1 = *p1 + *p2` on BN254's G1, for points with canonical coordinates that are
+    /// finite, on the curve, and neither equal nor opposite; the result is canonical.
+    fn syscall_bn254_curve_add(p1: *mut [u64; 8], p2: *const [u64; 8]);
+    /// Sets `*p = 2 * *p` on BN254's G1, for a finite point on the curve with canonical coordinates.
+    fn syscall_bn254_curve_dbl(p: *mut [u64; 8]);
+}
+
+/// `p + q` on BN254's G1, each point as `x` then `y` in little-endian limbs: finite points on the
+/// curve, with canonical coordinates, neither equal nor opposite.
+pub(crate) fn bn254_add(p: &[u64; 8], q: &[u64; 8]) -> [u64; 8] {
+    let mut out = *p;
+    // SAFETY: both pointers are valid and aligned to 8 bytes for the 64 bytes the syscall reads or,
+    // for `out`, writes; the caller meets the syscall's conditions on the points.
+    unsafe { syscall_bn254_curve_add(&mut out, q) };
+    out
+}
+
+/// `2 * p` on BN254's G1, for a finite point on the curve with canonical coordinates.
+pub(crate) fn bn254_double(p: &[u64; 8]) -> [u64; 8] {
+    let mut out = *p;
+    // SAFETY: the pointer is valid and aligned to 8 bytes for the 64 bytes the syscall reads and
+    // writes; the caller meets the syscall's conditions on the point.
+    unsafe { syscall_bn254_curve_dbl(&mut out) };
+    out
 }
 
 /// ZisK's precompile modulo one value, with its parameters kept in memory between calls: a call

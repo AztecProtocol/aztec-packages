@@ -1,6 +1,7 @@
 //! SP1's precompiles, for SP1 guests built with the `sp1` feature: the 256-bit modular
-//! multiplication (`UINT256_MUL`) and SHA-256's message schedule (`SHA_EXTEND`) and compression
-//! (`SHA_COMPRESS`). The program links `sp1-zkvm`, which provides the syscalls.
+//! multiplication (`UINT256_MUL`), SHA-256's message schedule (`SHA_EXTEND`) and compression
+//! (`SHA_COMPRESS`), and BN254's G1 addition and doubling. The program links `sp1-zkvm`, which
+//! provides the syscalls.
 #![allow(unsafe_code)]
 
 unsafe extern "C" {
@@ -12,6 +13,30 @@ unsafe extern "C" {
     /// Compresses the message schedule `w` into the SHA-256 state, eight words laid out as `w`'s,
     /// and adds the state it started from.
     fn syscall_sha256_compress(w: *mut [u64; 64], state: *mut [u64; 8]);
+    /// Sets `*p = *p + *q` on BN254's G1, each point as `x` then `y` in little-endian limbs, for
+    /// finite points on the curve that are neither equal nor opposite.
+    fn syscall_bn254_add(p: *mut [u64; 8], q: *const [u64; 8]);
+    /// Sets `*p = 2 * *p` on BN254's G1, for a finite point on the curve.
+    fn syscall_bn254_double(p: *mut [u64; 8]);
+}
+
+/// `p + q` on BN254's G1, each point as `x` then `y` in little-endian limbs: finite points on the
+/// curve, with canonical coordinates, neither equal nor opposite.
+pub(crate) fn bn254_add(p: &[u64; 8], q: &[u64; 8]) -> [u64; 8] {
+    let mut out = *p;
+    // SAFETY: both pointers are valid and aligned to 8 bytes for the 64 bytes the syscall reads or,
+    // for `out`, writes; the caller meets the syscall's conditions on the points.
+    unsafe { syscall_bn254_add(&mut out, q) };
+    out
+}
+
+/// `2 * p` on BN254's G1, for a finite point on the curve with canonical coordinates.
+pub(crate) fn bn254_double(p: &[u64; 8]) -> [u64; 8] {
+    let mut out = *p;
+    // SAFETY: the pointer is valid and aligned to 8 bytes for the 64 bytes the syscall reads and
+    // writes; the caller meets the syscall's conditions on the point.
+    unsafe { syscall_bn254_double(&mut out) };
+    out
 }
 
 /// `a * b mod m`. SP1 constrains the result to be below `m`.

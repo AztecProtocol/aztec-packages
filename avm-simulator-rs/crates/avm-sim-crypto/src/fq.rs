@@ -46,6 +46,13 @@ impl Fq {
         below_modulus(&limbs).then_some(Fq(limbs))
     }
 
+    /// Builds a field element from the limbs of a value a zkVM's precompile constrains to be
+    /// below the modulus.
+    #[cfg(mul_mod_precompile)]
+    pub(crate) const fn from_reduced_limbs(limbs: [u64; 4]) -> Fq {
+        Fq(limbs)
+    }
+
     pub fn from_u64(v: u64) -> Fq {
         Fq([v, 0, 0, 0])
     }
