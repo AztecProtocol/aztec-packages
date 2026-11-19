@@ -64,9 +64,8 @@ impl<'a> Transcript<'a> {
         std::eprintln!("READ {} {n} {label}", self.num_read);
         let _ = label;
         self.num_read += n;
-        for w in words {
-            self.absorb(w);
-        }
+        self.hasher.update(words.as_flattened());
+        self.absorbed += 32 * n;
         Ok(words)
     }
 

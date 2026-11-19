@@ -126,10 +126,16 @@ impl Keccak256Lanes {
             self.absorb_byte(*byte);
             data = rest;
         }
-        let (lanes, rest) = data.as_chunks::<8>();
-        for lane in lanes {
-            self.state[self.filled / 8] ^= u64::from_le_bytes(*lane);
-            self.filled += 8;
+        let (mut lanes, rest) = data.as_chunks::<8>();
+        while !lanes.is_empty() {
+            // The lanes up to the end of the block, XORed in one run.
+            let start = self.filled / 8;
+            let (now, later) = lanes.split_at((RATE / 8 - start).min(lanes.len()));
+            for (s, lane) in self.state[start..].iter_mut().zip(now) {
+                *s ^= u64::from_le_bytes(*lane);
+            }
+            self.filled += 8 * now.len();
+            lanes = later;
             if self.filled == RATE {
                 keccakf1600(&mut self.state);
                 self.filled = 0;
