@@ -98,7 +98,7 @@ ZisK gives the guest 512 MB of memory.
 scripts/zisk.sh execute --avm-inputs ../barretenberg/cpp/src/barretenberg/vm2/testing/minimal_tx.testdata.bin
 scripts/zisk.sh corpus corpus -o zisk.csv
 scripts/zisk.sh prove --avm-inputs corpus/avm_msm_scalar_modulus.002.bin --cpus 32 --max-memory-gb 50
-scripts/zisk.sh prove --avm-inputs corpus/avm_check_circuit_token.002.bin --repeat 72 --cpu-quota 32
+scripts/zisk.sh prove --avm-inputs corpus/avm_check_circuit_token.003.bin --repeat 72 --cpu-quota 32
 ```
 
 `--repeat n` (`execute` and `prove`) simulates the transaction n times in one run of the guest: a
@@ -145,9 +145,12 @@ Together they took 22% off MSM's proving time (155 → 120 s). `-v` makes ZisK l
 step and segment.
 
 The fixed cost is paid once per proof, so a batch proven in one run spreads it over its
-transactions. With `--repeat 72` and these options, 72 copies of `avm_check_circuit_token.002` (a
-`mint_to_public` of 0.98 M steps) are 70.9 M steps in 21 segments, five of them main segments, and
-prove in 444 s, 6.2 s per transaction, with the same 40 GB of memory.
+transactions. With `--repeat 72` and these options, 72 copies of `avm_check_circuit_token.003` (a
+`transfer_in_public` of 0.63 M steps) are 45.5 M steps in 21 segments, three of them main segments,
+and prove in 286 s, 4.0 s per transaction, with the same 40 GB of memory. Hashing the Token bytecode
+(15 KB) with SHA-256 takes about 5 k steps and 236 precompile calls per transaction, and its three
+`Sha256f` segments 13 s of the proof. Its Poseidon2 commitment would take 1.77 M steps and 86 k
+multiplications per transaction: 36 such transfers prove in 651 s, 18.1 s per transaction.
 
 Aggregation is what made the first proofs slow: with it, the minimal fixture took 700 s, 415 s of it
 recursion, and 54 s of one-time setup that is cached afterwards. A prover process that stays alive
