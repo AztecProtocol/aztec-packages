@@ -63,9 +63,10 @@ with a non-zero code and no valid proof exists.
 
 **Precompiles.** As in SP1, field multiplication is the zkVM's 256-bit modular multiplication:
 `avm-sim-guest`'s `zisk` feature makes `Fr` multiply with ZisK's `ARITH256_MOD` precompile
-(`a * b + c mod m`, with `c = 0`), as the `sp1` feature does with SP1's `UINT256_MUL`
-(`avm-sim-crypto/build.rs` picks the one of the target). Both programs make the same number of
-calls on every input. All other cryptography is plain Rust in both.
+(`a * b + c mod m`), as the `sp1` feature does with SP1's `UINT256_MUL` (`avm-sim-crypto/build.rs`
+picks the one of the target). Poseidon2 also computes its linear layers with the precompile's
+addition, so ZisK makes more of these calls than SP1, which adds in software. All other
+cryptography is plain Rust in both.
 
 **DMA.** ZisK's compiler turns memory copies, fills and comparisons into DMA precompile operations
 (its target feature `zisk-dma`, on by default), and ziskos defines `memcpy`, `memmove`, `memset` and
