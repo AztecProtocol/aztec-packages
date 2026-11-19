@@ -86,9 +86,10 @@ pub struct Reduced {
     /// The kernel's output: the public inputs without the last [`HIDING_KERNEL_PUBLIC_INPUTS_SIZE`].
     pub public_inputs: Vec<Fr>,
     pub hiding_kernel_io: HidingKernelIo,
-    /// What is left to check with pairings: the pairs of the hiding kernel's public inputs, of the
-    /// merge and of the joint proof.
-    pub pairing_points: [PairingPoints; 3],
+    /// What is left to check with a pairing: the pairs of the hiding kernel's public inputs, of the
+    /// merge and of the joint proof, aggregated into one (bb's recursive Chonk verifier does the
+    /// same).
+    pub pairing_points: PairingPoints,
     pub triple_ipa: DeferredTripleIpa,
 }
 
@@ -145,7 +146,10 @@ pub fn reduce(vk: &HidingVk, proof: &[Fr], advisor: &dyn Advisor) -> Result<Redu
         vk_hash: vk.hash,
         public_inputs,
         hiding_kernel_io: io,
-        pairing_points: [io.pairing_points, merge.pairing_points, joint.pairing_points],
+        pairing_points: PairingPoints::aggregate_multiple(
+            &[io.pairing_points, merge.pairing_points, joint.pairing_points],
+            advisor,
+        ),
         triple_ipa: DeferredTripleIpa {
             claim: eccvm.triple_ipa_claim,
             proof: proof.ipa_proof.to_vec(),
@@ -153,7 +157,7 @@ pub fn reduce(vk: &HidingVk, proof: &[Fr], advisor: &dyn Advisor) -> Result<Redu
     })
 }
 
-/// [`reduce`], then the pairing checks.
+/// [`reduce`], then the pairing check.
 pub fn verify(
     vk: &HidingVk,
     proof: &[Fr],
@@ -161,11 +165,8 @@ pub fn verify(
     advisor: &dyn Advisor,
 ) -> Result<Reduced, VerifyError> {
     let reduced = reduce(vk, proof, advisor)?;
-    const STEPS: [&str; 3] = ["hiding kernel pairing points", "merge pairing", "joint pairing"];
-    for (points, step) in reduced.pairing_points.iter().zip(STEPS) {
-        if !points.check(pairing) {
-            return Err(VerifyError::Rejected(step));
-        }
+    if !reduced.pairing_points.check(pairing) {
+        return Err(VerifyError::Rejected("pairing"));
     }
     Ok(reduced)
 }

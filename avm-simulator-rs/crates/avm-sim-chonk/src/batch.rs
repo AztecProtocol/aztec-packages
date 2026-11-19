@@ -1,8 +1,8 @@
 //! Batches of proofs as the guest programs receive them, and the digest they commit.
 //!
 //! A batch is a list of `(VK, proof)` pairs, each as bb writes it (32 big-endian bytes per field).
-//! Each distinct VK is decoded and hashed once; the proofs are decoded and verified one at a time,
-//! so memory holds one proof's fields at a time.
+//! Each distinct VK is decoded and hashed once; the proofs are decoded and reduced one at a time,
+//! so memory holds one proof's fields at a time, and one pairing check covers them all.
 
 use alloc::vec::Vec;
 
@@ -10,11 +10,12 @@ use avm_sim_crypto::Fr;
 use avm_sim_crypto::advice::Advisor;
 use avm_sim_crypto::sha256;
 
-use crate::group::KzgPairingCheck;
+use crate::group::{KzgPairingCheck, PairingPoints};
 use crate::proof::fields_from_bytes;
-use crate::{HidingVk, Reduced, VerifyError, verify};
+use crate::{HidingVk, Reduced, VerifyError, reduce};
 
-/// Verifies every proof of the batch and returns its digest ([`digest`]).
+/// Verifies every proof of the batch and returns its digest ([`digest`]). The proofs' pairing
+/// points are aggregated into one pair, checked with one pairing check.
 pub fn verify_encoded(
     batch: &[(&[u8], &[u8])],
     pairing: &dyn KzgPairingCheck,
@@ -22,6 +23,7 @@ pub fn verify_encoded(
 ) -> Result<[u8; 32], VerifyError> {
     let mut vks: Vec<(&[u8], HidingVk)> = Vec::new();
     let mut digested = Vec::with_capacity(batch.len() * DIGESTED_BYTES);
+    let mut pairing_points = Vec::with_capacity(batch.len());
     for (vk_bytes, proof_bytes) in batch {
         let index = match vks.iter().position(|(bytes, _)| bytes == vk_bytes) {
             Some(index) => index,
@@ -31,8 +33,14 @@ pub fn verify_encoded(
             }
         };
         let proof = fields_from_bytes(proof_bytes)?;
-        let reduced = verify(&vks[index].1, &proof, pairing, advisor)?;
+        let reduced = reduce(&vks[index].1, &proof, advisor)?;
         append_digested(&reduced, &mut digested);
+        pairing_points.push(reduced.pairing_points);
+    }
+    if !pairing_points.is_empty()
+        && !PairingPoints::aggregate_multiple(&pairing_points, advisor).check(pairing)
+    {
+        return Err(VerifyError::Rejected("pairing"));
     }
     Ok(sha256(&digested))
 }

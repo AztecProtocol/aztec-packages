@@ -143,3 +143,33 @@ fn generated_vectors_verify() {
         eprintln!("ok {}", flow.display());
     }
 }
+
+#[test]
+fn a_batch_is_checked_with_one_aggregated_pairing() {
+    use avm_sim_chonk::group::PairingPoints;
+    let files = |flow: &str| {
+        let dir = testdata_dir().join("chonk").join(flow);
+        (read(&dir.join("vk")), read(&dir.join("proof")))
+    };
+    let (a, b) = (files(PRIVATE_ONLY), files(PUBLIC));
+    let batch = [
+        (a.0.as_slice(), a.1.as_slice()),
+        (b.0.as_slice(), b.1.as_slice()),
+        (a.0.as_slice(), a.1.as_slice()),
+    ];
+    let digest = avm_sim_chonk::batch::verify_encoded(&batch, &ArkworksPairing::new(), &InPlace);
+    assert!(digest.is_ok(), "{:?}", digest.err());
+
+    let pairs: Vec<PairingPoints> = [PRIVATE_ONLY, PUBLIC]
+        .iter()
+        .map(|flow| {
+            let (vk, proof) = load(&testdata_dir().join("chonk").join(flow));
+            avm_sim_chonk::reduce(&vk, &proof, &InPlace).expect("reduces").pairing_points
+        })
+        .collect();
+    let pairing = ArkworksPairing::new();
+    assert!(PairingPoints::aggregate_multiple(&pairs, &InPlace).check(&pairing));
+    let mut wrong = pairs.clone();
+    wrong[1].p1 = wrong[1].p1.neg();
+    assert!(!PairingPoints::aggregate_multiple(&wrong, &InPlace).check(&pairing));
+}
