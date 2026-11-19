@@ -61,11 +61,21 @@ struct GuestArgs {
 }
 
 #[derive(Args)]
+struct RepeatArgs {
+    /// Simulate the transaction this many times in one run of the guest, one after the other, as a
+    /// batch of as many transactions of its size would.
+    #[arg(long = "repeat", default_value_t = 1, value_parser = clap::value_parser!(u64).range(1..))]
+    times: u64,
+}
+
+#[derive(Args)]
 struct ExecuteArgs {
     #[command(flatten)]
     input: InputArgs,
     #[command(flatten)]
     guest: GuestArgs,
+    #[command(flatten)]
+    repeat: RepeatArgs,
 }
 
 #[derive(Args)]
@@ -85,6 +95,8 @@ struct ProveArgs {
     input: InputArgs,
     #[command(flatten)]
     guest: GuestArgs,
+    #[command(flatten)]
+    repeat: RepeatArgs,
     /// Aggregate the proofs of the execution's segments into one final proof
     /// (`cargo-zisk prove`), as SP1's compressed mode does. By default each segment is proven and
     /// verified on its own (`cargo-zisk-dev prove --no-aggregation`), as in SP1's core mode.
@@ -147,14 +159,16 @@ fn native_summary(bytes: &[u8]) -> Result<Vec<u8>> {
     Ok(avm_sim_guest::summarize_output(&output).to_vec())
 }
 
-/// Writes `bytes` as a ZisK input file of one frame: its length as 8 little-endian bytes, then the
-/// bytes, padded with zeros to a multiple of 8. ZisK maps the file after one word of its own, so
-/// the guest reads the bytes at an address aligned for words.
-fn write_zisk_input(path: &Path, bytes: &[u8]) -> Result<()> {
-    let mut file = Vec::with_capacity(bytes.len() + 16);
-    file.extend_from_slice(&(bytes.len() as u64).to_le_bytes());
-    file.extend_from_slice(bytes);
-    file.resize(file.len().next_multiple_of(8), 0);
+/// Writes a ZisK input file of `frames`, which the guest reads in order: each is its length as 8
+/// little-endian bytes, then its bytes, padded with zeros to a multiple of 8. ZisK maps the file
+/// after one word of its own, so the guest reads each frame at an address aligned for words.
+fn write_zisk_input(path: &Path, frames: &[&[u8]]) -> Result<()> {
+    let mut file = Vec::new();
+    for frame in frames {
+        file.extend_from_slice(&(frame.len() as u64).to_le_bytes());
+        file.extend_from_slice(frame);
+        file.resize(file.len().next_multiple_of(8), 0);
+    }
     std::fs::write(path, file).with_context(|| format!("cannot write {}", path.display()))
 }
 
@@ -240,6 +254,8 @@ fn run(command: &mut Command) -> Result<String> {
 /// One execution of the guest in ZisK's emulator, with the native run it is compared with.
 struct Execution {
     guest_input_bytes: usize,
+    /// How many times the guest simulated the transaction.
+    repetitions: u64,
     public_values_bytes: usize,
     /// The simulation result of the native run, for the instruction count and the gas used.
     native: TxSimulationResult,
@@ -257,19 +273,24 @@ fn ratio(numerator: u64, denominator: u64) -> f64 {
     if denominator == 0 { 0.0 } else { numerator as f64 / denominator as f64 }
 }
 
-/// Writes the ZisK input file of `input` in `work_dir`, and returns its path and the encoded input.
-fn prepare_input(input: &GuestInput<'_>, work_dir: &Path) -> Result<(PathBuf, Vec<u8>)> {
+/// Writes the ZisK input file of `input`, to be simulated `repetitions` times, in `work_dir`, and
+/// returns its path and the encoded input.
+fn prepare_input(
+    input: &GuestInput<'_>,
+    repetitions: u64,
+    work_dir: &Path,
+) -> Result<(PathBuf, Vec<u8>)> {
     let bytes = avm_sim_guest::encode_input(input)
         .map_err(|e| anyhow!("cannot encode the input: {e:?}"))?;
     std::fs::create_dir_all(work_dir)
         .with_context(|| format!("cannot create {}", work_dir.display()))?;
     let path = work_dir.join("input.bin");
-    write_zisk_input(&path, &bytes)?;
+    write_zisk_input(&path, &[&bytes, &repetitions.to_le_bytes()])?;
     Ok((path, bytes))
 }
 
-fn execute_input(input: &GuestInput<'_>, guest: &GuestArgs) -> Result<Execution> {
-    let (input_file, bytes) = prepare_input(input, &guest.work_dir)?;
+fn execute_input(input: &GuestInput<'_>, repetitions: u64, guest: &GuestArgs) -> Result<Execution> {
+    let (input_file, bytes) = prepare_input(input, repetitions, &guest.work_dir)?;
 
     let start = Instant::now();
     let summary = native_summary(&bytes)?;
@@ -307,6 +328,7 @@ fn execute_input(input: &GuestInput<'_>, guest: &GuestArgs) -> Result<Execution>
 
     Ok(Execution {
         guest_input_bytes: bytes.len(),
+        repetitions,
         public_values_bytes: summary.len(),
         native,
         native_ms,
@@ -341,11 +363,18 @@ fn print_execution(name: &Path, e: &Execution) {
         "native guest: {:.1} ms; ZisK emulation: {:.1} ms ({:.1} ms for the whole ziskemu process)",
         e.native_ms, e.emulate_ms, e.emulator_wall_ms
     );
-    println!("steps: {steps}");
+    if e.repetitions > 1 {
+        println!(
+            "the guest simulated the transaction {} times: the steps, calls, cost and emulation \
+             time below are for all of them, the native guest's time above for one",
+            e.repetitions
+        );
+    }
+    println!("steps: {steps} ({:.0} per transaction)", ratio(steps, e.repetitions));
     println!(
         "steps per AVM instruction: {:.1}; steps per L2 gas: {:.2}",
-        ratio(steps, e.native.instructions_executed),
-        ratio(steps, u64::from(e.l2_gas_used()))
+        ratio(steps, e.repetitions * e.native.instructions_executed),
+        ratio(steps, e.repetitions * u64::from(e.l2_gas_used()))
     );
     let precompiles: Vec<String> =
         e.report.precompiles.iter().map(|(name, n)| format!("{name} {n}")).collect();
@@ -403,7 +432,7 @@ fn corpus(args: &CorpusArgs) -> Result<bool> {
     let mut executions = Vec::new();
     for (i, path) in inputs.iter().enumerate() {
         let name = path.file_stem().and_then(|n| n.to_str()).unwrap_or("").to_string();
-        let outcome = load_avm_inputs(path).and_then(|input| execute_input(&input, &args.guest));
+        let outcome = load_avm_inputs(path).and_then(|input| execute_input(&input, 1, &args.guest));
         match outcome {
             Ok(e) => {
                 eprintln!(
@@ -458,7 +487,7 @@ fn corpus(args: &CorpusArgs) -> Result<bool> {
 
 fn execute(args: &ExecuteArgs) -> Result<bool> {
     let (path, input) = load_input(&args.input)?;
-    let execution = execute_input(&input, &args.guest)?;
+    let execution = execute_input(&input, args.repeat.times, &args.guest)?;
     print_execution(&path, &execution);
     Ok(execution.public_values_match)
 }
@@ -501,11 +530,12 @@ fn proving_seconds(lines: &[String]) -> Option<f64> {
 
 fn prove(args: &ProveArgs) -> Result<bool> {
     let (path, input) = load_input(&args.input)?;
-    let execution = execute_input(&input, &args.guest)?;
+    let execution = execute_input(&input, args.repeat.times, &args.guest)?;
     println!(
-        "input: {} ({} bytes as a guest input), {} steps",
+        "input: {} ({} bytes as a guest input), simulated {} times, {} steps",
         path.display(),
         execution.guest_input_bytes,
+        execution.repetitions,
         execution.report.steps
     );
     let input_file = args.guest.work_dir.join("input.bin");

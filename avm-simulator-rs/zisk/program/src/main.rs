@@ -1,9 +1,10 @@
 //! The AVM simulator's generic guest as a ZisK program. It reads an encoded `GuestInput`
-//! (`avm_sim_guest::encode_input`) as 64-bit words, simulates the transaction and commits a summary
-//! of the result (`avm_sim_guest::summarize_output`) as the public outputs. ZisK has at most 64
-//! public output words of 32 bits, so the whole encoded `GuestOutput` does not fit. A guest error
-//! panics, so the program exits with a non-zero code and no valid proof of it exists; a transaction
-//! revert is not an error, the revert code reports it.
+//! (`avm_sim_guest::encode_input`) as 64-bit words, then a repetition count, simulates the
+//! transaction that many times, as a batch of as many transactions of its size would, and commits
+//! a summary of the result (`avm_sim_guest::summarize_output`) as the public outputs. ZisK has at
+//! most 64 public output words of 32 bits, so the whole encoded `GuestOutput` does not fit. A guest
+//! error panics, so the program exits with a non-zero code and no valid proof of it exists; a
+//! transaction revert is not an error, the revert code reports it.
 //!
 //! Advised values (field inverses, see `avm_sim_guest::advice`) come from ZisK's free calls: the
 //! emulator computes them natively when the guest asks, and the simulator checks them.
@@ -59,9 +60,14 @@ fn as_words(bytes: &[u8]) -> &[u64] {
     unsafe { core::slice::from_raw_parts(bytes.as_ptr().cast(), bytes.len() / 8) }
 }
 
+/// The repetition count of the input's second frame: a little-endian `u64`.
+fn repetitions(bytes: &[u8]) -> u64 {
+    u64::from_le_bytes(bytes.try_into().expect("the repetition count is not 8 bytes"))
+}
+
 fn main() {
-    let input = ziskos::io::read_slice();
-    let input = check(avm_sim_guest::decode_input(as_words(input)));
-    let output = check(avm_sim_guest::simulate_with_advisor(&input, &FreeCalls));
-    ziskos::io::commit_slice(&avm_sim_guest::summarize_output(&output));
+    let input = as_words(ziskos::io::read_slice());
+    let times = repetitions(ziskos::io::read_slice());
+    let summary = check(avm_sim_guest::summarize_repeated(input, times, &FreeCalls));
+    ziskos::io::commit_slice(&summary);
 }

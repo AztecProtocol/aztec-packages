@@ -2,13 +2,31 @@
 
 use std::path::PathBuf;
 
-use avm_sim_tests::{CORPUS_DIR_VAR, check_guest_equivalence, corpus_inputs, minimal_tx_fixture};
+use avm_sim_guest::advice::InPlace;
+use avm_sim_guest::{
+    GuestError, GuestInput, codec, decode_input, encode_input, simulate, summarize_output,
+    summarize_repeated,
+};
+use avm_sim_tests::{
+    CORPUS_DIR_VAR, check_guest_equivalence, corpus_inputs, load_inputs, minimal_tx_fixture,
+};
 
 #[test]
 fn guest_matches_direct_simulation_on_the_fixture() {
     if let Err(differences) = check_guest_equivalence(&minimal_tx_fixture()) {
         panic!("{differences:#?}");
     }
+}
+
+#[test]
+fn a_repeated_simulation_summarizes_as_one() {
+    let inputs = load_inputs(&minimal_tx_fixture());
+    let guest_input = GuestInput::from_proving_inputs(inputs, None, false).unwrap();
+    let words = codec::from_bytes(&encode_input(&guest_input).unwrap()).unwrap();
+    let once = summarize_output(&simulate(&decode_input(&words).unwrap()).unwrap());
+
+    assert_eq!(summarize_repeated(&words, 3, &InPlace), Ok(once));
+    assert_eq!(summarize_repeated(&words, 0, &InPlace), Err(GuestError::InvalidInput));
 }
 
 #[test]

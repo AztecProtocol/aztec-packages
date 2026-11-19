@@ -51,9 +51,11 @@ The guest target is 64-bit RISC-V with atomics and the bit-manipulation extensio
 ## The guest
 
 `program/src/main.rs` reads the encoded `GuestInput` with `ziskos::io::read_slice`, which returns
-the input where ZisK maps it, aligned for words, so the words are used without a copy. It decodes
-the input, simulates the transaction (`decode_input`, `simulate_with_advisor`) and commits the
-88-byte summary of the output (`avm_sim_guest::summarize_output`) with `ziskos::io::commit_slice`.
+the input where ZisK maps it, aligned for words, so the words are used without a copy, then a
+repetition count, the input's second frame. It decodes the input and simulates the transaction that
+many times, one after the other (`avm_sim_guest::summarize_repeated`), as a batch of as many
+transactions of its size would, and commits the 88-byte summary of the output
+(`avm_sim_guest::summarize_output`) with `ziskos::io::commit_slice`.
 ZisK's public outputs are 64 words of 32 bits, so the whole encoded `GuestOutput` (about 157 KB)
 does not fit, and the program has no `full-output` mode. A guest error panics, so the program exits
 with a non-zero code and no valid proof exists.
@@ -92,7 +94,12 @@ ZisK gives the guest 512 MB of memory.
 scripts/zisk.sh execute --avm-inputs ../barretenberg/cpp/src/barretenberg/vm2/testing/minimal_tx.testdata.bin
 scripts/zisk.sh corpus corpus -o zisk.csv
 scripts/zisk.sh prove --avm-inputs corpus/avm_msm_scalar_modulus.002.bin --cpus 32 --max-memory-gb 50
+scripts/zisk.sh prove --avm-inputs corpus/avm_check_circuit_token.002.bin --repeat 72
 ```
+
+`--repeat n` (`execute` and `prove`) simulates the transaction n times in one run of the guest: a
+stand-in for a batch of n transactions of its size, such as a checkpoint. The steps and costs are
+then those of the whole batch.
 
 `execute` and `corpus` run the guest in ZisK's emulator twice: once with its statistics (`-X`),
 for the step count, the precompile calls and ZisK's cost estimate, and once without, for the time.
@@ -130,6 +137,11 @@ scripts/zisk.sh prove --no-dma --number-threads-witness 32 --minimal-memory --av
 
 Together they took 22% off MSM's proving time (155 → 120 s). `-v` makes ZisK log the time of every
 step and segment.
+
+The fixed cost is paid once per proof, so a batch proven in one run spreads it over its
+transactions. With `--repeat 72` and these options, 72 copies of `avm_check_circuit_token.002` (a
+`mint_to_public` of 0.98 M steps) are 70.9 M steps in 21 segments, five of them main segments, and
+prove in 444 s, 6.2 s per transaction, with the same 40 GB of memory.
 
 Aggregation is what made the first proofs slow: with it, the minimal fixture took 700 s, 415 s of it
 recursion, and 54 s of one-time setup that is cached afterwards. A prover process that stays alive

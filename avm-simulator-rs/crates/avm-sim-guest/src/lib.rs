@@ -287,6 +287,34 @@ pub fn summarize_output(output: &GuestOutput) -> [u8; SUMMARY_BYTES] {
     summary
 }
 
+/// Decodes the words of an [`encode_input`]d input and simulates its transaction `times` times, one
+/// after the other, as a batch of `times` transactions of this size would, and returns the summary
+/// of the output ([`summarize_output`]).
+///
+/// # Errors
+///
+/// [`GuestError::InvalidInput`] if `times` is zero, or the error of a decoding or a simulation.
+///
+/// # Panics
+///
+/// If two simulations give different outputs, which they cannot unless the simulation depends on
+/// something other than its input.
+pub fn summarize_repeated(
+    words: &[u64],
+    times: u64,
+    advisor: &dyn Advisor,
+) -> Result<[u8; SUMMARY_BYTES], GuestError> {
+    let mut summary = None;
+    for _ in 0..times {
+        let next = summarize_output(&simulate_with_advisor(&decode_input(words)?, advisor)?);
+        if let Some(first) = summary {
+            assert!(first == next, "a repeated simulation gave a different output");
+        }
+        summary = Some(next);
+    }
+    summary.ok_or(GuestError::InvalidInput)
+}
+
 /// Runs the guest program on an encoded [`GuestInput`]: [`decode_input`], [`simulate`], then
 /// [`encode_output`].
 pub fn run(input: &[u8]) -> Result<Vec<u8>, GuestError> {
