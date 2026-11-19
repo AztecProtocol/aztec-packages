@@ -10,6 +10,7 @@ extern crate alloc;
 #[cfg(feature = "trace")]
 extern crate std;
 
+pub mod batch;
 pub mod claim;
 pub mod codec;
 pub mod eccvm;

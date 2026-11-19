@@ -13,6 +13,9 @@ ark-ec = { workspace = true, optional = true }
 ark-ff = { workspace = true, optional = true }
 
 [features]
+# The zkVMs' field multiplication precompiles (see avm-sim-crypto).
+sp1 = ["avm-sim-crypto/sp1"]
+zisk = ["avm-sim-crypto/zisk"]
 # The KZG pairing check on arkworks, for the host (tests and the CLI). The guests bring their own.
 host = ["dep:ark-bn254", "dep:ark-ec", "dep:ark-ff"]
 # Counts the verifier's operations (native only): see `stats`.

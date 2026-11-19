@@ -11,7 +11,7 @@ use avm_sim_crypto::msm::msm;
 use avm_sim_crypto::{Fq, Fr, G1, Point};
 
 use crate::codec::{FromChallenge, Transcriptable};
-use crate::field::{FieldLike, fq_hex, fr_hex};
+use crate::field::{FieldLike, fq_hex, fr_hex, hex_limbs};
 
 pub trait GroupLike: Copy + Debug + PartialEq + Transcriptable {
     type Scalar: FieldLike;
@@ -106,8 +106,26 @@ impl PairingPoints {
     }
 }
 
-/// `e(p0, [1]₂) · e(p1, [x]₂) == 1`, for the reference string's fixed G2 points, which the
-/// implementer holds.
+/// The reference string's `[1]₂` (BN254's G2 generator), as `x.c0, x.c1, y.c0, y.c1`, each the
+/// canonical integer in little-endian 64-bit limbs.
+pub const G2_ONE: [[u64; 4]; 4] = [
+    hex_limbs("0x1800deef121f1e76426a00665e5c4479674322d4f75edadd46debd5cd992f6ed"),
+    hex_limbs("0x198e9393920d483a7260bfb731fb5d25f1aa493335a9e71297e485b7aef312c2"),
+    hex_limbs("0x12c85ea5db8c6deb4aab71808dcb408fe3d1e7690c43d37b4ce6cc0166fa7daa"),
+    hex_limbs("0x090689d0585ff075ec9e99ad690c3395bc4b313370b38ef355acdadcd122975b"),
+];
+
+/// The reference string's `[x]₂`, as [`G2_ONE`]: bb's `bn254_g2.dat`, whose 128 bytes are the four
+/// coordinates in this order, big-endian.
+pub const G2_X: [[u64; 4]; 4] = [
+    hex_limbs("0x0118c4d5b837bcc2bc89b5b398b5974e9f5944073b32078b7e231fec938883b0"),
+    hex_limbs("0x260e01b251f6f1c7e7ff4e580791dee8ea51d87a358e038b4efe30fac09383c1"),
+    hex_limbs("0x22febda3c0c0632a56475b4214e5615e11e6dd3f96e6cea2854a87d4dacc5e55"),
+    hex_limbs("0x04fc6369f7110fe3d25156c1bb9a72859cf2a04641f99ba4ee413c80da6a5fe4"),
+];
+
+/// `e(p0, [1]₂) · e(p1, [x]₂) == 1`, for the reference string's fixed G2 points ([`G2_ONE`] and
+/// [`G2_X`]), which the implementer holds.
 pub trait KzgPairingCheck {
     fn check(&self, p0: &G1, p1: &G1) -> bool;
 }
