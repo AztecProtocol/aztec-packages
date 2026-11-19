@@ -94,7 +94,7 @@ ZisK gives the guest 512 MB of memory.
 scripts/zisk.sh execute --avm-inputs ../barretenberg/cpp/src/barretenberg/vm2/testing/minimal_tx.testdata.bin
 scripts/zisk.sh corpus corpus -o zisk.csv
 scripts/zisk.sh prove --avm-inputs corpus/avm_msm_scalar_modulus.002.bin --cpus 32 --max-memory-gb 50
-scripts/zisk.sh prove --avm-inputs corpus/avm_check_circuit_token.002.bin --repeat 72
+scripts/zisk.sh prove --avm-inputs corpus/avm_check_circuit_token.002.bin --repeat 72 --cpu-quota 32
 ```
 
 `--repeat n` (`execute` and `prove`) simulates the transaction n times in one run of the guest: a
@@ -111,7 +111,9 @@ the ELF to ZisK's ROM (about 0.25 s).
 `prove` proves every segment of the execution with ZisK's CPU prover and verifies the proofs
 (`cargo-zisk-dev prove --no-aggregation -y`), the counterpart of SP1's core mode. `--aggregate`
 also aggregates them into one final proof (`cargo-zisk prove -y`), closer to SP1's compressed mode,
-at about three times the cost. See `scripts/zisk.sh` for the CPU and memory limits.
+at about three times the cost. See `scripts/zisk.sh` for the CPU and memory limits: the prover is
+pinned to a CPU list by default, and `--cpu-quota n` instead lets it run on any CPU with at most n
+CPUs' worth of time.
 
 ## Proving
 

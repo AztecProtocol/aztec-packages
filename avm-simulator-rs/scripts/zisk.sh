@@ -7,12 +7,14 @@
 #   zisk.sh corpus <dir> [-o results.csv] [--bump] [--no-dma]
 #   zisk.sh prove (--avm-inputs <file> | --guest-input <file>) [--repeat <n>] [--aggregate] [--bump]
 #                 [--no-dma] [--minimal-memory] [--max-witness-stored <bytes>]
-#                 [--number-threads-witness <n>] [-v...] [--cpus 32|64 | --cpu-list <list>]
-#                 [--max-memory-gb <n>]
+#                 [--number-threads-witness <n>] [-v...]
+#                 [--cpus 32|64 | --cpu-list <list> | --cpu-quota <n>] [--max-memory-gb <n>]
+#
+# Every command takes the CPU options, which apply to builds too.
 #
 # The guest (zisk/program) builds with ZisK's toolchain through `cargo-zisk build`; the host tool
 # (zisk/script, crate avm-sim-zisk) is a member of the main workspace and drives ZisK's
-# command-line tools: ziskemu executes, cargo-zisk proves. Builds run on the CPUs of the CPU list
+# command-line tools: ziskemu executes, cargo-zisk proves. Builds run on the CPUs of the CPU options
 # (see prove), and the guest is rebuilt only when one of its sources is newer than its ELF.
 #
 # --bump builds the guest with ziskos's bump allocator, which never frees, instead of ZisK's
@@ -31,7 +33,9 @@
 # systemd user scope whose memory limit (MemoryMax, --max-memory-gb GB, 10^9 bytes, default 50) the
 # kernel enforces on every process of the prover, under `taskset`: --cpus 32 (the default) is
 # 0-15,96-111 (16 cores with both threads, NUMA node 0), --cpus 64 is 0-31,96-127, --cpu-list any
-# other set. RAYON_NUM_THREADS and OMP_NUM_THREADS are set to the number of CPUs. It prints the load
+# other set. --cpu-quota n instead lets the prover and the builds run on any CPU, with at most n
+# CPUs' worth of time (the scope's CPUQuota, which the kernel enforces). RAYON_NUM_THREADS and
+# OMP_NUM_THREADS are set to the number of CPUs. It prints the load
 # average before the run, the wall time and largest resident process, and the scope's peak memory:
 # anonymous memory (the prover's own) sampled every second, and the kernel's peak, which also counts
 # the page cache of the proving key. --minimal-memory and --max-witness-stored are ZisK's options to
@@ -69,6 +73,8 @@ shift
 bump=0
 no_dma=0
 cpu_list=0-15,96-111
+cpu_quota=
+cpu_options=0
 max_memory_gb=50
 args=()
 while [ $# -gt 0 ]; do
@@ -84,10 +90,21 @@ while [ $# -gt 0 ]; do
           exit 1
           ;;
       esac
+      cpu_options=$((cpu_options + 1))
       shift
       ;;
     --cpu-list)
       cpu_list=${2:?--cpu-list needs a CPU list}
+      cpu_options=$((cpu_options + 1))
+      shift
+      ;;
+    --cpu-quota)
+      cpu_quota=${2:-}
+      if ! [[ $cpu_quota =~ ^[1-9][0-9]*$ ]]; then
+        echo "--cpu-quota takes a number of CPUs" >&2
+        exit 1
+      fi
+      cpu_options=$((cpu_options + 1))
       shift
       ;;
     --max-memory-gb)
@@ -98,6 +115,10 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+if [ "$cpu_options" -gt 1 ]; then
+  echo "give one of --cpus, --cpu-list and --cpu-quota" >&2
+  exit 1
+fi
 
 variant=default
 if [ "$bump" -eq 1 ] && [ "$no_dma" -eq 1 ]; then
@@ -124,16 +145,32 @@ function cpu_count {
   echo "$n"
 }
 
+if [ -n "$cpu_quota" ]; then
+  threads=$cpu_quota
+else
+  threads=$(cpu_count "$cpu_list")
+fi
+
+# Runs a command on the CPUs of the CPU options: under `taskset` for a CPU list, or in a systemd
+# user scope whose CPU quota the kernel enforces, on any CPU.
+function on_cpus {
+  if [ -n "$cpu_quota" ]; then
+    systemd-run --user --scope --quiet -p CPUQuota="${cpu_quota}00%" "$@"
+  else
+    taskset -c "$cpu_list" "$@"
+  fi
+}
+
 # Whether a source of the guest is newer than its ELF, or there is no ELF.
 function guest_stale {
   [ ! -f "$elf" ] || [ -n "$(find "$root/crates" "$zisk_dir/program/src" \
     "$zisk_dir/program/Cargo.toml" "$zisk_dir/program/Cargo.lock" -newer "$elf" -print -quit)" ]
 }
 
-# Builds the host tool, and the guest if it is stale, on the CPUs of the CPU list. cargo-zisk build
-# passes cargo a linker script at a new temporary path each time, so cargo rebuilds the whole guest
-# (about 3 minutes) on every call. All variants build to the same path, so the ELF is copied to a
-# name of its variant.
+# Builds the host tool, and the guest if it is stale, on the CPUs of the CPU options. cargo-zisk
+# build passes cargo a linker script at a new temporary path each time, so cargo rebuilds the whole
+# guest (about 3 minutes) on every call. All variants build to the same path, so the ELF is copied
+# to a name of its variant.
 function build {
   local features=() rustflags=
   [ "$bump" -eq 0 ] || features=(--no-default-features)
@@ -143,15 +180,14 @@ function build {
     features+=(--features no-dma)
     rustflags="-C target-feature=-zisk-dma"
   fi
-  export CARGO_BUILD_JOBS
-  CARGO_BUILD_JOBS=$(cpu_count "$cpu_list")
+  export CARGO_BUILD_JOBS=$threads
   if guest_stale; then
     (cd "$zisk_dir/program" &&
-      CARGO_TARGET_RISCV64IMA_ZISK_ZKVM_ELF_RUSTFLAGS=$rustflags \
-        taskset -c "$cpu_list" cargo-zisk build --release "${features[@]}")
+      export CARGO_TARGET_RISCV64IMA_ZISK_ZKVM_ELF_RUSTFLAGS=$rustflags &&
+      on_cpus cargo-zisk build --release "${features[@]}")
     cp "$zisk_dir/program/target/elf/riscv64ima-zisk-zkvm-elf/release/avm-sim-zisk-program" "$elf"
   fi
-  (cd "$root" && taskset -c "$cpu_list" cargo build --release --locked -p avm-sim-zisk)
+  (cd "$root" && on_cpus cargo build --release --locked -p avm-sim-zisk)
 }
 
 # Prints "name version" for each package of a cargo tree, run with the extra arguments given.
@@ -201,15 +237,23 @@ case "$cmd" in
     ;;
   prove)
     build
-    threads=$(cpu_count "$cpu_list")
-    echo "CPU list: $cpu_list ($threads threads)"
+    # The CPU list the prover is pinned to, none with a CPU quota.
+    pin=$cpu_list
+    scope_cpu=()
+    if [ -n "$cpu_quota" ]; then
+      pin=
+      scope_cpu=(-p CPUQuota="${cpu_quota}00%")
+      echo "CPUs: any, with a quota of $cpu_quota CPUs ($threads threads)"
+    else
+      echo "CPU list: $cpu_list ($threads threads)"
+    fi
     echo "load average before the run: $(cut -d' ' -f1-3 /proc/loadavg)"
     echo "memory limit: $max_memory_gb GB"
     peak_file=$(mktemp)
     status=0
     RAYON_NUM_THREADS=$threads OMP_NUM_THREADS=$threads PEAK_FILE=$peak_file \
       systemd-run --user --scope --quiet -p MemoryMax=$((max_memory_gb * 1000000000)) \
-      -p MemorySwapMax=0 \
+      -p MemorySwapMax=0 "${scope_cpu[@]}" \
       bash -c '
         cg=/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)
         (
@@ -221,14 +265,21 @@ case "$cmd" in
         ) &
         sampler=$!
         status=0
+        if [ -n "$0" ]; then set -- taskset -c "$0" "$@"; fi
         /usr/bin/time -f "wall %e s, largest resident process %M KB, user %U s, system %S s" \
-          taskset -c "$0" "$@" || status=$?
+          "$@" || status=$?
         kill "$sampler"
         echo "scope peak memory: $(($(cat "$PEAK_FILE") / 1000000)) MB anonymous," \
           "$(($(cat "$cg/memory.peak") / 1000000)) MB with the page cache;" \
           "OOM kills $(awk "/^oom_kill / { print \$2 }" "$cg/memory.events")"
+        if [ -r "$cg/cpu.stat" ]; then
+          echo "scope CPU time:" \
+            "$(awk "/^usage_usec / { printf \"%.0f\", \$2 / 1e6 }" "$cg/cpu.stat") s used," \
+            "throttled by the quota for $(awk "/^throttled_usec / { printf \"%.0f\", \$2 / 1e6 }" \
+              "$cg/cpu.stat") s"
+        fi
         exit "$status"
-      ' "$cpu_list" "$tool" prove --elf "$elf" --work-dir "$work_dir" "${args[@]}" \
+      ' "$pin" "$tool" prove --elf "$elf" --work-dir "$work_dir" "${args[@]}" \
       || status=$?
     rm -f "$peak_file"
     exit "$status"
