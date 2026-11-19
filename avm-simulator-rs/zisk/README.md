@@ -94,7 +94,10 @@ DB for each class, hashes its bytecode and decodes its instructions once per bat
 each transaction's DB answers after the earlier ones, with the same bytecodes
 (`GuestInput::from_proving_inputs_in_batch`), so a later transaction's input leaves out the classes
 already retrieved. The limit on the distinct classes a transaction retrieves still applies to each
-transaction, and every transaction gives the result it gives alone.
+transaction, and every transaction gives the result it gives alone. Only the first transaction,
+whose output the summary covers, builds its public inputs: a batch's public inputs are still to be
+designed, and building one transaction's takes about 100 k steps, most of them to zero its
+4,096-field public log array.
 
 **Allocator.** By default the program uses ZisK's dlmalloc heap, which frees, as SP1's default heap
 does. `--bump` builds it with ziskos's bump allocator, which never frees, as SP1's `--bump` does.
@@ -157,12 +160,19 @@ Together they took 22% off MSM's proving time (155 → 120 s). `-v` makes ZisK l
 step and segment.
 
 The fixed cost is paid once per proof, so a batch proven in one run spreads it over its
-transactions. With `--repeat 72` and these options, 72 copies of `avm_check_circuit_token.003` (a
-`transfer_in_public` of 0.63 M steps) are 45.5 M steps in 21 segments, three of them main segments,
-and prove in 286 s, 4.0 s per transaction, with the same 40 GB of memory. Hashing the Token bytecode
-(15 KB) with SHA-256 takes about 5 k steps and 236 precompile calls per transaction, and its three
-`Sha256f` segments 13 s of the proof. Its Poseidon2 commitment would take 1.77 M steps and 86 k
-multiplications per transaction: 36 such transfers prove in 651 s, 18.1 s per transaction.
+transactions. With these options, the whole corpus, 64 transactions, is 109 M steps in 32 segments,
+seven of them main segments, and proves in 546 s, 8.5 s per transaction, with the same 40 GB of
+memory. Times vary with the host's load: the same 32 segments once took 640 s. Before the
+transactions shared bytecodes, the corpus was 134 M steps in 40 segments and proved in 571 s.
+
+72 copies of `avm_check_circuit_token.003` (`--repeat 72`; a `transfer_in_public` of 0.63 M steps
+alone) are 22.5 M steps, 0.31 M per transaction: the batch retrieves, hashes and decodes the Token
+bytecode (15 KB) once, and only the first transaction builds its public inputs. Before both, they
+were 45.5 M steps in 21 segments, three of them main segments, and proved in 286 s, 4.0 s per
+transaction; hashing the bytecode with SHA-256 took about 5 k steps and 236 precompile calls per
+transaction, and its three `Sha256f` segments 13 s of the proof. A Poseidon2 commitment of the
+bytecode would take 1.77 M steps and 86 k multiplications per retrieval: 36 transfers that each
+retrieve and commit to it prove in 651 s, 18.1 s per transaction.
 
 Aggregation is what made the first proofs slow: with it, the minimal fixture took 700 s, 415 s of it
 recursion, and 54 s of one-time setup that is cached afterwards. A prover process that stays alive
