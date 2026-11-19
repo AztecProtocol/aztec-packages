@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds and runs the AVM simulator guest in ZisK (see zisk/README.md).
 #
-#   zisk.sh build [--bump] [--no-dma] [--no-lto]
+#   zisk.sh build [--bump] [--no-dma] [--thin-lto]
 #   zisk.sh check
 #   zisk.sh execute (--avm-inputs <file|dir>... | --guest-input <file>) [--repeat <n>] [--bump]
 #                   [--no-dma]
@@ -15,7 +15,7 @@
 #   zisk.sh build|execute|prove|profile --program chonk ... --chonk <dir>... [--repeat <n>]
 #   zisk.sh build|execute|prove|profile --program honk ... --honk <dir>... [--repeat <n>]
 #
-# Every command takes the CPU options, which apply to builds too, and --no-lto.
+# Every command takes the CPU options, which apply to builds too, and --thin-lto.
 #
 # --program chonk builds and runs the Chonk verifier's program (zisk/program/src/bin/chonk.rs)
 # instead of the AVM simulator's, on the Chonk proofs of --chonk: directories with a `proof` and a
@@ -38,10 +38,12 @@
 # bytecodes they retrieve, and commits the summary of the first. --repeat n makes the batch n copies
 # of them.
 #
-# --no-lto builds the guest without link-time optimization (cargo's lto = "off" instead of the
-# program's "fat"), to an ELF of its own: the fat LTO pass runs on one thread, so the build takes
-# about 40% less time, for about 15% more steps (the honk program). It suits measuring a change;
-# reported numbers come from the default build.
+# --thin-lto builds the guest with thin link-time optimization and 16 codegen units per crate
+# (cargo's lto = "thin" and codegen-units = 16, instead of the program's "fat" and 1), to an ELF of
+# its own: code generation and the LTO pass then run on many threads, and thin LTO still inlines
+# across them. For the honk program it builds in 36 s instead of 4 minutes and takes about 2% more
+# steps, which suits measuring a change; reported numbers come from the default build. (Without
+# LTO, the steps double with 16 codegen units and grow 15% with one.)
 #
 # check runs cargo fmt on the guest, checks that it resolves the same versions as the main
 # workspace for every package of avm-sim-guest's dependency tree, and executes the committed
@@ -97,7 +99,7 @@ shift
 
 bump=0
 no_dma=0
-no_lto=0
+thin_lto=0
 program=avm
 cpu_list=0-15,96-111
 cpu_quota=
@@ -108,7 +110,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --bump) bump=1 ;;
     --no-dma) no_dma=1 ;;
-    --no-lto) no_lto=1 ;;
+    --thin-lto) thin_lto=1 ;;
     --program)
       program=${2:-}
       case "$program" in
@@ -167,7 +169,7 @@ elif [ "$bump" -eq 1 ]; then
 elif [ "$no_dma" -eq 1 ]; then
   variant=no-dma
 fi
-[ "$no_lto" -eq 0 ] || variant=$variant-no-lto
+[ "$thin_lto" -eq 0 ] || variant=$variant-thin-lto
 if [ "$program" != avm ]; then
   bin=$program
   work_dir=$root/target/zisk-work/$program-$variant
@@ -233,7 +235,9 @@ function build_guest {
     (cd "$zisk_dir/program" &&
       export CARGO_TARGET_RISCV64IMA_ZISK_ZKVM_ELF_RUSTFLAGS=$rustflags &&
       if [ -n "$debug" ]; then export CARGO_PROFILE_RELEASE_DEBUG=$debug; fi &&
-      if [ "$no_lto" -eq 1 ]; then export CARGO_PROFILE_RELEASE_LTO=off; fi &&
+      if [ "$thin_lto" -eq 1 ]; then
+        export CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
+      fi &&
       on_cpus cargo-zisk build --release --bin "$bin" "${features[@]}")
     cp "$zisk_dir/program/target/elf/riscv64ima-zisk-zkvm-elf/release/$bin" "$out"
   fi
