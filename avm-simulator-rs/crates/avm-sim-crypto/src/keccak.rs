@@ -92,10 +92,12 @@ fn keccakf1600_software(state: &mut [u64; 25]) {
 const RATE: usize = 136;
 
 /// Keccak-256 as Ethereum defines it (Keccak's original padding, not SHA-3's), fed incrementally.
+/// The input is XORed into the state's lanes as it comes, eight bytes at a time where it can be, so
+/// a long input costs about one lane operation per eight bytes besides the permutations.
 #[derive(Clone)]
 pub struct Keccak256 {
     state: [u64; 25],
-    block: [u8; RATE],
+    /// Bytes of the current block absorbed so far.
     filled: usize,
 }
 
@@ -107,26 +109,33 @@ impl Default for Keccak256 {
 
 impl Keccak256 {
     pub fn new() -> Keccak256 {
-        Keccak256 { state: [0; 25], block: [0; RATE], filled: 0 }
+        Keccak256 { state: [0; 25], filled: 0 }
     }
 
     pub fn update(&mut self, mut data: &[u8]) {
-        while !data.is_empty() {
-            let n = data.len().min(RATE - self.filled);
-            self.block[self.filled..self.filled + n].copy_from_slice(&data[..n]);
-            self.filled += n;
-            data = &data[n..];
+        while self.filled % 8 != 0 {
+            let Some((byte, rest)) = data.split_first() else { return };
+            self.absorb_byte(*byte);
+            data = rest;
+        }
+        let (lanes, rest) = data.as_chunks::<8>();
+        for lane in lanes {
+            self.state[self.filled / 8] ^= u64::from_le_bytes(*lane);
+            self.filled += 8;
             if self.filled == RATE {
-                self.absorb_block();
+                keccakf1600(&mut self.state);
+                self.filled = 0;
             }
+        }
+        for byte in rest {
+            self.absorb_byte(*byte);
         }
     }
 
     pub fn finalize(mut self) -> [u8; 32] {
-        self.block[self.filled..].fill(0);
-        self.block[self.filled] ^= 0x01;
-        self.block[RATE - 1] ^= 0x80;
-        self.absorb_block();
+        self.state[self.filled / 8] ^= 0x01 << (8 * (self.filled % 8));
+        self.state[RATE / 8 - 1] ^= 0x80 << 56;
+        keccakf1600(&mut self.state);
         let mut out = [0u8; 32];
         let (words, _) = out.as_chunks_mut::<8>();
         for (word, lane) in words.iter_mut().zip(&self.state) {
@@ -135,13 +144,13 @@ impl Keccak256 {
         out
     }
 
-    fn absorb_block(&mut self) {
-        let (words, _) = self.block.as_chunks::<8>();
-        for (lane, word) in self.state.iter_mut().zip(words) {
-            *lane ^= u64::from_le_bytes(*word);
+    fn absorb_byte(&mut self, byte: u8) {
+        self.state[self.filled / 8] ^= u64::from(byte) << (8 * (self.filled % 8));
+        self.filled += 1;
+        if self.filled == RATE {
+            keccakf1600(&mut self.state);
+            self.filled = 0;
         }
-        keccakf1600(&mut self.state);
-        self.filled = 0;
     }
 }
 
