@@ -1,0 +1,459 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Facundo <facundo@aztec-labs.com>
+Date: Fri, 20 Nov 2026 18:27:18 +0000
+Subject: [PATCH] feat: the tx effect category hash is SHA-256; block headers
+ hold a zero sponge blob hash
+
+A tx effect category hashes to sha256ToField(be4(DOM_SEP__TX_EFFECT_CATEGORY_HASH) || be32(f_0) || ... || be32(f_n-1)),
+and to zero when it is empty. The categories hash, the leaf and the tree's nodes stay Poseidon2.
+
+The block header's spongeBlobHash is zero wherever a header is built or rebuilt: the light checkpoint builder (the
+sequencer and the validators' re-execution), the prover orchestrator and the archiver. The light checkpoint builder no
+longer keeps a blob sponge; it still rejects a checkpoint whose blocks do not fit in its blobs.
+
+TxEffect.computeTxEffectCategoryHashes returns the seven category hashes.
+
+diff --git a/yarn-project/archiver/src/l1/data_retrieval.test.ts b/yarn-project/archiver/src/l1/data_retrieval.test.ts
+index 1d82813c06b8a3aed7886acfb905b04266e0853f..65a7827483f899726945b69a1af492ae8a7fe9c0 100644
+--- a/yarn-project/archiver/src/l1/data_retrieval.test.ts
++++ b/yarn-project/archiver/src/l1/data_retrieval.test.ts
+@@ -96,6 +96,7 @@ describe('data_retrieval', () => {
+           await computeTxEffectsTreeData([body1, body2, body3][i].txEffects),
+         );
+         expect(block.header.txEffectsTreeRoot).not.toEqual(Fr.ZERO);
++        expect(block.header.spongeBlobHash).toEqual(Fr.ZERO);
+       }
+ 
+       // Also verify blocks are distinct from each other
+diff --git a/yarn-project/archiver/src/l1/data_retrieval.ts b/yarn-project/archiver/src/l1/data_retrieval.ts
+index e2cfc0d6ae3518f16f03bac12adeac20eb371d36..56de62a387d97b89fe1138222b81ab4da0fea7f2 100644
+--- a/yarn-project/archiver/src/l1/data_retrieval.ts
++++ b/yarn-project/archiver/src/l1/data_retrieval.ts
+@@ -4,9 +4,7 @@ import type { BlobClientInterface } from '@aztec-labs/blob-client/client';
+ import {
+   BlobDeserializationError,
+   type CheckpointBlobData,
+-  SpongeBlob,
+   decodeCheckpointBlobDataFromBlobs,
+-  encodeBlockBlobData,
+ } from '@aztec-labs/blob-lib';
+ import {
+   type CheckpointProposedLog,
+@@ -92,7 +90,6 @@ export async function retrievedToPublishedCheckpoint({
+     .slice(1)
+     .concat([archiveRoot]);
+ 
+-  const spongeBlob = SpongeBlob.init();
+   const l2Blocks: L2Block[] = [];
+   for (let i = 0; i < blocksBlobData.length; i++) {
+     const blockBlobData = blocksBlobData[i];
+@@ -137,16 +134,10 @@ export async function retrievedToPublishedCheckpoint({
+     const body = Body.fromTxBlobData(blockBlobData.txs);
+     const txEffectsTreeRoot = await body.computeTxEffectsTreeRoot();
+ 
+-    const blobFields = encodeBlockBlobData(blockBlobData);
+-    await spongeBlob.absorb(blobFields);
+-
+-    const clonedSpongeBlob = spongeBlob.clone();
+-    const spongeBlobHash = await clonedSpongeBlob.squeeze();
+-
+     const header = BlockHeader.from({
+       lastArchive: new AppendOnlyTreeSnapshot(lastArchiveRoot, TreeLeafIndex(l2BlockNumber)),
+       state,
+-      spongeBlobHash,
++      spongeBlobHash: Fr.ZERO,
+       txEffectsTreeRoot,
+       globalVariables,
+       totalFees: body.txEffects.reduce((accum, txEffect) => accum.add(txEffect.transactionFee), Fr.ZERO),
+diff --git a/yarn-project/blob-lib/src/hash.ts b/yarn-project/blob-lib/src/hash.ts
+index 9ea55dd12f09da2deb9d84ae6f07125bd7f80a4f..c3ec5ddb53770850bfb36a8a5798421eda6430fc 100644
+--- a/yarn-project/blob-lib/src/hash.ts
++++ b/yarn-project/blob-lib/src/hash.ts
+@@ -31,14 +31,12 @@ export function computeBlobsHash(evmVersionedBlobHashes: Buffer[]): Fr {
+ /**
+  * Computes a non-standard Poseidon2 hash over the provided fields.
+  *
+- * This function is used to compute:
+- * - `blobFieldsHash` of a checkpoint:
+- *   Verified in the circuit against all fields absorbed into the blob sponge over the entire checkpoint.
+- *   The exact number of fields is encoded in the checkpoint end marker (the last field).
+- *   This hash is used when generating the challenge `z` for all blobs in the checkpoint.
+- * - `spongeBlobHash` of a block:
+- *   Computed from the block's tx effects, its end-state, and the blob fields of all prior blocks in the same checkpoint.
+- *   This hash is included in the block header.
++ * This function is used to compute `blobFieldsHash` of a checkpoint:
++ * Verified in the circuit against all fields absorbed into the blob sponge over the entire checkpoint.
++ * The exact number of fields is encoded in the checkpoint end marker (the last field).
++ * This hash is used when generating the challenge `z` for all blobs in the checkpoint.
++ *
++ * It is not the block header's `spongeBlobHash`, which is unused and always zero.
+  */
+ export async function computeBlobFieldsHash(fields: Fr[]): Promise<Fr> {
+   const sponge = SpongeBlob.init();
+diff --git a/yarn-project/prover-client/src/light/lightweight_checkpoint_builder.test.ts b/yarn-project/prover-client/src/light/lightweight_checkpoint_builder.test.ts
+index 80339bd69c60ab73042ca1ba34bdc2bc16cdb01e..1c82a05bd4abb302568420c689567e2f79778a27 100644
+--- a/yarn-project/prover-client/src/light/lightweight_checkpoint_builder.test.ts
++++ b/yarn-project/prover-client/src/light/lightweight_checkpoint_builder.test.ts
+@@ -117,6 +117,7 @@ describe('LightweightCheckpointBuilder', () => {
+       expect(block.header.globalVariables.blockNumber).toEqual(blockNumber);
+       // A block with no txs has an empty tx effects tree.
+       expect(block.header.txEffectsTreeRoot).toEqual(Fr.ZERO);
++      expect(block.header.spongeBlobHash).toEqual(Fr.ZERO);
+ 
+       // Complete checkpoint
+       const checkpoint = await checkpointBuilder.completeCheckpoint();
+@@ -209,6 +210,7 @@ describe('LightweightCheckpointBuilder', () => {
+       expect(block.body.txEffects.length).toBe(3);
+       expect(block.header.txEffectsTreeRoot).toEqual(await block.body.computeTxEffectsTreeRoot());
+       expect(block.header.txEffectsTreeRoot).not.toEqual(Fr.ZERO);
++      expect(block.header.spongeBlobHash).toEqual(Fr.ZERO);
+ 
+       // Complete checkpoint
+       const checkpoint = await checkpointBuilder.completeCheckpoint();
+diff --git a/yarn-project/prover-client/src/light/lightweight_checkpoint_builder.ts b/yarn-project/prover-client/src/light/lightweight_checkpoint_builder.ts
+index 169c5c80aaff9bd866b1b10749563cdeb0192548..1e0bd713b747cce8218a8dcb5119a810574f9b8f 100644
+--- a/yarn-project/prover-client/src/light/lightweight_checkpoint_builder.ts
++++ b/yarn-project/prover-client/src/light/lightweight_checkpoint_builder.ts
+@@ -1,9 +1,5 @@
+-import {
+-  SpongeBlob,
+-  computeBlobsHashFromBlobs,
+-  encodeCheckpointEndMarker,
+-  getBlobsPerL1Block,
+-} from '@aztec-labs/blob-lib';
++import { computeBlobsHashFromBlobs, encodeCheckpointEndMarker, getBlobsPerL1Block } from '@aztec-labs/blob-lib';
++import { BLOBS_PER_CHECKPOINT, FIELDS_PER_BLOB } from '@aztec-labs/constants';
+ import { type CheckpointNumber, IndexWithinCheckpoint } from '@aztec-labs/foundation/branded-types';
+ import { Fr } from '@aztec-labs/foundation/curves/bn254';
+ import { type Logger, type LoggerBindings, createLogger } from '@aztec-labs/foundation/log';
+@@ -42,7 +38,6 @@ export class LightweightCheckpointBuilder {
+   private readonly logger: Logger;
+ 
+   private lastArchives: AppendOnlyTreeSnapshot[] = [];
+-  private spongeBlob: SpongeBlob;
+   private blocks: L2Block[] = [];
+   private blobFields: Fr[] = [];
+   /**
+@@ -64,7 +59,6 @@ export class LightweightCheckpointBuilder {
+       ...bindings,
+       instanceId: `checkpoint-${checkpointNumber}`,
+     });
+-    this.spongeBlob = SpongeBlob.init();
+     this.inboxRollingHash = inboxRollingHash;
+     this.logger.debug('Starting new checkpoint', { constants, inboxRollingHash, feeAssetPriceModifier });
+   }
+@@ -154,9 +148,7 @@ export class LightweightCheckpointBuilder {
+ 
+       builder.lastArchives.push(block.archive);
+ 
+-      const blockBlobFields = block.toBlobFields();
+-      await builder.spongeBlob.absorb(blockBlobFields);
+-      builder.blobFields.push(...blockBlobFields);
++      builder.blobFields.push(...block.toBlobFields());
+ 
+       builder.blocks.push(block);
+     }
+@@ -255,10 +247,17 @@ export class LightweightCheckpointBuilder {
+     }
+ 
+     const [msBuildHeaderAndBody, { header, body, blockBlobFields }] = await elapsed(() =>
+-      buildHeaderAndBodyFromTxs(txs, lastArchive, endState, globalVariables, this.spongeBlob),
++      buildHeaderAndBodyFromTxs(txs, lastArchive, endState, globalVariables),
+     );
+     timings.buildHeaderAndBody = msBuildHeaderAndBody;
+ 
++    if (this.blobFields.length + blockBlobFields.length > BLOBS_PER_CHECKPOINT * FIELDS_PER_BLOB) {
++      throw new Error(
++        `Block ${globalVariables.blockNumber} does not fit in the checkpoint's blobs: ` +
++          `${this.blobFields.length + blockBlobFields.length} fields, max ${BLOBS_PER_CHECKPOINT * FIELDS_PER_BLOB}`,
++      );
++    }
++
+     header.state.validate();
+ 
+     await this.db.updateArchive(header);
+@@ -280,8 +279,6 @@ export class LightweightCheckpointBuilder {
+     // Extend the rolling hash now that the block is fully built.
+     this.inboxRollingHash = accumulateInboxRollingHash(this.inboxRollingHash, l1ToL2Messages);
+ 
+-    const [msSpongeAbsorb] = await elapsed(() => this.spongeBlob.absorb(blockBlobFields));
+-    timings.spongeAbsorb = msSpongeAbsorb;
+     this.blobFields.push(...blockBlobFields);
+ 
+     this.logger.debug(`Built block ${header.getBlockNumber()}`, {
+@@ -361,7 +358,6 @@ export class LightweightCheckpointBuilder {
+       this.logger.getBindings(),
+     );
+     clone.lastArchives = [...this.lastArchives];
+-    clone.spongeBlob = this.spongeBlob.clone();
+     clone.blocks = [...this.blocks];
+     clone.blobFields = [...this.blobFields];
+     return clone;
+diff --git a/yarn-project/prover-client/src/orchestrator/block-building-helpers.ts b/yarn-project/prover-client/src/orchestrator/block-building-helpers.ts
+index 8688f6cc72b264ed31e8b0c1fdca08a7f837797e..190d356c776471afb7d4f66e4b198aaa669670d5 100644
+--- a/yarn-project/prover-client/src/orchestrator/block-building-helpers.ts
++++ b/yarn-project/prover-client/src/orchestrator/block-building-helpers.ts
+@@ -292,12 +292,10 @@ export const buildHeaderFromCircuitOutputs = runInSpan(
+       gasFees: constants.gasFees,
+     });
+ 
+-    const spongeBlobHash = await blockRootRollupOutput.endSpongeBlob.clone().squeeze();
+-
+     return new BlockHeader(
+       blockRootRollupOutput.previousArchive,
+       blockRootRollupOutput.endState,
+-      spongeBlobHash,
++      Fr.ZERO,
+       txEffectsTreeRoot,
+       globalVariables,
+       blockRootRollupOutput.accumulatedFees,
+@@ -315,7 +313,6 @@ export const buildHeaderAndBodyFromTxs = runInSpan(
+     lastArchive: AppendOnlyTreeSnapshot,
+     endState: StateReference,
+     globalVariables: GlobalVariables,
+-    startSpongeBlob: SpongeBlob,
+   ) => {
+     span.setAttribute(Attributes.BLOCK_NUMBER, globalVariables.blockNumber);
+ 
+@@ -349,14 +346,10 @@ export const buildHeaderAndBodyFromTxs = runInSpan(
+       txs: body.toTxBlobData(),
+     });
+ 
+-    const endSpongeBlob = startSpongeBlob.clone();
+-    await endSpongeBlob.absorb(blockBlobFields);
+-    const spongeBlobHash = await endSpongeBlob.squeeze();
+-
+     const header = BlockHeader.from({
+       lastArchive,
+       state: endState,
+-      spongeBlobHash,
++      spongeBlobHash: Fr.ZERO,
+       txEffectsTreeRoot: await body.computeTxEffectsTreeRoot(),
+       globalVariables,
+       totalFees,
+diff --git a/yarn-project/prover-client/src/orchestrator/block-proving-state.test.ts b/yarn-project/prover-client/src/orchestrator/block-proving-state.test.ts
+index 1e5a7d679becceec68246836e1253df21b5f0d14..1e320f52ad2c5155289d11facfdd1e181c05573b 100644
+--- a/yarn-project/prover-client/src/orchestrator/block-proving-state.test.ts
++++ b/yarn-project/prover-client/src/orchestrator/block-proving-state.test.ts
+@@ -33,6 +33,15 @@ describe('BlockProvingState.buildHeaderFromProvingOutputs', () => {
+     expect(header.txEffectsTreeRoot).toEqual(Fr.ZERO);
+   });
+ 
++  it('uses zero for the sponge blob hash', async () => {
++    const state = makeState(1);
++    state.setBaseRollupProof(0, makeTxProof(new Fr(123)));
++
++    const header = await state.buildHeaderFromProvingOutputs();
++
++    expect(header.spongeBlobHash).toEqual(Fr.ZERO);
++  });
++
+   it('uses the single base proof root without requiring local transaction effects', async () => {
+     const state = makeState(1);
+     state.setBaseRollupProof(0, makeTxProof(new Fr(123)));
+diff --git a/yarn-project/prover-client/src/orchestrator/block-proving-state.ts b/yarn-project/prover-client/src/orchestrator/block-proving-state.ts
+index 93065ba6af95d93b2e15d87b6d19af8e88c20765..5565222099c02d7cb63ad99987af21361173ec1c 100644
+--- a/yarn-project/prover-client/src/orchestrator/block-proving-state.ts
++++ b/yarn-project/prover-client/src/orchestrator/block-proving-state.ts
+@@ -192,17 +192,11 @@ export class BlockProvingState {
+     if (!this.endState) {
+       throw new Error('Call `setEndState` first.');
+     }
+-    if (!this.endSpongeBlob) {
+-      throw new Error('Call `setEndSpongeBlob` first.');
+-    }
+-
+-    const endSpongeBlob = this.endSpongeBlob.clone();
+-    const endSpongeBlobHash = await endSpongeBlob.squeeze();
+ 
+     this.builtBlockHeader = new BlockHeader(
+       this.lastArchiveTreeSnapshot,
+       this.endState,
+-      endSpongeBlobHash,
++      Fr.ZERO,
+       await this.#computeTxEffectsTreeRoot(),
+       this.#getGlobalVariables(),
+       this.#getTotalFees(),
+diff --git a/yarn-project/stdlib/src/tx/block_header.ts b/yarn-project/stdlib/src/tx/block_header.ts
+index 0ac9282e0fdf11141ea902516faf3c38ded1e54c..2f2d0a9518133237e85a9efa715f526ccca515ee 100644
+--- a/yarn-project/stdlib/src/tx/block_header.ts
++++ b/yarn-project/stdlib/src/tx/block_header.ts
+@@ -31,10 +31,7 @@ export class BlockHeader {
+     public readonly lastArchive: AppendOnlyTreeSnapshot,
+     /** State reference. */
+     public readonly state: StateReference,
+-    /**
+-     * Hash of the sponge blob after the tx effects of this block has been applied.
+-     * May contain tx effects from the previous blocks in the same checkpoint.
+-     */
++    /** Unused: always zero. The field stays so that the header's layout does not change. */
+     public readonly spongeBlobHash: Fr,
+     /** Root of this block's tx effects tree, with one leaf per tx. Zero for an empty block. */
+     public readonly txEffectsTreeRoot: Fr,
+diff --git a/yarn-project/stdlib/src/tx/tx_effect.test.ts b/yarn-project/stdlib/src/tx/tx_effect.test.ts
+index 47e3f3471e4407e9b8d7401718254428f6827094..e63802f6cef77340b9302170a5599a7e41ead952 100644
+--- a/yarn-project/stdlib/src/tx/tx_effect.test.ts
++++ b/yarn-project/stdlib/src/tx/tx_effect.test.ts
+@@ -13,8 +13,10 @@ import {
+ } from '@aztec-labs/constants';
+ import { times } from '@aztec-labs/foundation/collection';
+ import { poseidon2HashWithSeparator } from '@aztec-labs/foundation/crypto/poseidon';
++import { sha256ToField } from '@aztec-labs/foundation/crypto/sha256';
+ import { Fr } from '@aztec-labs/foundation/curves/bn254';
+ import { jsonStringify } from '@aztec-labs/foundation/json-rpc';
++import { numToUInt32BE } from '@aztec-labs/foundation/serialize';
+ import { updateInlineFndTestData } from '@aztec-labs/foundation/testing/files';
+ 
+ import { PublicDataWrite } from '../avm/public_data_write.js';
+@@ -72,7 +74,7 @@ function maximumFixture(): TxEffect {
+ }
+ 
+ const categoryHash = (blobFields: Fr[]) =>
+-  poseidon2HashWithSeparator(blobFields, DomainSeparator.TX_EFFECT_CATEGORY_HASH);
++  sha256ToField([numToUInt32BE(DomainSeparator.TX_EFFECT_CATEGORY_HASH), ...blobFields]);
+ 
+ describe('TxEffect', () => {
+   it('converts to and from buffer', async () => {
+@@ -155,13 +157,13 @@ describe('TxEffect', () => {
+         [
+           encodeTxStartMarker(txEffect.getTxStartMarker()),
+           new Fr(42), // transactionFee
+-          await categoryHash([new Fr(11), new Fr(12)]),
+-          await categoryHash([new Fr(21)]),
+-          await categoryHash([new Fr(31)]),
+-          await categoryHash([new Fr(41), new Fr(42)]),
+-          await categoryHash([new Fr(3), new Fr(101), new Fr(102), new Fr(103)]),
+-          await categoryHash([new Fr(2), new Fr(PUBLIC_LOG_ADDRESS), new Fr(201), new Fr(202)]),
+-          await categoryHash([new Fr(CONTRACT_CLASS_LOG_ADDRESS), await txEffect.contractClassLogs[0].hash()]),
++          categoryHash([new Fr(11), new Fr(12)]),
++          categoryHash([new Fr(21)]),
++          categoryHash([new Fr(31)]),
++          categoryHash([new Fr(41), new Fr(42)]),
++          categoryHash([new Fr(3), new Fr(101), new Fr(102), new Fr(103)]),
++          categoryHash([new Fr(2), new Fr(PUBLIC_LOG_ADDRESS), new Fr(201), new Fr(202)]),
++          categoryHash([new Fr(CONTRACT_CLASS_LOG_ADDRESS), await txEffect.contractClassLogs[0].hash()]),
+         ],
+         DomainSeparator.TX_EFFECT_CATEGORIES_HASH,
+       );
+@@ -169,6 +171,21 @@ describe('TxEffect', () => {
+       expect(await txEffect.computeTxEffectCategoriesHash()).toEqual(expectedCategoriesHash);
+     });
+ 
++    it('hashes the seven categories of a tx, zero for each empty one', async () => {
++      const txEffect = smallFixture();
++
++      expect(await txEffect.computeTxEffectCategoryHashes()).toEqual([
++        categoryHash([new Fr(11), new Fr(12)]),
++        categoryHash([new Fr(21)]),
++        categoryHash([new Fr(31)]),
++        categoryHash([new Fr(41), new Fr(42)]),
++        categoryHash([new Fr(3), new Fr(101), new Fr(102), new Fr(103)]),
++        categoryHash([new Fr(2), new Fr(PUBLIC_LOG_ADDRESS), new Fr(201), new Fr(202)]),
++        categoryHash([new Fr(CONTRACT_CLASS_LOG_ADDRESS), await txEffect.contractClassLogs[0].hash()]),
++      ]);
++      expect(await TxEffect.empty().computeTxEffectCategoryHashes()).toEqual(Array(7).fill(Fr.ZERO));
++    });
++
+     it('hashes empty categories to zero', async () => {
+       const txEffect = TxEffect.empty();
+ 
+@@ -194,7 +211,7 @@ describe('TxEffect', () => {
+     it('computes the leaf of the fixture', async () => {
+       const leaf = await smallFixture().computeTxEffectsTreeLeaf();
+       expect(leaf.toString()).toMatchInlineSnapshot(
+-        `"0x2071a53043c57e3ee54b311db07125d0c7f1f8f8d724ccd09fd4c60d544b94a9"`,
++        `"0x06dfd15b72f9f1dbd75f4a1810b03bbd15d9bc1acde19dc6f8958abdcd51ca2a"`,
+       );
+ 
+       // Run with AZTEC_GENERATE_TEST_DATA=1 to update noir test data
+@@ -216,10 +233,10 @@ describe('TxEffect', () => {
+         `"0x036639112ad40a8f951bfcc348b9906cee3f554dd05d0903c6e32a42d3f15d5a"`,
+       );
+       expect(maximumLeaf.toString()).toMatchInlineSnapshot(
+-        `"0x111a42d2604d54f6ce69dc09b4504c614934c0cc54ba4d56bdfb0de1038c0d69"`,
++        `"0x02ea1cd063a8fdd7fc09978120b7a92240157f0859a1330474ffaaf11c5c8d00"`,
+       );
+       expect(threeTxRoot.toString()).toMatchInlineSnapshot(
+-        `"0x1547394bf07e26c401e12f495d318a492cf6ce80b014939236fb4c92f5e21c0f"`,
++        `"0x1157b4f3f4634af7faa833d453d84688b28b276c2e91d0ad9407d236a518769b"`,
+       );
+ 
+       updateInlineFndTestData(
+diff --git a/yarn-project/stdlib/src/tx/tx_effect.ts b/yarn-project/stdlib/src/tx/tx_effect.ts
+index 5210059da2cdedd8c7f7ebdf4b3b909878bb114f..3288dbe6dd6e754728051bc5827b59edffbd701f 100644
+--- a/yarn-project/stdlib/src/tx/tx_effect.ts
++++ b/yarn-project/stdlib/src/tx/tx_effect.ts
+@@ -21,10 +21,16 @@ import { type FieldsOf, makeTuple, makeTupleAsync } from '@aztec-labs/foundation
+ import { times } from '@aztec-labs/foundation/collection';
+ import { poseidon2HashWithSeparator } from '@aztec-labs/foundation/crypto/poseidon';
+ import { randomInt } from '@aztec-labs/foundation/crypto/random';
++import { sha256ToField } from '@aztec-labs/foundation/crypto/sha256';
+ import { Fr } from '@aztec-labs/foundation/curves/bn254';
+ import { inspect } from '@aztec-labs/foundation/inspect';
+ import { type ZodFor, schemas } from '@aztec-labs/foundation/schemas';
+-import { BufferReader, serializeArrayOfBufferableToVector, serializeToBuffer } from '@aztec-labs/foundation/serialize';
++import {
++  BufferReader,
++  numToUInt32BE,
++  serializeArrayOfBufferableToVector,
++  serializeToBuffer,
++} from '@aztec-labs/foundation/serialize';
+ import { bufferToHex, hexToBuffer } from '@aztec-labs/foundation/string';
+ import { z } from 'zod';
+ 
+@@ -299,16 +305,27 @@ export class TxEffect {
+    * Must match `compute_tx_effect_categories_hash` in noir-protocol-circuits/crates/types/src/blob_data/tx_effect.nr.
+    */
+   async computeTxEffectCategoriesHash(): Promise<Fr> {
+-    const txBlobData = this.toTxBlobData();
++    return poseidon2HashWithSeparator(
++      [
++        encodeTxStartMarker(this.getTxStartMarker()),
++        this.transactionFee,
++        ...(await this.computeTxEffectCategoryHashes()),
++      ],
++      DomainSeparator.TX_EFFECT_CATEGORIES_HASH,
++    );
++  }
++
++  /**
++   * The hashes of this tx's seven effect categories, in their order within the categories hash: note hashes,
++   * nullifiers, L2-to-L1 messages, public data writes, private logs, public logs and contract class logs. A category
++   * without items hashes to zero.
++   */
++  async computeTxEffectCategoryHashes(): Promise<Fr[]> {
+     const contractClassLogHashFields = (
+       await Promise.all(this.contractClassLogs.map(async log => [log.contractAddress.toField(), await log.hash()]))
+     ).flat();
+-    const categoryHashes = await Promise.all(
+-      getTxEffectCategoryHashPreimages(txBlobData, contractClassLogHashFields).map(computeTxEffectCategoryHash),
+-    );
+-    return poseidon2HashWithSeparator(
+-      [encodeTxStartMarker(txBlobData.txStartMarker), this.transactionFee, ...categoryHashes],
+-      DomainSeparator.TX_EFFECT_CATEGORIES_HASH,
++    return getTxEffectCategoryHashPreimages(this.toTxBlobData(), contractClassLogHashFields).map(
++      computeTxEffectCategoryHash,
+     );
+   }
+ 
+@@ -440,13 +457,16 @@ function getTxEffectCategoryHashPreimages(txBlobData: TxBlobData, contractClassL
+ }
+ 
+ /**
+- * Hashes all fields of one tx-effect category over that category's commitment preimage.
++ * Hashes all fields of one tx-effect category over that category's commitment preimage: the SHA-256 of the 4-byte
++ * big-endian domain separator followed by each field as 32 big-endian bytes, truncated to a field.
+  *
+  * An empty category hashes to 0 rather than to a hash of nothing. This is unambiguous because every category count is
+  * bound by the tx start marker, which is hashed alongside the category hashes.
++ *
++ * Must match `compute_tx_effect_category_hash` in noir-protocol-circuits/crates/types/src/blob_data/tx_effect.nr.
+  */
+-function computeTxEffectCategoryHash(blobFields: Fr[]): Promise<Fr> {
++function computeTxEffectCategoryHash(blobFields: Fr[]): Fr {
+   return blobFields.length === 0
+-    ? Promise.resolve(Fr.ZERO)
+-    : poseidon2HashWithSeparator(blobFields, DomainSeparator.TX_EFFECT_CATEGORY_HASH);
++    ? Fr.ZERO
++    : sha256ToField([numToUInt32BE(DomainSeparator.TX_EFFECT_CATEGORY_HASH), ...blobFields]);
+ }
