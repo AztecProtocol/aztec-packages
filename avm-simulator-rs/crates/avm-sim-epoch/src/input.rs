@@ -65,12 +65,14 @@ impl BlsPoint {
     }
 }
 
-/// The output fields the program does not compute. It passes them through.
+/// Where the epoch starts: output fields the program does not compute, and L1 checks against what
+/// it stored for the checkpoint before the epoch.
 #[derive(Clone, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
 pub struct Hints {
     /// The archive the epoch starts from. The previous block's header must be its last leaf.
     pub previous_archive_root: Fr,
-    /// The inbox's rolling hash at the end of the checkpoint before the epoch.
+    /// The inbox's rolling hash at the end of the checkpoint before the epoch, which the epoch's
+    /// L1-to-L2 messages extend.
     pub previous_inbox_rolling_hash: Fr,
 }
 

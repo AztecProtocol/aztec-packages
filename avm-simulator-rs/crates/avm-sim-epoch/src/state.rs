@@ -4,9 +4,9 @@
 //! 1. **Start.** The previous block's header must be the last leaf of the archive whose root is
 //!    `previous_archive_root`; its state reference is where the four trees start.
 //! 2. **Each block** appends its L1-to-L2 messages, which extend the inbox rolling hash from the
-//!    one before the epoch, then runs its transactions, each after its anchor check: the anchor
+//!    one before the epoch, then runs its transactions, each after its anchor check (the anchor
 //!    block's header hash, which the tx base computed, must be the archive's leaf at the anchor's
-//!    number, an earlier block.
+//!    number, an earlier block) and its validity checks in the block (`check_validity`).
 //!    - A private-only transaction inserts its nullifiers (none may exist) and appends its note
 //!      hashes, both padded to the per-transaction maximum, and pays its fee from its fee payer's
 //!      balance, which must cover it.
@@ -16,7 +16,9 @@
 //!
 //! Each checkpoint's blob data is made as its transactions run ([`crate::blob_data`]): each
 //! transaction's effects, from its kernel output and, for a public one, its simulation, then each
-//! block's end fields, chained block by block ([`crate::blobs::DataChain`]).
+//! block's end fields, chained block by block ([`crate::blobs::DataChain`]). Its out hash is made
+//! from the same effects' L2-to-L1 message hashes ([`crate::out_hash`]), and its inbox rolling hash
+//! from the same L1-to-L2 messages the tree takes.
 //!
 //! The trees check every read against the roots they start from; their witness, and each public
 //! transaction's simulation, come from an [`Env`].

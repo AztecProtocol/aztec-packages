@@ -8,10 +8,10 @@
 //! | 2 × 32 | `tx_base_vk_hashes`: private, public | computed from the VKs the proofs verify against |
 //! | 2 × 32 | `previous_archive_root`, `new_archive_root` | input, bound to the start state; computed |
 //! | 32 | the number of checkpoints, `n` | computed |
-//! | n × 32 | `checkpoint_header_hashes` | computed; the inbox and out hashes in them are hints |
+//! | n × 32 | `checkpoint_header_hashes` | computed |
 //! | 2n × 32 | `fees`: coinbase and amount per checkpoint | computed |
-//! | 32 | `out_hash` | the last checkpoint header's |
-//! | 2 × 32 | `previous_inbox_rolling_hash`, `end_inbox_rolling_hash` | hint; the last checkpoint header's |
+//! | 32 | `out_hash` | computed: the last checkpoint header's |
+//! | 2 × 32 | `previous_inbox_rolling_hash`, `end_inbox_rolling_hash` | input; computed: the last checkpoint header's |
 //! | 2 × 48 | `D`, `E`: the blobs' opening, compressed G1 points | computed |
 //!
 //! The digest is the Keccak-256 of the encoding, which a Solidity contract can rebuild from the
@@ -23,6 +23,18 @@
 //! only if every checkpoint's blobs hold the transactions' effects as the program encodes them.
 //! The blobs are those L1 saw through each checkpoint header hash, whose `blobs_hash` the program
 //! computes from the commitments it opens.
+//!
+//! **The messages reach the output through the checkpoint header hashes.** Each header's out hash
+//! is the root of the tree of the L2-to-L1 messages of the epoch's checkpoints up to it, from the
+//! message hashes the blobs hold; its inbox rolling hash is the chain of the L1-to-L2 messages its
+//! blocks append to the message tree, whose root each block header holds.
+//!
+//! **What L1 must check**, since the program cannot:
+//! - the proven range starts at the first checkpoint of its L1 epoch: the program builds the out
+//!   hash's tree from empty, so `out_hash` is the epoch's only from its first checkpoint on;
+//! - `previous_inbox_rolling_hash` is the inbox rolling hash L1 stored for the checkpoint before
+//!   the range, as `previous_archive_root` is the archive it stored. The program starts the chain
+//!   from it.
 
 use alloc::vec::Vec;
 
@@ -53,15 +65,25 @@ pub const FIELDS: &[(&str, &str)] = &[
     ),
     (
         "checkpoint_header_hashes",
-        "computed: from the blocks' headers, the blobs' commitments (blobs_hash) and two hints \
-         (the inbox rolling hash, the epoch out hash)",
+        "computed: from the blocks' headers, the blobs' commitments (blobs_hash), the epoch out \
+         hash and the inbox rolling hash",
     ),
     ("fees", "computed: each checkpoint's coinbase and the sum of its blocks' fees"),
-    ("out_hash", "the last checkpoint header's epoch out hash, a hint bound to L1 by its hash"),
-    ("previous_inbox_rolling_hash", "hint"),
+    (
+        "out_hash",
+        "computed: the last checkpoint header's epoch out hash, the root of the tree of the \
+         L2-to-L1 messages of the epoch's transactions, from an empty tree (L1 checks that the \
+         range starts its epoch)",
+    ),
+    (
+        "previous_inbox_rolling_hash",
+        "input: where the inbox rolling hash starts (L1 checks it against the checkpoint before \
+         the range)",
+    ),
     (
         "end_inbox_rolling_hash",
-        "the last checkpoint header's inbox rolling hash, a hint bound to L1 by its hash",
+        "computed: the last checkpoint header's inbox rolling hash, the chain of the L1-to-L2 \
+         messages the epoch appends to the message tree",
     ),
     (
         "D, E",

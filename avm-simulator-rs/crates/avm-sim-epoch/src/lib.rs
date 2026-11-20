@@ -13,24 +13,34 @@
 //!    note hashes, nullifiers and L2-to-L1 messages; and its global variables, prover id and
 //!    protocol contracts to the block's and the epoch's;
 //! 5. runs the state transition ([`state`]): from the previous block's header, bound to the
-//!    archive the epoch starts from, it checks every transaction's anchor block, applies every
-//!    transaction's tree changes (simulating the public ones on the trees, with every contract
-//!    instance and class the contract DB gives checked: each instance derives its address and has
-//!    the class its updates give, each class's id derives from its published payload), checking
-//!    every read against the trees' start roots, builds and hashes each block's header and appends it to the
-//!    archive, and builds each checkpoint's blob data from its transactions' effects, each contract
-//!    class log's fields checked against the log's hash in its kernel;
+//!    archive the epoch starts from, it
+//!    - appends each block's L1-to-L2 messages to their tree and chains them into the inbox
+//!      rolling hash ([`inbox`]), from the one before the epoch;
+//!    - checks every transaction's anchor block, and its validity in its block as the tx base
+//!      does: its expiration timestamp, its L2 gas limit, and zeros after each private log's
+//!      length;
+//!    - applies every transaction's tree changes, simulating the public ones on the trees, with
+//!      every contract instance and class the contract DB gives checked: each instance derives its
+//!      address and has the class its updates give, each class's id derives from its published
+//!      payload. Every read is checked against the trees' start roots;
+//!    - builds and hashes each block's header and appends it to the archive;
+//!    - builds each checkpoint's blob data from its transactions' effects, each contract class
+//!      log's fields checked against the log's hash in its kernel, and its out hash from the
+//!      L2-to-L1 message hashes the effects hold ([`out_hash`]);
 //! 6. opens each checkpoint's blobs ([`blobs`]): from its blob data and the hinted commitments and
 //!    KZG proof, it folds the checkpoint into the two points `D` and `E` that L1's point-evaluation
 //!    precompile checks, and computes the checkpoint header's `blobs_hash` from the commitments;
-//! 7. builds each checkpoint's header ([`checkpoint`]) and the output, and returns its Keccak-256
-//!    digest ([`output`]).
+//! 7. builds each checkpoint's header ([`checkpoint`]), whose epoch out hash is the root of the
+//!    epoch's tree of the checkpoints' out hashes up to it, and the output, and returns its
+//!    Keccak-256 digest ([`output`]). The checkpoint headers hold no hint.
 //!
-//! **What it does not do yet.** It checks neither the L1-to-L2 messages against the inbox, nor the
-//! transactions' validity against their blocks (expiration, gas limits); it computes no tx effects
-//! tree, out hash, inbox rolling hash or blob sponge: the block headers' `sponge_blob_hash` and
-//! `tx_effects_tree_root`, and the checkpoint headers' inbox and out hashes, are hints. The IPA
-//! claims of the tx base proofs are not checked.
+//! **What it does not do yet.** It computes neither the tx effects tree nor the blob sponge: the
+//! block headers' `sponge_blob_hash` and `tx_effects_tree_root` are hints. The IPA claims of the
+//! tx base proofs are not checked.
+//!
+//! **What it assumes**, and L1 must check (see [`output`]): the epoch starts at the first
+//! checkpoint of an L1 epoch, since the out hash's tree starts empty, and its
+//! `previous_inbox_rolling_hash` is the one L1 stored for the checkpoint before it.
 #![no_std]
 
 extern crate alloc;
