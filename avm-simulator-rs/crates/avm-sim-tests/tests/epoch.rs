@@ -20,18 +20,23 @@ use std::path::{Path, PathBuf};
 
 use avm_sim_chonk::host::ArkworksPairing;
 use avm_sim_core::constants::EMPTY_EPOCH_OUT_HASH;
+use avm_sim_core::hashing::{contract_class_log_hash, contract_class_log_payload_digest};
 use avm_sim_core::trees::TreeError;
-use avm_sim_core::types::{AvmProvingInputs, L2ToL1Message, MerkleTreeId, ScopedL2ToL1Message, Tx};
+use avm_sim_core::types::{
+    AvmProvingInputs, L2ToL1Message, MerkleTreeId, PublicDataWrite, PublicLog, ScopedL2ToL1Message,
+    Tx,
+};
 use avm_sim_core::{BatchCache, SimulationError};
 use avm_sim_crypto::advice::InPlace;
 use avm_sim_crypto::bls12_381::G1;
 use avm_sim_crypto::{Fr, poseidon2};
+use avm_sim_epoch::blob_data::{BLOCK_END_FIELDS, ClassLog, TxEffect};
 use avm_sim_epoch::blobs::{MAX_BLOB_FIELDS, versioned_hash};
 use avm_sim_epoch::input::BlsPoint;
 use avm_sim_epoch::input::{EpochInput, Frame, FrameReader, Header};
 use avm_sim_epoch::kernel::{Half, Kernel, TxKind};
 use avm_sim_epoch::out_hash::{EpochTree, block_out_hash, checkpoint_out_hash, tx_out_hash};
-use avm_sim_epoch::{EpochError, Outcome};
+use avm_sim_epoch::{EpochError, Outcome, tx_effects};
 use avm_sim_guest::{GuestError, GuestInput, codec};
 use avm_sim_tests::{check_parity, load_inputs, public_tx_fixtures, testdata_dir};
 
@@ -1015,4 +1020,189 @@ fn a_changed_l2_to_l1_message_in_a_kernel_breaks_its_proof() {
     }
     assert!(changed, "a private-only transaction sends a message");
     assert!(matches!(run(&frames), Err(EpochError::Proof(_))));
+}
+
+/// A transaction's effects, decoded from its blob fields.
+#[derive(Clone)]
+struct Effects {
+    reverted: bool,
+    tx_hash: Fr,
+    fee: Fr,
+    note_hashes: Vec<Fr>,
+    nullifiers: Vec<Fr>,
+    messages: Vec<Fr>,
+    writes: Vec<PublicDataWrite>,
+    private_logs: Vec<Vec<Fr>>,
+    public_logs: Vec<PublicLog>,
+    class_log: Option<(Fr, Vec<Fr>)>,
+}
+
+/// `count` bits of `f` from bit `from`.
+fn bits(f: &Fr, from: u32, count: u32) -> usize {
+    let limbs = f.to_canonical_limbs();
+    (from..from + count)
+        .rev()
+        .fold(0, |v, at| (v << 1) | ((limbs[(at / 64) as usize] >> (at % 64)) & 1) as usize)
+}
+
+impl Effects {
+    /// The effects of the transaction whose blob fields start `fields`, and its number of fields.
+    fn decode(fields: &[Fr]) -> (Effects, usize) {
+        let marker = &fields[0];
+        let mut at = 3;
+        let mut take = |n: usize| {
+            at += n;
+            fields[at - n..at].to_vec()
+        };
+        let note_hashes = take(bits(marker, 168, 16));
+        let nullifiers = take(bits(marker, 152, 16));
+        let messages = take(bits(marker, 136, 16));
+        let writes = take(2 * bits(marker, 120, 16))
+            .chunks(2)
+            .map(|w| PublicDataWrite { leaf_slot: w[0], value: w[1] })
+            .collect();
+        let private_logs = (0..bits(marker, 104, 16))
+            .map(|_| {
+                let length = take(1)[0].to_canonical_limbs()[0] as usize;
+                take(length)
+            })
+            .collect();
+        let mut public_logs = Vec::new();
+        let mut left = bits(marker, 56, 32);
+        while left > 0 {
+            let head = take(2);
+            let length = head[0].to_canonical_limbs()[0] as usize;
+            public_logs.push(PublicLog { fields: take(length), contract_address: head[1] });
+            left -= 2 + length;
+        }
+        let class_log_length = bits(marker, 40, 16);
+        let class_log = (class_log_length > 0).then(|| (take(1)[0], take(class_log_length)));
+        let effects = Effects {
+            reverted: bits(marker, 32, 8) != 0,
+            tx_hash: fields[1],
+            fee: fields[2],
+            note_hashes,
+            nullifiers,
+            messages,
+            writes,
+            private_logs,
+            public_logs,
+            class_log,
+        };
+        (effects, bits(marker, 0, 32))
+    }
+
+    /// The transaction's blob fields and its leaf of the tx effects tree.
+    fn write(&self) -> (Vec<Fr>, Fr) {
+        let private_logs: Vec<&[Fr]> = self.private_logs.iter().map(Vec::as_slice).collect();
+        let class_log = self.class_log.as_ref().map(|(address, fields)| {
+            let (header, payload) = fields.split_first_chunk().expect("a header");
+            ClassLog {
+                contract_address: *address,
+                hash: contract_class_log_hash(header, &contract_class_log_payload_digest(payload)),
+                fields,
+            }
+        });
+        let effect = TxEffect {
+            reverted: self.reverted,
+            tx_hash: self.tx_hash,
+            transaction_fee: self.fee,
+            note_hashes: &self.note_hashes,
+            nullifiers: &self.nullifiers,
+            l2_to_l1_msgs: &self.messages,
+            public_data_writes: &self.writes,
+            private_logs: &private_logs,
+            public_logs: &self.public_logs,
+            contract_class_log: class_log,
+        };
+        let mut fields = Vec::new();
+        let leaf = effect.write(&mut fields).expect("fits");
+        (fields, leaf)
+    }
+}
+
+/// Each block's transactions' effects, decoded from the blob fields the program computed.
+fn blocks_effects(outcome: &Outcome) -> Vec<Vec<Effects>> {
+    let mut blocks = Vec::new();
+    for data in &outcome.transition.blobs {
+        let mut start = 0;
+        for end in &data.block_ends {
+            let mut txs = Vec::new();
+            let mut at = start;
+            while at < end - BLOCK_END_FIELDS {
+                let (effects, length) = Effects::decode(&data.fields[at..]);
+                assert_eq!(effects.write().0, &data.fields[at..at + length], "a transaction");
+                txs.push(effects);
+                at += length;
+            }
+            assert_eq!(at, end - BLOCK_END_FIELDS);
+            blocks.push(txs);
+            start = *end;
+        }
+    }
+    blocks
+}
+
+fn effects_root(txs: &[Effects]) -> Fr {
+    let leaves: Vec<Fr> = txs.iter().map(|t| t.write().1).collect();
+    tx_effects::root(&leaves)
+}
+
+/// Each block header's tx effects tree root is the tree of its transactions' effects as the blob
+/// fields hold them.
+#[test]
+fn the_tx_effects_roots_are_of_the_blob_fields() {
+    let outcome = run(&node_fixture()).expect("the fixture runs");
+    let blocks = blocks_effects(&outcome);
+    assert_eq!(blocks.len(), outcome.transition.headers.len());
+    for (txs, header) in blocks.iter().zip(&outcome.transition.headers) {
+        assert_eq!(effects_root(txs), header.tx_effects_tree_root);
+        assert_eq!(txs.is_empty(), header.tx_effects_tree_root.is_zero());
+    }
+}
+
+/// A block's tx effects tree root changes with one field of any category of one of its
+/// transactions, its fee, its revert code, or the order of two transactions.
+#[test]
+fn the_tx_effects_root_depends_on_every_category_the_fee_the_revert_code_and_the_order() {
+    let blocks = blocks_effects(&run(&fixture()).expect("the fixture runs"));
+    fn bump(f: &mut Fr) {
+        *f += Fr::ONE;
+    }
+    let changes: [(&str, fn(&Effects) -> bool, fn(&mut Effects)); 9] = [
+        ("note hashes", |e| !e.note_hashes.is_empty(), |e| bump(&mut e.note_hashes[0])),
+        ("nullifiers", |e| !e.nullifiers.is_empty(), |e| bump(&mut e.nullifiers[0])),
+        ("L2-to-L1 messages", |e| !e.messages.is_empty(), |e| bump(&mut e.messages[0])),
+        ("public data writes", |e| !e.writes.is_empty(), |e| bump(&mut e.writes[0].value)),
+        ("private logs", |e| !e.private_logs.is_empty(), |e| bump(&mut e.private_logs[0][0])),
+        (
+            "public logs",
+            |e| e.public_logs.iter().any(|l| !l.fields.is_empty()),
+            |e| {
+                let log = e.public_logs.iter_mut().find(|l| !l.fields.is_empty());
+                bump(&mut log.expect("a log").fields[0]);
+            },
+        ),
+        (
+            "contract class log",
+            |e| e.class_log.is_some(),
+            |e| bump(e.class_log.as_mut().and_then(|(_, f)| f.last_mut()).expect("a log")),
+        ),
+        ("fee", |_| true, |e| bump(&mut e.fee)),
+        ("revert code", |_| true, |e| e.reverted = !e.reverted),
+    ];
+    for (name, applies, change) in changes {
+        let (b, t) = blocks
+            .iter()
+            .enumerate()
+            .find_map(|(b, txs)| txs.iter().position(applies).map(|t| (b, t)))
+            .unwrap_or_else(|| panic!("the fixture has {name}"));
+        let mut txs = blocks[b].clone();
+        change(&mut txs[t]);
+        assert_ne!(effects_root(&txs), effects_root(&blocks[b]), "{name}");
+    }
+    let mut txs = blocks.iter().find(|txs| txs.len() >= 2).expect("a block of two").clone();
+    let original = effects_root(&txs);
+    txs.swap(0, 1);
+    assert_ne!(effects_root(&txs), original, "two transactions swapped");
 }
