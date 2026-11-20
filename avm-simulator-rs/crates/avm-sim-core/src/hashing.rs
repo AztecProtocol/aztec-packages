@@ -1,13 +1,15 @@
 //! Hashes that derive tree leaves and contract class ids from the values the AVM sees.
 
 use alloc::collections::BTreeMap;
+use alloc::vec::Vec;
 
 use avm_sim_crypto::{Fr, FrKey, poseidon2, sha256};
 
 use crate::constants::{
-    DOM_SEP__NOTE_HASH_NONCE, DOM_SEP__PUBLIC_BYTECODE, DOM_SEP__PUBLIC_LEAF_SLOT,
-    DOM_SEP__PUBLIC_STORAGE_MAP_SLOT, DOM_SEP__SILOED_NOTE_HASH, DOM_SEP__SILOED_NULLIFIER,
-    DOM_SEP__UNIQUE_NOTE_HASH, FEE_JUICE_ADDRESS, FEE_JUICE_BALANCES_SLOT,
+    CONTRACT_CLASS_LOG_HEADER_LENGTH, DOM_SEP__CONTRACT_CLASS_ID, DOM_SEP__NOTE_HASH_NONCE,
+    DOM_SEP__PUBLIC_BYTECODE, DOM_SEP__PUBLIC_LEAF_SLOT, DOM_SEP__PUBLIC_STORAGE_MAP_SLOT,
+    DOM_SEP__SILOED_NOTE_HASH, DOM_SEP__SILOED_NULLIFIER, DOM_SEP__UNIQUE_NOTE_HASH,
+    FEE_JUICE_ADDRESS, FEE_JUICE_BALANCES_SLOT,
 };
 use crate::types::AztecAddress;
 
@@ -48,6 +50,43 @@ pub fn sha256_to_field(bytes: &[u8]) -> Fr {
     let mut truncated = [0u8; 31];
     truncated.copy_from_slice(&hash[..31]);
     Fr::from_be_bytes_31(&truncated)
+}
+
+/// The digest of a contract class log's payload: [`sha256_to_field`] of its fields as 32
+/// big-endian bytes each. The emitting circuit commits to the payload only through it.
+pub fn contract_class_log_payload_digest(payload: &[Fr]) -> Fr {
+    let mut bytes = Vec::with_capacity(payload.len() * 32);
+    for field in payload {
+        bytes.extend_from_slice(&field.to_be_bytes());
+    }
+    sha256_to_field(&bytes)
+}
+
+/// The hash of a contract class log that its emitter's circuit computes: Poseidon2 of the log's
+/// header and its payload's digest ([`contract_class_log_payload_digest`]).
+pub fn contract_class_log_hash(
+    header: &[Fr; CONTRACT_CLASS_LOG_HEADER_LENGTH],
+    payload_digest: &Fr,
+) -> Fr {
+    let mut inputs = [Fr::ZERO; CONTRACT_CLASS_LOG_HEADER_LENGTH + 1];
+    inputs[..CONTRACT_CLASS_LOG_HEADER_LENGTH].copy_from_slice(header);
+    inputs[CONTRACT_CLASS_LOG_HEADER_LENGTH] = *payload_digest;
+    poseidon2::hash(&inputs)
+}
+
+/// The id of the contract class with these preimage values. A class's public bytecode commitment
+/// is the digest of the payload that published its bytecode.
+pub fn compute_contract_class_id(
+    artifact_hash: &Fr,
+    private_functions_root: &Fr,
+    public_bytecode_commitment: &Fr,
+) -> Fr {
+    poseidon2::hash(&[
+        DOM_SEP__CONTRACT_CLASS_ID,
+        *artifact_hash,
+        *private_functions_root,
+        *public_bytecode_commitment,
+    ])
 }
 
 /// The public data tree key of a contract's storage slot.

@@ -50,6 +50,62 @@ pub fn get_contract_instance<C: ContractDb, M: MerkleDb>(
     instance.map(Some).ok_or(SimulationError::Assertion("deployed contract instance not found"))
 }
 
+/// The bytes of a field of a contract class log's payload.
+pub const PAYLOAD_FIELD_BYTES: usize = 32;
+
+/// The bytes of bytecode that each field of a payload after the first holds: its low 31 bytes.
+const BYTECODE_BYTES_PER_FIELD: usize = 31;
+
+/// The payload a correct wallet publishes for `bytecode`, as 32 big-endian bytes per field: the
+/// bytecode's length in bytes, then the bytecode in fields of 31 bytes, the last one padded with
+/// zeros after its bytes.
+pub fn canonical_bytecode_payload(bytecode: &[u8]) -> Vec<u8> {
+    let fields = 1 + bytecode.len().div_ceil(BYTECODE_BYTES_PER_FIELD);
+    let mut payload = Vec::with_capacity(fields * PAYLOAD_FIELD_BYTES);
+    let mut length = [0u8; PAYLOAD_FIELD_BYTES];
+    let declared = (bytecode.len() as u64).to_be_bytes();
+    for (to, from) in length.iter_mut().skip(PAYLOAD_FIELD_BYTES - 8).zip(declared) {
+        *to = from;
+    }
+    payload.extend_from_slice(&length);
+    for chunk in bytecode.chunks(BYTECODE_BYTES_PER_FIELD) {
+        let mut field = [0u8; PAYLOAD_FIELD_BYTES];
+        for (to, from) in field.iter_mut().skip(1).zip(chunk) {
+            *to = *from;
+        }
+        payload.extend_from_slice(&field);
+    }
+    payload
+}
+
+/// The bytecode that a published payload holds. Nobody validates a payload when it is published,
+/// so every payload decodes to some bytecode: the first field is the length in bytes, cut to the
+/// bytes the other fields hold; each other field holds its low 31 bytes. The top byte of each field
+/// and the bytes after the length are ignored. No fields, or a length of zero, is empty bytecode.
+pub fn decode_bytecode_payload(payload: &[[u8; PAYLOAD_FIELD_BYTES]]) -> Vec<u8> {
+    let Some((length, chunks)) = payload.split_first() else {
+        return Vec::new();
+    };
+    let available = chunks.len() * BYTECODE_BYTES_PER_FIELD;
+    let declared = length.last_chunk::<8>().copied().unwrap_or_default();
+    let len = if length.iter().take(PAYLOAD_FIELD_BYTES - 8).all(|b| *b == 0) {
+        u64::from_be_bytes(declared).min(available as u64) as usize
+    } else {
+        available
+    };
+    let mut bytecode = Vec::with_capacity(len);
+    for chunk in chunks {
+        let take = (len - bytecode.len()).min(BYTECODE_BYTES_PER_FIELD);
+        if take == 0 {
+            break;
+        }
+        if let Some(bytes) = chunk.get(1..1 + take) {
+            bytecode.extend_from_slice(bytes);
+        }
+    }
+    bytecode
+}
+
 /// The bytecodes a batch of transactions, such as a checkpoint, has retrieved, by contract class,
 /// with their decoded instructions. A transaction alone is a batch of one.
 ///
@@ -124,5 +180,110 @@ impl<'b> Bytecodes<'b> {
             Some((code, cache)) => cache.get(code, pc),
             None => Err(FetchError::PcOutOfRange),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::constants::CONTRACT_CLASS_LOG_HEADER_LENGTH;
+    use crate::hashing::{
+        compute_contract_class_id, contract_class_log_hash, contract_class_log_payload_digest,
+    };
+
+    fn fr(hex: &str) -> Fr {
+        let digits = hex.trim_start_matches("0x");
+        let mut bytes = [0u8; 32];
+        let offset = 32 - digits.len().div_ceil(2);
+        let padded = alloc::format!("{digits:0>width$}", width = 2 * (32 - offset));
+        for (i, byte) in bytes[offset..].iter_mut().enumerate() {
+            *byte = u8::from_str_radix(&padded[2 * i..2 * i + 2], 16).unwrap();
+        }
+        Fr::from_be_bytes_canonical(&bytes).unwrap()
+    }
+
+    fn fields(payload: &[u8]) -> Vec<[u8; PAYLOAD_FIELD_BYTES]> {
+        let (fields, rest) = payload.as_chunks::<PAYLOAD_FIELD_BYTES>();
+        assert!(rest.is_empty());
+        fields.to_vec()
+    }
+
+    fn bytecode(len: usize) -> Vec<u8> {
+        (0..len).map(|i| (7 * i + 3) as u8).collect()
+    }
+
+    /// A bytecode of 300 bytes, its payload of 11 fields and its log, whose digest, log hash and
+    /// class id were computed with Python's hashlib and the TypeScript foundation's Poseidon2.
+    #[test]
+    fn test_vector() {
+        let payload = canonical_bytecode_payload(&bytecode(300));
+        let payload: Vec<Fr> =
+            fields(&payload).iter().map(|f| Fr::from_be_bytes_canonical(f).unwrap()).collect();
+        assert_eq!(payload.len(), 11);
+        assert_eq!(payload[0], Fr::from_u64(300));
+        assert_eq!(
+            payload[1],
+            fr("0x30a11181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5")
+        );
+        assert_eq!(
+            payload[10],
+            fr("0xa4abb2b9c0c7ced5dce3eaf1f8ff060d141b22293000000000000000000000")
+        );
+
+        let digest = contract_class_log_payload_digest(&payload);
+        assert_eq!(digest, fr("0xb81dfb8c7874d6ae26a777cc9f5834820d7614750982a7e2237d847cae25f4"));
+
+        let header: [Fr; CONTRACT_CLASS_LOG_HEADER_LENGTH] =
+            [0x1234, 0x5678, 1, 0xabc, 0xdef].map(Fr::from_u64);
+        assert_eq!(
+            contract_class_log_hash(&header, &digest),
+            fr("0x0d41c56a68bffc8d8de53b75ffd86f3f2d4e7408f823aad6afca7dc4600803d5")
+        );
+        assert_eq!(
+            compute_contract_class_id(&Fr::from_u64(0xa11ce), &Fr::from_u64(0xb0b), &digest),
+            fr("0x068a9ef81fff9fea058de0cd1dea0fef6c41d0452e78ed8ed301892db6921343")
+        );
+    }
+
+    #[test]
+    fn canonical_payloads_decode_to_their_bytecode() {
+        for len in [0, 1, 30, 31, 32, 62, 300, 2_999 * BYTECODE_BYTES_PER_FIELD] {
+            let code = bytecode(len);
+            let payload = canonical_bytecode_payload(&code);
+            assert_eq!(payload.len(), (1 + len.div_ceil(31)) * PAYLOAD_FIELD_BYTES, "{len}");
+            assert_eq!(decode_bytecode_payload(&fields(&payload)), code, "{len}");
+        }
+    }
+
+    #[test]
+    fn a_payload_without_fields_is_empty_bytecode() {
+        assert_eq!(decode_bytecode_payload(&[]), Vec::<u8>::new());
+    }
+
+    #[test]
+    fn a_declared_length_above_the_published_bytes_is_cut() {
+        let mut payload = fields(&canonical_bytecode_payload(&bytecode(40)));
+        let mut all = bytecode(40);
+        all.resize(62, 0);
+        payload[0][31] = 100;
+        assert_eq!(decode_bytecode_payload(&payload), all);
+        payload[0] = [0xff; 32];
+        assert_eq!(decode_bytecode_payload(&payload), all);
+        payload[0] = [0; 32];
+        payload[0][23] = 1;
+        assert_eq!(decode_bytecode_payload(&payload), all);
+        payload.truncate(1);
+        assert_eq!(decode_bytecode_payload(&payload), Vec::<u8>::new());
+    }
+
+    #[test]
+    fn top_bytes_and_bytes_after_the_end_are_ignored() {
+        let code = bytecode(40);
+        let mut payload = fields(&canonical_bytecode_payload(&code));
+        payload[1][0] = 0xff;
+        payload[2][0] = 0x01;
+        payload[2][31] = 0xaa;
+        payload.push([0x77; 32]);
+        assert_eq!(decode_bytecode_payload(&payload), code);
     }
 }
