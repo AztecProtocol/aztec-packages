@@ -27,6 +27,17 @@ fn fixture_dir() -> PathBuf {
     testdata_dir().join("epoch")
 }
 
+/// The fixture of the tests that compare the program's data with the node's and L1's:
+/// `$AVM_SIM_EPOCH_FIXTURE` (an absolute path, as the tests run in their crate's directory) if set,
+/// else the committed one.
+fn node_fixture_dir() -> PathBuf {
+    std::env::var_os("AVM_SIM_EPOCH_FIXTURE").map(PathBuf::from).unwrap_or_else(fixture_dir)
+}
+
+fn node_fixture() -> Vec<Frame> {
+    avm_sim_epoch::fixture::load(&node_fixture_dir()).expect("the fixture loads")
+}
+
 /// The frames of the fixture: the header, the two VKs, each transaction's, then the witness.
 fn fixture() -> Vec<Frame> {
     avm_sim_epoch::fixture::load(&fixture_dir()).expect("the fixture loads")
@@ -112,8 +123,8 @@ fn the_fixture_runs_to_its_pinned_digest() {
 /// The headers built from the trees' roots are the node's, and so is the archive after them.
 #[test]
 fn the_computed_blocks_are_the_nodes() {
-    let outcome = run(&fixture()).expect("the fixture runs");
-    let fixture = json(&fixture_dir());
+    let outcome = run(&node_fixture()).expect("the fixture runs");
+    let fixture = json(&node_fixture_dir());
     let node_hashes: Vec<String> = fixture["checkpoints"]
         .as_array()
         .expect("checkpoints")
@@ -136,7 +147,7 @@ fn the_computed_blocks_are_the_nodes() {
 /// computed fields.
 #[test]
 fn the_blob_fields_hash_to_the_nodes_sponge_blob_hashes() {
-    let outcome = run(&fixture()).expect("the fixture runs");
+    let outcome = run(&node_fixture()).expect("the fixture runs");
     let mut headers = outcome.transition.headers.iter();
     for data in &outcome.transition.blobs {
         for end in &data.block_ends {
@@ -158,9 +169,9 @@ fn the_blob_fields_hash_to_the_nodes_sponge_blob_hashes() {
 /// field.
 #[test]
 fn the_blob_fields_are_the_nodes() {
-    let loaded = avm_sim_epoch::fixture::load_with_report(&fixture_dir()).expect("loads");
+    let loaded = avm_sim_epoch::fixture::load_with_report(&node_fixture_dir()).expect("loads");
     assert!(loaded.mismatches.is_empty(), "{:?}", loaded.mismatches);
-    let node = avm_sim_epoch::fixture::node_blob_fields(&fixture_dir()).expect("blob fields");
+    let node = avm_sim_epoch::fixture::node_blob_fields(&node_fixture_dir()).expect("blob fields");
     let computed: Vec<_> = loaded.transition.blobs.iter().map(|d| d.fields.clone()).collect();
     assert_eq!(computed, node);
 }
@@ -169,8 +180,8 @@ fn the_blob_fields_are_the_nodes() {
 /// inbox hashes the output takes from the last one.
 #[test]
 fn the_checkpoint_headers_are_the_nodes() {
-    let outcome = run(&fixture()).expect("the fixture runs");
-    let fixture = json(&fixture_dir());
+    let outcome = run(&node_fixture()).expect("the fixture runs");
+    let fixture = json(&node_fixture_dir());
     let checkpoints = fixture["checkpoints"].as_array().expect("checkpoints");
     let out = &outcome.output;
     assert_eq!(out.checkpoint_header_hashes.len(), checkpoints.len());
@@ -196,8 +207,8 @@ fn the_checkpoint_headers_are_the_nodes() {
 /// the CheckpointProposed event's.
 #[test]
 fn the_versioned_blob_hashes_are_l1s() {
-    let frames = fixture();
-    let fixture = json(&fixture_dir());
+    let frames = node_fixture();
+    let fixture = json(&node_fixture_dir());
     for (c, json) in header(&frames)
         .checkpoints
         .iter()
@@ -227,7 +238,7 @@ fn l1_accepts(outcome: &Outcome) -> bool {
 /// blobs whose commitments the node's blob fields make.
 #[test]
 fn l1s_check_of_the_blobs_passes() {
-    assert!(l1_accepts(&run(&fixture()).expect("the fixture runs")));
+    assert!(l1_accepts(&run(&node_fixture()).expect("the fixture runs")));
 }
 
 /// The data availability property on the real fixture: commitments and proofs made for blobs that
@@ -235,13 +246,15 @@ fn l1s_check_of_the_blobs_passes() {
 /// transaction's effects instead would fail its tx base proof first.)
 #[test]
 fn blobs_that_differ_from_the_programs_data_fail_l1s_check() {
-    let loaded = avm_sim_epoch::fixture::load_with_report(&fixture_dir()).expect("loads");
-    for (k, i) in [(0, 1), (1, 40)] {
+    let loaded = avm_sim_epoch::fixture::load_with_report(&node_fixture_dir()).expect("loads");
+    let last = loaded.transition.blobs.len() - 1;
+    for k in [0, last] {
         let data = &loaded.transition.blobs[k];
+        let i = if k == 0 { 1 } else { 40.min(data.fields.len() - 1) };
         let mut published = data.fields.clone();
         published[i] += Fr::ONE;
         let opening = avm_sim_kzg::open(&published, data).expect("opens");
-        let mut frames = fixture();
+        let mut frames = node_fixture();
         with_header(&mut frames, |h| {
             h.checkpoints[k].blob_commitments =
                 opening.commitments.iter().map(BlsPoint::from_g1).collect();
