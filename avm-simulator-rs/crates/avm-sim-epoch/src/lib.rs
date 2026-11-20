@@ -68,6 +68,7 @@ use blobs::{Accumulator, Challenges, blobs_hash};
 use checkpoint::CheckpointHeader;
 use input::{BlsPoint, EpochInput};
 use kernel::{Kernel, TxKind};
+use out_hash::EpochTree;
 use output::{EpochOutput, Fee};
 use state::{Replayed, Transition, TxIn};
 
@@ -200,10 +201,13 @@ pub fn run(
     }
 
     let mut opening = Accumulator::default();
+    let mut out_hashes = EpochTree::default();
     let mut checkpoint_headers = Vec::with_capacity(header.checkpoints.len());
     let mut blob_challenges = Vec::with_capacity(header.checkpoints.len());
     let mut first_block = 0;
-    for (checkpoint, data) in header.checkpoints.iter().zip(&transition.blobs) {
+    let checkpoints =
+        header.checkpoints.iter().zip(&transition.blobs).zip(&transition.checkpoint_out_hashes);
+    for ((checkpoint, data), out_hash) in checkpoints {
         let commitments = checkpoint
             .blob_commitments
             .iter()
@@ -223,7 +227,7 @@ pub fn run(
             transition.header_hashes.get(blocks).unwrap_or_default(),
             blobs_hash(&commitments),
             checkpoint.inbox_rolling_hash,
-            checkpoint.epoch_out_hash,
+            out_hashes.append(*out_hash).ok_or(input::TOO_MANY_CHECKPOINTS)?,
         )?);
         blob_challenges.push((challenges, alpha));
     }

@@ -180,8 +180,8 @@ fn the_blob_fields_are_the_nodes() {
     assert_eq!(computed, node);
 }
 
-/// Each checkpoint header the program builds is the node's, and so are the fees and the out and
-/// inbox hashes the output takes from the last one.
+/// Each checkpoint header the program builds is the node's, its out hash included, and so are the
+/// fees and the out and inbox hashes the output takes from the last one.
 #[test]
 fn the_checkpoint_headers_are_the_nodes() {
     let outcome = run(&node_fixture()).expect("the fixture runs");
@@ -196,6 +196,7 @@ fn the_checkpoint_headers_are_the_nodes() {
             hex(&header.block_headers_hash.to_be_bytes()),
             field(&c["header"]["blockHeadersHash"])
         );
+        assert_eq!(hex(&header.epoch_out_hash.to_be_bytes()), field(&c["header"]["epochOutHash"]));
         assert_eq!(hex(&out.checkpoint_header_hashes[k].to_be_bytes()), field(&c["headerHash"]));
         assert_eq!(hex(&out.fees[k].amount.to_be_bytes()), field(&c["fees"]));
         assert_eq!(hex(&out.fees[k].coinbase.to_be_bytes()), field(&c["coinbase"]));
@@ -294,7 +295,7 @@ fn blob_hints_off_the_curve_or_miscounted_are_rejected() {
     );
 }
 
-/// The checkpoint header's hinted inbox and out hashes go into its hash, which L1 must have stored
+/// The checkpoint header's hinted inbox rolling hash goes into its hash, which L1 must have stored
 /// for the proof to be accepted: a changed hint gives a header hash L1 does not have.
 #[test]
 fn a_hinted_checkpoint_header_field_changes_its_hash() {
@@ -305,11 +306,25 @@ fn a_hinted_checkpoint_header_field_changes_its_hash() {
     let hashes = |o: &Outcome| o.output.checkpoint_header_hashes.clone();
     assert_ne!(hashes(&outcome)[0], hashes(&original)[0]);
     assert_eq!(hashes(&outcome)[1], hashes(&original)[1]);
-    let mut frames = fixture();
-    with_header(&mut frames, |h| h.checkpoints[1].epoch_out_hash += Fr::ONE);
-    let outcome = run(&frames).expect("the epoch runs");
-    assert_ne!(hashes(&outcome)[1], hashes(&original)[1]);
-    assert_ne!(outcome.output.out_hash, original.output.out_hash);
+}
+
+/// An epoch has at most `MAX_CHECKPOINTS_PER_EPOCH` (32) checkpoints, the leaves of its out hash
+/// tree: the fixture with checkpoints without transactions added up to 32 reads, and with one more
+/// it is rejected.
+#[test]
+fn an_input_of_more_than_32_checkpoints_is_rejected() {
+    let read = |checkpoints: usize| {
+        let mut frames = fixture();
+        with_header(&mut frames, |h| {
+            let mut empty = h.checkpoints[0].clone();
+            empty.blocks.iter_mut().for_each(|b| b.txs.clear());
+            let extra = checkpoints - h.checkpoints.len();
+            h.checkpoints.extend(std::iter::repeat_n(empty, extra));
+        });
+        EpochInput::read(&mut FrameReader::new(&frames)).map(|input| input.header.checkpoints.len())
+    };
+    assert_eq!(read(32), Ok(32));
+    assert_eq!(read(33).err(), Some(EpochError::Input("more checkpoints than an epoch holds")));
 }
 
 /// Without the last transaction the epoch still runs, to another archive and digest: the output

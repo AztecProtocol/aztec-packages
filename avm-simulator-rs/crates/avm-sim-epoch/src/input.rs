@@ -16,6 +16,7 @@
 
 use alloc::vec::Vec;
 
+use avm_sim_core::constants::generated::MAX_CHECKPOINTS_PER_EPOCH;
 use avm_sim_core::types::GlobalVariables;
 use avm_sim_crypto::Fr;
 use avm_sim_crypto::bls12_381::{Fp, G1};
@@ -26,8 +27,13 @@ use crate::EpochError;
 use crate::header::BlockHeader;
 use crate::kernel::TxKind;
 
+/// The rejection of an epoch of more than `MAX_CHECKPOINTS_PER_EPOCH` checkpoints, the leaves of
+/// its out hash tree.
+pub const TOO_MANY_CHECKPOINTS: EpochError =
+    EpochError::Input("more checkpoints than an epoch holds");
+
 /// The version of the [`Header`] encoding this program accepts.
-pub const FORMAT_VERSION: u32 = 5;
+pub const FORMAT_VERSION: u32 = 6;
 
 /// The epoch's constants. Every transaction is checked against them.
 #[derive(Clone, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
@@ -90,8 +96,6 @@ pub struct Block {
 pub struct Checkpoint {
     /// Hint: the header's inbox rolling hash, after the checkpoint's L1-to-L2 messages.
     pub inbox_rolling_hash: Fr,
-    /// Hint: the header's out hash, of the epoch's checkpoints up to this one.
-    pub epoch_out_hash: Fr,
     /// Hint: the KZG commitments to the checkpoint's blobs, bound to L1 through the header's
     /// `blobs_hash`.
     pub blob_commitments: Vec<BlsPoint>,
@@ -155,6 +159,9 @@ impl<'a> EpochInput<'a> {
             .map_err(|_| EpochError::Input("the header does not decode"))?;
         if header.format_version != FORMAT_VERSION {
             return Err(EpochError::Input("unsupported format version"));
+        }
+        if header.checkpoints.len() > MAX_CHECKPOINTS_PER_EPOCH as usize {
+            return Err(TOO_MANY_CHECKPOINTS);
         }
         let vks = [frames.bytes().ok_or(MISSING)?, frames.bytes().ok_or(MISSING)?];
         let mut txs = Vec::new();

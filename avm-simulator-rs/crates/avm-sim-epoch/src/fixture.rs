@@ -193,7 +193,6 @@ pub fn load_with_report(dir: &Path) -> Result<Loaded, String> {
             blobs.as_ref().and_then(|b| b.get(k)).cloned().unwrap_or_default();
         checkpoints.push(Checkpoint {
             inbox_rolling_hash: field(&c["header"], "inboxRollingHash")?,
-            epoch_out_hash: field(&c["header"], "epochOutHash")?,
             blob_commitments,
             blob_proof,
             blocks,

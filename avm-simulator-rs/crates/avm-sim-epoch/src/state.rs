@@ -44,7 +44,7 @@ use crate::blobs::{CheckpointData, DataChain};
 use crate::header::BlockHeader;
 use crate::input::{Block, Header};
 use crate::kernel::{Half, Kernel};
-use crate::tie;
+use crate::{out_hash, tie};
 
 /// Where the transition's witness and public simulations come from.
 pub trait Env {
@@ -94,6 +94,8 @@ pub struct Transition {
     pub tx_first_touch: Vec<u64>,
     /// Each checkpoint's blob data.
     pub blobs: Vec<CheckpointData>,
+    /// Each checkpoint's out hash, the root of its L2-to-L1 messages' tree ([`crate::out_hash`]).
+    pub checkpoint_out_hashes: Vec<Fr>,
 }
 
 fn first_touch(trees: &WorldTrees, archive: &PartialTree<Fr>) -> u64 {
@@ -129,6 +131,7 @@ pub fn run<E: Env>(
 
     for checkpoint in &header.checkpoints {
         let mut chain = DataChain::new();
+        let mut block_out_hashes = Vec::with_capacity(checkpoint.blocks.len());
         for block in &checkpoint.blocks {
             let gv = &block.global_variables;
             if u64::from(gv.block_number) != archive.next_index() {
@@ -141,6 +144,7 @@ pub fn run<E: Env>(
 
             let (mut fees, mut mana) = (Fr::ZERO, 0u64);
             let mut fields = Vec::new();
+            let mut tx_out_hashes = Vec::with_capacity(block.txs.len());
             for (in_block, _) in block.txs.iter().enumerate() {
                 let (index, tx) =
                     txs.next().ok_or(EpochError::Input("fewer transactions than blocks hold"))?;
@@ -153,7 +157,7 @@ pub fn run<E: Env>(
                     return Err(EpochError::Mismatch("a transaction's anchor block"));
                 }
                 let class_log = class_log_fields(block, in_block as u32)?;
-                let (fee, l2_gas) = match &tx.simulation {
+                let (fee, l2_gas, tx_out_hash) = match &tx.simulation {
                     None => {
                         let (fee, l2_gas, write) = private_only(
                             &mut trees,
@@ -162,17 +166,21 @@ pub fn run<E: Env>(
                             &gv.gas_fees,
                             &mut env.witness(),
                         )?;
-                        private_effect(&tx.kernel, fee, write, class_log, &mut fields)?;
-                        (fee, l2_gas)
+                        let tx_out_hash =
+                            private_effect(&tx.kernel, fee, write, class_log, &mut fields)?;
+                        (fee, l2_gas, tx_out_hash)
                     }
                     Some(input) => {
                         let result = env.simulate(index, input, &mut trees, &mut batch, advisor)?;
                         transition.reverted_txs +=
                             usize::from(result.revert_code != RevertCode::Ok);
-                        public_effect(&tx.kernel, &result, gv, class_log, &mut fields)?;
-                        (result.public_tx_effect.transaction_fee, result.gas_used.billed_gas.l2_gas)
+                        let tx_out_hash =
+                            public_effect(&tx.kernel, &result, gv, class_log, &mut fields)?;
+                        let gas = result.gas_used.billed_gas.l2_gas;
+                        (result.public_tx_effect.transaction_fee, gas, tx_out_hash)
                     }
                 };
+                tx_out_hashes.push(tx_out_hash);
                 fees += fee;
                 mana += u64::from(l2_gas);
                 transition.tx_first_touch.push(first_touch(&trees, &archive) - before);
@@ -200,8 +208,10 @@ pub fn run<E: Env>(
             archive.append(hash, &mut env.witness())?;
             transition.headers.push(header);
             transition.header_hashes.push(hash);
+            block_out_hashes.push(out_hash::block_out_hash(&tx_out_hashes));
         }
         transition.blobs.push(chain.end_checkpoint()?);
+        transition.checkpoint_out_hashes.push(out_hash::checkpoint_out_hash(&block_out_hashes));
     }
     if txs.next().is_some() {
         return Err(EpochError::Input("more transactions than blocks hold"));
@@ -301,14 +311,15 @@ fn class_log(
     }
 }
 
-/// Appends a private-only transaction's blob fields, as the private tx base builds its effects.
+/// Appends a private-only transaction's blob fields, as the private tx base builds its effects, and
+/// returns its out hash, of the message hashes the fields hold.
 fn private_effect(
     kernel: &Kernel<'_>,
     fee: Fr,
     fee_write: PublicDataWrite,
     class_log_hint: Option<&[Fr]>,
     out: &mut Vec<Fr>,
-) -> Result<(), EpochError> {
+) -> Result<Fr, EpochError> {
     let dense = |values: &'_ [Fr]| values.iter().take_while(|v| !v.is_zero()).count();
     let note_hashes = kernel.note_hashes(Half::NonRevertible);
     let nullifiers = kernel.nullifiers(Half::NonRevertible);
@@ -332,19 +343,20 @@ fn private_effect(
             class_log_hint,
         )?,
     }
-    .write(out)
+    .write(out)?;
+    Ok(out_hash::tx_out_hash(&messages))
 }
 
 /// Appends a public transaction's blob fields, as the public tx base builds its effects: the
 /// simulation's, with the kernel's private logs and contract class log, the revertible ones only
-/// if the transaction did not revert.
+/// if the transaction did not revert. Returns its out hash, of the message hashes the fields hold.
 fn public_effect(
     kernel: &Kernel<'_>,
     result: &TxSimulationResult,
     gv: &avm_sim_core::types::GlobalVariables,
     class_log_hint: Option<&[Fr]>,
     out: &mut Vec<Fr>,
-) -> Result<(), EpochError> {
+) -> Result<Fr, EpochError> {
     let reverted = result.revert_code != RevertCode::Ok;
     let effect = &result.public_tx_effect;
     let messages: Vec<Fr> = effect
@@ -372,7 +384,8 @@ fn public_effect(
         public_logs: &effect.public_logs,
         contract_class_log: class_log(log, class_log_hint)?,
     }
-    .write(out)
+    .write(out)?;
+    Ok(out_hash::tx_out_hash(&messages))
 }
 
 /// The guest's [`Env`]: it replays the input's witness, and each public transaction's contract DB
