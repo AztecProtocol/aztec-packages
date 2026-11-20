@@ -148,7 +148,7 @@ describe('avm-sim epoch fixture', () => {
       } else {
         const proven: { tx: ProvenTx; kind: Kind }[] = [];
         if (!child) {
-          const deployment = ChildContract.deploy(wallet);
+          const deployment = ChildContract.deploy(wallet, { deployer: accounts[0] });
           const timer = new Timer();
           const tx = await proveInteraction(wallet, deployment, { from: accounts[0] });
           logger.info(`Proved the Child deployment, its class publication included, in ${timer.ms()} ms`);
