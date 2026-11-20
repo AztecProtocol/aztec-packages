@@ -28,7 +28,6 @@ export { BbError, BbError as BBApiException } from '@aztec-foundation/bb.js-api'
 
 // Export Point types for use in foundation and other packages
 export type {
-  AvmStat,
   Bn254G1Point,
   Bn254G2Point,
   ChonkProof,
