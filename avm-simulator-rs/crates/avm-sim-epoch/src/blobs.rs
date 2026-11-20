@@ -99,9 +99,10 @@ impl DataChain {
 
     /// Appends `fields` to the current block.
     pub fn absorb(&mut self, fields: &[Fr]) {
-        for f in fields {
-            self.block.update(&f.to_be_bytes());
-        }
+        // One update for all the fields: the block's hash starts with a one-byte tag, so each
+        // field's bytes start off a lane boundary, which costs an update byte by byte at its ends.
+        let bytes: Vec<u8> = fields.iter().flat_map(Fr::to_be_bytes).collect();
+        self.block.update(&bytes);
         self.fields.extend_from_slice(fields);
         self.open += fields.len();
     }
