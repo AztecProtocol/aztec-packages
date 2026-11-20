@@ -36,6 +36,7 @@ use alloc::vec::Vec;
 use avm_sim_core::constants::generated::{
     BLOBS_PER_CHECKPOINT, CHECKPOINT_END_PREFIX, FIELDS_PER_BLOB,
 };
+use avm_sim_core::hashing::sha256_to_field;
 use avm_sim_crypto::advice::Advisor;
 use avm_sim_crypto::bls12_381::blob::BlobPoint;
 use avm_sim_crypto::bls12_381::{G1, Scalar};
@@ -288,14 +289,6 @@ pub fn versioned_hash(commitment: &G1) -> [u8; 32] {
     let mut hash = sha256(&commitment.compress());
     hash[0] = 0x01;
     hash
-}
-
-/// The SHA-256 of `bytes` with its last byte dropped, as a field: L1's `sha256ToField`.
-pub fn sha256_to_field(bytes: &[u8]) -> Fr {
-    let hash = sha256(bytes);
-    let mut truncated = [0u8; 31];
-    truncated.copy_from_slice(&hash[..31]);
-    Fr::from_be_bytes_31(&truncated)
 }
 
 /// The checkpoint header's `blobs_hash`: [`sha256_to_field`] of the blobs' versioned hashes, which

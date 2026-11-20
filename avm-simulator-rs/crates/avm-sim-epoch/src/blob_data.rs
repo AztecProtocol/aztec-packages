@@ -16,7 +16,7 @@ use avm_sim_core::types::{
 use avm_sim_crypto::Fr;
 
 use crate::EpochError;
-use crate::blobs::sha256_to_field;
+use avm_sim_core::hashing::sha256_to_field;
 
 /// The number of block-end fields.
 pub const BLOCK_END_FIELDS: usize = 7;

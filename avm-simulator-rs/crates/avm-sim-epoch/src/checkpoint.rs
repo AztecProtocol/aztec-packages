@@ -9,8 +9,8 @@ use avm_sim_core::types::GasFees;
 use avm_sim_crypto::{Fr, poseidon2};
 
 use crate::EpochError;
-use crate::blobs::sha256_to_field;
 use crate::header::BlockHeader;
+use avm_sim_core::hashing::sha256_to_field;
 
 /// The number of bytes of a checkpoint header's encoding (`CHECKPOINT_HEADER_SIZE_IN_BYTES`).
 pub const CHECKPOINT_HEADER_BYTES: usize = 6 * 32 + 8 + 20 + 32 + 2 * 16 + 2 * 32;

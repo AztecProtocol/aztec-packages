@@ -42,6 +42,14 @@ pub fn compute_public_bytecode_sha256(bytecode: &[u8]) -> [u8; 32] {
     sha256(bytecode)
 }
 
+/// The SHA-256 of `bytes` with its last byte dropped, as a field: L1's `sha256ToField`.
+pub fn sha256_to_field(bytes: &[u8]) -> Fr {
+    let hash = sha256(bytes);
+    let mut truncated = [0u8; 31];
+    truncated.copy_from_slice(&hash[..31]);
+    Fr::from_be_bytes_31(&truncated)
+}
+
 /// The public data tree key of a contract's storage slot.
 pub fn compute_leaf_slot(contract_address: &AztecAddress, slot: &Fr) -> Fr {
     poseidon2::hash(&[DOM_SEP__PUBLIC_LEAF_SLOT, *contract_address, *slot])

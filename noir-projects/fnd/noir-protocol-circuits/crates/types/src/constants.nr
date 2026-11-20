@@ -395,6 +395,9 @@ pub global CONTRACT_CLASS_LOG_SIZE_IN_FIELDS: u32 = MAX_PACKED_BYTECODE_SIZE_PER
 pub global CONTRACT_CLASS_LOG_LENGTH: u32 = CONTRACT_CLASS_LOG_SIZE_IN_FIELDS
     + 1 /* length */
     + 1 /* contract_address */;
+// A contract class log is a header the emitting circuit hashes, then a payload it commits to only
+// through the payload's SHA-256.
+pub global CONTRACT_CLASS_LOG_HEADER_LENGTH: u32 = 5;
 pub global LOG_HASH_LENGTH: u32 = 1 /* value */ + 1 /* length */;
 pub global COUNTED_LOG_HASH_LENGTH: u32 = LOG_HASH_LENGTH + 1 /* counter */;
 pub global SCOPED_LOG_HASH_LENGTH: u32 = LOG_HASH_LENGTH + 1 /* contract_address */;
