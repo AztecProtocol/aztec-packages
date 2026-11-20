@@ -21,7 +21,7 @@ every world-state read against the trees' roots.
 
 Each is a standalone cargo workspace with its own `Cargo.lock`. The main workspace excludes `sp1/`:
 the SP1 SDK needs a newer Rust than the main workspace is pinned to, and its dependencies would
-otherwise enter the main build graph and the feature guard of `scripts/check_embedded.sh`. The
+otherwise enter the main build graph. The
 simulator crates are path dependencies and need no change for SP1.
 
 ## Prerequisites

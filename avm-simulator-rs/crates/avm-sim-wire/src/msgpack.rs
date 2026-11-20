@@ -2,7 +2,7 @@
 //!
 //! Hand-written instead of using `rmpv`, whose `rmp` dependency enables `num-traits/std`;
 //! `num-traits` is also a dependency of the core's arkworks backend, and the workspace keeps `std`
-//! features off the core's dependencies (see `scripts/check_embedded.sh`).
+//! features off the core's dependencies.
 
 use std::fmt;
 

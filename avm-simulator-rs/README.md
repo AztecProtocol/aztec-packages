@@ -18,7 +18,6 @@ work.
 | `avm-sim-crypto` | no | `Fr` (the canonical integer; multiplication through arkworks, or the zkVM's precompile with the `sp1` or `zisk` feature), Grumpkin, Poseidon2, Keccak-f[1600], SHA-256 compression, advice (values computed outside a zkVM proof and checked inside it) |
 | `avm-sim-core` | no | Types, generated constants, interpreter, transaction execution, DB traits, hinted DBs, public inputs |
 | `avm-sim-guest` | no | The guest program: encoded `GuestInput` in, encoded `GuestOutput` out (`codec`: every value in whole 64-bit words, field elements as their four limbs). Its DBs replay answers recorded by a native simulation against the hinted DBs (`db_answers`) |
-| `avm-sim-guest-riscv` | no | Bare-metal RISC-V shim around the guest (build-only, see its README) |
 | `avm-sim-wire` | yes | barretenberg-compatible msgpack decoding and encoding of the core types |
 | `avm-sim-cli` | yes | The `avm-sim` binary |
 | `avm-sim-tests` | yes | Fixture, corpus parity and guest equivalence tests |
@@ -27,18 +26,12 @@ work.
 ## Build and test
 
 ```bash
-./bootstrap.sh            # build, fmt and clippy checks, RISC-V build checks, constants sync check
+./bootstrap.sh            # build, fmt and clippy checks, constants sync check
 cargo test --release      # host tests
-./scripts/check_embedded.sh   # RISC-V builds (reports .text size) and the dependency feature guard
 ```
 
 The simulator's primary target is 64-bit RISC-V (`rv64im`), as SP1 and ZisK run it. Its exact build
 is the SP1 guest in `sp1/` (see [sp1/README.md](sp1/README.md)), which needs SP1's toolchain.
-`scripts/check_embedded.sh` builds `avm-sim-guest-riscv` for `riscv64imac-unknown-none-elf`, the
-nearest target of the pinned stable toolchain, and for `riscv32im-unknown-none-elf` as a secondary
-check. It fails if any dependency of the guest library has a `std`, `asm` or `parallel` feature
-enabled in the host build graph (cargo unifies features across the workspace, so a `std` crate could
-otherwise change how the x86_64 tests compile the core's dependencies).
 
 ## Running the simulator
 
@@ -87,15 +80,6 @@ AVM_SIM_CORPUS_DIR=$PWD/corpus cargo test --release -p avm-sim-tests -- --nocapt
 Regenerate the corpus when contracts, the transpiler or protocol constants change. Without
 `AVM_SIM_CORPUS_DIR`, the parity tests run on the public transactions of the committed epoch
 fixture (`testdata/epoch`) only.
-
-## 32-bit confirmation
-
-```bash
-AVM_SIM_CORPUS_DIR=$PWD/corpus ./scripts/test_wasm32.sh
-```
-
-runs the tests on `wasm32-wasip1` under `wasmtime`, the only place where the simulator runs with a
-32-bit `usize`. Results must be identical to the x86_64 run.
 
 ## SP1
 

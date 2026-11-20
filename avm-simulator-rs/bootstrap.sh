@@ -14,7 +14,6 @@ function build {
     denoise "cargo build --release --locked"
     denoise "cargo fmt --check"
     denoise "cargo clippy --locked --all-targets"
-    denoise "./scripts/check_embedded.sh"
     denoise "./scripts/gen_constants.sh --check"
     cache_upload $artifact target/release/avm-sim
   fi

@@ -297,13 +297,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "avm-sim-guest-riscv"
-version = "0.1.0"
-dependencies = [
- "avm-sim-guest",
-]
-
-[[package]]
 name = "avm-sim-honk"
 version = "0.1.0"
 dependencies = [

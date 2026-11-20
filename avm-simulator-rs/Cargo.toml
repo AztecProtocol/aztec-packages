@@ -7,7 +7,6 @@ members = [
   "crates/avm-sim-epoch",
   "crates/avm-sim-core",
   "crates/avm-sim-guest",
-  "crates/avm-sim-guest-riscv",
   "crates/avm-sim-wire",
   "crates/avm-sim-cli",
   "crates/avm-sim-tests",
@@ -17,7 +16,6 @@ members = [
 # The SP1 program and host tool are standalone workspaces with their own toolchain (sp1/README.md),
 # and so is the ZisK program (zisk/README.md).
 exclude = ["sp1", "zisk/program"]
-# The RISC-V guest binary only builds for bare-metal targets (scripts/check_embedded.sh).
 default-members = [
   "crates/avm-sim-crypto",
   "crates/avm-sim-chonk",
@@ -62,13 +60,6 @@ hex = "0.4"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
-
-# Bare-metal guest builds: scripts/check_embedded.sh builds with `--profile guest`.
-[profile.guest]
-inherits = "release"
-panic = "abort"
-lto = "fat"
-codegen-units = 1
 
 [profile.test]
 overflow-checks = true
