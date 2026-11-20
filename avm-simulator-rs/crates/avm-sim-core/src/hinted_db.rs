@@ -1,5 +1,5 @@
 //! DBs that answer from [`ExecutionHints`]. They trust their hints: answers are not checked
-//! against the tree roots.
+//! against the tree roots. [`HintedTrees`] checks them, by running the checked trees beside.
 //!
 //! Every world-state query is keyed by the current snapshot of the tree it reads, so a hint only
 //! answers the query that was asked when the hints were recorded, in the same tree state. State
@@ -11,12 +11,14 @@ use alloc::vec::Vec;
 
 use avm_sim_crypto::{Fr, FrKey};
 
-use crate::db::{ContractDb, LowLevelMerkleDb, SequentialInsertionResult};
+use crate::db::{ContractDb, MerkleDb};
 use crate::errors::{DbError, DbQuery};
+use crate::trees::{
+    LeafPreimage, NullifierLeaf, PublicDataLeaf, Recording, TreeError, WitnessSource, WorldTrees,
+};
 use crate::types::{
     AppendOnlyTreeSnapshot, AztecAddress, ContractClass, ContractClassId, ContractDeploymentData,
-    ContractInstance, ExecutionHints, GetLowIndexedLeafResponse, IndexedLeaf, MerkleTreeId,
-    NullifierLeafValue, PublicDataLeafValue, TreeSnapshots,
+    ContractInstance, ExecutionHints, GetLowIndexedLeafResponse, MerkleTreeId, TreeSnapshots,
 };
 
 type SnapshotKey = (FrKey, u64);
@@ -183,16 +185,36 @@ impl ContractDb for HintedContractDb<'_> {
 
 type TreeKey = u8;
 
+/// Where the hints hold a sibling path.
+#[derive(Clone, Copy, Debug)]
+enum PathRef {
+    SiblingPath(usize),
+    PublicDataLowLeaf(usize),
+    PublicDataInsertion(usize),
+    NullifierLowLeaf(usize),
+    NullifierInsertion(usize),
+}
+
+/// Where the hints hold an indexed leaf's preimage.
+#[derive(Clone, Copy, Debug)]
+enum PreimageRef {
+    Hint(usize),
+    InsertedLowLeaf(usize),
+}
+
+/// The world-state DB that answers from the hints. It also serves the hints, at its current state,
+/// as a [`WitnessSource`] of the checked trees (see [`HintedTrees`]).
 pub struct HintedMerkleDb<'a> {
     hints: &'a ExecutionHints,
     roots: TreeSnapshots,
-    sibling_paths: BTreeMap<(SnapshotKey, TreeKey, u64), usize>,
+    paths: BTreeMap<(SnapshotKey, TreeKey, u64), PathRef>,
     low_leaves: BTreeMap<(SnapshotKey, TreeKey, FrKey), usize>,
-    public_data_preimages: BTreeMap<(SnapshotKey, u64), usize>,
-    nullifier_preimages: BTreeMap<(SnapshotKey, u64), usize>,
+    public_data_preimages: BTreeMap<(SnapshotKey, u64), PreimageRef>,
+    nullifier_preimages: BTreeMap<(SnapshotKey, u64), PreimageRef>,
     leaf_values: BTreeMap<(SnapshotKey, TreeKey, u64), usize>,
-    public_data_inserts: BTreeMap<(SnapshotKey, TreeKey, (FrKey, FrKey)), usize>,
-    nullifier_inserts: BTreeMap<(SnapshotKey, TreeKey, FrKey), usize>,
+    public_data_inserts: BTreeMap<(SnapshotKey, (FrKey, FrKey)), usize>,
+    public_data_inserts_by_slot: BTreeMap<(SnapshotKey, FrKey), usize>,
+    nullifier_inserts: BTreeMap<(SnapshotKey, FrKey), usize>,
     appends: BTreeMap<(SnapshotKey, TreeKey, Vec<FrKey>), usize>,
     create_checkpoints: BTreeMap<u32, usize>,
     commit_checkpoints: BTreeMap<u32, usize>,
@@ -202,33 +224,71 @@ pub struct HintedMerkleDb<'a> {
 
 impl<'a> HintedMerkleDb<'a> {
     pub fn new(hints: &'a ExecutionHints) -> HintedMerkleDb<'a> {
+        let public_data = MerkleTreeId::PublicDataTree as u8;
+        let nullifier = MerkleTreeId::NullifierTree as u8;
+        let mut paths: BTreeMap<_, _> = hints
+            .get_sibling_path_hints
+            .iter()
+            .enumerate()
+            .map(|(i, h)| {
+                ((snapshot_key(&h.hint_key), h.tree_id as u8, h.index), PathRef::SiblingPath(i))
+            })
+            .collect();
+        let mut public_data_preimages: BTreeMap<_, _> =
+            index(&hints.get_leaf_preimage_hints_public_data_tree, |h| {
+                (snapshot_key(&h.hint_key), h.index)
+            })
+            .into_iter()
+            .map(|(k, i)| (k, PreimageRef::Hint(i)))
+            .collect();
+        let mut nullifier_preimages: BTreeMap<_, _> =
+            index(&hints.get_leaf_preimage_hints_nullifier_tree, |h| {
+                (snapshot_key(&h.hint_key), h.index)
+            })
+            .into_iter()
+            .map(|(k, i)| (k, PreimageRef::Hint(i)))
+            .collect();
+        for (i, h) in hints.sequential_insert_hints_public_data_tree.iter().enumerate() {
+            let key = snapshot_key(&h.hint_key);
+            let low = h.low_leaves_witness_data.index;
+            paths.entry((key, public_data, low)).or_insert(PathRef::PublicDataLowLeaf(i));
+            public_data_preimages.entry((key, low)).or_insert(PreimageRef::InsertedLowLeaf(i));
+            if !h.insertion_witness_data.path.is_empty() {
+                let new = h.insertion_witness_data.index;
+                paths.entry((key, public_data, new)).or_insert(PathRef::PublicDataInsertion(i));
+            }
+        }
+        for (i, h) in hints.sequential_insert_hints_nullifier_tree.iter().enumerate() {
+            let key = snapshot_key(&h.hint_key);
+            let low = h.low_leaves_witness_data.index;
+            paths.entry((key, nullifier, low)).or_insert(PathRef::NullifierLowLeaf(i));
+            nullifier_preimages.entry((key, low)).or_insert(PreimageRef::InsertedLowLeaf(i));
+            if !h.insertion_witness_data.path.is_empty() {
+                let new = h.insertion_witness_data.index;
+                paths.entry((key, nullifier, new)).or_insert(PathRef::NullifierInsertion(i));
+            }
+        }
         HintedMerkleDb {
             hints,
             roots: hints.starting_tree_roots,
-            sibling_paths: index(&hints.get_sibling_path_hints, |h| {
-                (snapshot_key(&h.hint_key), h.tree_id as u8, h.index)
-            }),
+            paths,
             low_leaves: index(&hints.get_previous_value_index_hints, |h| {
                 (snapshot_key(&h.hint_key), h.tree_id as u8, h.value.key())
             }),
-            public_data_preimages: index(&hints.get_leaf_preimage_hints_public_data_tree, |h| {
-                (snapshot_key(&h.hint_key), h.index)
-            }),
-            nullifier_preimages: index(&hints.get_leaf_preimage_hints_nullifier_tree, |h| {
-                (snapshot_key(&h.hint_key), h.index)
-            }),
+            public_data_preimages,
+            nullifier_preimages,
             leaf_values: index(&hints.get_leaf_value_hints, |h| {
                 (snapshot_key(&h.hint_key), h.tree_id as u8, h.index)
             }),
             public_data_inserts: index(&hints.sequential_insert_hints_public_data_tree, |h| {
-                (
-                    snapshot_key(&h.hint_key),
-                    h.tree_id as u8,
-                    (h.leaf.slot.key(), h.leaf.value.key()),
-                )
+                (snapshot_key(&h.hint_key), (h.leaf.slot.key(), h.leaf.value.key()))
             }),
+            public_data_inserts_by_slot: index(
+                &hints.sequential_insert_hints_public_data_tree,
+                |h| (snapshot_key(&h.hint_key), h.leaf.slot.key()),
+            ),
             nullifier_inserts: index(&hints.sequential_insert_hints_nullifier_tree, |h| {
-                (snapshot_key(&h.hint_key), h.tree_id as u8, h.leaf.nullifier.key())
+                (snapshot_key(&h.hint_key), h.leaf.nullifier.key())
             }),
             appends: index(&hints.append_leaves_hints, |h| {
                 (snapshot_key(&h.hint_key), h.tree_id as u8, h.leaves.iter().map(Fr::key).collect())
@@ -243,23 +303,9 @@ impl<'a> HintedMerkleDb<'a> {
     fn snapshot(&self, tree: MerkleTreeId) -> Result<SnapshotKey, DbError> {
         self.roots.get(tree).map(snapshot_key).ok_or(DbError::InvalidTree(tree))
     }
-}
 
-impl LowLevelMerkleDb for HintedMerkleDb<'_> {
-    fn get_tree_roots(&self) -> TreeSnapshots {
-        self.roots
-    }
-
-    fn get_sibling_path(&self, tree: MerkleTreeId, leaf_index: u64) -> Result<Vec<Fr>, DbError> {
-        let key = (self.snapshot(tree)?, tree as u8, leaf_index);
-        self.sibling_paths
-            .get(&key)
-            .and_then(|&i| self.hints.get_sibling_path_hints.get(i))
-            .map(|h| h.path.clone())
-            .ok_or(DbError::MissingHint(DbQuery::SiblingPath))
-    }
-
-    fn get_low_indexed_leaf(
+    /// The leaf with the largest key not above `value`, and whether its key equals `value`.
+    fn low_leaf(
         &self,
         tree: MerkleTreeId,
         value: &Fr,
@@ -275,7 +321,112 @@ impl LowLevelMerkleDb for HintedMerkleDb<'_> {
             .ok_or(DbError::MissingHint(DbQuery::LowIndexedLeaf))
     }
 
-    fn get_leaf_value(&self, tree: MerkleTreeId, leaf_index: u64) -> Result<Fr, DbError> {
+    fn public_data_preimage(&self, leaf_index: u64) -> Result<PublicDataLeaf, DbError> {
+        let key = (self.snapshot(MerkleTreeId::PublicDataTree)?, leaf_index);
+        let preimage = match self.public_data_preimages.get(&key) {
+            Some(PreimageRef::Hint(i)) => {
+                self.hints.get_leaf_preimage_hints_public_data_tree.get(*i).map(|h| h.leaf_preimage)
+            }
+            Some(PreimageRef::InsertedLowLeaf(i)) => self
+                .hints
+                .sequential_insert_hints_public_data_tree
+                .get(*i)
+                .map(|h| h.low_leaves_witness_data.leaf),
+            None => None,
+        };
+        preimage.ok_or(DbError::MissingHint(DbQuery::LeafPreimagePublicData))
+    }
+
+    fn nullifier_preimage(&self, leaf_index: u64) -> Result<NullifierLeaf, DbError> {
+        let key = (self.snapshot(MerkleTreeId::NullifierTree)?, leaf_index);
+        let preimage = match self.nullifier_preimages.get(&key) {
+            Some(PreimageRef::Hint(i)) => {
+                self.hints.get_leaf_preimage_hints_nullifier_tree.get(*i).map(|h| h.leaf_preimage)
+            }
+            Some(PreimageRef::InsertedLowLeaf(i)) => self
+                .hints
+                .sequential_insert_hints_nullifier_tree
+                .get(*i)
+                .map(|h| h.low_leaves_witness_data.leaf),
+            None => None,
+        };
+        preimage.ok_or(DbError::MissingHint(DbQuery::LeafPreimageNullifier))
+    }
+
+    fn path(&self, tree: MerkleTreeId, leaf_index: u64) -> Result<&'a [Fr], DbError> {
+        let hints = self.hints;
+        let key = (self.snapshot(tree)?, tree as u8, leaf_index);
+        let path = match self.paths.get(&key) {
+            Some(PathRef::SiblingPath(i)) => hints.get_sibling_path_hints.get(*i).map(|h| &h.path),
+            Some(PathRef::PublicDataLowLeaf(i)) => hints
+                .sequential_insert_hints_public_data_tree
+                .get(*i)
+                .map(|h| &h.low_leaves_witness_data.path),
+            Some(PathRef::PublicDataInsertion(i)) => hints
+                .sequential_insert_hints_public_data_tree
+                .get(*i)
+                .map(|h| &h.insertion_witness_data.path),
+            Some(PathRef::NullifierLowLeaf(i)) => hints
+                .sequential_insert_hints_nullifier_tree
+                .get(*i)
+                .map(|h| &h.low_leaves_witness_data.path),
+            Some(PathRef::NullifierInsertion(i)) => hints
+                .sequential_insert_hints_nullifier_tree
+                .get(*i)
+                .map(|h| &h.insertion_witness_data.path),
+            None => None,
+        };
+        path.map(Vec::as_slice).ok_or(DbError::MissingHint(DbQuery::SiblingPath))
+    }
+
+    fn insert_public_data(&mut self, leaf_slot: &Fr, value: &Fr) -> Result<(), DbError> {
+        let key = (self.snapshot(MerkleTreeId::PublicDataTree)?, (leaf_slot.key(), value.key()));
+        let hint = self
+            .public_data_inserts
+            .get(&key)
+            .and_then(|&i| self.hints.sequential_insert_hints_public_data_tree.get(i))
+            .ok_or(DbError::MissingHint(DbQuery::InsertPublicData))?;
+        self.roots.public_data_tree = hint.state_after;
+        Ok(())
+    }
+}
+
+impl MerkleDb for HintedMerkleDb<'_> {
+    fn tree_roots(&mut self) -> Result<TreeSnapshots, DbError> {
+        Ok(self.roots)
+    }
+
+    fn public_data_read(&mut self, leaf_slot: &Fr) -> Result<Fr, DbError> {
+        let low_leaf = self.low_leaf(MerkleTreeId::PublicDataTree, leaf_slot)?;
+        if !low_leaf.is_already_present {
+            return Ok(Fr::ZERO);
+        }
+        Ok(self.public_data_preimage(low_leaf.index)?.leaf.value)
+    }
+
+    fn public_data_write(&mut self, leaf_slot: &Fr, value: &Fr) -> Result<(), DbError> {
+        self.insert_public_data(leaf_slot, value)
+    }
+
+    fn nullifier_exists(&mut self, siloed_nullifier: &Fr) -> Result<bool, DbError> {
+        Ok(self.low_leaf(MerkleTreeId::NullifierTree, siloed_nullifier)?.is_already_present)
+    }
+
+    fn nullifier_insert(&mut self, siloed_nullifier: &Fr) -> Result<bool, DbError> {
+        if self.nullifier_exists(siloed_nullifier)? {
+            return Ok(false);
+        }
+        let key = (self.snapshot(MerkleTreeId::NullifierTree)?, siloed_nullifier.key());
+        let hint = self
+            .nullifier_inserts
+            .get(&key)
+            .and_then(|&i| self.hints.sequential_insert_hints_nullifier_tree.get(i))
+            .ok_or(DbError::MissingHint(DbQuery::InsertNullifier))?;
+        self.roots.nullifier_tree = hint.state_after;
+        Ok(true)
+    }
+
+    fn leaf_value(&mut self, tree: MerkleTreeId, leaf_index: u64) -> Result<Fr, DbError> {
         let key = (self.snapshot(tree)?, tree as u8, leaf_index);
         self.leaf_values
             .get(&key)
@@ -284,80 +435,16 @@ impl LowLevelMerkleDb for HintedMerkleDb<'_> {
             .ok_or(DbError::MissingHint(DbQuery::LeafValue))
     }
 
-    fn get_leaf_preimage_public_data_tree(
-        &self,
-        leaf_index: u64,
-    ) -> Result<IndexedLeaf<PublicDataLeafValue>, DbError> {
-        let key = (self.snapshot(MerkleTreeId::PublicDataTree)?, leaf_index);
-        self.public_data_preimages
-            .get(&key)
-            .and_then(|&i| self.hints.get_leaf_preimage_hints_public_data_tree.get(i))
-            .map(|h| h.leaf_preimage)
-            .ok_or(DbError::MissingHint(DbQuery::LeafPreimagePublicData))
-    }
-
-    fn get_leaf_preimage_nullifier_tree(
-        &self,
-        leaf_index: u64,
-    ) -> Result<IndexedLeaf<NullifierLeafValue>, DbError> {
-        let key = (self.snapshot(MerkleTreeId::NullifierTree)?, leaf_index);
-        self.nullifier_preimages
-            .get(&key)
-            .and_then(|&i| self.hints.get_leaf_preimage_hints_nullifier_tree.get(i))
-            .map(|h| h.leaf_preimage)
-            .ok_or(DbError::MissingHint(DbQuery::LeafPreimageNullifier))
-    }
-
-    fn insert_indexed_leaves_public_data_tree(
-        &mut self,
-        leaf: &PublicDataLeafValue,
-    ) -> Result<SequentialInsertionResult<PublicDataLeafValue>, DbError> {
-        let tree = MerkleTreeId::PublicDataTree;
-        let key = (self.snapshot(tree)?, tree as u8, (leaf.slot.key(), leaf.value.key()));
-        let hint = self
-            .public_data_inserts
-            .get(&key)
-            .and_then(|&i| self.hints.sequential_insert_hints_public_data_tree.get(i))
-            .ok_or(DbError::MissingHint(DbQuery::InsertPublicData))?;
-        self.roots.public_data_tree = hint.state_after;
-        Ok(SequentialInsertionResult {
-            low_leaf_witness_data: hint.low_leaves_witness_data.clone(),
-            insertion_witness_data: hint.insertion_witness_data.clone(),
-        })
-    }
-
-    fn insert_indexed_leaves_nullifier_tree(
-        &mut self,
-        leaf: &NullifierLeafValue,
-    ) -> Result<SequentialInsertionResult<NullifierLeafValue>, DbError> {
-        let tree = MerkleTreeId::NullifierTree;
-        let key = (self.snapshot(tree)?, tree as u8, leaf.nullifier.key());
-        let hint = self
-            .nullifier_inserts
-            .get(&key)
-            .and_then(|&i| self.hints.sequential_insert_hints_nullifier_tree.get(i))
-            .ok_or(DbError::MissingHint(DbQuery::InsertNullifier))?;
-        self.roots.nullifier_tree = hint.state_after;
-        Ok(SequentialInsertionResult {
-            low_leaf_witness_data: hint.low_leaves_witness_data.clone(),
-            insertion_witness_data: hint.insertion_witness_data.clone(),
-        })
-    }
-
-    fn append_leaves(&mut self, tree: MerkleTreeId, leaves: &[Fr]) -> Result<(), DbError> {
-        if !matches!(tree, MerkleTreeId::NoteHashTree | MerkleTreeId::L1ToL2MessageTree) {
-            return Err(DbError::InvalidTree(tree));
-        }
-        let key =
-            (self.snapshot(tree)?, tree as u8, leaves.iter().map(Fr::key).collect::<Vec<_>>());
+    fn note_hash_append(&mut self, unique_note_hash: &Fr) -> Result<(), DbError> {
+        let tree = MerkleTreeId::NoteHashTree;
+        let key = (self.snapshot(tree)?, tree as u8, alloc::vec![unique_note_hash.key()]);
         let state_after = self
             .appends
             .get(&key)
             .and_then(|&i| self.hints.append_leaves_hints.get(i))
             .map(|h| h.state_after)
             .ok_or(DbError::MissingHint(DbQuery::AppendLeaves))?;
-        let snapshot = self.roots.get_mut(tree).ok_or(DbError::InvalidTree(tree))?;
-        *snapshot = state_after;
+        self.roots.note_hash_tree = state_after;
         Ok(())
     }
 
@@ -402,7 +489,175 @@ impl LowLevelMerkleDb for HintedMerkleDb<'_> {
         Ok(())
     }
 
-    fn get_checkpoint_id(&self) -> u32 {
+    fn checkpoint_id(&self) -> u32 {
         self.checkpoints.top()
+    }
+}
+
+fn missing(tree: MerkleTreeId) -> impl Fn(DbError) -> TreeError {
+    move |_| TreeError::WitnessMissing(tree)
+}
+
+/// The hints at the DB's current state: what the C++ simulator asked for when it made the same
+/// operation in the same state.
+impl WitnessSource for HintedMerkleDb<'_> {
+    fn low_leaf_index(&mut self, tree: MerkleTreeId, key: &Fr) -> Result<u64, TreeError> {
+        if let Ok(low) = self.low_leaf(tree, key) {
+            return Ok(low.index);
+        }
+        // A public data write asks for no low leaf: its insertion hint holds it.
+        let snapshot = self.snapshot(tree).map_err(missing(tree))?;
+        self.public_data_inserts_by_slot
+            .get(&(snapshot, key.key()))
+            .filter(|_| tree == MerkleTreeId::PublicDataTree)
+            .and_then(|&i| self.hints.sequential_insert_hints_public_data_tree.get(i))
+            .map(|h| h.low_leaves_witness_data.index)
+            .ok_or(TreeError::WitnessMissing(tree))
+    }
+
+    fn leaf(&mut self, tree: MerkleTreeId, index: u64) -> Result<LeafPreimage, TreeError> {
+        let preimage = match tree {
+            MerkleTreeId::NullifierTree => self.nullifier_preimage(index).map(LeafPreimage::from),
+            MerkleTreeId::PublicDataTree => {
+                self.public_data_preimage(index).map(LeafPreimage::from)
+            }
+            _ => self.leaf_value(tree, index).map(LeafPreimage::from),
+        };
+        preimage.map_err(missing(tree))
+    }
+
+    fn siblings(
+        &mut self,
+        tree: MerkleTreeId,
+        index: u64,
+        out: &mut [Fr],
+    ) -> Result<(), TreeError> {
+        let path = self.path(tree, index).map_err(missing(tree))?;
+        let lowest = path.get(..out.len()).ok_or(TreeError::WitnessMissing(tree))?;
+        out.copy_from_slice(lowest);
+        Ok(())
+    }
+}
+
+/// The checked trees driven beside a [`HintedMerkleDb`] that makes the same operations: the trees
+/// take their first-touch witnesses and low leaves from the hints at the hinted DB's current state,
+/// and record them for a [`crate::trees::WitnessReplay`]. Each answer is the trees', and must equal
+/// the hinted DB's.
+pub struct HintedTrees<'a, 'h> {
+    trees: &'a mut WorldTrees,
+    stream: &'a mut Vec<u64>,
+    hinted: HintedMerkleDb<'h>,
+    check_roots: bool,
+}
+
+impl<'a, 'h> HintedTrees<'a, 'h> {
+    pub fn new(
+        trees: &'a mut WorldTrees,
+        stream: &'a mut Vec<u64>,
+        hints: &'h ExecutionHints,
+    ) -> HintedTrees<'a, 'h> {
+        HintedTrees { trees, stream, hinted: HintedMerkleDb::new(hints), check_roots: false }
+    }
+
+    /// Also computes the trees' roots after every operation that changes them, and requires the
+    /// snapshots the hints recorded: a wrong tree rule then fails at the operation that broke it.
+    pub fn checking_roots(mut self) -> HintedTrees<'a, 'h> {
+        self.check_roots = true;
+        self
+    }
+
+    pub fn trees(&self) -> &WorldTrees {
+        self.trees
+    }
+
+    fn agree<T: PartialEq>(trees: T, hinted: T, query: DbQuery) -> Result<T, DbError> {
+        if trees == hinted { Ok(trees) } else { Err(DbError::Diverged(query)) }
+    }
+
+    fn changed(&mut self) -> Result<(), DbError> {
+        if self.check_roots {
+            self.tree_roots()?;
+        }
+        Ok(())
+    }
+}
+
+/// Runs `op` on the trees, with the hinted DB as the recorded witness source.
+macro_rules! on_trees {
+    ($self:ident, $op:ident ( $($arg:expr),* )) => {{
+        let mut witness = Recording { out: &mut *$self.stream, source: &mut $self.hinted };
+        $self.trees.db(&mut witness).$op($($arg),*)
+    }};
+}
+
+impl MerkleDb for HintedTrees<'_, '_> {
+    fn tree_roots(&mut self) -> Result<TreeSnapshots, DbError> {
+        let trees = self.trees.snapshots()?;
+        let hinted = self.hinted.tree_roots()?;
+        Self::agree(trees, hinted, DbQuery::TreeRoots)
+    }
+
+    fn public_data_read(&mut self, leaf_slot: &Fr) -> Result<Fr, DbError> {
+        let trees = on_trees!(self, public_data_read(leaf_slot))?;
+        Self::agree(trees, self.hinted.public_data_read(leaf_slot)?, DbQuery::PublicDataRead)
+    }
+
+    fn public_data_write(&mut self, leaf_slot: &Fr, value: &Fr) -> Result<(), DbError> {
+        on_trees!(self, public_data_write(leaf_slot, value))?;
+        self.hinted.public_data_write(leaf_slot, value)?;
+        self.changed()
+    }
+
+    fn nullifier_exists(&mut self, siloed_nullifier: &Fr) -> Result<bool, DbError> {
+        let trees = on_trees!(self, nullifier_exists(siloed_nullifier))?;
+        Self::agree(
+            trees,
+            self.hinted.nullifier_exists(siloed_nullifier)?,
+            DbQuery::NullifierExists,
+        )
+    }
+
+    fn nullifier_insert(&mut self, siloed_nullifier: &Fr) -> Result<bool, DbError> {
+        let trees = on_trees!(self, nullifier_insert(siloed_nullifier))?;
+        let hinted = self.hinted.nullifier_insert(siloed_nullifier)?;
+        self.changed()?;
+        Self::agree(trees, hinted, DbQuery::InsertNullifier)
+    }
+
+    fn leaf_value(&mut self, tree: MerkleTreeId, leaf_index: u64) -> Result<Fr, DbError> {
+        let trees = on_trees!(self, leaf_value(tree, leaf_index))?;
+        Self::agree(trees, self.hinted.leaf_value(tree, leaf_index)?, DbQuery::LeafValue)
+    }
+
+    /// The C++ simulator asks for the new leaf's path after the append, so the hinted DB goes first.
+    fn note_hash_append(&mut self, unique_note_hash: &Fr) -> Result<(), DbError> {
+        self.hinted.note_hash_append(unique_note_hash)?;
+        on_trees!(self, note_hash_append(unique_note_hash))?;
+        self.changed()
+    }
+
+    fn pad_tree(&mut self, tree: MerkleTreeId, num_leaves: u64) -> Result<(), DbError> {
+        on_trees!(self, pad_tree(tree, num_leaves))?;
+        self.hinted.pad_tree(tree, num_leaves)
+    }
+
+    fn create_checkpoint(&mut self) -> Result<(), DbError> {
+        self.trees.create_checkpoint();
+        self.hinted.create_checkpoint()
+    }
+
+    fn commit_checkpoint(&mut self) -> Result<(), DbError> {
+        self.trees.commit_checkpoint()?;
+        self.hinted.commit_checkpoint()
+    }
+
+    fn revert_checkpoint(&mut self) -> Result<(), DbError> {
+        self.trees.revert_checkpoint()?;
+        self.hinted.revert_checkpoint()?;
+        self.changed()
+    }
+
+    fn checkpoint_id(&self) -> u32 {
+        self.trees.checkpoint_depth()
     }
 }

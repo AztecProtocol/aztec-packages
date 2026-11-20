@@ -13,12 +13,12 @@ use avm_sim_crypto::{Fr, FrKey};
 use crate::constants::{
     CONTRACT_INSTANCE_REGISTRY_CONTRACT_ADDRESS, MAX_NOTE_HASHES_PER_TX, MAX_NULLIFIERS_PER_TX,
 };
-use crate::db::LowLevelMerkleDb;
+use crate::db::MerkleDb;
 use crate::errors::DbError;
 use crate::hashing::{compute_leaf_slot, make_unique_note_hash, silo_note_hash, silo_nullifier};
 use crate::types::{
-    AztecAddress, MerkleTreeId, NullifierLeafValue, PublicDataLeafValue, PublicDataWrite,
-    PublicLog, PublicLogs, ScopedL2ToL1Message, TreeSnapshots,
+    AztecAddress, MerkleTreeId, PublicDataWrite, PublicLog, PublicLogs, ScopedL2ToL1Message,
+    TreeSnapshots,
 };
 
 /// The side effects of the transaction so far.
@@ -87,7 +87,7 @@ pub struct WorldState<M> {
     checkpoints: Vec<Checkpoint>,
 }
 
-impl<M: LowLevelMerkleDb> WorldState<M> {
+impl<M: MerkleDb> WorldState<M> {
     pub fn new(db: M, first_nullifier: Fr) -> WorldState<M> {
         WorldState {
             db,
@@ -104,8 +104,8 @@ impl<M: LowLevelMerkleDb> WorldState<M> {
         &self.db
     }
 
-    pub fn tree_roots(&self) -> TreeSnapshots {
-        self.db.get_tree_roots()
+    pub fn tree_roots(&mut self) -> Result<TreeSnapshots, DbError> {
+        self.db.tree_roots()
     }
 
     pub fn side_effects(&self) -> &SideEffects {
@@ -125,18 +125,17 @@ impl<M: LowLevelMerkleDb> WorldState<M> {
     }
 
     pub fn checkpoint_id(&self) -> u32 {
-        self.db.get_checkpoint_id()
+        self.db.checkpoint_id()
     }
 
     // Public data.
 
-    pub fn storage_read(&self, contract_address: &AztecAddress, slot: &Fr) -> Result<Fr, DbError> {
-        let leaf_slot = compute_leaf_slot(contract_address, slot);
-        let low_leaf = self.db.get_low_indexed_leaf(MerkleTreeId::PublicDataTree, &leaf_slot)?;
-        if !low_leaf.is_already_present {
-            return Ok(Fr::ZERO);
-        }
-        Ok(self.db.get_leaf_preimage_public_data_tree(low_leaf.index)?.leaf.value)
+    pub fn storage_read(
+        &mut self,
+        contract_address: &AztecAddress,
+        slot: &Fr,
+    ) -> Result<Fr, DbError> {
+        self.db.public_data_read(&compute_leaf_slot(contract_address, slot))
     }
 
     /// Writes a storage slot. Protocol writes (the fee payment) do not count as written slots.
@@ -158,10 +157,7 @@ impl<M: LowLevelMerkleDb> WorldState<M> {
         is_protocol_write: bool,
     ) -> Result<(), DbError> {
         let leaf_slot = *leaf_slot;
-        self.db.insert_indexed_leaves_public_data_tree(&PublicDataLeafValue {
-            slot: leaf_slot,
-            value: *value,
-        })?;
+        self.db.public_data_write(&leaf_slot, value)?;
         let key = leaf_slot.key();
         if !is_protocol_write && self.written_slots.insert(key) {
             self.written_slots_log.push(key);
@@ -188,18 +184,15 @@ impl<M: LowLevelMerkleDb> WorldState<M> {
     // Nullifiers.
 
     pub fn nullifier_exists(
-        &self,
+        &mut self,
         contract_address: &AztecAddress,
         nullifier: &Fr,
     ) -> Result<bool, DbError> {
         self.siloed_nullifier_exists(&silo_nullifier(contract_address, nullifier))
     }
 
-    pub fn siloed_nullifier_exists(&self, siloed_nullifier: &Fr) -> Result<bool, DbError> {
-        Ok(self
-            .db
-            .get_low_indexed_leaf(MerkleTreeId::NullifierTree, siloed_nullifier)?
-            .is_already_present)
+    pub fn siloed_nullifier_exists(&mut self, siloed_nullifier: &Fr) -> Result<bool, DbError> {
+        self.db.nullifier_exists(siloed_nullifier)
     }
 
     /// Siloes and inserts a nullifier. `false` if it already exists, in which case nothing changes.
@@ -213,12 +206,9 @@ impl<M: LowLevelMerkleDb> WorldState<M> {
 
     /// Inserts a siloed nullifier. `false` if it already exists, in which case nothing changes.
     pub fn siloed_nullifier_write(&mut self, siloed_nullifier: &Fr) -> Result<bool, DbError> {
-        if self.siloed_nullifier_exists(siloed_nullifier)? {
+        if !self.db.nullifier_insert(siloed_nullifier)? {
             return Ok(false);
         }
-        self.db.insert_indexed_leaves_nullifier_tree(&NullifierLeafValue {
-            nullifier: *siloed_nullifier,
-        })?;
         self.side_effects.nullifiers.push(*siloed_nullifier);
         Ok(true)
     }
@@ -226,7 +216,7 @@ impl<M: LowLevelMerkleDb> WorldState<M> {
     /// Whether the contract instance at `address` was deployed: its address nullifier, siloed by the
     /// instance registry, exists.
     pub fn contract_deployment_nullifier_exists(
-        &self,
+        &mut self,
         address: &AztecAddress,
     ) -> Result<bool, DbError> {
         self.nullifier_exists(&CONTRACT_INSTANCE_REGISTRY_CONTRACT_ADDRESS, address)
@@ -235,15 +225,15 @@ impl<M: LowLevelMerkleDb> WorldState<M> {
     // Note hashes and messages.
 
     pub fn note_hash_exists(
-        &self,
+        &mut self,
         leaf_index: u64,
         unique_note_hash: &Fr,
     ) -> Result<bool, DbError> {
-        Ok(self.db.get_leaf_value(MerkleTreeId::NoteHashTree, leaf_index)? == *unique_note_hash)
+        Ok(self.db.leaf_value(MerkleTreeId::NoteHashTree, leaf_index)? == *unique_note_hash)
     }
 
-    pub fn l1_to_l2_msg_exists(&self, leaf_index: u64, msg_hash: &Fr) -> Result<bool, DbError> {
-        Ok(self.db.get_leaf_value(MerkleTreeId::L1ToL2MessageTree, leaf_index)? == *msg_hash)
+    pub fn l1_to_l2_msg_exists(&mut self, leaf_index: u64, msg_hash: &Fr) -> Result<bool, DbError> {
+        Ok(self.db.leaf_value(MerkleTreeId::L1ToL2MessageTree, leaf_index)? == *msg_hash)
     }
 
     /// Siloes, makes unique and appends a note hash emitted by a contract.
@@ -266,8 +256,7 @@ impl<M: LowLevelMerkleDb> WorldState<M> {
     }
 
     pub fn unique_note_hash_write(&mut self, unique_note_hash: &Fr) -> Result<(), DbError> {
-        self.db
-            .append_leaves(MerkleTreeId::NoteHashTree, core::slice::from_ref(unique_note_hash))?;
+        self.db.note_hash_append(unique_note_hash)?;
         self.side_effects.note_hashes.push(*unique_note_hash);
         Ok(())
     }
@@ -352,10 +341,8 @@ impl<M: LowLevelMerkleDb> WorldState<M> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::SequentialInsertionResult;
-    use crate::types::{GetLowIndexedLeafResponse, IndexedLeaf, LeafUpdateWitnessData};
 
-    /// Answers from plain sets and records nothing about tree shapes; enough to exercise the
+    /// Answers from a plain set and records nothing about tree shapes; enough to exercise the
     /// bookkeeping above it.
     #[derive(Default)]
     struct FakeDb {
@@ -363,59 +350,26 @@ mod tests {
         checkpoint: u32,
     }
 
-    fn witness<L: Default>() -> SequentialInsertionResult<L> {
-        SequentialInsertionResult {
-            low_leaf_witness_data: LeafUpdateWitnessData::default(),
-            insertion_witness_data: LeafUpdateWitnessData::default(),
+    impl MerkleDb for FakeDb {
+        fn tree_roots(&mut self) -> Result<TreeSnapshots, DbError> {
+            Ok(TreeSnapshots::default())
         }
-    }
-
-    impl LowLevelMerkleDb for FakeDb {
-        fn get_tree_roots(&self) -> TreeSnapshots {
-            TreeSnapshots::default()
-        }
-        fn get_sibling_path(&self, _: MerkleTreeId, _: u64) -> Result<Vec<Fr>, DbError> {
-            Ok(Vec::new())
-        }
-        fn get_low_indexed_leaf(
-            &self,
-            _: MerkleTreeId,
-            value: &Fr,
-        ) -> Result<GetLowIndexedLeafResponse, DbError> {
-            Ok(GetLowIndexedLeafResponse {
-                is_already_present: self.nullifiers.contains(&value.key()),
-                index: 0,
-            })
-        }
-        fn get_leaf_value(&self, _: MerkleTreeId, _: u64) -> Result<Fr, DbError> {
+        fn public_data_read(&mut self, _: &Fr) -> Result<Fr, DbError> {
             Ok(Fr::ZERO)
         }
-        fn get_leaf_preimage_public_data_tree(
-            &self,
-            _: u64,
-        ) -> Result<IndexedLeaf<PublicDataLeafValue>, DbError> {
-            Ok(IndexedLeaf::default())
+        fn public_data_write(&mut self, _: &Fr, _: &Fr) -> Result<(), DbError> {
+            Ok(())
         }
-        fn get_leaf_preimage_nullifier_tree(
-            &self,
-            _: u64,
-        ) -> Result<IndexedLeaf<NullifierLeafValue>, DbError> {
-            Ok(IndexedLeaf::default())
+        fn nullifier_exists(&mut self, nullifier: &Fr) -> Result<bool, DbError> {
+            Ok(self.nullifiers.contains(&nullifier.key()))
         }
-        fn insert_indexed_leaves_public_data_tree(
-            &mut self,
-            _: &PublicDataLeafValue,
-        ) -> Result<SequentialInsertionResult<PublicDataLeafValue>, DbError> {
-            Ok(witness())
+        fn nullifier_insert(&mut self, nullifier: &Fr) -> Result<bool, DbError> {
+            Ok(self.nullifiers.insert(nullifier.key()))
         }
-        fn insert_indexed_leaves_nullifier_tree(
-            &mut self,
-            leaf: &NullifierLeafValue,
-        ) -> Result<SequentialInsertionResult<NullifierLeafValue>, DbError> {
-            self.nullifiers.insert(leaf.nullifier.key());
-            Ok(witness())
+        fn leaf_value(&mut self, _: MerkleTreeId, _: u64) -> Result<Fr, DbError> {
+            Ok(Fr::ZERO)
         }
-        fn append_leaves(&mut self, _: MerkleTreeId, _: &[Fr]) -> Result<(), DbError> {
+        fn note_hash_append(&mut self, _: &Fr) -> Result<(), DbError> {
             Ok(())
         }
         fn pad_tree(&mut self, _: MerkleTreeId, _: u64) -> Result<(), DbError> {
@@ -431,7 +385,7 @@ mod tests {
         fn revert_checkpoint(&mut self) -> Result<(), DbError> {
             Ok(())
         }
-        fn get_checkpoint_id(&self) -> u32 {
+        fn checkpoint_id(&self) -> u32 {
             self.checkpoint
         }
     }

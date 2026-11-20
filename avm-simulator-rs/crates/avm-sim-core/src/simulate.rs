@@ -8,7 +8,7 @@ use crate::constants::{
     MAX_NULLIFIERS_PER_TX,
 };
 use crate::contracts::BatchBytecodes;
-use crate::db::{ContractDb, LowLevelMerkleDb};
+use crate::db::{ContractDb, MerkleDb};
 use crate::errors::SimulationError;
 use crate::execution::Machine;
 use crate::fixed_vec::FixedVec;
@@ -128,7 +128,7 @@ fn build_public_inputs(
 
 /// Simulates a transaction against the given DBs. Values that are cheaper to check than to compute
 /// (field inverses) come through `advisor`.
-pub fn simulate_fast<C: ContractDb, M: LowLevelMerkleDb>(
+pub fn simulate_fast<C: ContractDb, M: MerkleDb>(
     contract_db: &mut C,
     merkle_db: &mut M,
     config: &SimulationConfig,
@@ -152,7 +152,7 @@ pub fn simulate_fast<C: ContractDb, M: LowLevelMerkleDb>(
 /// [`simulate_fast`] for a transaction of a batch, whose earlier transactions retrieved
 /// `bytecodes`. It retrieves the classes they did not from the contract DB, and adds them.
 #[allow(clippy::too_many_arguments)]
-pub fn simulate_fast_in_batch<C: ContractDb, M: LowLevelMerkleDb>(
+pub fn simulate_fast_in_batch<C: ContractDb, M: MerkleDb>(
     contract_db: &mut C,
     merkle_db: &mut M,
     config: &SimulationConfig,
@@ -168,13 +168,19 @@ pub fn simulate_fast_in_batch<C: ContractDb, M: LowLevelMerkleDb>(
         .first()
         .ok_or(SimulationError::NoNonRevertibleNullifier)?;
     validate_tx(tx)?;
-    let start_tree_snapshots = merkle_db.get_tree_roots();
+    // Only the public inputs need the roots, which a lazily hashing DB would compute here.
+    let start_tree_snapshots =
+        if config.collect_public_inputs { Some(merkle_db.tree_roots()?) } else { None };
 
     let world = crate::world_state::WorldState::new(merkle_db, first_nullifier);
     let mut machine =
         Machine::new(contract_db, world, bytecodes, global_variables, protocol_contracts, advisor);
     let outcome = execute_tx(&mut machine, tx, config.skip_fee_enforcement)?;
 
+    let end_tree_snapshots = match start_tree_snapshots {
+        Some(start) => Some((start, machine.world.tree_roots()?)),
+        None => None,
+    };
     let side_effects = machine.world.side_effects();
     let mut result = TxSimulationResult {
         gas_used: outcome.gas_used,
@@ -190,9 +196,7 @@ pub fn simulate_fast_in_batch<C: ContractDb, M: LowLevelMerkleDb>(
         public_inputs: None,
         instructions_executed: machine.instructions_executed,
     };
-    // Asked whether or not the public inputs are collected, so that the DBs see the same queries.
-    let end_tree_snapshots = machine.world.tree_roots();
-    if config.collect_public_inputs {
+    if let Some((start_tree_snapshots, end_tree_snapshots)) = end_tree_snapshots {
         result.public_inputs = Some(build_public_inputs(
             tx,
             global_variables,

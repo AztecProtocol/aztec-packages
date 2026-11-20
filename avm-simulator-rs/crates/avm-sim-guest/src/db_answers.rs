@@ -16,13 +16,12 @@ use core::cell::{Cell, RefCell};
 
 use avm_sim_core::Fr;
 use avm_sim_core::crypto::advice::InPlace;
-use avm_sim_core::db::{ContractDb, LowLevelMerkleDb, SequentialInsertionResult};
+use avm_sim_core::db::{ContractDb, MerkleDb};
 use avm_sim_core::errors::{DbError, DbQuery};
 use avm_sim_core::hinted_db::{HintedContractDb, HintedMerkleDb};
 use avm_sim_core::types::{
     AztecAddress, ContractClass, ContractClassId, ContractDeploymentData, ContractInstance,
-    ExecutionHints, GetLowIndexedLeafResponse, IndexedLeaf, MerkleTreeId, NullifierLeafValue,
-    PublicDataLeafValue, SimulationConfig, TreeSnapshots,
+    ExecutionHints, MerkleTreeId, SimulationConfig, TreeSnapshots,
 };
 use avm_sim_core::{BatchBytecodes, simulate_fast_in_batch};
 use serde::Serialize;
@@ -135,51 +134,33 @@ impl<D: ContractDb> ContractDb for Recorder<D> {
     }
 }
 
-impl<D: LowLevelMerkleDb> LowLevelMerkleDb for Recorder<D> {
-    fn get_tree_roots(&self) -> TreeSnapshots {
-        self.record(self.db.get_tree_roots())
-    }
-    fn get_sibling_path(&self, tree: MerkleTreeId, leaf_index: u64) -> Result<Vec<Fr>, DbError> {
-        self.record(self.db.get_sibling_path(tree, leaf_index))
-    }
-    fn get_low_indexed_leaf(
-        &self,
-        tree: MerkleTreeId,
-        value: &Fr,
-    ) -> Result<GetLowIndexedLeafResponse, DbError> {
-        self.record(self.db.get_low_indexed_leaf(tree, value))
-    }
-    fn get_leaf_value(&self, tree: MerkleTreeId, leaf_index: u64) -> Result<Fr, DbError> {
-        self.record(self.db.get_leaf_value(tree, leaf_index))
-    }
-    fn get_leaf_preimage_public_data_tree(
-        &self,
-        leaf_index: u64,
-    ) -> Result<IndexedLeaf<PublicDataLeafValue>, DbError> {
-        self.record(self.db.get_leaf_preimage_public_data_tree(leaf_index))
-    }
-    fn get_leaf_preimage_nullifier_tree(
-        &self,
-        leaf_index: u64,
-    ) -> Result<IndexedLeaf<NullifierLeafValue>, DbError> {
-        self.record(self.db.get_leaf_preimage_nullifier_tree(leaf_index))
-    }
-    fn insert_indexed_leaves_public_data_tree(
-        &mut self,
-        leaf: &PublicDataLeafValue,
-    ) -> Result<SequentialInsertionResult<PublicDataLeafValue>, DbError> {
-        let answer = self.db.insert_indexed_leaves_public_data_tree(leaf);
+impl<D: MerkleDb> MerkleDb for Recorder<D> {
+    fn tree_roots(&mut self) -> Result<TreeSnapshots, DbError> {
+        let answer = self.db.tree_roots();
         self.record(answer)
     }
-    fn insert_indexed_leaves_nullifier_tree(
-        &mut self,
-        leaf: &NullifierLeafValue,
-    ) -> Result<SequentialInsertionResult<NullifierLeafValue>, DbError> {
-        let answer = self.db.insert_indexed_leaves_nullifier_tree(leaf);
+    fn public_data_read(&mut self, leaf_slot: &Fr) -> Result<Fr, DbError> {
+        let answer = self.db.public_data_read(leaf_slot);
         self.record(answer)
     }
-    fn append_leaves(&mut self, tree: MerkleTreeId, leaves: &[Fr]) -> Result<(), DbError> {
-        let answer = self.db.append_leaves(tree, leaves);
+    fn public_data_write(&mut self, leaf_slot: &Fr, value: &Fr) -> Result<(), DbError> {
+        let answer = self.db.public_data_write(leaf_slot, value);
+        self.record(answer)
+    }
+    fn nullifier_exists(&mut self, siloed_nullifier: &Fr) -> Result<bool, DbError> {
+        let answer = self.db.nullifier_exists(siloed_nullifier);
+        self.record(answer)
+    }
+    fn nullifier_insert(&mut self, siloed_nullifier: &Fr) -> Result<bool, DbError> {
+        let answer = self.db.nullifier_insert(siloed_nullifier);
+        self.record(answer)
+    }
+    fn leaf_value(&mut self, tree: MerkleTreeId, leaf_index: u64) -> Result<Fr, DbError> {
+        let answer = self.db.leaf_value(tree, leaf_index);
+        self.record(answer)
+    }
+    fn note_hash_append(&mut self, unique_note_hash: &Fr) -> Result<(), DbError> {
+        let answer = self.db.note_hash_append(unique_note_hash);
         self.record(answer)
     }
     fn pad_tree(&mut self, tree: MerkleTreeId, num_leaves: u64) -> Result<(), DbError> {
@@ -198,8 +179,8 @@ impl<D: LowLevelMerkleDb> LowLevelMerkleDb for Recorder<D> {
         let answer = self.db.revert_checkpoint();
         self.record(answer)
     }
-    fn get_checkpoint_id(&self) -> u32 {
-        self.record(self.db.get_checkpoint_id())
+    fn checkpoint_id(&self) -> u32 {
+        self.record(self.db.checkpoint_id())
     }
 }
 
@@ -267,48 +248,26 @@ impl ContractDb for Replay<'_> {
     }
 }
 
-impl LowLevelMerkleDb for Replay<'_> {
-    fn get_tree_roots(&self) -> TreeSnapshots {
-        self.next().unwrap_or_default()
+impl MerkleDb for Replay<'_> {
+    fn tree_roots(&mut self) -> Result<TreeSnapshots, DbError> {
+        self.answer(DbQuery::TreeRoots)
     }
-    fn get_sibling_path(&self, _: MerkleTreeId, _: u64) -> Result<Vec<Fr>, DbError> {
-        self.answer(DbQuery::SiblingPath)
+    fn public_data_read(&mut self, _: &Fr) -> Result<Fr, DbError> {
+        self.answer(DbQuery::PublicDataRead)
     }
-    fn get_low_indexed_leaf(
-        &self,
-        _: MerkleTreeId,
-        _: &Fr,
-    ) -> Result<GetLowIndexedLeafResponse, DbError> {
-        self.answer(DbQuery::LowIndexedLeaf)
-    }
-    fn get_leaf_value(&self, _: MerkleTreeId, _: u64) -> Result<Fr, DbError> {
-        self.answer(DbQuery::LeafValue)
-    }
-    fn get_leaf_preimage_public_data_tree(
-        &self,
-        _: u64,
-    ) -> Result<IndexedLeaf<PublicDataLeafValue>, DbError> {
-        self.answer(DbQuery::LeafPreimagePublicData)
-    }
-    fn get_leaf_preimage_nullifier_tree(
-        &self,
-        _: u64,
-    ) -> Result<IndexedLeaf<NullifierLeafValue>, DbError> {
-        self.answer(DbQuery::LeafPreimageNullifier)
-    }
-    fn insert_indexed_leaves_public_data_tree(
-        &mut self,
-        _: &PublicDataLeafValue,
-    ) -> Result<SequentialInsertionResult<PublicDataLeafValue>, DbError> {
+    fn public_data_write(&mut self, _: &Fr, _: &Fr) -> Result<(), DbError> {
         self.answer(DbQuery::InsertPublicData)
     }
-    fn insert_indexed_leaves_nullifier_tree(
-        &mut self,
-        _: &NullifierLeafValue,
-    ) -> Result<SequentialInsertionResult<NullifierLeafValue>, DbError> {
+    fn nullifier_exists(&mut self, _: &Fr) -> Result<bool, DbError> {
+        self.answer(DbQuery::NullifierExists)
+    }
+    fn nullifier_insert(&mut self, _: &Fr) -> Result<bool, DbError> {
         self.answer(DbQuery::InsertNullifier)
     }
-    fn append_leaves(&mut self, _: MerkleTreeId, _: &[Fr]) -> Result<(), DbError> {
+    fn leaf_value(&mut self, _: MerkleTreeId, _: u64) -> Result<Fr, DbError> {
+        self.answer(DbQuery::LeafValue)
+    }
+    fn note_hash_append(&mut self, _: &Fr) -> Result<(), DbError> {
         self.answer(DbQuery::AppendLeaves)
     }
     fn pad_tree(&mut self, _: MerkleTreeId, _: u64) -> Result<(), DbError> {
@@ -323,7 +282,7 @@ impl LowLevelMerkleDb for Replay<'_> {
     fn revert_checkpoint(&mut self) -> Result<(), DbError> {
         self.answer(DbQuery::RevertCheckpoint)
     }
-    fn get_checkpoint_id(&self) -> u32 {
+    fn checkpoint_id(&self) -> u32 {
         self.next().unwrap_or_default()
     }
 }
@@ -361,12 +320,9 @@ mod tests {
     #[test]
     fn an_answer_to_another_query_fails_the_replay() {
         let recorded = answers(&[Ok(Some(Fr::from_u64(5)))]);
-        let replay = Replay::new(&recorded);
-        assert_eq!(
-            replay.get_leaf_preimage_nullifier_tree(0),
-            Err(DbError::MissingHint(DbQuery::LeafPreimageNullifier))
-        );
-        assert_eq!(replay.get_checkpoint_id(), 0);
+        let mut replay = Replay::new(&recorded);
+        assert_eq!(replay.tree_roots(), Err(DbError::MissingHint(DbQuery::TreeRoots)));
+        assert_eq!(replay.checkpoint_id(), 0);
         assert!(!replay.complete());
     }
 

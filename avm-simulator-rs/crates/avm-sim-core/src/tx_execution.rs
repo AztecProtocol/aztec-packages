@@ -7,7 +7,7 @@ use crate::constants::{
     FEE_JUICE_ADDRESS, MAX_L2_TO_L1_MSGS_PER_TX, MAX_NOTE_HASHES_PER_TX, MAX_NULLIFIERS_PER_TX,
 };
 use crate::context::CallResult;
-use crate::db::{ContractDb, LowLevelMerkleDb};
+use crate::db::{ContractDb, MerkleDb};
 use crate::errors::SimulationError;
 use crate::execution::{EnqueuedCall, Machine};
 use crate::hashing::fee_juice_balance_slot;
@@ -29,7 +29,7 @@ fn wrapping_sub(a: Gas, b: Gas) -> Gas {
 
 /// Inserts the side effects of the private part of the transaction. `false` if a per-transaction
 /// limit is reached.
-fn insert_private_side_effects<C: ContractDb, M: LowLevelMerkleDb>(
+fn insert_private_side_effects<C: ContractDb, M: MerkleDb>(
     m: &mut Machine<'_, C, M>,
     data: &AccumulatedData,
     revertible: bool,
@@ -61,7 +61,7 @@ fn insert_private_side_effects<C: ContractDb, M: LowLevelMerkleDb>(
     Ok(true)
 }
 
-fn execute_call<'tx, C: ContractDb, M: LowLevelMerkleDb>(
+fn execute_call<'tx, C: ContractDb, M: MerkleDb>(
     m: &mut Machine<'tx, C, M>,
     call: &'tx PublicCallRequestWithCalldata,
     transaction_fee: Fr,
@@ -79,7 +79,7 @@ fn execute_call<'tx, C: ContractDb, M: LowLevelMerkleDb>(
     })
 }
 
-pub fn execute_tx<'tx, C: ContractDb, M: LowLevelMerkleDb>(
+pub fn execute_tx<'tx, C: ContractDb, M: MerkleDb>(
     m: &mut Machine<'tx, C, M>,
     tx: &'tx Tx,
     skip_fee_enforcement: bool,
@@ -176,7 +176,7 @@ pub fn execute_tx<'tx, C: ContractDb, M: LowLevelMerkleDb>(
 }
 
 /// Deducts the fee from the fee payer's fee juice balance.
-fn pay_fee<C: ContractDb, M: LowLevelMerkleDb>(
+fn pay_fee<C: ContractDb, M: MerkleDb>(
     m: &mut Machine<'_, C, M>,
     tx: &Tx,
     fee: &Fr,

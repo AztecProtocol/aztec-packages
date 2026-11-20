@@ -18,7 +18,7 @@ use crate::constants::{
 };
 use crate::context::{CallResult, Calldata, Frame};
 use crate::contracts::{BatchBytecodes, Bytecodes, get_contract_instance};
-use crate::db::{ContractDb, LowLevelMerkleDb};
+use crate::db::{ContractDb, MerkleDb};
 use crate::errors::{ExecutionError, OpcodeError, SimulationError, StepError};
 use crate::gas;
 use crate::hashing::compute_leaf_slot;
@@ -126,7 +126,7 @@ fn copy_data(
     Ok(())
 }
 
-impl<'tx, C: ContractDb, M: LowLevelMerkleDb> Machine<'tx, C, M> {
+impl<'tx, C: ContractDb, M: MerkleDb> Machine<'tx, C, M> {
     pub fn new(
         contract_db: C,
         world: WorldState<M>,
@@ -243,7 +243,7 @@ impl<'tx, C: ContractDb, M: LowLevelMerkleDb> Machine<'tx, C, M> {
             None => {
                 let index = self.bytecodes.retrieve(
                     &self.contract_db,
-                    &self.world,
+                    &mut self.world,
                     self.protocol_contracts,
                     &frame.address,
                 )?;
@@ -539,7 +539,7 @@ impl<'tx, C: ContractDb, M: LowLevelMerkleDb> Machine<'tx, C, M> {
                 }
                 let instance = get_contract_instance(
                     &self.contract_db,
-                    &self.world,
+                    &mut self.world,
                     self.protocol_contracts,
                     &address.to_fr(),
                 )?;

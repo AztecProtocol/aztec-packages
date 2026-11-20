@@ -150,7 +150,7 @@ pub fn run(
             )?;
             protocol_contracts = Some(sim.protocol_contracts.clone());
         }
-        let result = avm_sim_guest::replay_in_batch(&sim, advisor, &mut bytecodes, false)?;
+        let result = avm_sim_guest::replay_in_batch(&sim, advisor, &mut bytecodes)?;
         outcome_counts.public += 1;
         outcome_counts.reverted += usize::from(result.revert_code != RevertCode::Ok);
         // Nothing reads the rest of the result yet, so without `black_box` the compiler could drop

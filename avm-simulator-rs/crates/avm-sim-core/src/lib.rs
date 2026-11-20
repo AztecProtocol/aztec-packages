@@ -1,9 +1,11 @@
 //! The AVM fast simulator.
 //!
-//! This simulator is unconstrained: it trusts the answers of its world-state and contract DBs and
-//! performs no Merkle, hashing or derivation checks, like the C++ fast simulator. Unlike it, it
-//! hashes each bytecode it retrieves, with SHA-256 rather than the Poseidon2 of its public bytecode
-//! commitment, from which the class id derives, but checks nothing against the hash.
+//! The simulator trusts the answers of its world-state and contract DBs and performs no hashing or
+//! derivation checks, like the C++ fast simulator. Its world-state DB can be the checked trees of
+//! [`trees`], which check every read against the roots they start from; the contract DB is not
+//! checked. Unlike the C++ simulator, it hashes each bytecode it retrieves, with SHA-256 rather
+//! than the Poseidon2 of its public bytecode commitment, from which the class id derives, but
+//! checks nothing against the hash.
 #![no_std]
 #![cfg_attr(
     not(test),

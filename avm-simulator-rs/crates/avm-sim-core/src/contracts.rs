@@ -6,7 +6,7 @@ use alloc::vec::Vec;
 use avm_sim_crypto::{Fr, FrKey};
 
 use crate::constants::{MAX_PROTOCOL_CONTRACTS, MAX_PUBLIC_CALLS_TO_UNIQUE_CONTRACT_CLASS_IDS};
-use crate::db::{ContractDb, LowLevelMerkleDb};
+use crate::db::{ContractDb, MerkleDb};
 use crate::errors::{BytecodeRetrievalError, FetchError, SimulationError, StepError};
 use crate::hashing::compute_public_bytecode_sha256;
 use crate::instruction_cache::{CachedInstruction, InstructionCache};
@@ -23,9 +23,9 @@ fn protocol_contract_index(address: &AztecAddress) -> Option<usize> {
 ///
 /// Protocol contracts are deployed when the protocol contracts list has a derived address for
 /// them. Any other contract is deployed when its deployment nullifier exists.
-pub fn get_contract_instance<C: ContractDb, M: LowLevelMerkleDb>(
+pub fn get_contract_instance<C: ContractDb, M: MerkleDb>(
     contract_db: &C,
-    world: &WorldState<M>,
+    world: &mut WorldState<M>,
     protocol_contracts: &ProtocolContracts,
     address: &AztecAddress,
 ) -> Result<Option<ContractInstance>, SimulationError> {
@@ -81,10 +81,10 @@ impl<'b> Bytecodes<'b> {
     }
 
     /// Retrieves the bytecode of the contract at `address` and returns its index.
-    pub fn retrieve<C: ContractDb, M: LowLevelMerkleDb>(
+    pub fn retrieve<C: ContractDb, M: MerkleDb>(
         &mut self,
         contract_db: &C,
-        world: &WorldState<M>,
+        world: &mut WorldState<M>,
         protocol_contracts: &ProtocolContracts,
         address: &AztecAddress,
     ) -> Result<usize, StepError> {

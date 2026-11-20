@@ -1,19 +1,16 @@
 //! The boundary between the simulator and its world state and contract data.
 //!
-//! The operations mirror the hint kinds of [`ExecutionHints`](crate::types::ExecutionHints), so that
-//! a hinted backend can answer them. A live backend, or a wrapper that checks every answer against
-//! the tree roots, implements the same traits.
-
-use alloc::vec::Vec;
+//! The contract DB's operations mirror the hint kinds of
+//! [`ExecutionHints`](crate::types::ExecutionHints), so that a hinted backend can answer them. The
+//! world-state DB's are the simulator's own: a hinted backend ([`crate::hinted_db`]) and the
+//! checked trees ([`crate::trees`]) both answer them.
 
 use avm_sim_crypto::Fr;
-use serde::{Deserialize, Serialize};
 
 use crate::errors::DbError;
 use crate::types::{
     AztecAddress, ContractClass, ContractClassId, ContractDeploymentData, ContractInstance,
-    GetLowIndexedLeafResponse, IndexedLeaf, LeafUpdateWitnessData, MerkleTreeId,
-    NullifierLeafValue, PublicDataLeafValue, TreeSnapshots,
+    MerkleTreeId, TreeSnapshots,
 };
 
 /// Contract instances and classes, as of the current contract-DB checkpoint.
@@ -34,48 +31,28 @@ pub trait ContractDb {
     fn revert_checkpoint(&mut self) -> Result<(), DbError>;
 }
 
-/// The result of inserting one leaf in an indexed tree: the low leaf before its update and the
-/// inserted leaf, with their sibling paths.
-#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
-pub struct SequentialInsertionResult<L> {
-    pub low_leaf_witness_data: LeafUpdateWitnessData<L>,
-    pub insertion_witness_data: LeafUpdateWitnessData<L>,
-}
-
-/// The world-state trees: note hashes, nullifiers, public data, L1-to-L2 messages.
-pub trait LowLevelMerkleDb {
-    fn get_tree_roots(&self) -> TreeSnapshots;
-    fn get_sibling_path(&self, tree: MerkleTreeId, leaf_index: u64) -> Result<Vec<Fr>, DbError>;
-    /// The leaf with the largest key not above `value`, and whether its key equals `value`.
-    fn get_low_indexed_leaf(
-        &self,
-        tree: MerkleTreeId,
-        value: &Fr,
-    ) -> Result<GetLowIndexedLeafResponse, DbError>;
-    fn get_leaf_value(&self, tree: MerkleTreeId, leaf_index: u64) -> Result<Fr, DbError>;
-    fn get_leaf_preimage_public_data_tree(
-        &self,
-        leaf_index: u64,
-    ) -> Result<IndexedLeaf<PublicDataLeafValue>, DbError>;
-    fn get_leaf_preimage_nullifier_tree(
-        &self,
-        leaf_index: u64,
-    ) -> Result<IndexedLeaf<NullifierLeafValue>, DbError>;
-    fn insert_indexed_leaves_public_data_tree(
-        &mut self,
-        leaf: &PublicDataLeafValue,
-    ) -> Result<SequentialInsertionResult<PublicDataLeafValue>, DbError>;
-    fn insert_indexed_leaves_nullifier_tree(
-        &mut self,
-        leaf: &NullifierLeafValue,
-    ) -> Result<SequentialInsertionResult<NullifierLeafValue>, DbError>;
-    fn append_leaves(&mut self, tree: MerkleTreeId, leaves: &[Fr]) -> Result<(), DbError>;
-    /// Advances the next available leaf index of `tree` by `num_leaves` empty leaves.
+/// The world-state trees as the simulator uses them: note hashes, nullifiers, public data,
+/// L1-to-L2 messages. Reads take `&mut self`: a backend that checks what it reads may have to
+/// load it first.
+pub trait MerkleDb {
+    /// The trees' snapshots. A backend that hashes lazily computes its roots here.
+    fn tree_roots(&mut self) -> Result<TreeSnapshots, DbError>;
+    /// The value at a public data leaf slot; zero if it was never written.
+    fn public_data_read(&mut self, leaf_slot: &Fr) -> Result<Fr, DbError>;
+    fn public_data_write(&mut self, leaf_slot: &Fr, value: &Fr) -> Result<(), DbError>;
+    fn nullifier_exists(&mut self, siloed_nullifier: &Fr) -> Result<bool, DbError>;
+    /// Inserts a siloed nullifier; `false`, with nothing changed, if it exists.
+    fn nullifier_insert(&mut self, siloed_nullifier: &Fr) -> Result<bool, DbError>;
+    /// The leaf at `leaf_index` of the note hash or the L1-to-L2 message tree.
+    fn leaf_value(&mut self, tree: MerkleTreeId, leaf_index: u64) -> Result<Fr, DbError>;
+    fn note_hash_append(&mut self, unique_note_hash: &Fr) -> Result<(), DbError>;
+    /// Advances the next leaf index of `tree` by `num_leaves` empty leaves.
     fn pad_tree(&mut self, tree: MerkleTreeId, num_leaves: u64) -> Result<(), DbError>;
     fn create_checkpoint(&mut self) -> Result<(), DbError>;
     fn commit_checkpoint(&mut self) -> Result<(), DbError>;
     fn revert_checkpoint(&mut self) -> Result<(), DbError>;
-    fn get_checkpoint_id(&self) -> u32;
+    /// An id of the current checkpoint, the same whenever the same checkpoints are open.
+    fn checkpoint_id(&self) -> u32;
 }
 
 impl<T: ContractDb + ?Sized> ContractDb for &mut T {
@@ -108,49 +85,27 @@ impl<T: ContractDb + ?Sized> ContractDb for &mut T {
     }
 }
 
-impl<T: LowLevelMerkleDb + ?Sized> LowLevelMerkleDb for &mut T {
-    fn get_tree_roots(&self) -> TreeSnapshots {
-        (**self).get_tree_roots()
+impl<T: MerkleDb + ?Sized> MerkleDb for &mut T {
+    fn tree_roots(&mut self) -> Result<TreeSnapshots, DbError> {
+        (**self).tree_roots()
     }
-    fn get_sibling_path(&self, tree: MerkleTreeId, leaf_index: u64) -> Result<Vec<Fr>, DbError> {
-        (**self).get_sibling_path(tree, leaf_index)
+    fn public_data_read(&mut self, leaf_slot: &Fr) -> Result<Fr, DbError> {
+        (**self).public_data_read(leaf_slot)
     }
-    fn get_low_indexed_leaf(
-        &self,
-        tree: MerkleTreeId,
-        value: &Fr,
-    ) -> Result<GetLowIndexedLeafResponse, DbError> {
-        (**self).get_low_indexed_leaf(tree, value)
+    fn public_data_write(&mut self, leaf_slot: &Fr, value: &Fr) -> Result<(), DbError> {
+        (**self).public_data_write(leaf_slot, value)
     }
-    fn get_leaf_value(&self, tree: MerkleTreeId, leaf_index: u64) -> Result<Fr, DbError> {
-        (**self).get_leaf_value(tree, leaf_index)
+    fn nullifier_exists(&mut self, siloed_nullifier: &Fr) -> Result<bool, DbError> {
+        (**self).nullifier_exists(siloed_nullifier)
     }
-    fn get_leaf_preimage_public_data_tree(
-        &self,
-        leaf_index: u64,
-    ) -> Result<IndexedLeaf<PublicDataLeafValue>, DbError> {
-        (**self).get_leaf_preimage_public_data_tree(leaf_index)
+    fn nullifier_insert(&mut self, siloed_nullifier: &Fr) -> Result<bool, DbError> {
+        (**self).nullifier_insert(siloed_nullifier)
     }
-    fn get_leaf_preimage_nullifier_tree(
-        &self,
-        leaf_index: u64,
-    ) -> Result<IndexedLeaf<NullifierLeafValue>, DbError> {
-        (**self).get_leaf_preimage_nullifier_tree(leaf_index)
+    fn leaf_value(&mut self, tree: MerkleTreeId, leaf_index: u64) -> Result<Fr, DbError> {
+        (**self).leaf_value(tree, leaf_index)
     }
-    fn insert_indexed_leaves_public_data_tree(
-        &mut self,
-        leaf: &PublicDataLeafValue,
-    ) -> Result<SequentialInsertionResult<PublicDataLeafValue>, DbError> {
-        (**self).insert_indexed_leaves_public_data_tree(leaf)
-    }
-    fn insert_indexed_leaves_nullifier_tree(
-        &mut self,
-        leaf: &NullifierLeafValue,
-    ) -> Result<SequentialInsertionResult<NullifierLeafValue>, DbError> {
-        (**self).insert_indexed_leaves_nullifier_tree(leaf)
-    }
-    fn append_leaves(&mut self, tree: MerkleTreeId, leaves: &[Fr]) -> Result<(), DbError> {
-        (**self).append_leaves(tree, leaves)
+    fn note_hash_append(&mut self, unique_note_hash: &Fr) -> Result<(), DbError> {
+        (**self).note_hash_append(unique_note_hash)
     }
     fn pad_tree(&mut self, tree: MerkleTreeId, num_leaves: u64) -> Result<(), DbError> {
         (**self).pad_tree(tree, num_leaves)
@@ -164,7 +119,7 @@ impl<T: LowLevelMerkleDb + ?Sized> LowLevelMerkleDb for &mut T {
     fn revert_checkpoint(&mut self) -> Result<(), DbError> {
         (**self).revert_checkpoint()
     }
-    fn get_checkpoint_id(&self) -> u32 {
-        (**self).get_checkpoint_id()
+    fn checkpoint_id(&self) -> u32 {
+        (**self).checkpoint_id()
     }
 }

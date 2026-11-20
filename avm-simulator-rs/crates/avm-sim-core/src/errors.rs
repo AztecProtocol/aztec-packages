@@ -7,6 +7,7 @@
 //! - Phase reverts are handled inside the transaction execution and never escape it.
 
 use crate::tagged_value::TaggedValueError;
+use crate::trees::TreeError;
 use crate::types::MerkleTreeId;
 use serde::{Deserialize, Serialize};
 
@@ -107,11 +108,24 @@ pub enum DbError {
     InvalidTree(MerkleTreeId),
     /// Pad or append beyond the tree size.
     TreeFull(MerkleTreeId),
+    /// A checked tree rejected an operation or its witness.
+    Tree(TreeError),
+    /// Two backends that follow the same operations answered a query differently.
+    Diverged(DbQuery),
+}
+
+impl From<TreeError> for DbError {
+    fn from(e: TreeError) -> DbError {
+        DbError::Tree(e)
+    }
 }
 
 /// The kind of DB query that failed.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum DbQuery {
+    TreeRoots,
+    PublicDataRead,
+    NullifierExists,
     ContractInstance,
     ContractClass,
     BytecodeCommitment,

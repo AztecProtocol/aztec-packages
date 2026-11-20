@@ -36,14 +36,14 @@ use serde::{Deserialize, Serialize};
 pub use avm_sim_core::crypto::advice;
 
 /// The version of the [`GuestInput`] encoding this guest accepts.
-pub const FORMAT_VERSION: u32 = 4;
+pub const FORMAT_VERSION: u32 = 5;
 
 /// The guest's input, encoded by [`encode_input`].
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct GuestInput<'a> {
     pub format_version: u32,
-    /// `collect_public_inputs` is ignored: the guest collects them, but in a batch
-    /// ([`summarize_batch`]) for the first transaction only.
+    /// The configuration the DB answers were recorded with, and are replayed with: with
+    /// `collect_public_inputs`, the answers hold the trees' roots.
     pub config: SimulationConfig,
     pub global_variables: GlobalVariables,
     /// The transaction, without its contract deployment data: only the contract DB reads it.
@@ -228,18 +228,16 @@ pub fn simulate_transaction_in_batch(
     advisor: &dyn Advisor,
     bytecodes: &mut BatchBytecodes,
 ) -> Result<TxSimulationResult, GuestError> {
-    replay_in_batch(input, advisor, bytecodes, true)
+    replay_in_batch(input, advisor, bytecodes)
 }
 
-/// [`simulate_transaction_in_batch`], which builds the public inputs only if
-/// `collect_public_inputs`.
+/// [`simulate_transaction_in_batch`]: replays the input's DB answers.
 pub fn replay_in_batch(
     input: &GuestInput<'_>,
     advisor: &dyn Advisor,
     bytecodes: &mut BatchBytecodes,
-    collect_public_inputs: bool,
 ) -> Result<TxSimulationResult, GuestError> {
-    let config = SimulationConfig { collect_public_inputs, ..input.config };
+    let config = input.config;
     let mut contract_db = Replay::new(&input.db_answers.contract_db);
     let mut merkle_db = Replay::new(&input.db_answers.merkle_db);
     let result = simulate_fast_in_batch(
@@ -338,8 +336,7 @@ pub fn summarize_output(output: &GuestOutput) -> [u8; SUMMARY_BYTES] {
 /// ([`GuestInput::from_proving_inputs_in_batch`]) and simulates its transaction, in order, sharing
 /// the retrieved bytecodes, and returns the summary ([`summarize_output`]) of the first
 /// transaction's output. A batch such as a checkpoint has one output, not one per transaction, so
-/// the other outputs are not summarized, and the other transactions do not build their public
-/// inputs.
+/// the other outputs are not summarized.
 ///
 /// # Errors
 ///
@@ -352,11 +349,8 @@ pub fn summarize_batch(
     let mut bytecodes = BatchBytecodes::new();
     let mut summary = None;
     for words in inputs {
-        // The public inputs of a transaction in a batch are to be redesigned; until then, only the
-        // first transaction, which the summary reports, builds them.
-        let first = summary.is_none();
-        let result = replay_in_batch(&decode_input(words)?, advisor, &mut bytecodes, first)?;
-        if first {
+        let result = replay_in_batch(&decode_input(words)?, advisor, &mut bytecodes)?;
+        if summary.is_none() {
             summary = Some(summarize_output(&output_of(result)));
         } else {
             // Nothing reads this result, so without `black_box` the compiler could drop its work.
