@@ -47,6 +47,7 @@ avm-sim-wire = { path = "crates/avm-sim-wire" }
 
 ark-bn254 = { version = "0.6.0", default-features = false, features = ["scalar_field"] }
 ark-grumpkin = { version = "0.6.0", default-features = false }
+ark-bls12-381 = { version = "0.6.0", default-features = false, features = ["curve"] }
 ark-ff = { version = "0.6.0", default-features = false }
 ark-ec = { version = "0.6.0", default-features = false }
 serde = { version = "1.0", default-features = false, features = ["derive", "alloc"] }
