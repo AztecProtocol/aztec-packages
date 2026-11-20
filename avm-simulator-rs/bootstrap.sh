@@ -15,6 +15,7 @@ function build {
     denoise "cargo fmt --check"
     denoise "cargo clippy --locked --all-targets"
     denoise "./scripts/gen_constants.sh --check"
+    denoise "./scripts/gen_tx_base_vks.sh --check"
     cache_upload $artifact target/release/avm-sim
   fi
 }

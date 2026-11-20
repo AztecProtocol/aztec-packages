@@ -84,6 +84,12 @@ use out_hash::EpochTree;
 use output::{EpochOutput, Fee};
 use state::{Replayed, Transition, TxIn};
 
+/// The tx base VKs, private then public, as bb writes them: every transaction's tx base proof is
+/// verified against the one of its kind. `scripts/gen_tx_base_vks.sh` copies them from the epoch
+/// fixture's.
+pub const TX_BASE_VKS: [&[u8]; 2] =
+    [include_bytes!("../vks/private"), include_bytes!("../vks/public")];
+
 /// Why an epoch was rejected.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum EpochError {

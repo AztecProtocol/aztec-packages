@@ -25,6 +25,9 @@
 #    txs/<n>/{proof,public_inputs} and, for a public one, avm_inputs.bin with the C++ simulator's
 #    result next to it (gen_cpp_results.mjs). manifest.tsv records each
 #    tx base circuit's gate count, log_n, proving time and peak memory, the commit and the date.
+#    When <dir> is testdata/epoch, copies the tx base VKs into the epoch program, which has them
+#    compiled in (gen_tx_base_vks.sh, which prints each it changes), and rebuilds avm-sim; for
+#    another <dir>, says so if its VKs differ from the program's, which then rejects its proofs.
 # 4. Makes each checkpoint's blob commitments and KZG proof (`avm-sim epoch blobs`), from the node's
 #    blob fields and the epoch program's challenges, into <dir>/blobs.json.
 # 5. When <dir> is testdata/epoch, writes the files that other components' tests read from it, and
@@ -196,8 +199,16 @@ open(sys.argv[2], "a").write("\n")
 EOF
 rm -f "$noir"/crates/tx_base_*/Prover.toml
 rm -r "$logs"
+committed=$(realpath -m "$here/testdata/epoch")
+if [ "$out" = "$committed" ]; then
+  "$here/scripts/gen_tx_base_vks.sh"
+  (cd "$here" && cargo build --quiet --release -p avm-sim-cli)
+elif ! "$here/scripts/gen_tx_base_vks.sh" --check "$out/vks/private" "$out/vks/public" 2>/dev/null; then
+  echo "note: the tx base VKs in $out/vks differ from those the epoch program has compiled in," \
+    "so it rejects this fixture's proofs" >&2
+fi
 "$avm_sim" epoch blobs "$out"
-if [ "$out" = "$(realpath -m "$here/testdata/epoch")" ]; then
+if [ "$out" = "$committed" ]; then
   "$avm_sim" epoch blob-vectors "$out" -o "$root/labs/yarn-project/blob-lib/fixtures/epoch_blob_opening.json"
 fi
 column -t -s $'\t' "$manifest"

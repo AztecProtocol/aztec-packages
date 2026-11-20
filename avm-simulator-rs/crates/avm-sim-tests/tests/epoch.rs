@@ -130,6 +130,20 @@ fn field(v: &serde_json::Value) -> String {
     v.as_str().expect("a field").trim_start_matches("0x").to_string()
 }
 
+/// The tx base VKs the program has compiled in are the committed fixture's, which its proofs were
+/// made with.
+#[test]
+fn the_compiled_in_tx_base_vks_are_the_fixtures() {
+    for (kind, vk) in ["private", "public"].into_iter().zip(avm_sim_epoch::TX_BASE_VKS) {
+        let fixture = std::fs::read(fixture_dir().join("vks").join(kind)).expect("reads");
+        assert!(
+            vk == fixture.as_slice(),
+            "the compiled-in {kind} tx base VK differs from testdata/epoch/vks/{kind}: run \
+             scripts/gen_tx_base_vks.sh"
+        );
+    }
+}
+
 #[test]
 fn the_fixture_runs_to_its_pinned_digest() {
     let outcome = run(&fixture()).expect("the fixture runs");
