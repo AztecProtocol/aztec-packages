@@ -31,7 +31,6 @@ namespace bb::avm2::simulation {
  * @throws Unexpected exception if
  *        - the contract class for the retrieved instance does not exist
  *        - the bytecode commitment for the retrieved instance does not exist
- *        - the bytecode commitment does not match the calculated hash (inside assert_public_bytecode_commitment())
  *          Note: the deployer contract guarantees that if we have a deployed instance, its contract class and hence its
  *          bytecode commitment must exist. If the contract is not deployed, this is caught by the above
  *          BytecodeRetrievalError.
@@ -135,7 +134,7 @@ BytecodeId TxBytecodeManager::get_bytecode(const AztecAddress& address)
 
     // First time seeing this bytecode - perform hashing and decomposition.
     // Emits BytecodeHashingEvent and corresponding Poseidon2HashEvent and Poseidon2PermutationEvent(s).
-    bytecode_hasher.assert_public_bytecode_commitment(bytecode_id, klass.packed_bytecode);
+    bytecode_hasher.hash_public_bytecode(bytecode_id, klass.packed_bytecode);
 
     // We convert the bytecode to a shared_ptr because it will be shared by some events.
     auto shared_bytecode = std::make_shared<std::vector<uint8_t>>(std::move(klass.packed_bytecode));

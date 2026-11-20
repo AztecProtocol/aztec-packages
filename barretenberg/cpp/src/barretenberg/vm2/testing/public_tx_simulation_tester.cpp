@@ -116,11 +116,13 @@ PublicTxSimulationTester::PublicTxSimulationTester()
 
 PublicTxSimulationTester::~PublicTxSimulationTester() = default;
 
-DeployedContract PublicTxSimulationTester::deploy_contract(std::span<const uint8_t> bytecode, const FF& salt)
+DeployedContract PublicTxSimulationTester::deploy_contract(std::span<const uint8_t> bytecode,
+                                                           const FF& salt,
+                                                           std::optional<FF> bytecode_commitment)
 {
     std::vector<uint8_t> bytecode_vec(bytecode.begin(), bytecode.end());
 
-    const FF commitment = simulation::compute_public_bytecode_commitment(bytecode_vec);
+    const FF commitment = bytecode_commitment.value_or(simulation::compute_avm_bytecode_commitment(bytecode_vec));
     const FF class_id = simulation::compute_contract_class_id(/*artifact_hash=*/0, /*private_fn_root=*/0, commitment);
 
     ContractClassWithCommitment contract_class{

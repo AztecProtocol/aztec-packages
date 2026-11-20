@@ -3,6 +3,7 @@
 #include "barretenberg/aztec/aztec_constants.hpp"
 #include "barretenberg/common/serialize.hpp"
 #include "barretenberg/crypto/poseidon2/poseidon2.hpp"
+#include "barretenberg/crypto/sha256/sha256.hpp"
 #include "barretenberg/ecc/curves/bn254/fr.hpp"
 
 #include <cstdint>
@@ -31,21 +32,38 @@ inline std::vector<fr> encode_bytecode(std::span<const uint8_t> bytecode)
 }
 
 /**
- * @brief The field prepended to the public bytecode commitment preimage: the domain separator plus the bytecode length
- *        in bytes shifted by 32, which keeps it small.
+ * @brief The canonical packing of @p bytecode: its length in bytes, then its 31-byte fields (encode_bytecode). It has
+ *        exactly 1 + ceil(length / 31) fields; for empty bytecode, the single field 0.
  */
-inline fr compute_public_bytecode_first_field(size_t bytecode_size)
+inline std::vector<fr> pack_public_bytecode(std::span<const uint8_t> bytecode)
 {
-    static_assert(DOM_SEP__PUBLIC_BYTECODE <= UINT32_MAX, "Public bytecode domain separator must fit in 32 bits");
-    return fr(uint256_t(DOM_SEP__PUBLIC_BYTECODE) + (uint256_t(bytecode_size) << 32));
+    std::vector<fr> packed = { fr(bytecode.size()) };
+    auto fields = encode_bytecode(bytecode);
+    packed.insert(packed.end(), fields.begin(), fields.end());
+    return packed;
 }
 
+/**
+ * @brief The first 31 bytes of the SHA-256 of @p bytes, as a big-endian field (L1's `sha256ToField`).
+ */
+inline fr sha256_to_field(std::span<const uint8_t> bytes)
+{
+    const auto hash = crypto::sha256(bytes);
+    return fr(from_buffer<uint256_t>(hash, 0) >> 8);
+}
+
+/**
+ * @brief A contract class's public bytecode commitment: sha256_to_field over the canonical packing of @p bytecode
+ *        (pack_public_bytecode), each field as 32 big-endian bytes.
+ */
 inline fr compute_public_bytecode_commitment(std::span<const uint8_t> bytecode)
 {
-    std::vector<fr> inputs = { compute_public_bytecode_first_field(bytecode.size()) };
-    auto fields = encode_bytecode(bytecode);
-    inputs.insert(inputs.end(), fields.begin(), fields.end());
-    return crypto::Poseidon2<crypto::Poseidon2Bn254ScalarFieldParams>::hash(inputs);
+    std::vector<uint8_t> preimage;
+    for (const fr& field : pack_public_bytecode(bytecode)) {
+        const auto bytes = to_buffer(field);
+        preimage.insert(preimage.end(), bytes.begin(), bytes.end());
+    }
+    return sha256_to_field(preimage);
 }
 
 inline fr compute_contract_class_id(const fr& artifact_hash,

@@ -267,7 +267,7 @@ ContractArtifacts build_bytecode_and_artifacts(FuzzerData& fuzzer_data)
     }
     auto bytecode = control_flow.build_bytecode(fuzzer_data.return_options);
 
-    auto bytecode_commitment = compute_public_bytecode_commitment(bytecode);
+    auto bytecode_commitment = compute_avm_bytecode_commitment(bytecode);
     auto class_id = compute_contract_class_id(/*artifact_hash=*/0, /*private_fn_root=*/0, bytecode_commitment);
     ContractClassWithCommitment contract_class{
         .id = class_id,

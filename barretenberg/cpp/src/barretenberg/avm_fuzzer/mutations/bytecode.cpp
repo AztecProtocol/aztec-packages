@@ -75,7 +75,7 @@ void mutate_bytecode(std::vector<ContractClassWithCommitment>& contract_classes,
     bytecode.resize(new_size); // We need to resize here in case it shrunk
 
     // Compute new bytecode commitment and class ID
-    FF new_bytecode_commitment = simulation::compute_public_bytecode_commitment(bytecode);
+    FF new_bytecode_commitment = simulation::compute_avm_bytecode_commitment(bytecode);
     FF new_class_id = simulation::compute_contract_class_id(
         klass.artifact_hash, klass.private_functions_root, new_bytecode_commitment);
 

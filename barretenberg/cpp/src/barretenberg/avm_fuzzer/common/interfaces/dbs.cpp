@@ -43,7 +43,7 @@ std::optional<FF> FuzzerContractDB::get_bytecode_commitment(const ContractClassI
     }
     // Compute the actual bytecode commitment from the stored bytecode
     const auto& klass = contract_classes.at(class_id);
-    return compute_public_bytecode_commitment(klass.packed_bytecode);
+    return compute_avm_bytecode_commitment(klass.packed_bytecode);
 }
 std::optional<std::string> FuzzerContractDB::get_debug_function_name(
     [[maybe_unused]] const AztecAddress& address, [[maybe_unused]] const FunctionSelector& selector) const

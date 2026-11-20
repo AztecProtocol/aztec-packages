@@ -15,7 +15,7 @@ ContractClassWithCommitment create_default_class(const std::vector<uint8_t>& byt
 {
     // This isn't strictly needed for pure simulation, but if we want to re-use inputs in proving we need valid
     // commitment
-    auto bytecode_commitment = simulation::compute_public_bytecode_commitment(bytecode);
+    auto bytecode_commitment = simulation::compute_avm_bytecode_commitment(bytecode);
     auto class_id =
         simulation::compute_contract_class_id(/*artifact_hash=*/0, /*private_fn_root=*/0, bytecode_commitment);
     return ContractClassWithCommitment{

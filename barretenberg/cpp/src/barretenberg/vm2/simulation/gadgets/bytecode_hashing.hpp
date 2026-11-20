@@ -18,8 +18,7 @@ class BytecodeHasher : public BytecodeHashingInterface {
         , hasher(hasher)
     {}
 
-    void assert_public_bytecode_commitment(const BytecodeId& bytecode_id,
-                                           const std::vector<uint8_t>& bytecode) override;
+    void hash_public_bytecode(const BytecodeId& bytecode_id, const std::vector<uint8_t>& bytecode) override;
 
   private:
     EventEmitterInterface<BytecodeHashingEvent>& events;

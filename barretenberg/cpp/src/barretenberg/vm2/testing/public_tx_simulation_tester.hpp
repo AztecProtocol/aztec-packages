@@ -79,8 +79,11 @@ class PublicTxSimulationTester {
     // Pseudo-deploys a contract from packed bytecode: derives its class id/instance/address,
     // registers them in the contract DB, and inserts the deployment nullifier into the world
     // state so the simulator can resolve the contract. The salt differentiates instances that
-    // share the same bytecode (and therefore the same class id).
-    DeployedContract deploy_contract(std::span<const uint8_t> bytecode, const FF& salt = 0);
+    // share the same bytecode (and therefore the same class id). The class's bytecode commitment
+    // defaults to the one the AVM circuit can prove (simulation::compute_avm_bytecode_commitment).
+    DeployedContract deploy_contract(std::span<const uint8_t> bytecode,
+                                     const FF& salt = 0,
+                                     std::optional<FF> bytecode_commitment = std::nullopt);
 
     // World-state helpers for seeding "warm" tree reads.
     void set_public_storage(const AztecAddress& address, const FF& slot, const FF& value);

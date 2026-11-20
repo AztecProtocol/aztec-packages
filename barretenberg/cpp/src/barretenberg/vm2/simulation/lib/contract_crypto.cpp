@@ -16,12 +16,16 @@ std::vector<FF> encode_bytecode(std::span<const uint8_t> bytecode)
 
 FF compute_public_bytecode_first_field(size_t bytecode_size)
 {
-    return aztec::compute_public_bytecode_first_field(bytecode_size);
+    static_assert(DOM_SEP__PUBLIC_BYTECODE <= UINT32_MAX, "Public bytecode domain separator must fit in 32 bits");
+    return FF(uint256_t(DOM_SEP__PUBLIC_BYTECODE) + (uint256_t(bytecode_size) << 32));
 }
 
-FF compute_public_bytecode_commitment(std::span<const uint8_t> bytecode)
+FF compute_avm_bytecode_commitment(std::span<const uint8_t> bytecode)
 {
-    return aztec::compute_public_bytecode_commitment(bytecode);
+    std::vector<FF> inputs = { compute_public_bytecode_first_field(bytecode.size()) };
+    auto fields = encode_bytecode(bytecode);
+    inputs.insert(inputs.end(), fields.begin(), fields.end());
+    return poseidon2::hash(inputs);
 }
 
 FF compute_contract_class_id(const FF& artifact_hash, const FF& private_fn_root, const FF& public_bytecode_commitment)

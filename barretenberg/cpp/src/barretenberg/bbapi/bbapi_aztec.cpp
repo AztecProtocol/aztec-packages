@@ -11,7 +11,9 @@
  * - Private functions root: a poseidon2 tree of height FUNCTION_TREE_HEIGHT (zero leaf poseidon2(0, 0), nodes
  *   poseidon2(DOM_SEP__MERKLE_HASH, l, r)) over poseidon2(DOM_SEP__PRIVATE_FUNCTION_LEAF, selector, vk hash), sorted by
  *   selector. The vk hash is the poseidon2 hash of the MegaApp verification key as fields.
- * - Public bytecode commitment: of the `public_dispatch` bytecode (empty without one).
+ * - Public bytecode commitment: of the `public_dispatch` bytecode (empty without one), the first 31 bytes of the
+ *   sha256 of its canonical packing as a big-endian field. The packing is the length in bytes, then the bytecode in
+ *   31-byte big-endian fields, the last one zero-padded, each field as 32 big-endian bytes.
  * - Artifact hash: sha256(1 ‖ private tree root ‖ utility tree root ‖ metadata hash), where every sha256 is reduced
  *   into the field and:
  *   - each function tree is a sha256 tree (nodes sha256(l ‖ r), zero leaf 0) of height ⌈log2 n⌉, root 0 when empty,

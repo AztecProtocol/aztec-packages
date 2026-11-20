@@ -45,7 +45,7 @@ class BytecodeHashingTest : public ::testing::Test {
 
 TEST_F(BytecodeHashingTest, SimpleHash)
 {
-    // The hardcoded value is taken from noir-projects/labs/aztec-nr/aztec/src/hash.nr:
+    // The AVM bytecode commitment (compute_avm_bytecode_commitment) of the 99 fields 1..99.
     FF hash = FF("0x09348974e76c3602893d7a4b4bb52c2ec746f1ade5004ac471d0fbb4587a81a6");
 
     std::vector<FF> bytecode_fields = {};
@@ -64,7 +64,7 @@ TEST_F(BytecodeHashingTest, SimpleHash)
 
     EXPECT_CALL(poseidon2, hash(bytecode_fields)).WillOnce(Return(hash));
 
-    bytecode_hasher.assert_public_bytecode_commitment(hash, bytecode);
+    bytecode_hasher.hash_public_bytecode(hash, bytecode);
 
     EXPECT_THAT(hashing_events.dump_events(),
                 AllOf(SizeIs(1),
@@ -84,7 +84,7 @@ TEST_F(BytecodeHashingTest, Hash)
     auto hash = RawPoseidon2::hash(prepended_bytecode_fields);
     EXPECT_CALL(poseidon2, hash(prepended_bytecode_fields)).WillOnce(Return(hash));
 
-    bytecode_hasher.assert_public_bytecode_commitment(hash, bytecode);
+    bytecode_hasher.hash_public_bytecode(hash, bytecode);
 
     EXPECT_THAT(hashing_events.dump_events(),
                 AllOf(SizeIs(1),

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstdint>
 #include <string>
 #include <utility>
@@ -5,6 +6,7 @@
 
 #include <gtest/gtest.h>
 
+#include "barretenberg/aztec/contract_hashing.hpp"
 #include "barretenberg/vm2/avm_api.hpp"
 #include "barretenberg/vm2/common/avm_io.hpp"
 #include "barretenberg/vm2/common/memory_types.hpp"
@@ -398,6 +400,25 @@ TEST(CustomBytecodeInstructionCount, CountsEveryExecutedInstruction)
 
     const TxSimulationResult nested_hint_result = tester.simulate_tx(nested_call, proving_config());
     EXPECT_EQ(nested_hint_result.stats, nested_fast_result.stats);
+}
+
+// A class's protocol bytecode commitment is a SHA-256 digest, which the AVM's bytecode hashing does not compute.
+// Simulation for hint collection runs calls to such a class and hints its commitment.
+TEST(CustomBytecodeHintCollection, ClassWithProtocolBytecodeCommitment)
+{
+    PublicTxSimulationTester tester;
+    const std::vector<uint8_t> bytecode = avm_minimal().bytecode;
+    const FF commitment = aztec::compute_public_bytecode_commitment(bytecode);
+    const auto deployed = tester.deploy_contract(bytecode, /*salt=*/0, commitment);
+
+    const TxSimulationResult result =
+        tester.simulate_tx({ TestEnqueuedCall{ .contract_address = deployed.address } }, proving_config());
+    EXPECT_EQ(result.revert_code, RevertCode::OK);
+    ASSERT_TRUE(result.hints.has_value());
+    const auto& hinted = result.hints->bytecode_commitments;
+    EXPECT_TRUE(std::ranges::any_of(hinted, [&](const BytecodeCommitmentHint& hint) {
+        return hint.class_id == deployed.contract_class.id && hint.commitment == commitment;
+    }));
 }
 
 INSTANTIATE_TEST_SUITE_P(CustomBytecode,
