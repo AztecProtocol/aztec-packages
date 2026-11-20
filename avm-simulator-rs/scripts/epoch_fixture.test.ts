@@ -10,8 +10,10 @@
 //
 // It writes to $EPOCH_FIXTURE_OUT:
 // - fixture.json: the epoch's constants, the hinted root rollup outputs, the full header of the
-//   block before the epoch, the checkpoints with their blocks (full header, L1-to-L2 messages, and
-//   the hashes of their txs, in order), and `start`: witnesses from the world state at the block
+//   block before the epoch, the checkpoints (full header, the node's blob fields, the versioned
+//   hashes of its blobs from the CheckpointProposed event on L1) with their blocks (full header,
+//   L1-to-L2 messages, and their txs in order: hash, kind, and the fields of the tx's contract
+//   class log if it has one), and `start`: witnesses from the world state at the block
 //   before the epoch, for each tree, of the leaves the epoch's transactions touch and of the next
 //   free leaf (`paths`: index, preimage fields, sibling path), and the low leaf of each nullifier and
 //   public data slot they write (`lowLeaves`);
@@ -19,6 +21,7 @@
 //   proof as bb writes it (the public inputs, then the proof), 32 big-endian bytes per field;
 // - vks/<circuit>.vk: the hiding kernel's VK as bb writes it, and vks/<circuit>.json its fields,
 //   hash, VK tree index and sibling path.
+import { RollupContract } from '@aztec-labs/ethereum/contracts';
 import { Fr } from '@aztec-labs/foundation/curves/bn254';
 import { TokenContract } from '@aztec-labs/noir-contracts.js/Token';
 import { getVKTreeRoot } from '@aztec-labs/noir-protocol-circuits-types/vk-tree';
@@ -232,6 +235,10 @@ describe('avm-sim epoch fixture', () => {
       checkpoints: [] as unknown[],
       start,
     };
+    const { l1Client, l1ContractAddresses } = t.context.deployL1ContractsValues;
+    const rollup = new RollupContract(l1Client, l1ContractAddresses.rollupAddress.toString());
+    const proposed = await rollup.getCheckpointProposedEvents(0n, await l1Client.getBlockNumber({ cacheTime: 0 }));
+    const blockSource = t.context.aztecNodeService['blockSource'];
     for (const checkpoint of checkpoints) {
       const checkpointBlocks = [];
       for (const b of blocks.filter(b => b.checkpointNumber === checkpoint.number)) {
@@ -244,16 +251,38 @@ describe('avm-sim epoch fixture', () => {
           l1ToL2Messages: await messages(b.number, messageCount, next),
           txs: b.body.txEffects.map(e => {
             const hash = e.txHash.toString();
-            return { hash, kind: txs.find(({ tx }) => tx.getTxHash().toString() === hash)!.kind };
+            const { tx, kind } = txs.find(({ tx }) => tx.getTxHash().toString() === hash)!;
+            const classLog = tx.contractClassLogFields[0];
+            return { hash, kind, ...(classLog ? { contractClassLogFields: classLog.fields.map(hex) } : {}) };
           }),
         });
         messageCount = next;
       }
+      const h = checkpoint.header;
+      const published = (await blockSource.getCheckpoint({ number: checkpoint.number }))!;
+      const event = proposed.find(e => e.args.checkpointNumber === checkpoint.number);
       fixture.checkpoints.push({
         number: checkpoint.number,
-        headerHash: hex(await checkpoint.header.hash()),
-        coinbase: hex(checkpoint.header.coinbase.toField()),
-        fees: hex(checkpoint.header.accumulatedFees),
+        headerHash: hex(await h.hash()),
+        coinbase: hex(h.coinbase.toField()),
+        fees: hex(h.accumulatedFees),
+        header: {
+          lastArchiveRoot: hex(h.lastArchiveRoot),
+          blockHeadersHash: hex(h.blockHeadersHash),
+          blobsHash: hex(h.blobsHash),
+          inboxRollingHash: hex(h.inboxRollingHash),
+          epochOutHash: hex(h.epochOutHash),
+          slotNumber: h.slotNumber.toString(),
+          timestamp: h.timestamp.toString(),
+          coinbase: hex(h.coinbase.toField()),
+          feeRecipient: hex(h.feeRecipient.toField()),
+          feePerDaGas: h.gasFees.feePerDaGas.toString(),
+          feePerL2Gas: h.gasFees.feePerL2Gas.toString(),
+          totalManaUsed: hex(h.totalManaUsed),
+          accumulatedFees: hex(h.accumulatedFees),
+        },
+        blobFields: published.checkpoint.toBlobFields().map(hex),
+        versionedBlobHashes: (event?.args.versionedBlobHashes ?? []).map(b => bufferToHex(b)),
         blocks: checkpointBlocks,
       });
     }
