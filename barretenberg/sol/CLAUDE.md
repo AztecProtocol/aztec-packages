@@ -194,10 +194,10 @@ Powers (eta², eta³, β², β³) are computed locally where needed, not stored.
 
 ### Running ACIR Solidity tests locally
 
-Use `AVM=0` when running with a locally-built `bb` (not `bb-avm`):
+Run with a locally-built `bb`:
 ```bash
-AVM=0 barretenberg/acir_tests/scripts/bb_prove_sol_verify.sh assert_statement --disable_zk
-AVM=0 USE_OPTIMIZED_CONTRACT=true barretenberg/acir_tests/scripts/bb_prove_sol_verify.sh assert_statement --disable_zk
+barretenberg/acir_tests/scripts/bb_prove_sol_verify.sh assert_statement --disable_zk
+USE_OPTIMIZED_CONTRACT=true barretenberg/acir_tests/scripts/bb_prove_sol_verify.sh assert_statement --disable_zk
 ```
 
 ### Proof format for Solidity

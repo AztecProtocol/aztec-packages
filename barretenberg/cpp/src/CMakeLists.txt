@@ -119,8 +119,7 @@ add_subdirectory(barretenberg/vm2_stub)
 # CMakePresets.json), so each build is exactly one kind; anything else is a full native build.
 #
 #                                                  native  wasm  lite  fuzzing
-#   AVM simulator (aztec, world_state_reference,     yes    yes    -    FUZZING_AVM
-#     vm2; vm2 defines vm2_sim whatever AVM says)
+#   AVM simulator (aztec, world_state_reference, vm2) yes    yes    -    FUZZING_AVM
 #   bb-avm-sim (avm)                                 yes    yes    -     -
 #   wsdb-ref (wsdb_ref)                              yes    yes    -     -
 #   wsdb and cdb IPC clients (vm2_wsdb, cdb)         yes     -     -     -
@@ -153,7 +152,6 @@ endif()
 if(BB_WITH_AVM_SIM)
     add_subdirectory(barretenberg/aztec)
     add_subdirectory(barretenberg/world_state_reference)
-    # NOTE: Do not conditionally base this on the AVM flag as it defines a necessary vm2_sim library.
     add_subdirectory(barretenberg/vm2)
 endif()
 if(BB_WITH_WSDB_REF)
@@ -232,8 +230,7 @@ set(BARRETENBERG_TARGET_OBJECTS
 # The core object list: what FFI consumers of bb-external need (bb_ipc_ffi_entry()).
 set(BB_EXTERNAL_TARGET_OBJECTS ${BARRETENBERG_TARGET_OBJECTS})
 
-# world_state_reference is the in-memory reference world state. It is vm2-free; vm2_stub satisfies its
-# Stats references.
+# world_state_reference is the in-memory reference world state. It is vm2-free.
 if(BB_ARCHIVE_WORLD_STATE_REFERENCE)
     list(APPEND BARRETENBERG_TARGET_OBJECTS
         $<TARGET_OBJECTS:world_state_reference_objects>

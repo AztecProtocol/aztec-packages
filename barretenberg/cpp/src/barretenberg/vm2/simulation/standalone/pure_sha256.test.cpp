@@ -7,7 +7,6 @@
 #include "barretenberg/vm2/simulation/events/sha256_event.hpp"
 #include "barretenberg/vm2/simulation/standalone/pure_memory.hpp"
 #include "barretenberg/vm2/simulation/standalone/pure_sha256.hpp"
-#include "barretenberg/vm2/testing/macros.hpp"
 
 using ::testing::ElementsAreArray;
 

@@ -7,8 +7,6 @@
 #include "barretenberg/vm2/common/aztec_types.hpp"
 #include "barretenberg/vm2/common/field.hpp"
 #include "barretenberg/vm2/simulation/lib/serialization.hpp"
-#include "barretenberg/vm2/tracegen/test_trace_container.hpp"
-#include "barretenberg/vm2/tracegen/trace_container.hpp"
 
 namespace bb::avm2::testing {
 
@@ -39,7 +37,6 @@ simulation::Operand random_operand(simulation::OperandType operand_type);
 // wire opcode. It is in principle not an issue as these bits are ignored during
 // address resolution.
 simulation::Instruction random_instruction(WireOpCode w_opcode);
-tracegen::TestTraceContainer empty_trace();
 ContractInstance random_contract_instance();
 ContractInstance random_protocol_contract_instance();
 ContractClass random_contract_class(size_t bytecode_size = 20);
@@ -49,12 +46,6 @@ ContractClass random_contract_class(size_t bytecode_size = 20);
 // minimal-but-valid AvmProvingInputs used as a fixture by proving/verifier/hinting tests, generated
 // on the fly.
 AvmProvingInputs get_minimal_proving_inputs();
-
-// A routine which provides a minimal trace and public inputs which should provide
-// a good coverage over the different sub-traces but yet as short as necessary.
-// TODO: Enhance trace with values in other sub-traces. At the moment, only
-// alu contains non-zero values.
-std::pair<tracegen::TraceContainer, PublicInputs> get_minimal_trace_with_pi();
 
 /**
  * @brief Check if slow tests should be skipped

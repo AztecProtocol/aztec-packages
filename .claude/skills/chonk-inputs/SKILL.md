@@ -26,22 +26,22 @@ A bb/proof-system change that rotates VKs touches THREE tracked pins, and all of
 
 If a bb/proof-system change can affect VKs, refresh in this order:
 
-1. Rebuild the AVM-enabled bb binary so the regenerated VKs reflect the change. `cmake --build build --target bb` is not enough: `noir-projects/fnd/noir-protocol-circuits/bootstrap.sh` resolves the bb binary via `barretenberg/cpp/scripts/find-bb`, which returns `bb-avm` (not `bb`) unless `AVM=0`. From `barretenberg/cpp/`:
+1. Rebuild the bb binary so the regenerated VKs reflect the change. `noir-projects/fnd/noir-protocol-circuits/bootstrap.sh` resolves the bb binary via `barretenberg/cpp/scripts/find-bb`. From `barretenberg/cpp/`:
    ```bash
-   cmake --preset default -DAVM=ON
-   cmake --build build --target bb-avm
+   cmake --preset default
+   cmake --build build --target bb
    ```
-2. Repin Noir artifacts with the AVM-enabled binary: `./bootstrap.sh pin-build` from `noir-projects/fnd/`. Do not set `AVM=0` — the `*-tx-base-public` circuits verify an AVM proof, so non-AVM `bb` fails their VK generation with "AVM recursion is not supported in this build". Because pin-build runs under `set +e`, that failure does not abort the run; it silently archives an incomplete `pinned-build.tar.gz` with stale/missing VKs.
+2. Repin Noir artifacts: `./bootstrap.sh pin-build` from `noir-projects/fnd/`. Because pin-build runs under `set +e`, a failing VK generation does not abort the run; it silently archives an incomplete `pinned-build.tar.gz` with stale/missing VKs, so read its output.
 3. Keep the tracked `noir-projects/fnd/mock-protocol-circuits/pinned-build.tar.gz` diff.
 4. Remove the generated untracked `noir-projects/fnd/noir-protocol-circuits/pinned-build.tar.gz` unless intentionally reintroducing that large pin.
 5. Repin the standard contracts **iteratively, and regenerate their address stamps**. A stale standard-contracts pin surfaces as a "Computed VK differs from precomputed VK" mismatch on a `standard/` contract function during chonk capture verification. Repinning is not a single command: `pin-standard-build` compiles the standard contracts against the *current* `standard_addresses.nr` and tarballs them — it does NOT regenerate the stamps, and standard contracts can reference each other's deterministic addresses. Because a contract's address depends on its bytecode, which depends on the addresses it embeds, you must repeat the re-pin + stamp-regeneration until a round changes nothing (the addresses stop moving):
    ```bash
    cd labs/noir-projects/noir-contracts
    # repeat this pair until `generate` makes no change (exits 0, no "Changed values"):
-   BB=$(realpath ../../barretenberg/cpp/build/bin/bb-avm) ./bootstrap.sh pin-standard-build
+   BB=$(realpath ../../barretenberg/cpp/build/bin/bb) ./bootstrap.sh pin-standard-build
    (cd ../../yarn-project && yarn workspace @aztec/standard-contracts generate)   # rewrites stamps; exits non-zero on drift
    ```
-   `BB` defaults to non-AVM `bb`; set it to `bb-avm` explicitly. Once converged, run `make noir-projects` from the repo root once to recompile dependents against the final addresses, then commit the pin **together with** the two regenerated stamp files:
+   Once converged, run `make noir-projects` from the repo root once to recompile dependents against the final addresses, then commit the pin **together with** the two regenerated stamp files:
    - `yarn-project/standard-contracts/src/standard_contract_data.ts`
    - `labs/noir-projects/aztec-nr/aztec/src/standard_addresses.nr`
 

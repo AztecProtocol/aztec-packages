@@ -55,37 +55,6 @@ struct PublicInputs {
 
     static PublicInputs from(const std::vector<uint8_t>& data);
 
-    // A vector per public inputs column
-    std::vector<std::vector<FF>> to_columns() const;
-
-    // Flatten public input columns as a single vector
-    static std::vector<FF> columns_to_flat(std::vector<std::vector<FF>> const& columns);
-
-    // From flattened public inputs columns to vector per-column
-    // Reverse direction as the above but needs to be templated as
-    // recursive verifier needs it with a circuit type.
-    template <typename FF_> static std::vector<std::vector<FF_>> flat_to_columns(const std::vector<FF_>& input)
-    {
-        if (input.size() != AVM_PUBLIC_INPUTS_COLUMNS_COMBINED_LENGTH) {
-            throw std::invalid_argument(
-                "Flattened public inputs vector size does not match the expected combined length.");
-        }
-
-        std::vector<std::vector<FF_>> cols(AVM_NUM_PUBLIC_INPUT_COLUMNS);
-
-        // Columns are concatenated back-to-back with per-column lengths (not a uniform stride).
-        size_t offset = 0;
-        for (size_t i = 0; i < AVM_NUM_PUBLIC_INPUT_COLUMNS; ++i) {
-            const size_t col_length = AVM_PUBLIC_INPUTS_COLUMN_LENGTHS[i];
-            auto start = input.begin() + static_cast<typename std::vector<FF_>::difference_type>(offset);
-            auto end = start + static_cast<typename std::vector<FF_>::difference_type>(col_length);
-            cols[i] = std::vector<FF_>(start, end);
-            offset += col_length;
-        }
-
-        return cols;
-    }
-
     bool operator==(const PublicInputs& other) const = default;
 
     MSGPACK_CAMEL_CASE_FIELDS(global_variables,

@@ -8,7 +8,6 @@
 #include "barretenberg/vm2/simulation/events/keccakf1600_event.hpp"
 #include "barretenberg/vm2/simulation/standalone/pure_keccakf1600.hpp"
 #include "barretenberg/vm2/simulation/standalone/pure_memory.hpp"
-#include "barretenberg/vm2/testing/macros.hpp"
 
 using ::testing::ElementsAre;
 

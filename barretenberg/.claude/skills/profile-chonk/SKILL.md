@@ -73,8 +73,8 @@ INPUTS_ROOT="chonk-pinned-flows"
 
 **Native:**
 ```bash
-cmake --preset clang20-no-avm
-cmake --build --preset clang20-no-avm --target bb
+cmake --preset clang20
+cmake --build --preset clang20 --target bb
 # Binary: build/bin/bb
 ```
 

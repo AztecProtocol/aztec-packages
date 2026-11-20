@@ -82,7 +82,7 @@ Run end-to-end tests from the root directory:
 ````bash
 # Run specific e2e tests
 yarn-project/end-to-end/scripts/run_test.sh simple e2e_block_building
-# To run this you CANNOT USE DISABLE_AVM=1. Only run this if the user asks (e.g. 'run the prover full test') You first need to confirm with the user that they want to build without AVM.
+# Only run this if the user asks (e.g. 'run the prover full test').
 yarn-project/end-to-end/scripts/run_test.sh simple e2e_prover/full
 
 ### yarn-project IVC integration tests

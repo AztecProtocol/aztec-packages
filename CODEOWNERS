@@ -17,10 +17,6 @@
 #####################################################
 # Notify the AVM team
 #
-# on changes to PIL code-generator
-/bb-pilcom @IlyasRidhuan @fcarreiro
-# on changes to PIL code (AVM circuit)
-/barretenberg/cpp/pil @IlyasRidhuan @fcarreiro
 # on changes to AVM C++ code
 /barretenberg/cpp/src/barretenberg/vm2 @IlyasRidhuan @fcarreiro
 /barretenberg/cpp/src/barretenberg/vm2_stub @IlyasRidhuan @fcarreiro

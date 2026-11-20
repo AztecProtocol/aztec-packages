@@ -206,12 +206,6 @@ TEST_F(MockVerifierInputsTest, MockUltraHonkProofSize)
     }
 }
 
-TEST_F(MockVerifierInputsTest, MockAVMProofSize)
-{
-    const HonkProof avm_proof = create_mock_avm_proof_without_pub_inputs();
-    EXPECT_EQ(avm_proof.size(), AVM_V2_PROOF_LENGTH_IN_FIELDS);
-}
-
 /**
  * @brief Check that mock Chonk proof has the expected size
  */

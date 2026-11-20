@@ -42,7 +42,6 @@
 #include "barretenberg/vm2/simulation/testing/mock_sha256.hpp"
 #include "barretenberg/vm2/simulation/testing/mock_side_effect_tracker.hpp"
 #include "barretenberg/vm2/simulation/testing/mock_to_radix.hpp"
-#include "barretenberg/vm2/testing/macros.hpp"
 
 namespace bb::avm2::simulation {
 namespace {

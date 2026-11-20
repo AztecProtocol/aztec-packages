@@ -9,7 +9,7 @@ set -eu
 
 BENCHMARK=${1:?usage: benchmark_remote.sh <bench_target> [command] [preset] [build_dir]}
 COMMAND=${2:-./$BENCHMARK}
-PRESET=${3:-clang20-no-avm}
+PRESET=${3:-clang20}
 BUILD_DIR=${4:-build}
 HARDWARE_CONCURRENCY=${HARDWARE_CONCURRENCY:-16}
 

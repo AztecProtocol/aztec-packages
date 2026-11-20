@@ -7,7 +7,6 @@
 #include "barretenberg/aztec/aztec_hash_policy.hpp"
 #include "barretenberg/crypto/poseidon2/poseidon2.hpp"
 #include "barretenberg/vm2/simulation/lib/merkle.hpp"
-#include "barretenberg/vm2/testing/macros.hpp"
 
 namespace bb::avm2::simulation {
 

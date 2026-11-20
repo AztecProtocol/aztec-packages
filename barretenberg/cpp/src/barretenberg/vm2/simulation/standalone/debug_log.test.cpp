@@ -13,7 +13,6 @@
 #include "barretenberg/vm2/simulation/testing/mock_execution_id_manager.hpp"
 #include "barretenberg/vm2/simulation/testing/mock_gt.hpp"
 #include "barretenberg/vm2/simulation/testing/mock_memory.hpp"
-#include "barretenberg/vm2/testing/macros.hpp"
 
 using ::testing::ElementsAre;
 using ::testing::ReturnRef;

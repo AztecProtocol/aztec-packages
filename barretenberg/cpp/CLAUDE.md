@@ -4,25 +4,11 @@ Bootstrap modes:
 
 - `./bootstrap.sh` => full build, needed for other components
 - `./bootstrap.sh build` => standard build
-- `AVM=0 ./bootstrap.sh build_native` => quick build without slow bb-avm target. Good for verifying compilation works. Needed to build ts/
-
-## `bb` vs `bb-avm`: which binary do downstream scripts pick?
-
-`barretenberg/cpp/scripts/find-bb` returns `bb-avm` by default (when `AVM` is unset or `AVM=1`) and `bb` only when `AVM=0`. `noir-projects/fnd/noir-protocol-circuits/bootstrap.sh` and most other downstream tooling go through `find-bb`, so when those scripts run "the bb binary", they are running `bb-avm`.
-
-Consequence: when changing C++ that affects VK derivation, proving, or anything else exercised by downstream bootstrap scripts, `cmake --build build --target bb` is **not enough** — `bb` is non-AVM and will not be picked up. You must rebuild the AVM-enabled binary:
-
-```bash
-cd barretenberg/cpp
-cmake --preset default -DAVM=ON
-cmake --build build --target bb-avm
-```
-
-Or just run `./bootstrap.sh` (full build), which produces both. Symptom of forgetting: downstream scripts keep failing with the *same* error after your "fix" because they are still running the stale `bb-avm`.
+- `./bootstrap.sh build_native` => build the native `bb` and the AVM simulator. Needed to build ts/
 
 Development commands (from barretenberg/cpp):
 ```bash
-cmake --preset default    # Configure (AVM disabled by default)
+cmake --preset default    # Configure
 cd build && ninja <test>  # Build specific target
 ```
 NOTE: DO NOT add the -j flag to ninja, default is optimal.
@@ -37,23 +23,9 @@ Common test targets:
   - `goblin_tests` - Goblin tests
   - `stdlib_*_tests` - Standard library tests
   - `crypto_*_tests` - Cryptographic primitive tests
-  - `vm2_tests` - AVM tests (requires AVM=ON, see below)
+  - `vm2_sim_tests` - AVM simulator tests
 
 To find test targets: `ninja -t targets | grep "_tests:" | grep -v cmake`
-
-### Building with AVM enabled
-
-By default, AVM is disabled for faster builds. To build vm2_tests or work on AVM code:
-
-```bash
-cd barretenberg/cpp
-cmake --preset default -DAVM=ON   # Reconfigure with AVM enabled
-cd build && ninja vm2_tests       # Build AVM tests
-```
-
-To check current AVM setting: `grep "AVM:" build/CMakeCache.txt`
-
-Note: Once you enable AVM, subsequent `ninja` calls will include AVM targets until you reconfigure.
 
 ## Running the full bb test suite
 
@@ -75,7 +47,7 @@ Two operational rules for an honest signal:
 - **chonk/** - Client-side IVC (Incremental Verifiable Computation)
 - **bbapi/** - BB API for external interaction. If changing here, we will also want to update the ts/ folder because bb.js consumes this. (first build ninja bb in build/)
 - **dsl/** - ACIR definition in C++. This is dictated by the serialization in noir/, so refactor should generally not change the structure without confirming that the user is changing noir.
-- **vm2/** - AVM implementation (not enabled, but might need to be fixed for compilation issues in root ./bootstrap.sh). If working in vm2, use barretenberg/cpp/src/barretenberg/vm2/CLAUDE.md
+- **vm2/** - AVM simulator. If working in vm2, use barretenberg/cpp/src/barretenberg/vm2/CLAUDE.md
 
 ## Code formatting
 
@@ -122,9 +94,8 @@ When making changes that affect proof sizes (e.g., pairing points encoding, publ
 
 1. **C++ static_asserts** in `dsl/acir_format/mock_verifier_inputs.test.cpp` - These catch size changes at compile time
 2. **Noir constants** in `noir-projects/fnd/noir-protocol-circuits/crates/types/src/constants.nr`
-3. **Generated constants** - All projections (`aztec_constants.hpp`, `constants.gen.ts`, `ConstantsGen.sol`,
-   `constants_gen.pil`) regenerate automatically at build time; none need a manual step. If AVM-related constants
-   changed, also run `scripts/avm2_gen.sh` and commit the resulting `vm2/generated` changes.
+3. **Generated constants** - All projections (`aztec_constants.hpp`, `constants.gen.ts`, `ConstantsGen.sol`)
+   regenerate automatically at build time; none need a manual step.
 
 Key constants to watch:
 - `RECURSIVE_PROOF_LENGTH` - UltraHonk proof + DefaultIO public inputs

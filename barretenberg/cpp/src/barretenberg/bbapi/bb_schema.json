@@ -17,10 +17,6 @@
       "selector": "u32",
       "vk_hash": "fr"
     },
-    "AvmStat": {
-      "name": "string",
-      "value_ms": "u64"
-    },
     "Bn254G1Point": {
       "x": "fq",
       "y": "fq"
@@ -70,33 +66,6 @@
     }
   },
   "commands": {
-    "AvmProve": {
-      "request": {
-        "inputs": "bytes"
-      },
-      "response": {
-        "proof": "fr[]",
-        "stats": "AvmStat[]"
-      }
-    },
-    "AvmVerify": {
-      "request": {
-        "proof": "fr[]",
-        "public_inputs": "bytes"
-      },
-      "response": {
-        "verified": "bool"
-      }
-    },
-    "AvmCheckCircuit": {
-      "request": {
-        "inputs": "bytes"
-      },
-      "response": {
-        "passed": "bool",
-        "stats": "AvmStat[]"
-      }
-    },
     "CircuitProve": {
       "request": {
         "circuit": "CircuitInput",

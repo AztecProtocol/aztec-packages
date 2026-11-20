@@ -18,7 +18,7 @@ function bootstrap_all {
 function hash {
   hash_str \
     $(cache_content_hash ^barretenberg) \
-    $(./cpp/bootstrap.sh hash) # yes, cpp src gets hashed twice, but this second call also takes DISABLE_AVM into account
+    $(./cpp/bootstrap.sh hash) # yes, cpp src gets hashed twice
 }
 
 cmd=${1:-}

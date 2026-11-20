@@ -5,7 +5,6 @@
 
 #include "barretenberg/vm2/simulation/events/l1_to_l2_message_tree_check_event.hpp"
 #include "barretenberg/vm2/simulation/testing/mock_merkle_check.hpp"
-#include "barretenberg/vm2/testing/macros.hpp"
 
 namespace bb::avm2::simulation {
 

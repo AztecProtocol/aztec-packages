@@ -1034,7 +1034,6 @@ case "$cmd" in
     # Nightly job: no fail-fast, so one red test does not hide the rest of the debug-build signal.
     export CI=1
     export NATIVE_PRESET=debug
-    export AVM=0
     export AVM_TRANSPILER=0
     export NO_FAIL_FAST=1
     barretenberg/crs/bootstrap.sh
@@ -1043,8 +1042,7 @@ case "$cmd" in
   "ci-barretenberg-nightly")
     # Nightly job: bb tests that are too slow to run per merge (barretenberg/cpp/bootstrap.sh test_cmds_nightly).
     # No test cache, so the nightly signal does not depend on what an earlier run happened to cover.
-    # AVM stays enabled: the AVM recursive verifier tests in the nightly set live in binaries that are only
-    # built with it, and the resulting build hash matches the per-merge one, so the build is a cache pull.
+    # The build hash matches the per-merge one, so the build is a cache pull.
     # With AVM_TRANSPILER on, the build needs noir/noir-repo: avm-transpiler has path dependencies into it,
     # and its hash is derived from the pinned noir commit. Without the submodule, `git -C noir/noir-repo
     # rev-parse HEAD` resolves against the outer repo instead of failing, so that hash silently tracks
@@ -1060,7 +1058,6 @@ case "$cmd" in
   "ci-barretenberg")
     export CI=1
     export USE_TEST_CACHE=1
-    export AVM=0
     export AVM_TRANSPILER=0
     # bb.js formatting only runs yarn in the barretenberg/ts workspace: it needs that workspace installed and the
     # generated @aztec-foundation/bb.js-api compiled (build_bb_js_api_ts does both), and its lint resolves
@@ -1077,7 +1074,6 @@ case "$cmd" in
     export CI=1
     export CI_FULL=1
     export USE_TEST_CACHE=1
-    export AVM=0
     export AVM_TRANSPILER=0
     pull_submodules
     noir/bootstrap.sh build_native  # Build nargo for acir_tests

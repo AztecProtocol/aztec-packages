@@ -13,7 +13,6 @@
 #include "barretenberg/vm2/simulation/testing/mock_poseidon2.hpp"
 #include "barretenberg/vm2/simulation/testing/mock_range_check.hpp"
 #include "barretenberg/vm2/testing/fixtures.hpp"
-#include "barretenberg/vm2/testing/macros.hpp"
 
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>

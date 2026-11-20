@@ -15,7 +15,6 @@
  * @return int Status code: 0 for success, non-zero for errors or verification failure
  */
 #include "barretenberg/api/api_acir.hpp"
-#include "barretenberg/api/api_avm.hpp"
 #include "barretenberg/api/api_chonk.hpp"
 #include "barretenberg/api/api_msgpack.hpp"
 #include "barretenberg/api/api_ultra_honk.hpp"
@@ -34,7 +33,6 @@
 #include "barretenberg/dsl/acir_format/serde/index.hpp"
 #include "barretenberg/srs/factories/native_crs_factory.hpp"
 #include "barretenberg/srs/global_crs.hpp"
-#include "barretenberg/vm2/api_avm.hpp"
 #include <atomic>
 #include <fstream>
 #include <iostream>
@@ -111,12 +109,6 @@ int parse_and_run_cli_command(int argc, char* argv[])
     std::string name = "Barretenberg\nYour favo(u)rite zkSNARK library written in C++, a perfectly good computer "
                        "programming language.";
 
-    // Check AVM support at runtime via global boolean
-    if (avm_enabled) {
-        name += "\nAztec Virtual Machine (AVM): enabled";
-    } else {
-        name += "\nAztec Virtual Machine (AVM): disabled";
-    }
 #ifdef ENABLE_AVM_TRANSPILER
     name += "\nAVM Transpiler: enabled";
 #else
@@ -198,7 +190,7 @@ int parse_and_run_cli_command(int argc, char* argv[])
                 "particular type of circuit to be constructed and proven for some implicit scheme.")
             ->envname("BB_SCHEME")
             ->default_val("ultra_honk")
-            ->check(CLI::IsMember({ "chonk", "avm", "ultra_honk" }).name("is_member"))
+            ->check(CLI::IsMember({ "chonk", "ultra_honk" }).name("is_member"))
             ->group(advanced_group);
     };
 
@@ -598,68 +590,6 @@ int parse_and_run_cli_command(int argc, char* argv[])
     add_crs_path_option(write_solidity_verifier);
     add_optimized_solidity_verifier_flag(write_solidity_verifier);
 
-    std::filesystem::path avm_inputs_path{ "./target/avm_inputs.bin" };
-    const auto add_avm_inputs_option = [&](CLI::App* subcommand) {
-        return subcommand->add_option("--avm-inputs", avm_inputs_path, "");
-    };
-    std::filesystem::path avm_public_inputs_path{ "./target/avm_public_inputs.bin" };
-    const auto add_avm_public_inputs_option = [&](CLI::App* subcommand) {
-        return subcommand->add_option("--avm-public-inputs", avm_public_inputs_path, "");
-    };
-
-    /***************************************************************************************************************
-     * Subcommand: avm_simulate
-     ***************************************************************************************************************/
-    CLI::App* avm_simulate_command = app.add_subcommand("avm_simulate", "Simulate AVM execution.");
-    avm_simulate_command->group(aztec_internal_group);
-    add_verbose_flag(avm_simulate_command);
-    add_debug_flag(avm_simulate_command);
-    add_avm_inputs_option(avm_simulate_command);
-
-    /***************************************************************************************************************
-     * Subcommand: avm_prove
-     ***************************************************************************************************************/
-    CLI::App* avm_prove_command = app.add_subcommand("avm_prove", "Generate an AVM proof.");
-    avm_prove_command->group(aztec_internal_group);
-    add_verbose_flag(avm_prove_command);
-    add_debug_flag(avm_prove_command);
-    add_crs_path_option(avm_prove_command);
-    std::filesystem::path avm_prove_output_path{ "./proofs" };
-    add_output_path_option(avm_prove_command, avm_prove_output_path);
-    add_avm_inputs_option(avm_prove_command);
-
-    /***************************************************************************************************************
-     * Subcommand: avm_write_vk
-     ***************************************************************************************************************/
-    CLI::App* avm_write_vk_command = app.add_subcommand("avm_write_vk", "Write AVM verification key.");
-    avm_write_vk_command->group(aztec_internal_group);
-    add_verbose_flag(avm_write_vk_command);
-    add_debug_flag(avm_write_vk_command);
-    add_crs_path_option(avm_write_vk_command);
-    std::filesystem::path avm_write_vk_output_path{ "./keys" };
-    add_output_path_option(avm_write_vk_command, avm_write_vk_output_path);
-
-    /***************************************************************************************************************
-     * Subcommand: avm_check_circuit
-     ***************************************************************************************************************/
-    CLI::App* avm_check_circuit_command = app.add_subcommand("avm_check_circuit", "Check AVM circuit satisfiability.");
-    avm_check_circuit_command->group(aztec_internal_group);
-    add_verbose_flag(avm_check_circuit_command);
-    add_debug_flag(avm_check_circuit_command);
-    add_crs_path_option(avm_check_circuit_command);
-    add_avm_inputs_option(avm_check_circuit_command);
-
-    /***************************************************************************************************************
-     * Subcommand: avm_verify
-     ***************************************************************************************************************/
-    CLI::App* avm_verify_command = app.add_subcommand("avm_verify", "Verify an AVM proof.");
-    avm_verify_command->group(aztec_internal_group);
-    add_verbose_flag(avm_verify_command);
-    add_debug_flag(avm_verify_command);
-    add_crs_path_option(avm_verify_command);
-    add_avm_public_inputs_option(avm_verify_command);
-    add_proof_path_option(avm_verify_command);
-
     /***************************************************************************************************************
      * Subcommand: aztec_process_artifact
      ***************************************************************************************************************/
@@ -988,19 +918,6 @@ int parse_and_run_cli_command(int argc, char* argv[])
             std::string output = artifact_output_path.empty() ? input : artifact_output_path;
             return process_aztec_artifact(input, output, force_regenerate) ? 0 : 1;
 #endif
-        }
-        // AVM - functions will throw at runtime if not supported (via stub module)
-        else if (avm_prove_command->parsed()) {
-            // This outputs both files: proof and vk, under the given directory.
-            avm_prove(avm_inputs_path, avm_prove_output_path);
-        } else if (avm_check_circuit_command->parsed()) {
-            avm_check_circuit(avm_inputs_path);
-        } else if (avm_verify_command->parsed()) {
-            return avm_verify(proof_path, avm_public_inputs_path) ? 0 : 1;
-        } else if (avm_simulate_command->parsed()) {
-            avm_simulate(avm_inputs_path);
-        } else if (avm_write_vk_command->parsed()) {
-            avm_write_verification_key(avm_write_vk_output_path);
         } else if (flags.scheme == "chonk") {
             ChonkAPI api;
             if (prove->parsed()) {

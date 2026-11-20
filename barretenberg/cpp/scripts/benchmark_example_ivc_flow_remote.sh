@@ -12,7 +12,7 @@ TARGET=${1:-"bb"}
 #FLOW=${2:-"ecdsar1+transfer_1_recursions+sponsored_fpc"}
 #FLOW=${2:-"ecdsar1+transfer_1_recursions+sponsored_fpc"}
 FLOW=${2:-"schnorr+deploy_tokenContract_with_registration+sponsored_fpc"}
-BUILD_DIR="build-no-avm"
+BUILD_DIR="build"
 INPUT_PATH="$(pinned_chonk_inputs_dir)/$FLOW/ivc-inputs.msgpack"
 
 ensure_pinned_chonk_inputs "$(pinned_chonk_inputs_dir)"
@@ -26,5 +26,5 @@ scp $BB_SSH_KEY "$INPUT_PATH" $BB_SSH_INSTANCE:$BB_SSH_CPP_PATH/build/
 ./scripts/benchmark_remote.sh "$TARGET"\
                               "./$TARGET prove -o output --ivc_inputs_path ivc-inputs.msgpack --scheme chonk\
                               --print_bench"\
-                              clang20-no-avm\
+                              clang20\
                               "$BUILD_DIR"

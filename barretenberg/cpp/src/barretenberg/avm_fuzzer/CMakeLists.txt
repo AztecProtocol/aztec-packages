@@ -1,5 +1,5 @@
 if(FUZZING_AVM)
-    # Collect source files, excluding the harness subdirectory to avoid duplicate targets
+    # Collect source files
     file(GLOB_RECURSE SOURCE_FILES
         "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
     )
@@ -10,13 +10,6 @@ if(FUZZING_AVM)
     file(GLOB_RECURSE TEST_SOURCE_FILES "${CMAKE_CURRENT_SOURCE_DIR}/*.test.cpp")
     file(GLOB_RECURSE BENCH_SOURCE_FILES "${CMAKE_CURRENT_SOURCE_DIR}/*.bench.cpp")
     file(GLOB_RECURSE FUZZERS_SOURCE_FILES "${CMAKE_CURRENT_SOURCE_DIR}/*.fuzzer.cpp")
-
-    # Exclude harness subdirectory files from this module
-    list(FILTER SOURCE_FILES EXCLUDE REGEX ".*/harness/.*")
-    list(FILTER HEADER_FILES EXCLUDE REGEX ".*/harness/.*")
-    list(FILTER TEST_SOURCE_FILES EXCLUDE REGEX ".*/harness/.*")
-    list(FILTER BENCH_SOURCE_FILES EXCLUDE REGEX ".*/harness/.*")
-    list(FILTER FUZZERS_SOURCE_FILES EXCLUDE REGEX ".*/harness/.*")
 
     # Filter out test, bench, fuzzer files, and standalone executables from regular sources
     list(FILTER SOURCE_FILES EXCLUDE REGEX ".*\\.(fuzzer|test|bench)\\.cpp$")
@@ -30,11 +23,8 @@ if(FUZZING_AVM)
         TEST_SOURCE_FILES ${TEST_SOURCE_FILES}
         BENCH_SOURCE_FILES ${BENCH_SOURCE_FILES}
         FUZZERS_SOURCE_FILES ${FUZZERS_SOURCE_FILES}
-        DEPENDENCIES vm2
+        DEPENDENCIES vm2_testing
     )
-
-    # Add the harness subdirectory which will create the alu_fuzzer target
-    add_subdirectory(harness)
 
     # Corpus analyzer tool (not a fuzzer, a standalone binary)
     # Only build when FUZZING=OFF to avoid linking against instrumented libraries

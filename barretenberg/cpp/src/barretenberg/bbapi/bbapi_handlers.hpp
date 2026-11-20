@@ -14,11 +14,6 @@
 
 namespace bb::bbapi {
 
-void handle_avm_prove(BBApiRequest& ctx, wire::BbAvmProve&& cmd, Responder<wire::BbAvmProveResponse> respond);
-void handle_avm_verify(BBApiRequest& ctx, wire::BbAvmVerify&& cmd, Responder<wire::BbAvmVerifyResponse> respond);
-void handle_avm_check_circuit(BBApiRequest& ctx,
-                              wire::BbAvmCheckCircuit&& cmd,
-                              Responder<wire::BbAvmCheckCircuitResponse> respond);
 void handle_circuit_prove(BBApiRequest& ctx,
                           wire::BbCircuitProve&& cmd,
                           Responder<wire::BbCircuitProveResponse> respond);

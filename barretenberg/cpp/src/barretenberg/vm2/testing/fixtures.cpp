@@ -13,9 +13,6 @@
 #include "barretenberg/vm2/testing/bytecode_builder.hpp"
 #include "barretenberg/vm2/testing/instruction_builder.hpp"
 #include "barretenberg/vm2/testing/public_tx_simulation_tester.hpp"
-#include "barretenberg/vm2/tracegen_helper.hpp"
-
-using bb::avm2::tracegen::TestTraceContainer;
 
 namespace bb::avm2::testing {
 
@@ -153,12 +150,6 @@ Instruction random_instruction(WireOpCode w_opcode)
     };
 }
 
-TestTraceContainer empty_trace()
-{
-    using C = Column;
-    return TestTraceContainer({ { { C::precomputed_first_row, 1 } }, { { C::precomputed_idx, 1 } } });
-}
-
 ContractInstance random_contract_instance()
 {
     ContractInstance instance = { .salt = FF::random_element(),
@@ -225,20 +216,6 @@ AvmProvingInputs get_minimal_proving_inputs()
         tester.simulate_tx({ TestEnqueuedCall{ .contract_address = deployed.address } }, config);
 
     return AvmProvingInputs{ .public_inputs = result.public_inputs.value(), .hints = result.hints.value() };
-}
-
-std::pair<tracegen::TraceContainer, PublicInputs> get_minimal_trace_with_pi()
-{
-    AvmProvingInputs inputs = get_minimal_proving_inputs();
-
-    AvmSimulationHelper simulation_helper;
-
-    auto events = simulation_helper.simulate_for_witgen(inputs.hints);
-
-    AvmTraceGenHelper trace_gen_helper;
-    auto trace = trace_gen_helper.generate_trace(std::move(events), inputs.public_inputs);
-
-    return { std::move(trace), inputs.public_inputs };
 }
 
 bool skip_slow_tests()

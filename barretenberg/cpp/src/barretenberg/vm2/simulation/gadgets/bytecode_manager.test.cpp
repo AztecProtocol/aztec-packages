@@ -26,7 +26,6 @@
 #include "barretenberg/vm2/simulation/testing/mock_retrieved_bytecodes_tree_check.hpp"
 #include "barretenberg/vm2/simulation/testing/mock_update_check.hpp"
 #include "barretenberg/vm2/testing/fixtures.hpp"
-#include "barretenberg/vm2/testing/macros.hpp"
 
 using ::testing::_;
 using ::testing::Return;
@@ -288,7 +287,7 @@ TEST_F(BytecodeManagerTest, InstructionFetching)
                                           decomposition_events,
                                           instruction_fetching_events);
 
-    // Taken from /constraining/relations/instr_fetching.test.cpp:
+    // ADD_8 instruction:
     Instruction add_8_instruction = {
         .opcode = WireOpCode::ADD_8,
         .addressing_mode = 3,
@@ -347,7 +346,7 @@ TEST_F(BytecodeManagerTest, InstructionFetching)
 
     // Error cases - TAG_OUT_OF_RANGE (set the tag operand to be above the maximum value).
 
-    // Taken from /constraining/relations/instr_fetching.test.cpp (SET_16 has a tag operand at op2 = index 1):
+    // SET_16 has a tag operand at op2 = index 1:
     Instruction set_16_instruction = {
         .opcode = WireOpCode::SET_16,
         .addressing_mode = 0,

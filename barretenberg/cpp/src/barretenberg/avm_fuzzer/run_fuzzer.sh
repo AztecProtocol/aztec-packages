@@ -32,15 +32,6 @@ if [ "$COMMAND" = "list-targets" ]; then
     echo "Available fuzzing options (<target_name>):"
     echo "  tx - Transaction fuzzer (avm_fuzzer_tx_fuzzer)"
     echo "  prover - Prover fuzzer (avm_fuzzer_prover_fuzzer)"
-    echo "  alu - ALU fuzzer (harness_alu_fuzzer)"
-    echo "  bitwise - Bitwise fuzzer (harness_bitwise_fuzzer)"
-    echo "  ecc - ECC fuzzer (harness_ecc_fuzzer)"
-    echo "  gt - Greater Than fuzzer (harness_gt_fuzzer)"
-    echo "  merkle_check - Merkle Check fuzzer (harness_merkle_check_fuzzer)"
-    echo "  calldata - Calldata fuzzer (harness_calldata_fuzzer)"
-    echo "  emit_public_log - Emit Public Log fuzzer (harness_emit_public_log_fuzzer)"
-    echo "  internal_call - Internal Call fuzzer (harness_internal_call_fuzzer)"
-    echo "  external_call - External Call fuzzer (harness_external_call_fuzzer)"
     exit 0
 fi
 
@@ -104,18 +95,9 @@ fi
 case "$FUZZER_ALIAS" in
     tx) FUZZER_TYPE="avm_fuzzer_tx_fuzzer" ;;
     prover) FUZZER_TYPE="avm_fuzzer_prover_fuzzer" ;;
-    alu) FUZZER_TYPE="harness_alu_fuzzer" ;;
-    bitwise) FUZZER_TYPE="harness_bitwise_fuzzer" ;;
-    ecc) FUZZER_TYPE="harness_ecc_fuzzer" ;;
-    gt) FUZZER_TYPE="harness_gt_fuzzer" ;;
-    merkle_check) FUZZER_TYPE="harness_merkle_check_fuzzer" ;;
-    calldata) FUZZER_TYPE="harness_calldata_fuzzer" ;;
-    emit_public_log) FUZZER_TYPE="harness_emit_public_log_fuzzer" ;;
-    internal_call) FUZZER_TYPE="harness_internal_call_fuzzer" ;;
-    external_call) FUZZER_TYPE="harness_external_call_fuzzer" ;;
     *)
         echo "Error: Invalid fuzzer type '$FUZZER_ALIAS'"
-        echo "Valid options: 'tx', 'prover', 'alu', 'bitwise', 'ecc', 'gt', 'merkle_check', 'calldata', 'emit_public_log', 'internal_call', or 'external_call'"
+        echo "Valid options: 'tx' or 'prover'"
         exit 1
         ;;
 esac
@@ -130,7 +112,7 @@ COVERAGE_OUTPUT_DIR="$SCRIPT_DIR/coverage"
 if [ "$COMMAND" = "coverage" ]; then
     BUILD_DIR="$CPP_DIR/build-fuzzing-avm-cov"
     BUILD_PRESET="fuzzing-avm"
-    BUILD_CMAKE_FLAGS="-DCOVERAGE=ON -DCOVERAGE_AVM=ON"
+    BUILD_CMAKE_FLAGS="-DCOVERAGE=ON"
 else
     BUILD_DIR="$CPP_DIR/build-fuzzing-avm"
     BUILD_PRESET="fuzzing-avm"
@@ -241,7 +223,6 @@ if [ "$COMMAND" = "coverage" ]; then
     mkdir -p "$COVERAGE_OUTPUT_DIR"
     export LLVM_PROFILE_FILE="$COVERAGE_OUTPUT_DIR/fuzzer.profraw"
     echo "Coverage profiling enabled: LLVM_PROFILE_FILE=$LLVM_PROFILE_FILE"
-    echo "COVERAGE_AVM: check_circuit is skipped in coverage builds"
     echo ""
 fi
 
@@ -324,11 +305,10 @@ if [ "$COMMAND" = "coverage" ] && [ -f "$LLVM_PROFILE_FILE" ]; then
     VM2_PATH_FILTER="$CPP_DIR/src/barretenberg/vm2"
 
     # Ignore patterns for:
-    #  - Generated, constraining, testing, tooling, optimized directories
+    #  - Testing and tooling directories
     #  - opcodes.cpp:                  Debug utility, not called in normal execution
     #  - interfaces/*.hpp:             Interface pattern, virtual destructors aren't called directly
-    #  - test_interaction_builder.hpp: Test-only code
-    IGNORE_REGEX="(vm2/generated|vm2/constraining|vm2/testing|vm2/tooling|vm2/optimized|vm2/common/opcodes.cpp|vm2/simulation/interfaces|tracegen/lib/test_interaction_builder.hpp)"
+    IGNORE_REGEX="(vm2/testing|vm2/tooling|vm2/common/opcodes.cpp|vm2/simulation/interfaces)"
 
     if [ "$COVERAGE_FORMAT" = "html" ]; then
         REPORT_DIR="$COVERAGE_OUTPUT_DIR/html"

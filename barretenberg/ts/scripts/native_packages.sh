@@ -1,21 +1,20 @@
 #!/usr/bin/env bash
-# Stages the native bb / bb-avm binaries into their npm platform packages and verifies them
+# Stages the native bb binary into its npm platform packages and verifies them
 # against the GitHub release tarballs.
-#   stage <bb|bb-avm> [<arch-os>...]   copy the finalized binaries from the cpp build dirs' bin/dist
-#                                      (native, or the named cross builds; a release stages every
-#                                      platform)
-#   verify <bb|bb-avm>                 every staged binary must be byte-identical to the one
-#                                      in barretenberg/cpp/build-release/*.tar.gz
+#   stage <bb> [<arch-os>...]   copy the finalized binaries from the cpp build dirs' bin/dist
+#                               (native, or the named cross builds; a release stages every
+#                               platform)
+#   verify <bb>                 every staged binary must be byte-identical to the one
+#                               in barretenberg/cpp/build-release/*.tar.gz
 set -euo pipefail
 "$(git rev-parse --show-toplevel)/bootstrap.sh" init || exit 1
 NO_CD=1 source $(git rev-parse --show-toplevel)/ci3/source
 cd "$(dirname "$0")/.."
 cpp=$(pwd)/../cpp
 
-cmd=${1:?usage: $0 stage|verify <bb|bb-avm> [<arch-os>...]}; name=${2:?bb|bb-avm}; shift 2
+cmd=${1:?usage: $0 stage|verify <bb> [<arch-os>...]}; name=${2:?bb}; shift 2
 case "$name" in
   bb) dir=bb-cli; all="amd64-linux arm64-linux amd64-macos arm64-macos amd64-windows" ;;
-  bb-avm) dir=bb-avm-cli; all="amd64-linux arm64-linux" ;;
   *) echo "unknown binary $name" >&2; exit 1 ;;
 esac
 

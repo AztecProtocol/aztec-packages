@@ -19,13 +19,11 @@
 #include "barretenberg/avm_fuzzer/mutations/tx_data.hpp"
 #include "barretenberg/avm_fuzzer/mutations/tx_types/gas.hpp"
 #include "barretenberg/common/log.hpp"
-#include "barretenberg/vm2/avm_api.hpp"
 #include "barretenberg/vm2/common/avm_io.hpp"
 #include "barretenberg/vm2/common/aztec_types.hpp"
 #include "barretenberg/vm2/simulation/lib/contract_crypto.hpp"
 #include "barretenberg/vm2/simulation_helper.hpp"
 #include "barretenberg/vm2/tooling/stats.hpp"
-#include "barretenberg/vm2/tracegen_helper.hpp"
 
 using namespace bb;
 using namespace bb::avm2::fuzzer;
@@ -127,12 +125,12 @@ SimulatorResult fuzz_tx(FuzzerWorldStateManager& ws_mgr, FuzzerContractDB& contr
     return cpp_result;
 }
 
-/// @brief Run the prover fuzzer: fast simulation, hint collection, comparison, and check_circuit
+/// @brief Run the simulation fuzzer: fast simulation, hint collection, comparison, and witness-generation simulation
 /// @param ws_mgr The world state manager (should already be reseeded to genesis)
 /// @param contract_db The contract database
 /// @param tx_data The transaction data
 /// @returns the simulation result
-/// @throws An exception if simulation results differ or check_circuit fails
+/// @throws An exception if simulation results differ
 TxSimulationResult fuzz_prover(FuzzerWorldStateManager& ws_mgr, FuzzerContractDB& contract_db, FuzzerTxData& tx_data)
 {
     ProtocolContracts& protocol_contracts = tx_data.protocol_contracts;
@@ -197,28 +195,9 @@ TxSimulationResult fuzz_prover(FuzzerWorldStateManager& ws_mgr, FuzzerContractDB
               "Simulation results do not match between simulate_fast, simulate_for_hint_collection, "
               "and simulate_fast_with_hinted_dbs");
 
-    // 5. Run check_circuit (skip in coverage builds since it's slow and not needed for coverage measurement)
-
-#ifndef COVERAGE_AVM
-    avm2::AvmAPI avm_api;
-    bool check_circuit_result = avm_api.check_circuit(proving_inputs);
-    BB_ASSERT(check_circuit_result,
-              "check_circuit returned false in fuzzer with no exception, this indicates a failure");
-
-    // 6. Prove and verify
-    auto proof = avm_api.prove(proving_inputs);
-    bool verified = avm_api.verify(proof, proving_inputs.public_inputs);
-    BB_ASSERT(verified, "Proof verification failed");
-#else
-    // In coverage builds, run simulate_for_witgen and tracegen instead of check_circuit
-    // This gives us coverage the the event and tracegen code paths without the overhead of check_circuit
-    vinfo("Running simulate_for_witgen in coverage build (skipping check_circuit)");
+    // 5. Run the witness-generation simulation, which collects the events of every gadget
     avm2::AvmSimulationHelper simulation_helper;
-    auto events = simulation_helper.simulate_for_witgen(proving_inputs.hints);
-    AvmTraceGenHelper tracegen_helper;
-    tracegen::TraceContainer trace;
-    tracegen_helper.fill_trace_columns(trace, std::move(events), hint_result.public_inputs.value());
-#endif
+    simulation_helper.simulate_for_witgen(proving_inputs.hints);
 
     return fast_result;
 }

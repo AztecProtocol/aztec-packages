@@ -12,7 +12,6 @@
 #include "barretenberg/vm2/simulation/standalone/pure_memory.hpp"
 #include "barretenberg/vm2/simulation/testing/mock_execution_id_manager.hpp"
 #include "barretenberg/vm2/simulation/testing/mock_gt.hpp"
-#include "barretenberg/vm2/testing/macros.hpp"
 
 using ::testing::AllOf;
 using ::testing::ElementsAre;

@@ -312,7 +312,7 @@ bb-wsdb-ref: ipc-codegen ipc-runtime bb-cpp-native bb-cpp-wasm bb-cdb
 bb-wsdb-ref-cross-copy: bb-wsdb-ref bb-avm-sim-cross-copy bb-cpp-cross
 	$(call build,$@,barretenberg/ts,cross_copy_wsdb_ref)
 
-# bb and bb-avm as npm packages (meta + one package per platform).
+# bb as an npm package (meta + one package per platform).
 bb-bin: bb-cpp-native
 	$(call build,$@,barretenberg/ts,build_bb_bin)
 
@@ -496,7 +496,7 @@ LABS_DIR := $(ROOT)/labs
 
 # What the labs manifests portal into (barretenberg/ts/*, native-packages/{wsdb,kvdb}/ts, ipc-runtime/ts,
 # l1-contracts/l1-artifacts, protocol/constants-codegen, noir/packages/*) plus the
-# binaries labs-aztec-toolchain symlinks (bb, bb-avm, nargo, noir-execute, noir-profiler).
+# binaries labs-aztec-toolchain symlinks (bb, nargo, noir-execute, noir-profiler).
 # The artifacts packages' installable content is a dist/ assembled from the built circuits.
 # The release flow stages it before publishing; the labs use-local portals point at the same
 # dists, so they must be staged before the submodule's yarn install resolves them.

@@ -1,6 +1,5 @@
 #include "barretenberg/vm2/simulation/lib/hinting_dbs.hpp"
 #include "barretenberg/aztec/aztec_constants.hpp"
-#include "barretenberg/vm2/avm_api.hpp"
 #include "barretenberg/vm2/common/avm_io.hpp"
 #include "barretenberg/vm2/common/aztec_types.hpp"
 #include "barretenberg/vm2/simulation/interfaces/db.hpp"

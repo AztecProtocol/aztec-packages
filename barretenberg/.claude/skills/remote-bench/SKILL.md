@@ -115,8 +115,8 @@ The standard flow used by `scripts/benchmark_remote.sh`:
 cd barretenberg/cpp
 
 BENCHMARK="bb"                    # or ultra_honk_bench, etc. (Chonk: use bb with --scheme chonk on real example flows — there is no synthetic chonk benchmark)
-PRESET="clang20-no-avm"          # or clang20
-BUILD_DIR="build-no-avm"         # matches preset
+PRESET="clang20"
+BUILD_DIR="build"         # matches preset
 
 # 1. Build locally
 cmake --preset $PRESET
@@ -149,15 +149,15 @@ cd barretenberg/cpp
 FLOW="schnorr+deploy_tokenContract_with_registration+sponsored_fpc"
 
 # 1. Build bb locally
-cmake --preset clang20-no-avm
-cmake --build --preset clang20-no-avm --target bb
+cmake --preset clang20
+cmake --build --preset clang20 --target bb
 
 # 2. Transfer inputs + binary
 source scripts/_benchmark_remote_lock.sh
 scp $BB_SSH_KEY \
   chonk-pinned-flows/$FLOW/ivc-inputs.msgpack \
   $BB_SSH_INSTANCE:$BB_SSH_CPP_PATH/build/
-scp $BB_SSH_KEY ./build-no-avm/bin/bb $BB_SSH_INSTANCE:$BB_SSH_CPP_PATH/build/
+scp $BB_SSH_KEY ./build/bin/bb $BB_SSH_INSTANCE:$BB_SSH_CPP_PATH/build/
 
 # 3. Run with full profiling
 ssh $BB_SSH_KEY $BB_SSH_INSTANCE \

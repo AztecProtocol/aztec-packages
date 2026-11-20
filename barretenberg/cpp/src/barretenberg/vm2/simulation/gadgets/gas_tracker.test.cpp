@@ -11,7 +11,6 @@
 #include "barretenberg/vm2/simulation/lib/instruction_info.hpp"
 #include "barretenberg/vm2/simulation/testing/mock_context.hpp"
 #include "barretenberg/vm2/simulation/testing/mock_gt.hpp"
-#include "barretenberg/vm2/testing/macros.hpp"
 
 using ::testing::Return;
 

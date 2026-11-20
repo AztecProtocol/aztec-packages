@@ -7,7 +7,6 @@
 #include <gtest/gtest.h>
 
 #include "barretenberg/aztec/contract_hashing.hpp"
-#include "barretenberg/vm2/avm_api.hpp"
 #include "barretenberg/vm2/common/avm_io.hpp"
 #include "barretenberg/vm2/common/memory_types.hpp"
 #include "barretenberg/vm2/common/opcodes.hpp"
@@ -27,7 +26,7 @@ using testing::tag_byte_offset;
 using testing::TestEnqueuedCall;
 
 // A hand-built bytecode program together with its expected simulation outcome. Shared by the
-// simulation and proving phases below.
+// simulation tests below.
 struct CustomBytecodeCase {
     std::string label;
     std::vector<uint8_t> bytecode;
@@ -335,9 +334,9 @@ PublicSimulatorConfig proving_config()
 
 class CustomBytecodeSimulation : public ::testing::TestWithParam<CustomBytecodeCase> {};
 
-// Each custom-bytecode program is run through the full pipeline: fast simulation (checking the
-// expected revert behavior), simulation with hint generation, and proving (check circuit).
-TEST_P(CustomBytecodeSimulation, SimulateAndProve)
+// Each custom-bytecode program is run through fast simulation (checking the expected revert behavior) and
+// simulation with hint generation.
+TEST_P(CustomBytecodeSimulation, Simulate)
 {
     const CustomBytecodeCase& test_case = GetParam();
     PublicTxSimulationTester tester;
@@ -353,11 +352,6 @@ TEST_P(CustomBytecodeSimulation, SimulateAndProve)
         tester.simulate_tx({ TestEnqueuedCall{ .contract_address = deployed.address } }, proving_config());
     ASSERT_TRUE(hint_result.public_inputs.has_value());
     ASSERT_TRUE(hint_result.hints.has_value());
-
-    // 3. Proving (check circuit).
-    const AvmProvingInputs proving_inputs{ .public_inputs = *hint_result.public_inputs, .hints = *hint_result.hints };
-    AvmAPI api;
-    EXPECT_TRUE(api.check_circuit(proving_inputs));
 }
 
 // Non-throwing stats lookup: returns "" when the stat is absent (e.g. stats collection turned off),

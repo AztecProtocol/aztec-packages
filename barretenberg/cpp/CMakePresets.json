@@ -52,16 +52,6 @@
       }
     },
     {
-      "name": "clang20-no-avm",
-      "displayName": "Build with Zig (no AVM, glibc 2.35)",
-      "description": "Build with Zig-wrapped Clang targeting glibc 2.35, AVM disabled",
-      "inherits": "clang20",
-      "binaryDir": "build",
-      "cacheVariables": {
-        "AVM": "OFF"
-      }
-    },
-    {
       "name": "clang20-assert",
       "displayName": "Build with Zig (assertions, glibc 2.35)",
       "description": "Build with Zig-wrapped Clang targeting glibc 2.35, assertions enabled",
@@ -224,7 +214,6 @@
       },
       "cacheVariables": {
         "FUZZING": "ON",
-        "AVM": "OFF",
         "AVM_TRANSPILER_LIB": "",
         "CMAKE_BUILD_TYPE": "RelWithAssert",
         "MULTITHREADING": "OFF",
@@ -250,7 +239,6 @@
       "cacheVariables": {
         "FUZZING": "ON",
         "FUZZING_SHOW_INFORMATION": "ON",
-        "AVM": "OFF",
         "AVM_TRANSPILER_LIB": "",
         "ENABLE_ASAN": "ON",
         "DISABLE_ASM": "ON",
@@ -421,8 +409,7 @@
         "CMAKE_FIND_ROOT_PATH_MODE_PACKAGE": "ONLY",
         "CMAKE_C_COMPILER_WORKS": "ON",
         "CMAKE_CXX_COMPILER_WORKS": "ON",
-        "MULTITHREADING": "OFF",
-        "AVM": "OFF"
+        "MULTITHREADING": "OFF"
       }
     },
     {
@@ -645,11 +632,6 @@
       "configurePreset": "clang20-assert"
     },
     {
-      "name": "clang20-no-avm",
-      "inherits": "default",
-      "configurePreset": "clang20-no-avm"
-    },
-    {
       "name": "debug",
       "inherits": "default",
       "configurePreset": "debug"
@@ -810,7 +792,7 @@
       "name": "arm64-linux",
       "configurePreset": "arm64-linux",
       "inheritConfigureEnvironment": true,
-      "targets": ["bb", "bb-avm", "bb-external", "bb-avm-sim", "wsdb-ref", "wsdb_ref_napi"]
+      "targets": ["bb", "bb-external", "bb-avm-sim", "wsdb-ref", "wsdb_ref_napi"]
     },
     {
       "name": "amd64-macos",

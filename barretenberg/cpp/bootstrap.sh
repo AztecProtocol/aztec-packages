@@ -3,11 +3,7 @@
 source $(git rev-parse --show-toplevel)/ci3/source_bootstrap
 source "$root/barretenberg/cpp/scripts/pinned_chonk_inputs.sh"
 
-if [ "${AVM:-1}" -eq "1" ]; then
-  export native_preset=${NATIVE_PRESET:-clang20}
-else
-  export native_preset=${NATIVE_PRESET:-clang20-no-avm}
-fi
+export native_preset=${NATIVE_PRESET:-clang20}
 export hash=$(hash_str $(../../avm-transpiler/bootstrap.sh hash) $(../../ipc-runtime/bootstrap.sh hash) $(cache_content_hash .rebuild_patterns))
 export native_build_dir=$(scripts/preset-build-dir $native_preset)
 
@@ -61,14 +57,14 @@ function finalize_bb_binary {
 # Inject version into all bb binaries in a directory (no-op if none exist).
 function inject_bb_versions {
    local bin_dir=$1
-   for f in "$bin_dir"/bb "$bin_dir"/bb.exe "$bin_dir"/bb-avm; do
+   for f in "$bin_dir"/bb "$bin_dir"/bb.exe; do
      if [ -f "$f" ]; then
        inject_version "$f"
      fi
    done
  }
 
-# The distributed copies of a build's bb, bb.exe and bb-avm: finalized into bin/dist, beside the
+# The distributed copies of a build's bb and bb.exe: finalized into bin/dist, beside the
 # unstripped originals (kept for debugging). Every channel that ships them (the GitHub release
 # tarballs, the @aztec-foundation/bb and bb.js-api platform packages) copies from bin/dist, so they
 # are byte-identical and report this build's version.
@@ -76,7 +72,7 @@ function stage_dist_binaries {
   local bin_dir=$1
   rm -rf "$bin_dir/dist"
   local f
-  for f in "$bin_dir"/bb "$bin_dir"/bb.exe "$bin_dir"/bb-avm; do
+  for f in "$bin_dir"/bb "$bin_dir"/bb.exe; do
     [ -f "$f" ] || continue
     mkdir -p "$bin_dir/dist"
     cp "$f" "$bin_dir/dist/"
@@ -165,10 +161,8 @@ function download_chonk_inputs {
 function build_cross_objects {
   set -eu
   target=$1
-  # Of the cross targets, only arm64-linux builds bb-avm, which needs the full vm2.
-  local vm2_full=$([[ "$target" == arm64-linux ]] && echo vm2 || true)
   if ! cache_exists barretenberg-$target-$hash.zst; then
-    cmake_build $target --target barretenberg vm2_stub vm2_sim circuit_checker honk $vm2_full
+    cmake_build $target --target barretenberg vm2_stub vm2_sim circuit_checker honk
   fi
 }
 
@@ -258,7 +252,6 @@ function build_release_dir {
 
   # Native (should be amd64-linux) builds.
   release_tar build-release/barretenberg-$arch-linux.tar.gz $native_build_dir/bin bb
-  release_tar build-release/barretenberg-avm-$arch-linux.tar.gz $native_build_dir/bin bb-avm
 
   # Wasm.
   tar -czf build-release/barretenberg-wasm.tar.gz -C build-wasm/bin barretenberg.wasm
@@ -269,9 +262,6 @@ function build_release_dir {
   release_tar build-release/barretenberg-arm64-darwin.tar.gz build-arm64-macos/bin bb
   release_tar build-release/barretenberg-amd64-darwin.tar.gz build-amd64-macos/bin bb
   release_tar build-release/barretenberg-amd64-windows.tar.gz build-amd64-windows/bin bb.exe
-
-  # bb-avm cross-compiles.
-  release_tar build-release/barretenberg-avm-arm64-linux.tar.gz build-arm64-linux/bin bb-avm
 
   # Package static libraries for FFI bindings (stripped at build time via CMake POST_BUILD).
   tar -czf build-release/barretenberg-static-amd64-linux.tar.gz -C $native_build_dir/lib libbb-external.a
@@ -505,7 +495,7 @@ function release {
   # makes a leak impossible rather than merely unreached).
   "$root/scripts/assert_public_release"
   # The GitHub release assets are the legacy channel: the same binaries ship as npm packages
-  # (@aztec-foundation/bb, @aztec-foundation/bb-avm and their platform packages) and bbup
+  # (@aztec-foundation/bb and its platform packages) and bbup
   # installs from npm first. Kept while older bbup versions and the static libraries need it.
   do_or_dryrun gh release upload $REF_NAME build-release/* --repo AztecProtocol/barretenberg --clobber
 }

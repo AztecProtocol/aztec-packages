@@ -64,11 +64,6 @@ function capture_inputs {
   cd "$root"
   ./bootstrap.sh pull_submodules
   make labs-yarn-project
-  # The capture's getBBConfig defaults to bin/bb-avm but silently falls back to non-AVM
-  # proving when it is absent, baking stale public-path VKs (e.g. the public hiding kernel
-  # used by deploy flows) into the fixtures. Build just that binary so the capture uses AVM
-  # (cmake_build forwards --target; build_preset would ignore it and rebuild the whole preset).
-  barretenberg/cpp/bootstrap.sh cmake_build "$bb_preset" --target bb-avm
   cd "$root/labs/yarn-project/end-to-end"
   env -u root -u ci3 ./bootstrap.sh build_bench_capture
 }

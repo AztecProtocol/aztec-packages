@@ -15,7 +15,6 @@
 #include "barretenberg/common/assert.hpp"
 #include "barretenberg/common/log.hpp"
 #include "barretenberg/ecc/curves/grumpkin/grumpkin.hpp"
-#include "barretenberg/vm2/avm_api.hpp"
 #include "barretenberg/vm2/common/avm_io.hpp"
 #include "barretenberg/vm2/common/aztec_types.hpp"
 #include "barretenberg/vm2/common/memory_types.hpp"
@@ -759,8 +758,8 @@ void write_bench_output(const std::vector<BenchEntry>& entries, const std::strin
     out << "]\n";
 }
 
-// Spams every opcode through the full pipeline: fast simulation (until out of gas / explicit revert),
-// simulation with hint generation, and proving (check circuit). It records per-opcode gas and timing.
+// Spams every opcode through fast simulation (until out of gas / explicit revert) and simulation with hint
+// generation. It records per-opcode gas and timing.
 // This is a heavy benchmark, so it is gated behind RUN_AVM_OPCODE_SPAM. Set BENCH_OUTPUT=<path> to emit
 // github-action-benchmark JSON.
 TEST(OpcodeSpam, SpamAllOpcodes)
@@ -805,33 +804,12 @@ TEST(OpcodeSpam, SpamAllOpcodes)
         ASSERT_TRUE(hint_result.public_inputs.has_value());
         ASSERT_TRUE(hint_result.hints.has_value());
 
-        const AvmProvingInputs proving_inputs{ .public_inputs = *hint_result.public_inputs,
-                                               .hints = *hint_result.hints };
-        AvmAPI api;
-        const auto prove_start = std::chrono::steady_clock::now();
-        const bool check_circuit_ok = api.check_circuit(proving_inputs);
-        const auto prove_end = std::chrono::steady_clock::now();
-        const double prove_ms =
-            std::chrono::duration_cast<std::chrono::duration<double, std::milli>>(prove_end - prove_start).count();
-        EXPECT_TRUE(check_circuit_ok) << "check_circuit failed for " << config.label;
-
         const double mana = static_cast<double>(fast_result.gas_used.public_gas.l2_gas);
         entries.push_back({ "Opcode Spam/" + config.label + "/manaUsed", mana, "mana" });
         entries.push_back({ "Opcode Spam/" + config.label + "/fastSimMs", fast_sim_ms, "ms" });
         entries.push_back({ "Opcode Spam/" + config.label + "/hintSimMs", hint_sim_ms, "ms" });
-        entries.push_back({ "Opcode Spam/" + config.label + "/checkCircuitMs", prove_ms, "ms" });
 
-        info("Opcode Spam: ",
-             config.label,
-             " mana=",
-             mana,
-             " fastSim=",
-             fast_sim_ms,
-             "ms hintSim=",
-             hint_sim_ms,
-             "ms checkCircuit=",
-             prove_ms,
-             "ms");
+        info("Opcode Spam: ", config.label, " mana=", mana, " fastSim=", fast_sim_ms, "ms hintSim=", hint_sim_ms, "ms");
     }
 
     if (const char* bench_output = std::getenv("BENCH_OUTPUT")) {

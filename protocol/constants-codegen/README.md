@@ -43,7 +43,6 @@ The implementation must preserve the symbols and values currently checked in at:
 
 - `yarn-project/constants/src/constants.gen.ts`
 - `barretenberg/cpp/src/barretenberg/aztec/aztec_constants.hpp`
-- `barretenberg/cpp/pil/vm2/constants_gen.pil`
 - `l1-contracts/src/core/libraries/ConstantsGen.sol`
 
 Generator instructions and formatter-only whitespace may change intentionally.

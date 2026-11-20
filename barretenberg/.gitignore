@@ -6,7 +6,6 @@ ts/dest
 .tsbuildinfo
 .idea
 cmake-build-debug
-*_opt.pil
 bench-out
 
 # Generated code from msgpack schema (run `yarn generate` in ts/)
@@ -17,7 +16,5 @@ ts/src/cbind/generated/
 **/generated/
 # ...but these are committed source dirs, not codegen output:
 !cpp/src/barretenberg/flavor/generated/
-!cpp/src/barretenberg/vm2/generated/
 !cpp/src/barretenberg/honk/execution_trace/generated/
 !cpp/src/barretenberg/stdlib/primitives/circuit_builders/generated/
-!cpp/src/barretenberg/vm2/generated/
