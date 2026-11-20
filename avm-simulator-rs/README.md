@@ -69,9 +69,9 @@ and compares its public inputs with those the inputs embed, and its gas used, re
 effect and instruction count with the C++ simulator's result on the same file.
 
 ```bash
-./scripts/gen_corpus.sh corpus                 # run the bb-prover AVM tests, collect their inputs
-node scripts/gen_cpp_results.mjs corpus        # C++ TxSimulationResult next to each input
-AVM_SIM_CORPUS_DIR=$PWD/corpus cargo test --release -p avm-sim-tests -- --nocapture
+./scripts/gen_corpus.sh corpus/avm             # run the bb-prover AVM tests, collect their inputs
+node scripts/gen_cpp_results.mjs corpus/avm    # C++ TxSimulationResult next to each input
+AVM_SIM_CORPUS_DIR=$PWD/corpus/avm cargo test --release -p avm-sim-tests -- --nocapture
 ```
 
 `gen_corpus.sh` needs the labs TypeScript project and `bb-avm` built, and `inotifywait`;

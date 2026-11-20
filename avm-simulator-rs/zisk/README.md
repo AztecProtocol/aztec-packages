@@ -106,10 +106,10 @@ ZisK gives the guest 512 MB of memory.
 
 ```bash
 scripts/zisk.sh execute --avm-inputs testdata/epoch/txs/1/avm_inputs.bin
-scripts/zisk.sh corpus corpus -o zisk.csv
-scripts/zisk.sh prove --avm-inputs corpus/avm_msm_scalar_modulus.002.bin --cpus 32 --max-memory-gb 50
-scripts/zisk.sh prove --avm-inputs corpus --cpu-quota 32
-scripts/zisk.sh profile --no-dma --avm-inputs corpus/avm_check_circuit_token.003.bin
+scripts/zisk.sh corpus corpus/avm -o zisk.csv
+scripts/zisk.sh prove --avm-inputs corpus/avm/avm_msm_scalar_modulus.002.bin --cpus 32 --max-memory-gb 50
+scripts/zisk.sh prove --avm-inputs corpus/avm --cpu-quota 32
+scripts/zisk.sh profile --no-dma --avm-inputs corpus/avm/avm_check_circuit_token.003.bin
 ```
 
 `execute` and `prove` take several `--avm-inputs`, and a directory stands for its inputs, as
