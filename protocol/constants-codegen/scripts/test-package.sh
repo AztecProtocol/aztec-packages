@@ -36,7 +36,6 @@ mkdir "$work_dir/consumer"
   npm install --ignore-scripts "${tarballs[0]}" >/dev/null
   ./node_modules/.bin/constants-codegen --input "$input" --typescript "$work_dir/constants.ts"
   ./node_modules/.bin/constants-codegen --input "$input" --cpp "$work_dir/constants.hpp"
-  ./node_modules/.bin/constants-codegen --input "$input" --pil "$work_dir/constants.pil"
   ./node_modules/.bin/constants-codegen --input "$input" --solidity "$work_dir/Constants.sol"
   ./node_modules/.bin/constants-codegen --input "$input" --rust "$work_dir/constants.rs"
 
@@ -63,7 +62,6 @@ function check_output {
 # No selection files are passed, so every output contains all parsed constants.
 check_output constants.ts 'export const ARCHIVE_HEIGHT = 30;'
 check_output constants.hpp '#define ARCHIVE_HEIGHT 30'
-check_output constants.pil 'pol MAX_ETH_ADDRESS_VALUE = 1461501637330902918203684832716283019655932542975;'
 check_output Constants.sol 'uint256 internal constant MAX_FIELD_VALUE = 21888242871839275222246405745257275088548364400416034343698204186575808495616;'
 check_output constants.rs 'pub const ARCHIVE_HEIGHT: u128 = 30;'
 check_output default.ts 'export const MAX_TX_BLOB_DATA_SIZE_IN_FIELDS'

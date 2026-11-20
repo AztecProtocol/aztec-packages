@@ -10,7 +10,7 @@ The command reads a Noir source file and writes one of the supported outputs.
 constants-codegen \
   [--input <constants.nr>] \
   [--selection <selection.json>] \
-  (--typescript <output.ts> | --cpp <output.hpp> | --pil <output.pil> | --solidity <output.sol> | --rust <output.rs>)
+  (--typescript <output.ts> | --cpp <output.hpp> | --solidity <output.sol> | --rust <output.rs>)
 ```
 
 - `--input` defaults to `inputs/constants.nr` under the package root, the file `scripts/embed-inputs.sh` copies in

@@ -8,7 +8,6 @@ import {
   type ParsedContent,
   evaluateExpressions,
   generateCppConstants,
-  generatePilConstants,
   generateRustConstants,
   generateSolidityConstants,
   generateTypescriptConstants,
@@ -27,7 +26,6 @@ function run(args: string[]): void {
       selection: { type: 'string' },
       typescript: { type: 'string' },
       cpp: { type: 'string' },
-      pil: { type: 'string' },
       solidity: { type: 'string' },
       rust: { type: 'string' },
     },
@@ -45,7 +43,6 @@ function run(args: string[]): void {
   const generators: [string | undefined, GenerateOutput][] = [
     [values.typescript, generateTypescriptConstants],
     [values.cpp, generateCppConstants],
-    [values.pil, generatePilConstants],
     [values.solidity, generateSolidityConstants],
     [values.rust, generateRustConstants],
   ];

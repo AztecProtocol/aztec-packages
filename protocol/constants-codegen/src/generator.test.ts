@@ -10,7 +10,6 @@ import {
   type ParsedContent,
   evaluateExpressions,
   generateCppConstants,
-  generatePilConstants,
   generateRustConstants,
   generateSolidityConstants,
   generateTypescriptConstants,
@@ -61,18 +60,6 @@ test('generates C++ constants and domain separators', () => {
   assert.match(output, /#define MAX_ETH_ADDRESS_VALUE "0x0{24}f{40}"/);
   assert.match(output, /#define ARCHIVE_HEIGHT 30/);
   assert.match(output, /#define DOM_SEP__MERKLE_HASH 2982624097UL/);
-});
-
-test('generates PIL constants and domain separators', () => {
-  const output = generateToString(generatePilConstants);
-
-  assert.match(
-    output,
-    /pol MAX_FIELD_VALUE = 21888242871839275222246405745257275088548364400416034343698204186575808495616;/,
-  );
-  assert.match(output, /pol MAX_ETH_ADDRESS_VALUE = 1461501637330902918203684832716283019655932542975;/);
-  assert.match(output, /pol ARCHIVE_HEIGHT = 30;/);
-  assert.match(output, /pol DOM_SEP__MERKLE_HASH = 2982624097;/);
 });
 
 test('generates Rust constants', () => {

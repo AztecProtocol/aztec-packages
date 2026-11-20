@@ -41,7 +41,6 @@ export function processConstantsTS(constants: { [key: string]: string }): string
 
 /**
  * Processes a collection of constants and generates code to export them as cpp constants.
- * Required to ensure consistency between the constants used in pil and used in the vm witness generator.
  *
  * @param constants - An object containing key-value pairs representing constants.
  * @returns A string containing code that exports the constants as cpp constants.
@@ -66,27 +65,6 @@ export function processConstantsCpp(
   return code.join('\n');
 }
 
-/**
- * Processes a collection of constants and generates code to export them as PIL constants.
- * Required to ensure consistency between the constants used in pil and used in the vm witness generator.
- *
- * @param constants - An object containing key-value pairs representing constants.
- * @returns A string containing code that exports the constants as cpp constants.
- */
-export function processConstantsPil(
-  constants: { [key: string]: string },
-  generatorIndices: { [key: string]: number },
-): string {
-  const code: string[] = [];
-  Object.entries(constants).forEach(([key, value]) => {
-    code.push(`    pol ${key} = ${value};`);
-  });
-  Object.entries(generatorIndices).forEach(([key, value]) => {
-    code.push(`    pol DOM_SEP__${key} = ${value};`);
-  });
-
-  return code.join('\n');
-}
 /**
  * Processes an enum and generates code to export it as a TypeScript enum.
  *
@@ -181,18 +159,6 @@ ${processConstantsCpp(constants, domainSeparatorEnum)}
 `;
 
   fs.writeFileSync(targetPath, resultCpp);
-}
-
-/**
- * Generate the constants file in PIL.
- */
-export function generatePilConstants({ constants, domainSeparatorEnum }: ParsedContent, targetPath: string) {
-  const resultPil: string = `// GENERATED FILE - DO NOT EDIT
-namespace constants;
-${processConstantsPil(constants, domainSeparatorEnum)}
-\n`;
-
-  fs.writeFileSync(targetPath, resultPil);
 }
 
 /**
