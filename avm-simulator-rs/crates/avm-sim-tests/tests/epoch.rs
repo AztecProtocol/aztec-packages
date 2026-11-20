@@ -8,7 +8,8 @@ use std::path::{Path, PathBuf};
 use avm_sim_chonk::host::ArkworksPairing;
 use avm_sim_core::trees::TreeError;
 use avm_sim_core::types::{L2ToL1Message, MerkleTreeId, ScopedL2ToL1Message, Tx};
-use avm_sim_crypto::Fr;
+use avm_sim_crypto::{Fr, poseidon2};
+use avm_sim_epoch::blobs::MAX_BLOB_FIELDS;
 use avm_sim_crypto::advice::InPlace;
 use avm_sim_epoch::input::{EpochInput, Frame, FrameReader, Header};
 use avm_sim_epoch::kernel::TxKind;
@@ -125,6 +126,29 @@ fn the_computed_blocks_are_the_nodes() {
         hex(&outcome.output.new_archive_root.to_be_bytes()),
         field(&fixture["newArchiveRoot"])
     );
+}
+
+/// The blob fields the program computes are the node's: each block header's blob sponge hash, a
+/// Poseidon2 sponge over its checkpoint's blob fields up to the block's end, is that of the
+/// computed fields.
+#[test]
+fn the_blob_fields_hash_to_the_nodes_sponge_blob_hashes() {
+    let outcome = run(&fixture()).expect("the fixture runs");
+    let mut headers = outcome.transition.headers.iter();
+    for data in &outcome.transition.blobs {
+        for end in &data.block_ends {
+            let header = headers.next().expect("a header per block");
+            let mut sponge = poseidon2::Sponge::new(MAX_BLOB_FIELDS);
+            data.fields[..*end].iter().for_each(|f| sponge.absorb(*f));
+            assert_eq!(
+                sponge.squeeze(),
+                header.sponge_blob_hash,
+                "block {}",
+                header.global_variables.block_number
+            );
+        }
+    }
+    assert!(headers.next().is_none());
 }
 
 /// Without the last transaction the epoch still runs, to another archive and digest: the output

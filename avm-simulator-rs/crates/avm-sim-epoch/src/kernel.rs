@@ -5,9 +5,12 @@
 //!
 //! Only the fields the epoch program reads are decoded, at their offsets in the serialization.
 
+use alloc::vec::Vec;
+
 use avm_sim_core::constants::generated::{
     MAX_CONTRACT_CLASS_LOGS_PER_TX, MAX_ENQUEUED_CALLS_PER_TX, MAX_L2_TO_L1_MSGS_PER_TX,
     MAX_NOTE_HASHES_PER_TX, MAX_NULLIFIERS_PER_TX, MAX_PRIVATE_LOGS_PER_TX,
+    PRIVATE_LOG_SIZE_IN_FIELDS,
 };
 use avm_sim_core::types::{
     AztecAddress, Gas, GasFees, GasSettings, L2ToL1Message, PublicCallRequest, ScopedL2ToL1Message,
@@ -34,7 +37,9 @@ const GAS_SETTINGS: usize = 8;
 const TX_CONTEXT: usize = 2 + GAS_SETTINGS;
 const TX_CONSTANT_DATA: usize = BLOCK_HEADER + TX_CONTEXT + 2;
 const SCOPED_L2_TO_L1_MESSAGE: usize = 3;
-const PRIVATE_LOG: usize = 16 + 1;
+const PRIVATE_LOG_FIELDS: usize = n(PRIVATE_LOG_SIZE_IN_FIELDS);
+/// A private log's fields, then its length.
+const PRIVATE_LOG: usize = PRIVATE_LOG_FIELDS + 1;
 const SCOPED_LOG_HASH: usize = 3;
 const PUBLIC_CALL_REQUEST: usize = 4;
 
@@ -85,6 +90,15 @@ impl TxKind {
     const fn tail(self) -> usize {
         self.kernel_length() - TAIL
     }
+}
+
+/// A contract class log as the kernel holds it: the hash of its fields, its length, and the
+/// contract that emitted it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct ContractClassLogHash {
+    pub value: Fr,
+    pub length: u32,
+    pub contract_address: Fr,
 }
 
 /// One half of a public transaction's accumulated data.
@@ -209,6 +223,43 @@ impl<'a> Kernel<'a> {
         }
     }
 
+    /// The L2-to-L1 messages of a half, up to the first empty one.
+    pub fn l2_to_l1_msgs(&self, half: Half) -> impl Iterator<Item = ScopedL2ToL1Message> + '_ {
+        (0..n(MAX_L2_TO_L1_MSGS_PER_TX))
+            .map(move |i| self.l2_to_l1_msg(half, i))
+            .take_while(|m| !m.contract_address.is_zero())
+    }
+
+    /// The private logs of a half, each's fields up to its length, up to the first of length zero.
+    pub fn private_logs(&self, half: Half) -> Result<Vec<&'a [Fr]>, EpochError> {
+        let at = self.accumulated(half) + PRIVATE_LOGS;
+        let mut logs = Vec::new();
+        for i in 0..n(MAX_PRIVATE_LOGS_PER_TX) {
+            let log = &self.fields[at + i * PRIVATE_LOG..at + (i + 1) * PRIVATE_LOG];
+            let length = self.u32_at(at + i * PRIVATE_LOG + PRIVATE_LOG_FIELDS)? as usize;
+            if length == 0 {
+                break;
+            }
+            logs.push(
+                log.get(..length)
+                    .filter(|_| length <= PRIVATE_LOG_FIELDS)
+                    .ok_or(EpochError::Input("kernel output: a private log's length"))?,
+            );
+        }
+        Ok(logs)
+    }
+
+    /// The contract class log of a half, if it has one (one of length above zero).
+    pub fn contract_class_log(&self, half: Half) -> Result<Option<ContractClassLogHash>, EpochError> {
+        let at = self.accumulated(half) + CONTRACT_CLASS_LOGS;
+        let log = ContractClassLogHash {
+            value: self.at(at),
+            length: self.u32_at(at + 1)?,
+            contract_address: self.at(at + 2),
+        };
+        Ok((log.length != 0).then_some(log))
+    }
+
     /// The public call requests of a half (setup for the non-revertible one, app logic for the
     /// revertible one), or the teardown call request when `half` is `None`. Only for a public
     /// transaction.
@@ -257,6 +308,52 @@ impl PrivateFields {
         self.0[tail + 2] = fee_payer;
         self.0[GAS_SETTINGS_AT + 4] = Fr::ONE;
         self.0[GAS_SETTINGS_AT + 5] = Fr::ONE;
+    }
+
+    pub fn private_log(&mut self, i: usize, fields: &[Fr]) {
+        set_private_log(&mut self.0, NON_REVERTIBLE, i, fields);
+    }
+
+    pub fn class_log(&mut self, hash: Fr, length: u32, contract_address: Fr) {
+        set_class_log(&mut self.0, NON_REVERTIBLE, hash, length, contract_address);
+    }
+}
+
+#[cfg(test)]
+fn set_private_log(fields: &mut [Fr], half: usize, i: usize, log: &[Fr]) {
+    let at = half + PRIVATE_LOGS + i * PRIVATE_LOG;
+    fields[at..at + log.len()].copy_from_slice(log);
+    fields[at + PRIVATE_LOG_FIELDS] = Fr::from_u64(log.len() as u64);
+}
+
+#[cfg(test)]
+fn set_class_log(fields: &mut [Fr], half: usize, hash: Fr, length: u32, contract_address: Fr) {
+    let at = half + CONTRACT_CLASS_LOGS;
+    fields[at] = hash;
+    fields[at + 1] = Fr::from_u64(u64::from(length));
+    fields[at + 2] = contract_address;
+}
+
+/// The public inputs of a public transaction's tx base, built field by field for tests.
+#[cfg(test)]
+pub(crate) struct PublicFields(pub alloc::vec::Vec<Fr>);
+
+#[cfg(test)]
+impl PublicFields {
+    pub fn new() -> PublicFields {
+        PublicFields(alloc::vec![Fr::ZERO; TxKind::Public.public_inputs_length()])
+    }
+
+    pub fn private_log(&mut self, half: Half, i: usize, fields: &[Fr]) {
+        set_private_log(&mut self.0, half_offset(half), i, fields);
+    }
+}
+
+#[cfg(test)]
+fn half_offset(half: Half) -> usize {
+    match half {
+        Half::NonRevertible => NON_REVERTIBLE,
+        Half::Revertible => REVERTIBLE,
     }
 }
 

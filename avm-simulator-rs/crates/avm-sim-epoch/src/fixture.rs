@@ -90,7 +90,8 @@ pub fn load_with_report(dir: &Path) -> Result<Loaded, String> {
                 return Err(format!("block {}: its header does not hash to its hash", b["number"]));
             }
             let mut txs = Vec::new();
-            for t in array(b, "txs")? {
+            let mut contract_class_logs = Vec::new();
+            for (i, t) in array(b, "txs")?.iter().enumerate() {
                 let kind = match t["kind"].as_str() {
                     Some("private") => TxKind::Private,
                     Some("public") => TxKind::Public,
@@ -99,6 +100,9 @@ pub fn load_with_report(dir: &Path) -> Result<Loaded, String> {
                 let tx_dir = t["dir"].as_str().ok_or("a transaction has no directory")?;
                 txs.push(kind);
                 tx_dirs.push((kind, dir.join(tx_dir)));
+                if t["contractClassLogFields"].is_array() {
+                    contract_class_logs.push((i as u32, fields(&t["contractClassLogFields"])?));
+                }
             }
             blocks.push(Block {
                 global_variables: node_header.global_variables.clone(),
@@ -106,6 +110,7 @@ pub fn load_with_report(dir: &Path) -> Result<Loaded, String> {
                 sponge_blob_hash: node_header.sponge_blob_hash,
                 tx_effects_tree_root: node_header.tx_effects_tree_root,
                 txs,
+                contract_class_logs,
             });
             node_headers.push(node_header);
         }

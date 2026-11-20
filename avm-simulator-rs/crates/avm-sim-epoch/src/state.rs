@@ -13,6 +13,10 @@
 //! 3. **Each block's end** computes the four roots, builds the header (its blob sponge hash and tx
 //!    effects tree root are hints), hashes it and appends the hash to the archive.
 //!
+//! Each checkpoint's blob data is made as its transactions run ([`crate::blob_data`]): each
+//! transaction's effects, from its kernel output and, for a public one, its simulation, then each
+//! block's end fields, chained block by block ([`crate::blobs::DataChain`]).
+//!
 //! The trees check every read against the roots they start from; their witness, and each public
 //! transaction's simulation, come from an [`Env`].
 
@@ -25,7 +29,8 @@ use avm_sim_core::errors::DbError;
 use avm_sim_core::hashing::{compute_leaf_slot, fee_juice_balance_slot};
 use avm_sim_core::trees::{MERKLE, PartialTree, Permutations, Witness, WitnessReplay, WorldTrees};
 use avm_sim_core::types::{
-    AppendOnlyTreeSnapshot, GasFees, MerkleTreeId, RevertCode, TxSimulationResult,
+    AppendOnlyTreeSnapshot, GasFees, MerkleTreeId, PublicDataWrite, RevertCode,
+    TxSimulationResult,
 };
 use avm_sim_core::{BatchBytecodes, SimulationError, simulate_fast_in_batch};
 use avm_sim_crypto::Fr;
@@ -34,8 +39,10 @@ use avm_sim_guest::db_answers::Replay;
 use avm_sim_guest::{GuestError, GuestInput};
 
 use crate::EpochError;
+use crate::blob_data::{TxEffect, block_end_fields, l2_to_l1_message_hash};
+use crate::blobs::{CheckpointData, DataChain};
 use crate::header::BlockHeader;
-use crate::input::Header;
+use crate::input::{Block, Header};
 use crate::kernel::{Half, Kernel};
 use crate::tie;
 
@@ -83,6 +90,8 @@ pub struct Transition {
     /// The first-touch permutations of each transaction, its anchor check's included, in order.
     /// Root computations are per block.
     pub tx_first_touch: Vec<u64>,
+    /// Each checkpoint's blob data.
+    pub blobs: Vec<CheckpointData>,
 }
 
 fn first_touch(trees: &WorldTrees, archive: &PartialTree<Fr>) -> u64 {
@@ -116,51 +125,74 @@ pub fn run<E: Env>(
     let mut transition = Transition::default();
     let mut txs = txs.iter().enumerate();
 
-    for block in header.blocks() {
-        let gv = &block.global_variables;
-        if u64::from(gv.block_number) != archive.next_index() {
-            return Err(EpochError::Mismatch("a block's number"));
-        }
-        for message in &block.l1_to_l2_messages {
-            trees.l1_to_l2.append(*message, &mut env.witness())?;
-        }
-        let last_archive = archive.snapshot()?;
-
-        let (mut fees, mut mana) = (Fr::ZERO, 0u64);
-        for _ in &block.txs {
-            let (index, tx) =
-                txs.next().ok_or(EpochError::Input("fewer transactions than blocks hold"))?;
-            let before = first_touch(&trees, &archive);
-            let anchor = u64::from(tx.kernel.anchor_block_number()?);
-            if anchor >= archive.next_index()
-                || archive.read(anchor, &mut env.witness())? != tx.kernel.anchor_block_header_hash()
-            {
-                return Err(EpochError::Mismatch("a transaction's anchor block"));
+    for checkpoint in &header.checkpoints {
+        let mut chain = DataChain::new();
+        for block in &checkpoint.blocks {
+            let gv = &block.global_variables;
+            if u64::from(gv.block_number) != archive.next_index() {
+                return Err(EpochError::Mismatch("a block's number"));
             }
-            let (fee, l2_gas) = match &tx.simulation {
-                None => private_only(&mut trees, &tx.kernel, &gv.gas_fees, &mut env.witness())?,
-                Some(input) => {
-                    let result = env.simulate(index, input, &mut trees, &mut bytecodes, advisor)?;
-                    transition.reverted_txs += usize::from(result.revert_code != RevertCode::Ok);
-                    (result.public_tx_effect.transaction_fee, result.gas_used.billed_gas.l2_gas)
-                }
-            };
-            fees += fee;
-            mana += u64::from(l2_gas);
-            transition.tx_first_touch.push(first_touch(&trees, &archive) - before);
-        }
+            for message in &block.l1_to_l2_messages {
+                trees.l1_to_l2.append(*message, &mut env.witness())?;
+            }
+            let last_archive = archive.snapshot()?;
 
-        let header = BlockHeader {
-            last_archive,
-            state: trees.snapshots()?,
-            sponge_blob_hash: block.sponge_blob_hash,
-            tx_effects_tree_root: block.tx_effects_tree_root,
-            global_variables: gv.clone(),
-            total_fees: fees,
-            total_mana_used: Fr::from_u64(mana),
-        };
-        archive.append(header.hash(), &mut env.witness())?;
-        transition.headers.push(header);
+            let (mut fees, mut mana) = (Fr::ZERO, 0u64);
+            let mut fields = Vec::new();
+            for (in_block, _) in block.txs.iter().enumerate() {
+                let (index, tx) =
+                    txs.next().ok_or(EpochError::Input("fewer transactions than blocks hold"))?;
+                let before = first_touch(&trees, &archive);
+                let anchor = u64::from(tx.kernel.anchor_block_number()?);
+                if anchor >= archive.next_index()
+                    || archive.read(anchor, &mut env.witness())?
+                        != tx.kernel.anchor_block_header_hash()
+                {
+                    return Err(EpochError::Mismatch("a transaction's anchor block"));
+                }
+                let class_log = class_log_fields(block, in_block as u32)?;
+                let (fee, l2_gas) = match &tx.simulation {
+                    None => {
+                        let (fee, l2_gas, write) =
+                            private_only(&mut trees, &tx.kernel, &gv.gas_fees, &mut env.witness())?;
+                        private_effect(&tx.kernel, fee, write, class_log, &mut fields)?;
+                        (fee, l2_gas)
+                    }
+                    Some(input) => {
+                        let result =
+                            env.simulate(index, input, &mut trees, &mut bytecodes, advisor)?;
+                        transition.reverted_txs += usize::from(result.revert_code != RevertCode::Ok);
+                        public_effect(&tx.kernel, &result, gv, class_log, &mut fields)?;
+                        (result.public_tx_effect.transaction_fee, result.gas_used.billed_gas.l2_gas)
+                    }
+                };
+                fees += fee;
+                mana += u64::from(l2_gas);
+                transition.tx_first_touch.push(first_touch(&trees, &archive) - before);
+            }
+
+            let header = BlockHeader {
+                last_archive,
+                state: trees.snapshots()?,
+                sponge_blob_hash: block.sponge_blob_hash,
+                tx_effects_tree_root: block.tx_effects_tree_root,
+                global_variables: gv.clone(),
+                total_fees: fees,
+                total_mana_used: Fr::from_u64(mana),
+            };
+            fields.extend(block_end_fields(
+                gv,
+                header.last_archive.root,
+                &header.state,
+                block.txs.len(),
+                mana,
+            )?);
+            chain.absorb(&fields);
+            chain.end_block();
+            archive.append(header.hash(), &mut env.witness())?;
+            transition.headers.push(header);
+        }
+        transition.blobs.push(chain.end_checkpoint()?);
     }
     if txs.next().is_some() {
         return Err(EpochError::Input("more transactions than blocks hold"));
@@ -173,14 +205,14 @@ pub fn run<E: Env>(
     Ok(transition)
 }
 
-/// A private-only transaction's tree changes, as the private tx base makes them; returns its fee
-/// and its L2 gas used.
+/// A private-only transaction's tree changes, as the private tx base makes them; returns its fee,
+/// its L2 gas used, and its fee payer's balance write.
 fn private_only<W: Witness>(
     trees: &mut WorldTrees,
     kernel: &Kernel<'_>,
     gas_fees: &GasFees,
     w: &mut W,
-) -> Result<(Fr, u32), EpochError> {
+) -> Result<(Fr, u32, PublicDataWrite), EpochError> {
     let mut count = 0;
     for nullifier in kernel.nullifiers(Half::NonRevertible).iter().take_while(|n| !n.is_zero()) {
         if !trees.nullifier.insert_nullifier(nullifier, w)? {
@@ -209,8 +241,109 @@ fn private_only<W: Witness>(
     if fee.gt(&balance) {
         return Err(EpochError::Mismatch("a fee payer's balance below the fee"));
     }
-    trees.public_data.write_slot(&slot, &(balance - fee), w)?;
-    Ok((fee, gas_used.l2_gas))
+    let write = PublicDataWrite { leaf_slot: slot, value: balance - fee };
+    trees.public_data.write_slot(&write.leaf_slot, &write.value, w)?;
+    Ok((fee, gas_used.l2_gas, write))
+}
+
+/// The fields of the contract class log hint of the transaction at `in_block` in `block`, if any.
+fn class_log_fields(block: &Block, in_block: u32) -> Result<Option<&[Fr]>, EpochError> {
+    let mut hints = block.contract_class_logs.iter().filter(|(tx, _)| *tx == in_block);
+    let hint = hints.next().map(|(_, fields)| fields.as_slice());
+    if hints.next().is_some() {
+        return Err(EpochError::Input("two contract class log hints for one transaction"));
+    }
+    Ok(hint)
+}
+
+/// The contract class log of a transaction whose kernel holds `log`, with its fields from `hint`:
+/// unchecked against the log's hash.
+fn class_log(
+    log: Option<crate::kernel::ContractClassLogHash>,
+    hint: Option<&[Fr]>,
+) -> Result<Option<(Fr, &[Fr])>, EpochError> {
+    match (log, hint) {
+        (None, None) => Ok(None),
+        (Some(log), Some(fields)) => {
+            let fields = fields
+                .get(..log.length as usize)
+                .ok_or(EpochError::Input("a contract class log hint shorter than its log"))?;
+            Ok(Some((log.contract_address, fields)))
+        }
+        (None, Some(_)) => Err(EpochError::Input("a contract class log hint without a log")),
+        (Some(_), None) => Err(EpochError::Input("a contract class log without its hint")),
+    }
+}
+
+/// Appends a private-only transaction's blob fields, as the private tx base builds its effects.
+fn private_effect(
+    kernel: &Kernel<'_>,
+    fee: Fr,
+    fee_write: PublicDataWrite,
+    class_log_hint: Option<&[Fr]>,
+    out: &mut Vec<Fr>,
+) -> Result<(), EpochError> {
+    let dense = |values: &'_ [Fr]| values.iter().take_while(|v| !v.is_zero()).count();
+    let note_hashes = kernel.note_hashes(Half::NonRevertible);
+    let nullifiers = kernel.nullifiers(Half::NonRevertible);
+    let messages: Vec<Fr> = kernel
+        .l2_to_l1_msgs(Half::NonRevertible)
+        .map(|m| l2_to_l1_message_hash(&m, kernel.version(), kernel.chain_id()))
+        .collect();
+    let private_logs = kernel.private_logs(Half::NonRevertible)?;
+    TxEffect {
+        reverted: false,
+        tx_hash: kernel.tx_hash(),
+        transaction_fee: fee,
+        note_hashes: &note_hashes[..dense(note_hashes)],
+        nullifiers: &nullifiers[..dense(nullifiers)],
+        l2_to_l1_msgs: &messages,
+        public_data_writes: &[fee_write],
+        private_logs: &private_logs,
+        public_logs: &[],
+        contract_class_log: class_log(kernel.contract_class_log(Half::NonRevertible)?, class_log_hint)?,
+    }
+    .write(out)
+}
+
+/// Appends a public transaction's blob fields, as the public tx base builds its effects: the
+/// simulation's, with the kernel's private logs and contract class log, the revertible ones only
+/// if the transaction did not revert.
+fn public_effect(
+    kernel: &Kernel<'_>,
+    result: &TxSimulationResult,
+    gv: &avm_sim_core::types::GlobalVariables,
+    class_log_hint: Option<&[Fr]>,
+    out: &mut Vec<Fr>,
+) -> Result<(), EpochError> {
+    let reverted = result.revert_code != RevertCode::Ok;
+    let effect = &result.public_tx_effect;
+    let messages: Vec<Fr> = effect
+        .l2_to_l1_msgs
+        .iter()
+        .map(|m| l2_to_l1_message_hash(m, gv.version, gv.chain_id))
+        .collect();
+    let mut private_logs = kernel.private_logs(Half::NonRevertible)?;
+    let mut log = kernel.contract_class_log(Half::NonRevertible)?;
+    if !reverted {
+        private_logs.extend(kernel.private_logs(Half::Revertible)?);
+        if log.is_none() {
+            log = kernel.contract_class_log(Half::Revertible)?;
+        }
+    }
+    TxEffect {
+        reverted,
+        tx_hash: kernel.tx_hash(),
+        transaction_fee: effect.transaction_fee,
+        note_hashes: &effect.note_hashes,
+        nullifiers: &effect.nullifiers,
+        l2_to_l1_msgs: &messages,
+        public_data_writes: &effect.public_data_writes,
+        private_logs: &private_logs,
+        public_logs: &effect.public_logs,
+        contract_class_log: class_log(log, class_log_hint)?,
+    }
+    .write(out)
 }
 
 /// The guest's [`Env`]: it replays the input's witness, and each public transaction's contract DB
@@ -291,7 +424,7 @@ mod tests {
 
     use super::*;
     use crate::input::{Block, Checkpoint};
-    use crate::kernel::{PrivateFields, TxKind};
+    use crate::kernel::{PrivateFields, PublicFields, TxKind};
 
     /// Whole trees at the epoch's start: since a first touch is of an untouched subtree, their
     /// start state is a valid witness throughout.
@@ -479,6 +612,62 @@ mod tests {
         assert_eq!(state.public_data_tree, start.public_data.snapshot());
         assert_eq!(transition.headers[0].total_fees, Fr::from_u64(30));
         assert_eq!(transition.headers[0].total_mana_used, Fr::from_u64(20));
+    }
+
+    /// The transaction's blob fields: after the marker, hash and fee, its note hash, nullifier, fee
+    /// payer's balance write, private logs and contract class log, from the hint.
+    #[test]
+    fn a_private_only_transactions_blob_fields_hold_its_logs() {
+        let mut fields = tx(Fr::from_u64(300));
+        let log = [Fr::from_u64(11), Fr::from_u64(12)];
+        fields.private_log(0, &log);
+        fields.class_log(Fr::from_u64(0xc1a55), 3, Fr::from_u64(0xadd));
+        let (start, mut header) = world(100);
+        let hint = (0..5).map(|i| Fr::from_u64(900 + i)).collect();
+        header.checkpoints[0].blocks[0].contract_class_logs = alloc::vec![(0, hint)];
+        let txs = [TxIn { kernel: Kernel::new(TxKind::Private, &fields.0).expect("ok"), simulation: None }];
+        let mut env = Recorder { stream: Vec::new(), start };
+        let transition = run(&header, &txs, &mut env, &InPlace).expect("runs");
+        let blob = &transition.blobs[0].fields;
+        let tx_fields = 3 + 1 + 1 + 2 + (1 + 2) + (1 + 3);
+        assert_eq!(blob.len(), tx_fields + 7 + 1);
+        assert_eq!(&blob[5..7], &[balance_slot(), Fr::from_u64(70)]);
+        assert_eq!(&blob[7..10], &[Fr::from_u64(2), log[0], log[1]]);
+        let class: Vec<Fr> = [0xadd, 900, 901, 902].map(Fr::from_u64).to_vec();
+        assert_eq!(&blob[10..14], class.as_slice());
+        // The marker's sizes: 14 fields, the class log's 3, two private log fields in one log.
+        let marker = blob[0].to_canonical_limbs();
+        assert_eq!(marker[0] & 0xffff_ffff, 14);
+        assert_eq!((marker[0] >> 40) & 0xffff, 3);
+
+        header.checkpoints[0].blocks[0].contract_class_logs = alloc::vec![];
+        let (start, _) = world(100);
+        let mut env = Recorder { stream: Vec::new(), start };
+        assert_eq!(
+            run(&header, &txs, &mut env, &InPlace).err(),
+            Some(EpochError::Input("a contract class log without its hint"))
+        );
+    }
+
+    /// A reverted public transaction's blob fields drop the revertible half's private logs.
+    #[test]
+    fn a_reverted_public_transaction_drops_its_revertible_logs() {
+        let mut fields = PublicFields::new();
+        fields.private_log(Half::NonRevertible, 0, &[Fr::from_u64(1)]);
+        fields.private_log(Half::Revertible, 0, &[Fr::from_u64(2), Fr::from_u64(3)]);
+        let kernel = Kernel::new(TxKind::Public, &fields.0).expect("ok");
+        let gv = GlobalVariables::default();
+        let encode = |revert_code| {
+            let result = TxSimulationResult { revert_code, ..Default::default() };
+            let mut out = Vec::new();
+            public_effect(&kernel, &result, &gv, None, &mut out).expect("encodes");
+            out
+        };
+        let ok = encode(RevertCode::Ok);
+        assert_eq!(&ok[3..], &[1, 1, 2, 2, 3].map(Fr::from_u64));
+        let reverted = encode(RevertCode::AppLogicReverted);
+        assert_eq!(&reverted[3..], &[1, 1].map(Fr::from_u64));
+        assert_eq!((reverted[0].to_canonical_limbs()[0] >> 32) & 0xff, 1);
     }
 
     #[test]

@@ -70,6 +70,7 @@ pub struct DataChain {
     /// The fields absorbed since the last block ended.
     open: usize,
     block_hashes: Vec<[u8; 32]>,
+    block_ends: Vec<usize>,
 }
 
 impl Default for DataChain {
@@ -92,6 +93,7 @@ impl DataChain {
             block: block_hasher(&[0; 32]),
             open: 0,
             block_hashes: Vec::new(),
+            block_ends: Vec::new(),
         }
     }
 
@@ -109,6 +111,7 @@ impl DataChain {
         let hash = core::mem::take(&mut self.block).finalize();
         self.block = block_hasher(&hash);
         self.block_hashes.push(hash);
+        self.block_ends.push(self.fields.len());
         self.open = 0;
         hash
     }
@@ -136,6 +139,7 @@ impl DataChain {
         Ok(CheckpointData {
             fields: self.fields,
             block_hashes: self.block_hashes,
+            block_ends: self.block_ends,
             data_hash: hasher.finalize(),
         })
     }
@@ -148,6 +152,8 @@ pub struct CheckpointData {
     pub fields: Vec<Fr>,
     /// Each block's chain value `h_b`.
     pub block_hashes: Vec<[u8; 32]>,
+    /// The number of fields up to the end of each block.
+    pub block_ends: Vec<usize>,
     /// `F`.
     pub data_hash: [u8; 32],
 }
