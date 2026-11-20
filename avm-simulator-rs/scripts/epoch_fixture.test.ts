@@ -1,12 +1,18 @@
 // Records an epoch fixture for avm-simulator-rs: real Chonk proofs of token transfers, the hiding
 // kernels' VKs with their VK tree paths, the blocks and checkpoints that hold the transfers, and the
-// world state the epoch starts from. scripts/gen_epoch_fixture.sh copies this file into
+// world state the epoch starts from. The fixture is one complete epoch. scripts/gen_epoch_fixture.sh copies this file into
 // end-to-end/src/automine/ and runs it with DUMP_AVM_INPUTS_TO_DIR set, so that the node also dumps
 // the AVM inputs of the public transfers.
 //
-// $EPOCH_FIXTURE_BLOCKS blocks (default 2) of $EPOCH_FIXTURE_TXS_PER_BLOCK transactions each
-// (default 2, even): half private transfers, half public ones, alternating, from distinct senders,
-// since private transfers in one block from one sender would spend the same notes.
+// $EPOCH_FIXTURE_SCHEDULE (default "2,2") is a comma-separated list of transaction counts, one per
+// block. The automine sequencer makes each block its own checkpoint in the next slot, so the epoch
+// has one checkpoint per entry. After the setup (token deploy and mints) the test mines empty
+// blocks until the chain tip is in the last slot before an epoch, marks the chain proven, and
+// builds the scheduled blocks from that epoch's first slot on. A block with 0 transactions is empty.
+// A block with k transactions holds k transfers, private and public alternating, starting with a
+// private one in even blocks and a public one in odd blocks. The j-th private transfer of a block
+// is sent from account j, and likewise the public ones, since private transfers in one block from
+// one sender would spend the same notes.
 //
 // It writes to $EPOCH_FIXTURE_OUT:
 // - fixture.json: the epoch's constants, the hinted root rollup outputs, the full header of the
@@ -26,10 +32,12 @@ import { Fr } from '@aztec-labs/foundation/curves/bn254';
 import { TokenContract } from '@aztec-labs/noir-contracts.js/Token';
 import { getVKTreeRoot } from '@aztec-labs/noir-protocol-circuits-types/vk-tree';
 import { getVkData } from '@aztec-labs/noir-protocol-circuits-types/server/vks';
-import { BlockNumber, CheckpointNumber } from '@aztec-labs/foundation/branded-types';
+import { BlockNumber, CheckpointNumber, SlotNumber } from '@aztec-labs/foundation/branded-types';
+import { retryUntil } from '@aztec-labs/foundation/retry';
 import { bufferToHex } from '@aztec-labs/foundation/string';
 import { NO_WAIT } from '@aztec-labs/aztec.js/contracts';
 import { waitForTx } from '@aztec-labs/aztec.js/node';
+import { getEpochAtSlot } from '@aztec-labs/stdlib/epoch-helpers';
 import { MerkleTreeId } from '@aztec-labs/stdlib/trees';
 import { jest } from '@jest/globals';
 import { mkdir, writeFile } from 'fs/promises';
@@ -39,10 +47,17 @@ import { mintTokensToPrivate } from '../fixtures/token_utils.js';
 import { type ProvenTx, proveInteraction } from '../test-wallet/utils.js';
 import { AutomineTestContext } from './automine_test_context.js';
 
-const BLOCKS = Number(process.env.EPOCH_FIXTURE_BLOCKS ?? 2);
-const TXS_PER_BLOCK = Number(process.env.EPOCH_FIXTURE_TXS_PER_BLOCK ?? 2);
-const PAIRS = TXS_PER_BLOCK / 2;
-const ACCOUNTS = Math.max(2, PAIRS);
+type Kind = 'private' | 'public';
+
+const SCHEDULE = (process.env.EPOCH_FIXTURE_SCHEDULE ?? '2,2')
+  .split(',')
+  .map(n => (/^\d+$/.test(n.trim()) ? Number(n) : NaN));
+
+/** The kinds of the transactions of block `index` with `count` transactions, in order. */
+const kindsOf = (index: number, count: number): Kind[] =>
+  Array.from({ length: count }, (_, j): Kind => ((index + j) % 2 === 0 ? 'private' : 'public'));
+
+const ACCOUNTS = Math.max(2, ...SCHEDULE.map((count, i) => kindsOf(i, count).filter(k => k === 'private').length));
 
 const hex = (value: { toString(): string }) => value.toString();
 const fieldBytes = (fields: Fr[]) => Buffer.concat(fields.map(f => f.toBuffer()));
@@ -61,8 +76,11 @@ describe('avm-sim epoch fixture', () => {
     if (!out) {
       throw new Error('EPOCH_FIXTURE_OUT is not set');
     }
-    if (!Number.isInteger(PAIRS) || PAIRS < 1) {
-      throw new Error('EPOCH_FIXTURE_TXS_PER_BLOCK must be a positive even number');
+    if (SCHEDULE.some(n => !Number.isInteger(n) || n < 0)) {
+      throw new Error('EPOCH_FIXTURE_SCHEDULE must be a comma-separated list of non-negative integers');
+    }
+    if (SCHEDULE.reduce((a, b) => a + b, 0) < 1) {
+      throw new Error('EPOCH_FIXTURE_SCHEDULE must hold at least one transaction');
     }
     t = await AutomineTestContext.setup({ numberOfAccounts: ACCOUNTS, pxeOpts: { proverEnabled: true } });
   });
@@ -79,31 +97,80 @@ describe('avm-sim epoch fixture', () => {
       await mintTokensToPrivate(token, admin, account, 10_000n);
     }
 
-    // Each block: PAIRS private transfers and PAIRS public ones, alternating, sender i to i + 1.
-    await aztecNodeAdmin.setConfig({ minTxsPerBlock: TXS_PER_BLOCK });
-    const txs: { tx: ProvenTx; kind: 'private' | 'public' }[] = [];
+    const { epochDuration } = await aztecNode.getL1Constants();
+    if (SCHEDULE.length > epochDuration) {
+      throw new Error(`EPOCH_FIXTURE_SCHEDULE has ${SCHEDULE.length} blocks but an epoch has ${epochDuration} slots`);
+    }
+    const slotOf = (checkpoint: { header: { slotNumber: number | bigint } }) => Number(checkpoint.header.slotNumber);
+    const tip = async () => {
+      const block = (await aztecNode.getBlock(await aztecNode.getBlockNumber()))!;
+      const checkpoint = (await retryUntil(
+        () => aztecNode.getCheckpoint(block.checkpointNumber),
+        'tip checkpoint',
+        30,
+        0.1,
+      ))!;
+      return { block: block.number, checkpoint };
+    };
+    const mine = async () => {
+      const before = await aztecNode.getBlockNumber();
+      await aztecNode.mineBlock();
+      await retryUntil(async () => (await aztecNode.getBlockNumber()) > before, 'mined block', 30, 0.1);
+      return tip();
+    };
+
+    // The epoch to record is the one after the setup's, and the checkpoint before it is the setup's last.
+    const setupTip = await tip();
+    const firstSlot = (Math.floor(slotOf(setupTip.checkpoint) / epochDuration) + 1) * epochDuration;
+    let current = setupTip;
+    while (slotOf(current.checkpoint) < firstSlot - 1) {
+      current = await mine();
+    }
+    expect(slotOf(current.checkpoint)).toBe(firstSlot - 1);
+    await t.cheatCodes.rollup.markAsProven();
+    expect(await aztecNode.getBlockNumber()).toBe(current.block);
+    logger.info(`Epoch ${firstSlot / epochDuration} starts at slot ${firstSlot}, after block ${current.block}`);
+
+    const txs: { tx: ProvenTx; kind: Kind }[] = [];
     const blockNumbers: BlockNumber[] = [];
-    for (let round = 0; round < BLOCKS; round++) {
-      const proven: { tx: ProvenTx; kind: 'private' | 'public' }[] = [];
-      for (let i = 0; i < PAIRS; i++) {
-        const from = accounts[i % ACCOUNTS];
-        const to = accounts[(i + 1) % ACCOUNTS];
-        const amount = BigInt(10 + round * PAIRS + i);
-        proven.push({
-          tx: await proveInteraction(wallet, token.methods.transfer(to, amount), { from }),
-          kind: 'private',
-        });
-        proven.push({
-          tx: await proveInteraction(wallet, token.methods.transfer_in_public(from, to, 2n * amount, 0), { from }),
-          kind: 'public',
-        });
+    let amount = 10n;
+    for (const [index, count] of SCHEDULE.entries()) {
+      let landed: { block: BlockNumber; checkpoint: typeof current.checkpoint };
+      if (count === 0) {
+        landed = await mine();
+      } else {
+        await aztecNodeAdmin.setConfig({ minTxsPerBlock: count });
+        const proven: { tx: ProvenTx; kind: Kind }[] = [];
+        const used = { private: 0, public: 0 };
+        for (const kind of kindsOf(index, count)) {
+          const j = used[kind]++;
+          const from = accounts[j];
+          const to = accounts[(j + 1) % ACCOUNTS];
+          const methods =
+            kind === 'private'
+              ? token.methods.transfer(to, amount)
+              : token.methods.transfer_in_public(from, to, 2n * amount, 0);
+          proven.push({ tx: await proveInteraction(wallet, methods, { from }), kind });
+          amount++;
+        }
+        const hashes = await Promise.all(proven.map(p => p.tx.send({ wait: NO_WAIT })));
+        const receipts = await Promise.all(hashes.map(h => waitForTx(aztecNode, h)));
+        expect(new Set(receipts.map(r => r.blockNumber)).size).toBe(1);
+        const block = (await aztecNode.getBlock(receipts[0].blockNumber!, { includeTransactions: true }))!;
+        expect(block.body.txEffects.map(e => e.txHash.toString()).sort()).toEqual(
+          hashes.map(h => h.toString()).sort(),
+        );
+        landed = await tip();
+        expect(landed.block).toBe(block.number);
+        txs.push(...proven);
       }
-      const hashes = await Promise.all(proven.map(p => p.tx.send({ wait: NO_WAIT })));
-      const receipts = await Promise.all(hashes.map(h => waitForTx(aztecNode, h)));
-      expect(new Set(receipts.map(r => r.blockNumber)).size).toBe(1);
-      blockNumbers.push(receipts[0].blockNumber!);
-      txs.push(...proven);
-      logger.info(`Round ${round} landed in block ${receipts[0].blockNumber}`);
+      expect(landed.block).toBe(current.block + 1);
+      expect(slotOf(landed.checkpoint)).toBe(firstSlot + index);
+      expect(landed.checkpoint.blockCount).toBe(1);
+      expect(landed.checkpoint.startBlock).toBe(landed.block);
+      blockNumbers.push(landed.block);
+      current = landed;
+      logger.info(`Block ${landed.block} (slot ${slotOf(landed.checkpoint)}) holds ${count} txs`);
     }
 
     for (const { tx, kind } of txs) {
@@ -147,6 +214,10 @@ describe('avm-sim epoch fixture', () => {
     }
     const previousCheckpoint = (await aztecNode.getCheckpoint(CheckpointNumber(checkpointNumbers[0] - 1)))!;
     const last = checkpoints[checkpoints.length - 1];
+    expect(checkpoints.map(slotOf)).toEqual(SCHEDULE.map((_, i) => firstSlot + i));
+    expect(getEpochAtSlot(SlotNumber(slotOf(previousCheckpoint)), { epochDuration })).toBeLessThan(
+      getEpochAtSlot(SlotNumber(firstSlot), { epochDuration }),
+    );
 
     // The world state at the block before the epoch.
     const startBlock = BlockNumber(blockNumbers[0] - 1);
