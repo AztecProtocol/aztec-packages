@@ -120,9 +120,9 @@ library EpochProofLib {
    * @notice Submit a validity proof for an epoch's state transitions, advancing the proven chain tip
    *
    * @dev This is the main entry point for epoch finalization. It performs comprehensive validation
-   *      of the epoch proof including attestation verification, archive root validation, blob proof
-   *      verification, and validity proof verification. Upon success, advances the proven chain tip and
-   *      distributes rewards to the prover and validators.
+   *      of the epoch proof including attestation verification, archive root validation, the blobs' opening,
+   *      and validity proof verification against the digest of the epoch program's output. Upon success,
+   *      advances the proven chain tip and distributes rewards to the prover and validators.
    *
    *      The function will automatically prune unproven checkpoints if the pruning window has expired.
    *
@@ -212,7 +212,7 @@ library EpochProofLib {
       }
 
       // Handle L2->L1 message processing.
-      // The circuit outputs an empty out hash tree root if the epoch contains no messages.
+      // The epoch program outputs the empty out hash tree root if the epoch contains no messages.
       // Since the out hash tree is append-only, with the first checkpoint at index 0, the second at index 1, and so on,
       // a partial epoch cannot produce a non-empty out hash and later revert to an empty one as more checkpoints are
       // included. Therefore, it is safe to skip insertion when the out hash is empty.

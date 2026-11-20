@@ -572,7 +572,8 @@ contract RollupCore is EIP712("Aztec Rollup", "1"), Ownable, IStakingCore, IVali
    * @dev Proves the validity of a prefix of the checkpoints in an epoch. Once proven, checkpoints become final
    *      and cannot be pruned. The proof must be submitted within the submission window.
    *      Successful submission triggers prover rewards.
-   * @param _args Contains the epoch range, public inputs, fees, attestations, and the ZK proof
+   * @param _args Contains the epoch range, values of the epoch program's output, fees, attestations, the blobs'
+   *              opening and the proof of the epoch program
    */
   function submitEpochRootProof(SubmitEpochRootProofArgs calldata _args) external override(IRollupCore) {
     EpochProofExtLib.submitEpochRootProof(_args, _getRollupConfig());
