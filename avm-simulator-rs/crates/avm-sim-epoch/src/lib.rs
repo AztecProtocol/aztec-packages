@@ -199,7 +199,7 @@ pub fn run(
     let mut opening = Accumulator::default();
     let mut checkpoint_headers = Vec::with_capacity(header.checkpoints.len());
     let mut blob_challenges = Vec::with_capacity(header.checkpoints.len());
-    let mut block_headers = transition.headers.iter();
+    let mut first_block = 0;
     for (checkpoint, data) in header.checkpoints.iter().zip(&transition.blobs) {
         let commitments = checkpoint
             .blob_commitments
@@ -213,9 +213,11 @@ pub fn run(
             .ok_or(EpochError::Input("a blob proof is not a point of the curve"))?;
         let challenges = Challenges::new(data, &commitments, advisor)?;
         let alpha = opening.fold(&challenges, &commitments, &proof, advisor);
-        let blocks: Vec<_> = block_headers.by_ref().take(checkpoint.blocks.len()).collect();
+        let blocks = first_block..first_block + checkpoint.blocks.len();
+        first_block = blocks.end;
         checkpoint_headers.push(CheckpointHeader::new(
-            &blocks,
+            transition.headers.get(blocks.clone()).unwrap_or_default(),
+            transition.header_hashes.get(blocks).unwrap_or_default(),
             blobs_hash(&commitments),
             checkpoint.inbox_rolling_hash,
             checkpoint.epoch_out_hash,

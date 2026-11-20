@@ -78,6 +78,8 @@ pub struct TxIn<'a> {
 pub struct Transition {
     /// Each block's header, in order.
     pub headers: Vec<BlockHeader>,
+    /// Each block header's hash, the archive's leaf.
+    pub header_hashes: Vec<Fr>,
     pub new_archive_root: Fr,
     /// Public transactions whose app logic or teardown reverted.
     pub reverted_txs: usize,
@@ -189,8 +191,10 @@ pub fn run<E: Env>(
             )?);
             chain.absorb(&fields);
             chain.end_block();
-            archive.append(header.hash(), &mut env.witness())?;
+            let hash = header.hash();
+            archive.append(hash, &mut env.witness())?;
             transition.headers.push(header);
+            transition.header_hashes.push(hash);
         }
         transition.blobs.push(chain.end_checkpoint()?);
     }

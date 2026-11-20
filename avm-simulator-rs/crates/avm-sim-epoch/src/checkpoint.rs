@@ -35,10 +35,11 @@ pub struct CheckpointHeader {
 }
 
 impl CheckpointHeader {
-    /// The header of the checkpoint of blocks `blocks`, which must share their slot, timestamp,
-    /// coinbase, fee recipient and gas fees.
+    /// The header of the checkpoint of blocks `blocks`, whose hashes are `block_hashes`, and which
+    /// must share their slot, timestamp, coinbase, fee recipient and gas fees.
     pub fn new(
-        blocks: &[&BlockHeader],
+        blocks: &[BlockHeader],
+        block_hashes: &[Fr],
         blobs_hash: Fr,
         inbox_rolling_hash: Fr,
         epoch_out_hash: Fr,
@@ -58,10 +59,9 @@ impl CheckpointHeader {
         if gv.coinbase.num_bits() > 160 {
             return Err(EpochError::Mismatch("a checkpoint's coinbase is not an Ethereum address"));
         }
-        let hashes: Vec<Fr> = blocks.iter().map(|b| b.hash()).collect();
         Ok(CheckpointHeader {
             last_archive_root: first.last_archive.root,
-            block_headers_hash: block_headers_hash(&hashes),
+            block_headers_hash: block_headers_hash(block_hashes),
             blobs_hash,
             inbox_rolling_hash,
             epoch_out_hash,
