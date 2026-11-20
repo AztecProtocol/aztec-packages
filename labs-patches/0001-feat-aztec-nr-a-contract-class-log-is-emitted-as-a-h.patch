@@ -1,0 +1,226 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Facundo <facundo@aztec-labs.com>
+Date: Fri, 20 Nov 2026 13:26:57 +0000
+Subject: [PATCH] feat(aztec-nr): a contract class log is emitted as a header,
+ a payload and the payload's digest
+
+
+diff --git a/noir-projects/aztec-nr/aztec/src/context/private_context.nr b/noir-projects/aztec-nr/aztec/src/context/private_context.nr
+index 30f18a5cd1b168c7e84a95a590274acadce0b64d..082f4e8c61ada1e0a0036ae251bbfa4a6c92084d 100644
+--- a/noir-projects/aztec-nr/aztec/src/context/private_context.nr
++++ b/noir-projects/aztec-nr/aztec/src/context/private_context.nr
+@@ -33,17 +33,17 @@ use crate::protocol::{
+     },
+     address::{AztecAddress, EthAddress},
+     constants::{
+-        CONTRACT_CLASS_LOG_SIZE_IN_FIELDS, MAX_CONTRACT_CLASS_LOGS_PER_CALL, MAX_ENQUEUED_CALLS_PER_CALL,
+-        MAX_KEY_VALIDATION_REQUESTS_PER_CALL, MAX_L2_TO_L1_MSGS_PER_CALL, MAX_NOTE_HASH_READ_REQUESTS_PER_CALL,
+-        MAX_NOTE_HASHES_PER_CALL, MAX_NULLIFIER_READ_REQUESTS_PER_CALL, MAX_NULLIFIERS_PER_CALL,
+-        MAX_PRIVATE_CALL_STACK_LENGTH_PER_CALL, MAX_PRIVATE_LOGS_PER_CALL, MAX_TX_LIFETIME,
++        CONTRACT_CLASS_LOG_HEADER_LENGTH, CONTRACT_CLASS_LOG_SIZE_IN_FIELDS, MAX_CONTRACT_CLASS_LOGS_PER_CALL,
++        MAX_ENQUEUED_CALLS_PER_CALL, MAX_KEY_VALIDATION_REQUESTS_PER_CALL, MAX_L2_TO_L1_MSGS_PER_CALL,
++        MAX_NOTE_HASH_READ_REQUESTS_PER_CALL, MAX_NOTE_HASHES_PER_CALL, MAX_NULLIFIER_READ_REQUESTS_PER_CALL,
++        MAX_NULLIFIERS_PER_CALL, MAX_PRIVATE_CALL_STACK_LENGTH_PER_CALL, MAX_PRIVATE_LOGS_PER_CALL, MAX_TX_LIFETIME,
+         NULL_MSG_SENDER_CONTRACT_ADDRESS, PRIVATE_LOG_CIPHERTEXT_LEN,
+     },
+     hash::compute_contract_class_log_hash,
+     messaging::l2_to_l1_message::L2ToL1Message,
+     side_effect::{Counted, scoped::Scoped},
+     traits::{Empty, ToField},
+-    utils::arrays::{ClaimedLengthArray, trimmed_array_length_hint},
++    utils::arrays::ClaimedLengthArray,
+ };
+ 
+ /// # PrivateContext
+@@ -1002,33 +1002,44 @@ impl PrivateContext {
+ 
+     /// Emits large data blobs.
+     ///
+-    /// This reuses the Contract Class Log channel to emit blobs of up to [`CONTRACT_CLASS_LOG_SIZE_IN_FIELDS`].
++    /// This reuses the Contract Class Log channel to emit a `header` of [`CONTRACT_CLASS_LOG_HEADER_LENGTH`] fields,
++    /// then the first `payload_length` fields of `payload`, up to [`CONTRACT_CLASS_LOG_SIZE_IN_FIELDS`] fields in all.
++    ///
++    /// The log hash binds the header and `payload_digest` only. The payload, its length and its digest are not checked
++    /// against each other here: the log's fields must be published with a payload whose digest is `payload_digest`, or
++    /// the transaction is invalid. The digest is
++    /// [`compute_contract_class_log_payload_digest`](crate::protocol::hash::compute_contract_class_log_payload_digest),
++    /// which a contract computes unconstrained. A contract can use the digest in its circuit, but not the payload.
+     ///
+     /// ## Privacy
+     ///
+     /// The address of the contract emitting these blobs is revelead.
+-    pub fn emit_contract_class_log<let N: u32>(&mut self, log: [Field; N]) {
++    pub fn emit_contract_class_log<let N: u32>(
++        &mut self,
++        header: [Field; CONTRACT_CLASS_LOG_HEADER_LENGTH],
++        payload: [Field; N],
++        payload_length: u32,
++        payload_digest: Field,
++    ) {
+         let contract_address = self.this_address();
+         let counter = self.next_counter();
+ 
+-        let log_to_emit: [Field; CONTRACT_CLASS_LOG_SIZE_IN_FIELDS] =
+-            log.concat([0; CONTRACT_CLASS_LOG_SIZE_IN_FIELDS - N]);
+-        // Note: the length is not always N, it is the number of fields we want to broadcast, omitting trailing zeros
+-        // to save blob space.
+-        // Safety: The below length is constrained in the base rollup, which will make sure that all the fields beyond
+-        // length are zero. However, it won't be able to check that we didn't add extra padding (trailing zeroes) or
+-        // that we cut trailing zeroes from the end.
+-        let length = unsafe { trimmed_array_length_hint(log) };
+-        // We hash the entire padded log to ensure a user cannot pass a shorter length and so emit incorrect shorter
+-        // bytecode.
+-        let log_hash = compute_contract_class_log_hash(log_to_emit);
+-        // Safety: the below only exists to broadcast the raw log, so we can provide it to the base rollup later to be
+-        // constrained.
++        let length = CONTRACT_CLASS_LOG_HEADER_LENGTH + payload_length;
++        assert(length <= CONTRACT_CLASS_LOG_SIZE_IN_FIELDS, "Contract class log is too long");
++        let log_hash = compute_contract_class_log_hash(header, payload_digest);
++
++        // Safety: the oracle only hands the fields to the PXE, which publishes them. The circuit commits to the log
++        // through its hash and length alone.
+         unsafe {
+-            notify_created_contract_class_log(contract_address, log_to_emit, length, counter);
++            notify_created_contract_class_log(
++                contract_address,
++                contract_class_log_fields(header, payload, payload_length),
++                length,
++                counter,
++            );
+         }
+ 
+-        self.contract_class_logs_hashes.push(LogHash { value: log_hash, length: length }.count(counter));
++        self.contract_class_logs_hashes.push(LogHash { value: log_hash, length }.count(counter));
+     }
+ 
+     /// Calls a private function on another contract (or the same contract).
+@@ -1601,3 +1612,21 @@ mod test {
+         context.emit_private_log_unsafe(7, log);
+     }
+ }
++
++/// The fields of a contract class log as they are published: the header, then the first `payload_length` fields of
++/// the payload, zero-padded to `CONTRACT_CLASS_LOG_SIZE_IN_FIELDS`.
++unconstrained fn contract_class_log_fields<let N: u32>(
++    header: [Field; CONTRACT_CLASS_LOG_HEADER_LENGTH],
++    payload: [Field; N],
++    payload_length: u32,
++) -> [Field; CONTRACT_CLASS_LOG_SIZE_IN_FIELDS] {
++    assert(payload_length <= N, "Contract class log payload length exceeds the payload");
++    let mut fields = [0; CONTRACT_CLASS_LOG_SIZE_IN_FIELDS];
++    for i in 0..CONTRACT_CLASS_LOG_HEADER_LENGTH {
++        fields[i] = header[i];
++    }
++    for i in 0..payload_length {
++        fields[CONTRACT_CLASS_LOG_HEADER_LENGTH + i] = payload[i];
++    }
++    fields
++}
+diff --git a/noir-projects/aztec-nr/aztec/src/hash.nr b/noir-projects/aztec-nr/aztec/src/hash.nr
+index c30fa5211ec6e2c369bd514d2aca4ffae74e505e..c34ccd61c67ac385e95a27fbcffae3f6dfc99848 100644
+--- a/noir-projects/aztec-nr/aztec/src/hash.nr
++++ b/noir-projects/aztec-nr/aztec/src/hash.nr
+@@ -3,10 +3,9 @@
+ use crate::protocol::{
+     address::{AztecAddress, EthAddress},
+     constants::{
+-        DOM_SEP__FUNCTION_ARGS, DOM_SEP__MESSAGE_NULLIFIER, DOM_SEP__PRIVATE_CONTENT_HASH, DOM_SEP__PUBLIC_BYTECODE,
+-        DOM_SEP__PUBLIC_CALLDATA, MAX_PACKED_PUBLIC_BYTECODE_SIZE_IN_FIELDS,
++        DOM_SEP__FUNCTION_ARGS, DOM_SEP__MESSAGE_NULLIFIER, DOM_SEP__PRIVATE_CONTENT_HASH, DOM_SEP__PUBLIC_CALLDATA,
+     },
+-    hash::{poseidon2_hash_subarray, poseidon2_hash_with_separator, sha256_to_field},
++    hash::{poseidon2_hash_with_separator, sha256_to_field},
+     traits::ToField,
+ };
+ 
+@@ -69,33 +68,6 @@ pub fn hash_calldata_array<let N: u32>(calldata: [Field; N]) -> Field {
+     poseidon2_hash_with_separator(calldata, DOM_SEP__PUBLIC_CALLDATA)
+ }
+ 
+-/// Computes the public bytecode commitment for a contract class. The commitment is `hash([(length | separator),
+-/// ...bytecode])`.
+-///
+-/// @param packed_bytecode - The packed bytecode of the contract class. 0th word is the length in bytes.
+-/// packed_bytecode is mutable so that we can avoid copying the array to construct one starting with first_field
+-/// instead of length. @returns The public bytecode commitment.
+-pub fn compute_public_bytecode_commitment(
+-    mut packed_public_bytecode: [Field; MAX_PACKED_PUBLIC_BYTECODE_SIZE_IN_FIELDS],
+-) -> Field {
+-    // First field element contains the length of the bytecode
+-    let bytecode_length_in_bytes: u32 = packed_public_bytecode[0] as u32;
+-    let bytecode_length_in_fields: u32 = (bytecode_length_in_bytes / 31) + (bytecode_length_in_bytes % 31 != 0) as u32;
+-    // Don't allow empty public bytecode. AVM doesn't handle execution of contracts that exist with empty bytecode.
+-    assert(bytecode_length_in_fields != 0);
+-    assert(bytecode_length_in_fields < MAX_PACKED_PUBLIC_BYTECODE_SIZE_IN_FIELDS);
+-
+-    // Packed_bytecode's 0th entry is the length. Append it to the separator before hashing.
+-    let first_field = DOM_SEP__PUBLIC_BYTECODE.to_field() + (packed_public_bytecode[0] as u64 << 32) as Field;
+-    packed_public_bytecode[0] = first_field;
+-
+-    // `fields_to_hash` is the number of fields from the start of `packed_public_bytecode` that should be included in
+-    // the hash. Fields after this length are ignored. +1 to account for the prepended field.
+-    let num_fields_to_hash = bytecode_length_in_fields + 1;
+-
+-    poseidon2_hash_subarray(packed_public_bytecode, num_fields_to_hash)
+-}
+-
+ #[test]
+ unconstrained fn private_content_hash_matches_typescript() {
+     let private_content = [8];
+@@ -135,16 +107,3 @@ unconstrained fn compute_calldata_hash() {
+     // Used in cpp vm2 tests:
+     assert_eq(hash, calldata_hash_from_ts);
+ }
+-
+-#[test]
+-unconstrained fn public_bytecode_commitment() {
+-    let mut input = [0; MAX_PACKED_PUBLIC_BYTECODE_SIZE_IN_FIELDS];
+-    let len = 99;
+-    for i in 1..len + 1 {
+-        input[i] = i as Field;
+-    }
+-    input[0] = (len as Field) * 31;
+-    let hash = compute_public_bytecode_commitment(input);
+-    // Used in cpp vm2 tests:
+-    assert_eq(hash, 0x09348974e76c3602893d7a4b4bb52c2ec746f1ade5004ac471d0fbb4587a81a6);
+-}
+diff --git a/noir-projects/noir-contracts/contracts/test/benchmarking_contract/src/main.nr b/noir-projects/noir-contracts/contracts/test/benchmarking_contract/src/main.nr
+index eb63900aefb9cfe621477c767a1bfeb6341335f1..033feb3b81e924cd1af3d7509eaa6d273d7ef280 100644
+--- a/noir-projects/noir-contracts/contracts/test/benchmarking_contract/src/main.nr
++++ b/noir-projects/noir-contracts/contracts/test/benchmarking_contract/src/main.nr
+@@ -15,9 +15,11 @@ pub contract Benchmarking {
+         protocol::{
+             address::{AztecAddress, EthAddress},
+             constants::{
+-                CONTRACT_CLASS_LOG_SIZE_IN_FIELDS, MAX_L2_TO_L1_MSGS_PER_CALL, MAX_NOTE_HASHES_PER_CALL,
+-                MAX_NULLIFIERS_PER_CALL, MAX_PRIVATE_LOGS_PER_CALL, PRIVATE_LOG_CIPHERTEXT_LEN,
++                CONTRACT_CLASS_LOG_HEADER_LENGTH, CONTRACT_CLASS_LOG_SIZE_IN_FIELDS, MAX_L2_TO_L1_MSGS_PER_CALL,
++                MAX_NOTE_HASHES_PER_CALL, MAX_NULLIFIERS_PER_CALL, MAX_PRIVATE_LOGS_PER_CALL,
++                PRIVATE_LOG_CIPHERTEXT_LEN,
+             },
++            hash::compute_contract_class_log_payload_digest,
+         },
+         state_vars::{Map, Owned, PrivateSet, PublicMutable},
+     };
+@@ -122,11 +124,17 @@ pub contract Benchmarking {
+         // Safety: Benchmarking code
+         let random_seed = unsafe { random() };
+ 
+-        let mut log = [0; CONTRACT_CLASS_LOG_SIZE_IN_FIELDS];
+-        for i in 0..log.len() {
+-            log[i] = random_seed + (i as Field);
++        let mut header = [0; CONTRACT_CLASS_LOG_HEADER_LENGTH];
++        for i in 0..header.len() {
++            header[i] = random_seed + (i as Field);
+         }
+-        self.context.emit_contract_class_log(log);
++        let mut payload = [0; CONTRACT_CLASS_LOG_SIZE_IN_FIELDS - CONTRACT_CLASS_LOG_HEADER_LENGTH];
++        for i in 0..payload.len() {
++            payload[i] = random_seed + ((CONTRACT_CLASS_LOG_HEADER_LENGTH + i) as Field);
++        }
++        // Safety: Benchmarking code
++        let payload_digest = unsafe { compute_contract_class_log_payload_digest(payload, payload.len()) };
++        self.context.emit_contract_class_log(header, payload, payload.len(), payload_digest);
+     }
+ 
+     // Lightest possible private transaction: empty app circuit, no state changes, no public calls.
