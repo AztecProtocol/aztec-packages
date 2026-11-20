@@ -13,8 +13,6 @@ Emits two families of files:
   are `[traceExtraBlocks..., relation-discovered blocks...]`; each relation-discovered
   block is constructed with the `GateKind` list it owns.
 
-Out of scope: AVM (generated separately by `bb-pilcom`).
-
 ## Source of truth
 
 `src/relations/*.ts` — one module per relation, declaring `cppName`, `header`,
