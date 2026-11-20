@@ -5,6 +5,9 @@
 //! The program takes each checkpoint's commitments and its combined proof `Q` as hints: [`open`]
 //! makes them for the blobs a checkpoint publishes, at the challenges the program derives, and
 //! [`fixture_openings`] for each checkpoint of an epoch fixture, from the node's blob fields.
+//! [`vectors`] writes the opening's test vectors for the node's blob library.
+
+pub mod vectors;
 
 use std::path::Path;
 
@@ -156,10 +159,6 @@ pub fn fixture_openings(dir: &Path) -> Result<Vec<Opening>, String> {
 /// point as its affine coordinates, 48-byte big-endian hex strings, `(0, 0)` for the point at
 /// infinity.
 pub fn write_fixture_openings(dir: &Path, openings: &[Opening]) -> Result<(), String> {
-    let hex = |bytes: &[u8]| -> String {
-        let digits: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-        format!("0x{digits}")
-    };
     let point =
         |p: &G1| serde_json::json!({ "x": hex(&p.x.to_be_bytes()), "y": hex(&p.y.to_be_bytes()) });
     let checkpoints: Vec<_> = openings
@@ -175,4 +174,10 @@ pub fn write_fixture_openings(dir: &Path, openings: &[Opening]) -> Result<(), St
         .map_err(|e| e.to_string())?;
     let path = dir.join(avm_sim_epoch::fixture::BLOBS_FILE);
     std::fs::write(&path, json + "\n").map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// `bytes` as lowercase hex, with `0x`.
+fn hex(bytes: &[u8]) -> String {
+    let digits: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    format!("0x{digits}")
 }

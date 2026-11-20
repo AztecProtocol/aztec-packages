@@ -46,6 +46,20 @@ enum EpochCommand {
     /// Makes each checkpoint's blob commitments and KZG proof for a fixture directory, from the
     /// node's blob fields and the program's challenges, and writes them to its blobs.json.
     Blobs(EpochRunArgs),
+    /// Writes the test vectors of the blobs' opening for the node's blob library: the fixture's
+    /// checkpoints and synthetic ones, with every value the opening derives (avm_sim_kzg::vectors).
+    /// The committed file is labs/yarn-project/blob-lib/fixtures/epoch_blob_opening.json, from
+    /// testdata/epoch.
+    BlobVectors(EpochExportArgs),
+}
+
+#[derive(Args)]
+struct EpochExportArgs {
+    /// The fixture directory, such as testdata/epoch.
+    fixture: PathBuf,
+    /// Where to write the file.
+    #[arg(short = 'o', long = "output")]
+    output: PathBuf,
 }
 
 #[derive(Args)]
@@ -513,6 +527,16 @@ fn epoch_blobs(args: &EpochRunArgs) -> Result<bool> {
     Ok(true)
 }
 
+fn epoch_blob_vectors(args: &EpochExportArgs) -> Result<bool> {
+    use avm_sim_kzg::vectors;
+    let cases = vectors::cases(&args.fixture).map_err(anyhow::Error::msg)?;
+    let file = vectors::file(&cases).map_err(anyhow::Error::msg)?;
+    std::fs::write(&args.output, &file)
+        .with_context(|| format!("cannot write {}", args.output.display()))?;
+    println!("wrote {} cases, {} bytes, to {}", cases.len(), file.len(), args.output.display());
+    Ok(true)
+}
+
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let outcome = match &cli.command {
@@ -524,6 +548,7 @@ fn main() -> ExitCode {
         Command::Honk(HonkCommand::Verify(args)) => honk_verify(args),
         Command::Epoch(EpochCommand::Run(args)) => epoch_run(args),
         Command::Epoch(EpochCommand::Blobs(args)) => epoch_blobs(args),
+        Command::Epoch(EpochCommand::BlobVectors(args)) => epoch_blob_vectors(args),
     };
     match outcome {
         Ok(true) => ExitCode::SUCCESS,

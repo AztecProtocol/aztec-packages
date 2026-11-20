@@ -27,6 +27,9 @@
 #    tx base circuit's gate count, log_n, proving time and peak memory, the commit and the date.
 # 4. Makes each checkpoint's blob commitments and KZG proof (`avm-sim epoch blobs`), from the node's
 #    blob fields and the epoch program's challenges, into <dir>/blobs.json.
+# 5. When <dir> is testdata/epoch, writes the files that other components' tests read from it, and
+#    that crates/avm-sim-tests/tests/exports.rs checks are current: the blob opening's test vectors
+#    for the node's blob library (`avm-sim epoch blob-vectors`).
 #
 # Requires what gen_corpus.sh's end-to-end tests need (the labs TypeScript project built, anvil), bb
 # (barretenberg/cpp/build/bin/bb, or $BB), bb-avm-sim (see gen_cpp_results.mjs) and nargo
@@ -194,4 +197,7 @@ EOF
 rm -f "$noir"/crates/tx_base_*/Prover.toml
 rm -r "$logs"
 "$avm_sim" epoch blobs "$out"
+if [ "$out" = "$(realpath -m "$here/testdata/epoch")" ]; then
+  "$avm_sim" epoch blob-vectors "$out" -o "$root/labs/yarn-project/blob-lib/fixtures/epoch_blob_opening.json"
+fi
 column -t -s $'\t' "$manifest"
