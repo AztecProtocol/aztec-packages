@@ -402,15 +402,15 @@ function coverage {
   if [ "$GOVERNANCE" = true ]; then
     CMD+=(
       "--match-path" "test/governance/**/*.t.sol"
-      "--no-match-coverage" "(test|script|mock|generated|core|periphery)"
+      "--no-match-coverage" "(test|script|mock|generated|vendor|core|periphery)"
     )
   elif [ "$CORE" = true ]; then
     CMD+=(
       "--no-match-path" "test/governance/**/*.t.sol"
-      "--no-match-coverage" "(test|script|mock|generated|governance)"
+      "--no-match-coverage" "(test|script|mock|generated|vendor|governance)"
     )
   else
-    CMD+=("--no-match-coverage" "(test|script|mock|generated)")
+    CMD+=("--no-match-coverage" "(test|script|mock|generated|vendor)")
   fi
 
   if [ -n "$TEST_MATCH_PATH" ] && { [ "$GOVERNANCE" = true ] || [ "$CORE" = true ]; }; then

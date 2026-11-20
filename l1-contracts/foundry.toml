@@ -79,9 +79,11 @@ tab_width = 2
 wrap_comments = true
 number_underscore = "thousands"
 override_spacing = false
+# Third-party sources, kept byte for byte as their vendors publish them.
+ignore = ["src/vendor/**", "test/vendor/**"]
 
 [lint]
-ignore = ["./lib/**"]
+ignore = ["./lib/**", "./src/vendor/**", "./test/vendor/**"]
 exclude_lints = [
   "unused-import",   # Mostly in test code
   "incorrect-shift", # Throws warnings on construction of bitmasks
