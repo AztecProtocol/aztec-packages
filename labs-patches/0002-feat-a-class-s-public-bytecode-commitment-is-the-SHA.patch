@@ -1,0 +1,1899 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Facundo <facundo@aztec-labs.com>
+Date: Fri, 20 Nov 2026 13:26:57 +0000
+Subject: [PATCH] feat: a class's public bytecode commitment is the SHA-256
+ digest of the payload of the log that publishes it
+
+
+diff --git a/yarn-project/archiver/src/factory.ts b/yarn-project/archiver/src/factory.ts
+index 465f379846ca57cb69cb897a1d995c4730a228cc..517d4071feddf653fa9a279c2add68af14f6a476 100644
+--- a/yarn-project/archiver/src/factory.ts
++++ b/yarn-project/archiver/src/factory.ts
+@@ -214,7 +214,7 @@ export async function registerProtocolContracts(stores: ArchiverDataStores) {
+       continue;
+     }
+ 
+-    const publicBytecodeCommitment = await computePublicBytecodeCommitment(contract.contractClass.packedBytecode);
++    const publicBytecodeCommitment = computePublicBytecodeCommitment(contract.contractClass.packedBytecode);
+     const contractClassPublic: ContractClassPublicWithCommitment = {
+       ...contract.contractClass,
+       publicBytecodeCommitment,
+@@ -244,7 +244,7 @@ export async function registerStandardContracts(stores: ArchiverDataStores) {
+       continue;
+     }
+ 
+-    const publicBytecodeCommitment = await computePublicBytecodeCommitment(contract.contractClass.packedBytecode);
++    const publicBytecodeCommitment = computePublicBytecodeCommitment(contract.contractClass.packedBytecode);
+     const contractClassPublic: ContractClassPublicWithCommitment = {
+       ...contract.contractClass,
+       publicBytecodeCommitment,
+diff --git a/yarn-project/archiver/src/modules/data_store_updater.test.ts b/yarn-project/archiver/src/modules/data_store_updater.test.ts
+index 87a505f3231947671c2bb7f3970401978b281092..1d5c3ab1d687bda8c83afa50089391de991572be 100644
+--- a/yarn-project/archiver/src/modules/data_store_updater.test.ts
++++ b/yarn-project/archiver/src/modules/data_store_updater.test.ts
+@@ -1,9 +1,4 @@
+-import {
+-  CONTRACT_CLASS_LOG_SIZE_IN_FIELDS,
+-  CONTRACT_CLASS_PUBLISHED_MAGIC_VALUE,
+-  CONTRACT_INSTANCE_UPDATED_MAGIC_VALUE,
+-  MAX_PACKED_PUBLIC_BYTECODE_SIZE_IN_FIELDS,
+-} from '@aztec-labs/constants';
++import { CONTRACT_CLASS_PUBLISHED_MAGIC_VALUE, CONTRACT_INSTANCE_UPDATED_MAGIC_VALUE } from '@aztec-labs/constants';
+ import {
+   BlockNumber,
+   CheckpointNumber,
+@@ -25,7 +20,9 @@ import { bufferAsFields } from '@aztec-labs/stdlib/abi';
+ import { AztecAddress } from '@aztec-labs/stdlib/aztec-address';
+ import { CommitteeAttestationsAndSigners, GENESIS_BLOCK_HEADER_HASH, L2Block } from '@aztec-labs/stdlib/block';
+ import { CheckpointValidationError } from '@aztec-labs/stdlib/checkpoint';
++import { computeContractClassId } from '@aztec-labs/stdlib/contract';
+ import { TestRollupFeeConfigProvider } from '@aztec-labs/stdlib/gas';
++import { computeContractClassLogPayloadDigest } from '@aztec-labs/stdlib/hash';
+ import { ContractClassLog, ContractClassLogFields, PrivateLog, PublicLog } from '@aztec-labs/stdlib/logs';
+ import { InboxMessagePrefixRef } from '@aztec-labs/stdlib/messaging';
+ import { CheckpointHeader } from '@aztec-labs/stdlib/rollup';
+@@ -68,43 +65,32 @@ function buildProtocolContractClassLog(contractClass: {
+   packedBytecode: Buffer;
+   id: Fr;
+ }): ContractClassLog {
+-  const fields = [
+-    new Fr(CONTRACT_CLASS_PUBLISHED_MAGIC_VALUE),
++  return buildContractClassPublishedLog(
+     contractClass.id,
+-    new Fr(1), // version
+     contractClass.artifactHash,
+     contractClass.privateFunctionsRoot,
+-    // The remaining fields encode the packed bytecode; size it to fill the rest of the log so that
+-    // ContractClassPublishedEvent.fromLog reads back the full bytecode buffer.
+-    ...bufferAsFields(contractClass.packedBytecode, CONTRACT_CLASS_LOG_SIZE_IN_FIELDS - 5),
+-  ];
+-  return new ContractClassLog(
+-    ProtocolContractAddress.ContractClassRegistry,
+-    new ContractClassLogFields(fields),
+-    fields.length,
++    bufferAsFields(contractClass.packedBytecode),
+   );
+ }
+ 
+-/** Fields a ContractClassPublished log leaves for the bytecode encoding (length prefix included) after tag and metadata. */
+-const BYTECODE_ENCODING_FIELDS = CONTRACT_CLASS_LOG_SIZE_IN_FIELDS - 5;
+-
+-/**
+- * Builds a publication-looking ContractClassPublished log whose bytecode encoding declares
+- * `declaredByteLength` bytes but carries an all-zero payload.
+- */
+-function buildContractClassPublishedLog(declaredByteLength: number, classId: Fr): ContractClassLog {
++/** Builds a ContractClassPublished log that publishes exactly `payload` after its header. */
++function buildContractClassPublishedLog(
++  classId: Fr,
++  artifactHash: Fr,
++  privateFunctionsRoot: Fr,
++  payload: Fr[],
++): ContractClassLog {
+   const fields = [
+     new Fr(CONTRACT_CLASS_PUBLISHED_MAGIC_VALUE),
+     classId,
+     new Fr(1), // version
+-    Fr.random(), // artifactHash
+-    Fr.random(), // privateFunctionsRoot
+-    new Fr(declaredByteLength),
++    artifactHash,
++    privateFunctionsRoot,
++    ...payload,
+   ];
+-  const padded = [...fields, ...Array(CONTRACT_CLASS_LOG_SIZE_IN_FIELDS - fields.length).fill(Fr.ZERO)];
+   return new ContractClassLog(
+     ProtocolContractAddress.ContractClassRegistry,
+-    new ContractClassLogFields(padded),
++    ContractClassLogFields.fromEmittedFields(fields),
+     fields.length,
+   );
+ }
+@@ -539,44 +525,49 @@ describe('ArchiverDataStoreUpdater', () => {
+       expect(await store.contractInstances.getContractInstance(instanceAddress, timestamp)).toBeDefined();
+     });
+ 
+-    it('persists the checkpoint when a contract class log declares a bytecode length over the packed limit', async () => {
+-      // One byte past the protocol maximum still fits the physical log width, so the decoder used to
+-      // accept it and the bytecode commitment blew up later, aborting the whole checkpoint transaction.
+-      const overLimitLength = (MAX_PACKED_PUBLIC_BYTECODE_SIZE_IN_FIELDS - 1) * (Fr.SIZE_IN_BYTES - 1) + 1;
+-      const malformedClassId = Fr.random();
++    /** Builds a ContractClassPublished log for `payload` whose class id derives from the payload's digest. */
++    async function buildDerivedContractClassPublishedLog(payload: Fr[]) {
++      const artifactHash = Fr.random();
++      const privateFunctionsRoot = Fr.random();
++      const publicBytecodeCommitment = computeContractClassLogPayloadDigest(payload);
++      const classId = await computeContractClassId({ artifactHash, privateFunctionsRoot, publicBytecodeCommitment });
++      const log = buildContractClassPublishedLog(classId, artifactHash, privateFunctionsRoot, payload);
++      return { log, classId, publicBytecodeCommitment };
++    }
++
++    it('stores a class whose payload declares more bytes than it publishes, cut to the published bytes', async () => {
++      const chunk = Fr.fromBuffer(Buffer.from('00' + 'ab'.repeat(31), 'hex'));
++      const { log, classId, publicBytecodeCommitment } = await buildDerivedContractClassPublishedLog([
++        new Fr(16 * 1024 * 1024),
++        chunk,
++      ]);
+ 
+-      // A tx can carry at most one contract class log, so the malformed one rides its own tx effect.
+       const block = await randomBlock(1, {
+         checkpointNumber: CheckpointNumber(1),
+         indexWithinCheckpoint: IndexWithinCheckpoint(0),
+-        txsPerBlock: 2,
+       });
+-      block.body.txEffects[0].contractClassLogs = [contractClassLog];
+-      block.body.txEffects[1].contractClassLogs = [buildContractClassPublishedLog(overLimitLength, malformedClassId)];
++      block.body.txEffects[0].contractClassLogs = [log];
+ 
+-      await expect(
+-        updater.addCheckpoints([makePublishedCheckpoint(makeCheckpoint([block]), 10)]),
+-      ).resolves.toBeDefined();
++      await updater.addCheckpoints([makePublishedCheckpoint(makeCheckpoint([block]), 10)]);
+ 
+-      const storedBlock = await store.blocks.getBlock({ number: BlockNumber(1) });
+-      expect(storedBlock?.archive.root.equals(block.archive.root)).toBe(true);
+-      expect(await store.contractClasses.getContractClass(contractClassId)).toBeDefined();
+-      expect(await store.contractClasses.getContractClass(malformedClassId)).toBeUndefined();
++      const storedClass = await store.contractClasses.getContractClass(classId);
++      expect(storedClass?.packedBytecode).toEqual(Buffer.from('ab'.repeat(31), 'hex'));
++      expect(await store.contractClasses.getBytecodeCommitment(classId)).toEqual(publicBytecodeCommitment);
+     });
+ 
+-    it('persists the checkpoint when a contract class log declares a bytecode length over the log capacity', async () => {
+-      const overCapacityLength = (BYTECODE_ENCODING_FIELDS - 1) * (Fr.SIZE_IN_BYTES - 1) + 1;
+-      const malformedClassId = Fr.random();
++    it('persists the checkpoint and skips a class whose id does not derive from its published payload', async () => {
++      const derived = await buildDerivedContractClassPublishedLog(bufferAsFields(Buffer.from('aabbccdd', 'hex')));
++      const mismatchedClassId = Fr.random();
+ 
+-      // A tx can carry at most one contract class log, so the malformed one rides its own tx effect.
++      // A tx can carry at most one contract class log, so the mismatched one rides its own tx effect.
+       const block = await randomBlock(1, {
+         checkpointNumber: CheckpointNumber(1),
+         indexWithinCheckpoint: IndexWithinCheckpoint(0),
+         txsPerBlock: 2,
+       });
+-      block.body.txEffects[0].contractClassLogs = [contractClassLog];
++      block.body.txEffects[0].contractClassLogs = [derived.log];
+       block.body.txEffects[1].contractClassLogs = [
+-        buildContractClassPublishedLog(overCapacityLength, malformedClassId),
++        buildContractClassPublishedLog(mismatchedClassId, Fr.random(), Fr.random(), [new Fr(1024), Fr.random()]),
+       ];
+ 
+       await expect(
+@@ -585,42 +576,8 @@ describe('ArchiverDataStoreUpdater', () => {
+ 
+       const storedBlock = await store.blocks.getBlock({ number: BlockNumber(1) });
+       expect(storedBlock?.archive.root.equals(block.archive.root)).toBe(true);
+-      expect(await store.contractClasses.getContractClass(contractClassId)).toBeDefined();
+-      expect(await store.contractClasses.getContractClass(malformedClassId)).toBeUndefined();
+-    });
+-
+-    it('persists the checkpoint when computing a bytecode commitment fails for one class', async () => {
+-      const failingClassId = Fr.random();
+-      const original = ContractClassPublishedEvent.prototype.toContractClassPublicWithBytecodeCommitment;
+-      const spy = jest
+-        .spyOn(ContractClassPublishedEvent.prototype, 'toContractClassPublicWithBytecodeCommitment')
+-        .mockImplementation(function (this: ContractClassPublishedEvent) {
+-          return this.contractClassId.equals(failingClassId)
+-            ? Promise.reject(new Error('bytecode commitment failed'))
+-            : original.call(this);
+-        });
+-
+-      try {
+-        // A tx can carry at most one contract class log, so the malformed one rides its own tx effect.
+-        const block = await randomBlock(1, {
+-          checkpointNumber: CheckpointNumber(1),
+-          indexWithinCheckpoint: IndexWithinCheckpoint(0),
+-          txsPerBlock: 2,
+-        });
+-        block.body.txEffects[0].contractClassLogs = [contractClassLog];
+-        block.body.txEffects[1].contractClassLogs = [buildContractClassPublishedLog(0, failingClassId)];
+-
+-        await expect(
+-          updater.addCheckpoints([makePublishedCheckpoint(makeCheckpoint([block]), 10)]),
+-        ).resolves.toBeDefined();
+-
+-        const storedBlock = await store.blocks.getBlock({ number: BlockNumber(1) });
+-        expect(storedBlock?.archive.root.equals(block.archive.root)).toBe(true);
+-        expect(await store.contractClasses.getContractClass(contractClassId)).toBeDefined();
+-        expect(await store.contractClasses.getContractClass(failingClassId)).toBeUndefined();
+-      } finally {
+-        spy.mockRestore();
+-      }
++      expect(await store.contractClasses.getContractClass(derived.classId)).toBeDefined();
++      expect(await store.contractClasses.getContractClass(mismatchedClassId)).toBeUndefined();
+     });
+   });
+ 
+diff --git a/yarn-project/archiver/src/modules/data_store_updater.ts b/yarn-project/archiver/src/modules/data_store_updater.ts
+index 4931de28496842a67443020ed78d5cbbf5fb867f..5d2781b7f22ed9cae8d1c96e629d6f9bccf6b414 100644
+--- a/yarn-project/archiver/src/modules/data_store_updater.ts
++++ b/yarn-project/archiver/src/modules/data_store_updater.ts
+@@ -592,23 +592,7 @@ export class ArchiverDataStoreUpdater {
+     blockNum: BlockNumber,
+     operation: Operation,
+   ): Promise<boolean> {
+-    // A malformed publication log must not abort the enclosing checkpoint transaction: rolling it back
+-    // would discard the canonical blocks and the sync cursor, leaving L1 sync to retry the same range
+-    // forever. Skip the derived class instead and keep the rest of the batch.
+-    const contractClassPublishedEvents: ContractClassPublishedEvent[] = [];
+-    for (const log of allLogs) {
+-      if (!ContractClassPublishedEvent.isContractClassPublishedEvent(log)) {
+-        continue;
+-      }
+-      try {
+-        contractClassPublishedEvents.push(ContractClassPublishedEvent.fromLog(log));
+-      } catch (err) {
+-        this.log.warn('Skipping unparseable contract class publication log', {
+-          blockNum,
+-          error: err instanceof Error ? err.message : String(err),
+-        });
+-      }
+-    }
++    const contractClassPublishedEvents = ContractClassPublishedEvent.extractContractClassEvents(allLogs);
+ 
+     if (operation == Operation.Delete) {
+       const contractClasses = contractClassPublishedEvents.map(e => e.toContractClassPublic());
+@@ -619,20 +603,9 @@ export class ArchiverDataStoreUpdater {
+       return true;
+     }
+ 
+-    // Compute bytecode commitments and validate class IDs in a single pass.
+     const contractClasses: ContractClassPublicWithCommitment[] = [];
+     for (const event of contractClassPublishedEvents) {
+-      let contractClass: ContractClassPublicWithCommitment;
+-      try {
+-        contractClass = await event.toContractClassPublicWithBytecodeCommitment();
+-      } catch (err) {
+-        this.log.warn('Skipping contract class with invalid packed bytecode', {
+-          blockNum,
+-          contractClassId: event.contractClassId.toString(),
+-          error: err instanceof Error ? err.message : String(err),
+-        });
+-        continue;
+-      }
++      const contractClass = event.toContractClassPublicWithBytecodeCommitment();
+       const computedClassId = await computeContractClassId({
+         artifactHash: contractClass.artifactHash,
+         privateFunctionsRoot: contractClass.privateFunctionsRoot,
+diff --git a/yarn-project/archiver/src/store/contract_class_store.test.ts b/yarn-project/archiver/src/store/contract_class_store.test.ts
+index 9c4f08c58f3db8829ad41bdded87cb6009d4e06a..f6d75bb92c215624abf89c55e9bed9d1499840aa 100644
+--- a/yarn-project/archiver/src/store/contract_class_store.test.ts
++++ b/yarn-project/archiver/src/store/contract_class_store.test.ts
+@@ -12,10 +12,10 @@ import '@aztec-labs/stdlib/testing/jest';
+ 
+ import { ContractClassStore } from './contract_class_store.js';
+ 
+-async function withCommitment(contractClass: ContractClassPublic): Promise<ContractClassPublicWithCommitment> {
++function withCommitment(contractClass: ContractClassPublic): ContractClassPublicWithCommitment {
+   return {
+     ...contractClass,
+-    publicBytecodeCommitment: await computePublicBytecodeCommitment(contractClass.packedBytecode),
++    publicBytecodeCommitment: computePublicBytecodeCommitment(contractClass.packedBytecode),
+   };
+ }
+ 
+@@ -32,7 +32,7 @@ describe('ContractClassStore', () => {
+ 
+     beforeEach(async () => {
+       contractClass = await makeContractClassPublic();
+-      await contractClassStore.addContractClasses([await withCommitment(contractClass)], BlockNumber(blockNum));
++      await contractClassStore.addContractClasses([withCommitment(contractClass)], BlockNumber(blockNum));
+     });
+ 
+     it('returns previously stored contract class', async () => {
+@@ -46,15 +46,15 @@ describe('ContractClassStore', () => {
+ 
+     it('throws if the same contract class is added again at a different block', async () => {
+       await expect(
+-        contractClassStore.addContractClasses([await withCommitment(contractClass)], BlockNumber(blockNum + 1)),
++        contractClassStore.addContractClasses([withCommitment(contractClass)], BlockNumber(blockNum + 1)),
+       ).rejects.toThrow(/already exists/);
+     });
+ 
+     it('treats re-adding the same contract class at the same block as a no-op (A-1350)', async () => {
+       // An L1 reorg can re-present an already-stored checkpoint, replaying this class at the same block.
+-      const originalCommitment = await computePublicBytecodeCommitment(contractClass.packedBytecode);
++      const originalCommitment = computePublicBytecodeCommitment(contractClass.packedBytecode);
+       await expect(
+-        contractClassStore.addContractClasses([await withCommitment(contractClass)], BlockNumber(blockNum)),
++        contractClassStore.addContractClasses([withCommitment(contractClass)], BlockNumber(blockNum)),
+       ).resolves.not.toThrow();
+       await expect(contractClassStore.getContractClass(contractClass.id)).resolves.toMatchObject(contractClass);
+       await expect(contractClassStore.getBytecodeCommitment(contractClass.id)).resolves.toEqual(originalCommitment);
+@@ -71,9 +71,9 @@ describe('ContractClassStore', () => {
+ 
+     it('reports success for batch adds and deletes', async () => {
+       const other = await makeContractClassPublic();
+-      await expect(
+-        contractClassStore.addContractClasses([await withCommitment(other)], BlockNumber(blockNum)),
+-      ).resolves.toBe(true);
++      await expect(contractClassStore.addContractClasses([withCommitment(other)], BlockNumber(blockNum))).resolves.toBe(
++        true,
++      );
+       await expect(
+         contractClassStore.deleteContractClasses([contractClass, other], BlockNumber(blockNum)),
+       ).resolves.toBe(true);
+@@ -90,13 +90,13 @@ describe('ContractClassStore', () => {
+     beforeEach(async () => {
+       const base = await makeContractClassPublic();
+       protocolClass = { ...base, id: ProtocolContractClassId.ContractClassRegistry };
+-      await contractClassStore.addContractClasses([await withCommitment(protocolClass)], BlockNumber(preloadBlock));
++      await contractClassStore.addContractClasses([withCommitment(protocolClass)], BlockNumber(preloadBlock));
+     });
+ 
+     it('treats re-publish of a preloaded protocol class as a no-op and keeps it queryable', async () => {
+-      const originalCommitment = await computePublicBytecodeCommitment(protocolClass.packedBytecode);
++      const originalCommitment = computePublicBytecodeCommitment(protocolClass.packedBytecode);
+       await expect(
+-        contractClassStore.addContractClasses([await withCommitment(protocolClass)], BlockNumber(50)),
++        contractClassStore.addContractClasses([withCommitment(protocolClass)], BlockNumber(50)),
+       ).resolves.not.toThrow();
+       await expect(contractClassStore.getContractClass(protocolClass.id)).resolves.toMatchObject(protocolClass);
+       // The block-0 preload must be left untouched: the re-publish must not clobber the stored bytecode commitment.
+@@ -110,9 +110,9 @@ describe('ContractClassStore', () => {
+ 
+     it('still throws when a non-protocol class is added twice', async () => {
+       const nonProtocolClass = await makeContractClassPublic(123);
+-      await contractClassStore.addContractClasses([await withCommitment(nonProtocolClass)], BlockNumber(10));
++      await contractClassStore.addContractClasses([withCommitment(nonProtocolClass)], BlockNumber(10));
+       await expect(
+-        contractClassStore.addContractClasses([await withCommitment(nonProtocolClass)], BlockNumber(11)),
++        contractClassStore.addContractClasses([withCommitment(nonProtocolClass)], BlockNumber(11)),
+       ).rejects.toThrow(/already exists/);
+     });
+   });
+diff --git a/yarn-project/noir-protocol-circuits-types/src/__snapshots__/noir_test_gen.test.ts.snap b/yarn-project/noir-protocol-circuits-types/src/__snapshots__/noir_test_gen.test.ts.snap
+index ea2f7e36ce2836ffa1e294236fa6f8713da08987..6e990911dec3a76aab2a4f8b908b98efc151066e 100644
+--- a/yarn-project/noir-protocol-circuits-types/src/__snapshots__/noir_test_gen.test.ts.snap
++++ b/yarn-project/noir-protocol-circuits-types/src/__snapshots__/noir_test_gen.test.ts.snap
+@@ -2,14 +2,14 @@
+ 
+ exports[`Data generation for noir tests Computes contract info for defaultContract 1`] = `
+ {
+-  "address": "AztecAddress { inner: 0x2b3f0ef4f511c63fd3657adc4d9ced7d9fdc9d98072b7d8b43cc0791fc6e390a }",
++  "address": "AztecAddress { inner: 0x1d2ab3b313cb1e9d04ee6da9b2fc6f033795cf2dd2a564dd49e37a7247a8d00e }",
+   "artifact_hash": "0x0000000000000000000000000000000000000000000000000000000000003039",
+   "contract_address_salt": "0x000000000000000000000000000000000000000000000000000000000000ddd5",
+-  "contract_class_id": "ContractClassId { inner: 0x2888d24c26f34b139f0f1d30278df8f9007d06da3b63cfe6eeb9a710d51f4f4a }",
++  "contract_class_id": "ContractClassId { inner: 0x0e00a0adeb5e32317e4be69adf247318e5bc7168cef04c2e12750af085e910dd }",
+   "deployer": "AztecAddress { inner: 0x0000000000000000000000000000000000000000000000000000000000000000 }",
+-  "partial_address": "PartialAddress { inner: 0x13bf689e2b04d5a75694270c1872e74b0c998c3f7f2f3a0a95648f9f41600808 }",
++  "partial_address": "PartialAddress { inner: 0x1a8ad1d7088f94ae3ca891678721f27f2fd780c21944a97391f47852d1e15e3f }",
+   "private_functions_root": "0x2653ec1bf2be3a13fa9b645cec2557f2b543286fc39168ec42b705835a301bb6",
+-  "public_bytecode_commitment": "0x256abef672381d551191d5bbecf2dec6ac9cc2a81189f886ac22e29e5c58c49c",
++  "public_bytecode_commitment": "0x00968f3c2d08f800a4369563c735c06ee67e4fc0fa790f5e14b4574777a2155d",
+   "public_keys": "PublicKeys { inner: 0x14fbaeaeddaa69be81d404c684e78e9f1a786d225faf8de2ce97c92f67d89a2600c044b05b6ca83b9c2dbae79cc1135155956a64e136819136e9947fe5e5866c1c1f0ca244c7cd46b682552bff8ae77dea40b966a71de076ec3b7678f2bdb1510e60ed663a4da5636e2e25a1f1f0c5b27c011c8eaed22bbe61e2a0fd875dd24b082c6d164b0ba073c9dd911100248c8ecd80b03f82f38531856a3c16dadcbef014a5d4bde495b8c3a9ba4aed0d4870526e46fdff22d341a2f689ac5a50d103560f124f07811eebfaaa6d31316a2cc5bf255fa118f720e8ff1f2fc0d4aa46d496 }",
+   "salted_initialization_hash": "SaltedInitializationHash { inner: 0x20b8accdca7010cfebfcc932f55e3acf5136dfe57ba51d386dac8e9d110d9567 }",
+ }
+@@ -17,14 +17,14 @@ exports[`Data generation for noir tests Computes contract info for defaultContra
+ 
+ exports[`Data generation for noir tests Computes contract info for parentContract 1`] = `
+ {
+-  "address": "AztecAddress { inner: 0x02cf3f963c4dd25c241309655b4c319c0589a59f4f440e38d1481ae254c297a5 }",
++  "address": "AztecAddress { inner: 0x2b8f69962bfa298bd44c6dee2dc3abd3943ee7c7585822fd64ee8950abc8b60c }",
+   "artifact_hash": "0x00000000000000000000000000000000000000000000000000000000000004bc",
+   "contract_address_salt": "0x0000000000000000000000000000000000000000000000000000000000001618",
+-  "contract_class_id": "ContractClassId { inner: 0x2998b9cf4a582f068a01b43c141dbcc5fd8f5cd17a797484b5a5db2386cf7574 }",
++  "contract_class_id": "ContractClassId { inner: 0x053e6f110fa62b3d624435dcffd19e22ad8c79bb89d700150397091b3b1ae68b }",
+   "deployer": "AztecAddress { inner: 0x0000000000000000000000000000000000000000000000000000000000000000 }",
+-  "partial_address": "PartialAddress { inner: 0x09dba9fffbfd68d6828334a178433b7bfae9d07c3c6f424ee4afa0304655c5d3 }",
++  "partial_address": "PartialAddress { inner: 0x27dffc98b4a06dfe5f67c11c3cd5e40920d24036baf12406eb72acdcd92d3453 }",
+   "private_functions_root": "0x03cca4d59a01776df283eb2c8915cb144ad3f40a0b0ba06e9c24c532c59e3c43",
+-  "public_bytecode_commitment": "0x1cfb8e870870be1d102249b47923b63c2d54f33ca81e3028d74a06d8dd5944ca",
++  "public_bytecode_commitment": "0x00acaad9d453cf27c3385b5a918c6d4d52d33fe84801f89aacfd4f9c30db4827",
+   "public_keys": "PublicKeys { inner: 0x14fbaeaeddaa69be81d404c684e78e9f1a786d225faf8de2ce97c92f67d89a2600c044b05b6ca83b9c2dbae79cc1135155956a64e136819136e9947fe5e5866c1c1f0ca244c7cd46b682552bff8ae77dea40b966a71de076ec3b7678f2bdb1510e60ed663a4da5636e2e25a1f1f0c5b27c011c8eaed22bbe61e2a0fd875dd24b082c6d164b0ba073c9dd911100248c8ecd80b03f82f38531856a3c16dadcbef014a5d4bde495b8c3a9ba4aed0d4870526e46fdff22d341a2f689ac5a50d103560f124f07811eebfaaa6d31316a2cc5bf255fa118f720e8ff1f2fc0d4aa46d496 }",
+   "salted_initialization_hash": "SaltedInitializationHash { inner: 0x1384ae0b0212cbeb6cd53d6c8d9dfc6334318553dd6f33fdaa97b5dae4ab9dbb }",
+ }
+@@ -32,14 +32,14 @@ exports[`Data generation for noir tests Computes contract info for parentContrac
+ 
+ exports[`Data generation for noir tests Computes contract info for updatedContract 1`] = `
+ {
+-  "address": "AztecAddress { inner: 0x2166216039b46642ec9cabc114322efa15d68e0e046b0cc54d6ef0db18e32f6f }",
++  "address": "AztecAddress { inner: 0x17fc046794f652c6fbe4a5204cf0db0472e12a11b4a150d8e5804d120f8348bf }",
+   "artifact_hash": "0x0000000000000000000000000000000000000000000000000000000000054501",
+   "contract_address_salt": "0x0000000000000000000000000000000000000000000000000000000000000315",
+-  "contract_class_id": "ContractClassId { inner: 0x07a63b1343bb8515d1115202c71cdc95f9bcda9c2237bdfc25435b89ffa06b46 }",
++  "contract_class_id": "ContractClassId { inner: 0x241f002bda4fe95e88b92921984f992cba9ea4136f1ed7f7a654ad913f8f1147 }",
+   "deployer": "AztecAddress { inner: 0x0000000000000000000000000000000000000000000000000000000000000000 }",
+-  "partial_address": "PartialAddress { inner: 0x12b89345d5d63f8bf9f73f5890d5caa0c5f023c61d313b1abeea40e300a83755 }",
++  "partial_address": "PartialAddress { inner: 0x18220931a30472a9abb36614922261f4dfbc3d8e8693a890d24c4e10c482dd27 }",
+   "private_functions_root": "0x2b26caef823c6be4c41ef1980dace9b61825f8e6a16792c765a2cd8cb2121e75",
+-  "public_bytecode_commitment": "0x225d884cfeaddc5292dadbf921e7699632336876c65a33459d3b2ad9b5ec0da3",
++  "public_bytecode_commitment": "0x00b793f2ddbbb0c9b8b49c0205ead9cf54147d64eebb5c0c7f36a3b39fd965cf",
+   "public_keys": "PublicKeys { inner: 0x14fbaeaeddaa69be81d404c684e78e9f1a786d225faf8de2ce97c92f67d89a2600c044b05b6ca83b9c2dbae79cc1135155956a64e136819136e9947fe5e5866c1c1f0ca244c7cd46b682552bff8ae77dea40b966a71de076ec3b7678f2bdb1510e60ed663a4da5636e2e25a1f1f0c5b27c011c8eaed22bbe61e2a0fd875dd24b082c6d164b0ba073c9dd911100248c8ecd80b03f82f38531856a3c16dadcbef014a5d4bde495b8c3a9ba4aed0d4870526e46fdff22d341a2f689ac5a50d103560f124f07811eebfaaa6d31316a2cc5bf255fa118f720e8ff1f2fc0d4aa46d496 }",
+   "salted_initialization_hash": "SaltedInitializationHash { inner: 0x1f121db378dbceaf871eed1b9f0b20efcdca988e76f8abeaa11b2cdc80474189 }",
+ }
+diff --git a/yarn-project/p2p/src/msg_validators/tx_validator/data_validator.test.ts b/yarn-project/p2p/src/msg_validators/tx_validator/data_validator.test.ts
+index 23f9c805ef142ddf5dab7f77dfc10b745f662882..61726c17bfc0e2f211be65d5adf5cc5de08b23fb 100644
+--- a/yarn-project/p2p/src/msg_validators/tx_validator/data_validator.test.ts
++++ b/yarn-project/p2p/src/msg_validators/tx_validator/data_validator.test.ts
+@@ -1,4 +1,5 @@
+ import {
++  CONTRACT_CLASS_LOG_HEADER_LENGTH,
+   CONTRACT_CLASS_LOG_SIZE_IN_FIELDS,
+   CONTRACT_CLASS_PUBLISHED_MAGIC_VALUE,
+   MAX_CONTRACT_CLASS_LOGS_PER_TX,
+@@ -10,7 +11,8 @@ import { Fr } from '@aztec-labs/foundation/curves/bn254';
+ import { ProtocolContractAddress } from '@aztec-labs/protocol-contracts';
+ import { bufferAsFields } from '@aztec-labs/stdlib/abi';
+ import { AztecAddress } from '@aztec-labs/stdlib/aztec-address';
+-import { computeContractClassId, computePublicBytecodeCommitment } from '@aztec-labs/stdlib/contract';
++import { computeContractClassId } from '@aztec-labs/stdlib/contract';
++import { computeContractClassLogPayloadDigest } from '@aztec-labs/stdlib/hash';
+ import { LogHash, ScopedLogHash } from '@aztec-labs/stdlib/kernel';
+ import { ContractClassLog, ContractClassLogFields, PrivateLog } from '@aztec-labs/stdlib/logs';
+ import { mockTx } from '@aztec-labs/stdlib/testing';
+@@ -21,9 +23,9 @@ import {
+   TX_ERROR_CONTRACT_CLASS_LOGS,
+   TX_ERROR_CONTRACT_CLASS_LOG_COUNT,
+   TX_ERROR_CONTRACT_CLASS_LOG_LENGTH,
++  TX_ERROR_CONTRACT_CLASS_LOG_PADDING,
+   TX_ERROR_INCORRECT_CALLDATA,
+   TX_ERROR_INCORRECT_CONTRACT_CLASS_ID,
+-  TX_ERROR_MALFORMED_CONTRACT_CLASS_LOG,
+   TX_ERROR_PRIVATE_LOG_PADDING,
+   type Tx,
+ } from '@aztec-labs/stdlib/tx';
+@@ -42,24 +44,27 @@ const mockTxs = (numTxs: number) =>
+   );
+ 
+ // Added separately to avoid slowing down test with large CC logs when not required.
+-const mockTxsWithCCLog = (numTxs: number) =>
++// Without a given length, each log's is random, from the header's up to one below the log size, so that a test can make
++// the length cover an extra field.
++const mockTxsWithCCLog = (numTxs: number, emittedLength?: number) =>
+   timesParallel(numTxs, async i => {
+     const tx = await mockTx(i, {
+       numberOfNonRevertiblePublicCallRequests: 2,
+       numberOfRevertiblePublicCallRequests: 2,
+       hasPublicTeardownCallRequest: true,
+     });
+-    // The length is at least 1 and at most CONTRACT_CLASS_LOG_SIZE_IN_FIELDS - 1.
+-    // -1 so that we can tweak the fields to have an extra field.
+     const emittedLengths = times(
+       MAX_CONTRACT_CLASS_LOGS_PER_TX,
+-      () => 1 + randomInt(CONTRACT_CLASS_LOG_SIZE_IN_FIELDS - 2),
++      () =>
++        emittedLength ??
++        CONTRACT_CLASS_LOG_HEADER_LENGTH +
++          randomInt(CONTRACT_CLASS_LOG_SIZE_IN_FIELDS - CONTRACT_CLASS_LOG_HEADER_LENGTH),
+     );
+     const logs = times(MAX_CONTRACT_CLASS_LOGS_PER_TX, i => ContractClassLogFields.random(emittedLengths[i]));
+     const logHashes = await Promise.all(
+       logs.map(async (log, i) =>
+         LogHash.from({
+-          value: await log.hash(),
++          value: await log.hash(emittedLengths[i]),
+           length: emittedLengths[i],
+         }).scope(await AztecAddress.random()),
+       ),
+@@ -339,51 +344,85 @@ describe('TxDataValidator', () => {
+   //   await expectInvalid(badTxs[1], 'Incorrectly sorted contract class logs');
+   // });
+ 
+-  it('rejects txs with mismatched contract class logs', async () => {
+-    const goodTxs = await mockTxsWithCCLog(3);
+-    const badTxs = await mockTxsWithCCLog(2);
++  describe('contract class log fields', () => {
++    /** The fields of the tx's only contract class log and the kernel's log hash for it. */
++    const getLog = (tx: Tx) => ({
++      fields: tx.contractClassLogFields[0].fields,
++      logHash: tx.data.forPublic!.nonRevertibleAccumulatedData.contractClassLogsHashes[0].logHash,
++    });
+ 
+-    const badLogHash = badTxs[0].data.forPublic!.nonRevertibleAccumulatedData.contractClassLogsHashes[0];
+-    badLogHash.logHash.value = badLogHash.value.add(Fr.ONE);
+-    badTxs[0].data.forPublic!.nonRevertibleAccumulatedData.contractClassLogsHashes[0] = badLogHash;
+-    badTxs[1].contractClassLogFields[0].fields[0] = badTxs[1].contractClassLogFields[0].fields[0].add(Fr.ONE);
++    it('accepts logs whose fields match the kernel log hashes and lengths', async () => {
++      await expectValid(await mockTxsWithCCLog(3));
++      await expectValid(await mockTxsWithCCLog(1, CONTRACT_CLASS_LOG_HEADER_LENGTH));
++      await expectValid(await mockTxsWithCCLog(1, CONTRACT_CLASS_LOG_SIZE_IN_FIELDS));
++    });
+ 
+-    await expectValid(goodTxs);
++    it('rejects a changed payload field', async () => {
++      const [tx] = await mockTxsWithCCLog(1, 100);
++      const { fields, logHash } = getLog(tx);
++      fields[logHash.length - 1] = fields[logHash.length - 1].add(Fr.ONE);
++      await expectInvalid(tx, TX_ERROR_CONTRACT_CLASS_LOGS);
++    });
+ 
+-    await expectInvalid(badTxs[0], TX_ERROR_CONTRACT_CLASS_LOGS);
+-    await expectInvalid(badTxs[1], TX_ERROR_CONTRACT_CLASS_LOGS);
+-  });
++    it('rejects a changed header field', async () => {
++      const [tx] = await mockTxsWithCCLog(1, 100);
++      const { fields } = getLog(tx);
++      fields[CONTRACT_CLASS_LOG_HEADER_LENGTH - 1] = fields[CONTRACT_CLASS_LOG_HEADER_LENGTH - 1].add(Fr.ONE);
++      await expectInvalid(tx, TX_ERROR_CONTRACT_CLASS_LOGS);
++    });
+ 
+-  it('rejects txs with mismatched contract class logs length', async () => {
+-    const goodTxs = await mockTxsWithCCLog(1);
+-    const badTxs = await mockTxsWithCCLog(2);
++    it('rejects a changed kernel hash', async () => {
++      const [tx] = await mockTxsWithCCLog(1, 100);
++      const { logHash } = getLog(tx);
++      logHash.value = logHash.value.add(Fr.ONE);
++      await expectInvalid(tx, TX_ERROR_CONTRACT_CLASS_LOGS);
++    });
+ 
+-    // Cover a trailing zero field. The hash is unchanged, since it covers the full padded log.
+-    badTxs[1].data.forPublic!.nonRevertibleAccumulatedData.contractClassLogsHashes[0].logHash.length += 1;
++    it('rejects a length that covers a trailing zero field', async () => {
++      const [tx] = await mockTxsWithCCLog(1, 100);
++      getLog(tx).logHash.length += 1;
++      await expectInvalid(tx, TX_ERROR_CONTRACT_CLASS_LOGS);
++    });
+ 
+-    // Add an extra non-zero field.
+-    const log = badTxs[0].contractClassLogFields[0];
+-    const logHash = badTxs[0].data.forPublic!.nonRevertibleAccumulatedData.contractClassLogsHashes[0].logHash;
+-    log.fields[logHash.length] = Fr.ONE;
+-    // Update the corresponding hash because changing the raw log results in an incorrect hash, which throws first.
+-    logHash.value = await log.hash();
++    it('rejects a length that leaves out a non-zero field', async () => {
++      const [tx] = await mockTxsWithCCLog(1, 100);
++      getLog(tx).logHash.length -= 1;
++      await expectInvalid(tx, TX_ERROR_CONTRACT_CLASS_LOG_PADDING);
++    });
+ 
+-    await expectValid(goodTxs);
++    it('rejects non-zero fields after the length', async () => {
++      const [tx] = await mockTxsWithCCLog(1, 100);
++      const { fields, logHash } = getLog(tx);
++      fields[CONTRACT_CLASS_LOG_SIZE_IN_FIELDS - 1] = Fr.ONE;
++      // The hash covers only the first `length` fields, so it still matches.
++      expect(logHash.value).toEqual(await tx.contractClassLogFields[0].hash(logHash.length));
++      await expectInvalid(tx, TX_ERROR_CONTRACT_CLASS_LOG_PADDING);
++    });
+ 
+-    await expectInvalid(badTxs[0], TX_ERROR_CONTRACT_CLASS_LOG_LENGTH);
+-    await expectInvalid(badTxs[1], TX_ERROR_CONTRACT_CLASS_LOG_LENGTH);
+-  });
++    it('rejects a length shorter than the header', async () => {
++      const [tx] = await mockTxsWithCCLog(1, CONTRACT_CLASS_LOG_HEADER_LENGTH - 1);
++      await expectInvalid(tx, TX_ERROR_CONTRACT_CLASS_LOG_LENGTH);
++    });
+ 
+-  it('rejects txs with a zero-length contract class log', async () => {
+-    const [tx] = await mockTxs(1);
+-    const log = ContractClassLogFields.empty();
+-    tx.contractClassLogFields.push(log);
+-    tx.data.forPublic!.nonRevertibleAccumulatedData.contractClassLogsHashes[0] = LogHash.from({
+-      value: await log.hash(),
+-      length: 0,
+-    }).scope(await AztecAddress.random());
+-
+-    await expectInvalid(tx, TX_ERROR_CONTRACT_CLASS_LOG_LENGTH);
++    it('rejects a length longer than the log', async () => {
++      const [tx] = await mockTxsWithCCLog(1, CONTRACT_CLASS_LOG_SIZE_IN_FIELDS);
++      const { logHash } = getLog(tx);
++      logHash.length += 1;
++      logHash.value = await tx.contractClassLogFields[0].hash(logHash.length);
++      await expectInvalid(tx, TX_ERROR_CONTRACT_CLASS_LOG_LENGTH);
++    });
++
++    it('rejects a zero-length log', async () => {
++      const [tx] = await mockTxs(1);
++      const log = ContractClassLogFields.empty();
++      tx.contractClassLogFields.push(log);
++      tx.data.forPublic!.nonRevertibleAccumulatedData.contractClassLogsHashes[0] = LogHash.from({
++        value: await log.hash(0),
++        length: 0,
++      }).scope(await AztecAddress.random());
++
++      await expectInvalid(tx, TX_ERROR_CONTRACT_CLASS_LOG_LENGTH);
++    });
+   });
+ 
+   describe('private log padding', () => {
+@@ -433,148 +472,81 @@ describe('TxDataValidator', () => {
+   describe('contract class id validation', () => {
+     /**
+      * Builds a ContractClassLog encoding a ContractClassPublishedEvent.
+-     * Layout: [magic, contractClassId, version, artifactHash, privateFunctionsRoot, ...bytecodeAsFields]
++     * Layout: [magic, contractClassId, version, artifactHash, privateFunctionsRoot, ...payload]
++     * @param opts.payload - The published payload. Defaults to the canonical packing of a small bytecode.
++     * @param opts.contractClassId - The class id in the header. Defaults to the one derived from the payload's digest.
+      */
+-    async function buildContractClassLog(opts?: { contractClassId?: Fr }): Promise<{
+-      log: ContractClassLog;
+-      emittedLength: number;
+-    }> {
++    async function buildContractClassLog(opts?: { payload?: Fr[]; contractClassId?: Fr }): Promise<ContractClassLog> {
+       const artifactHash = Fr.random();
+       const privateFunctionsRoot = Fr.random();
+-      const packedBytecode = Buffer.from('aabbccdd', 'hex');
+-
+-      const bytecodeCommitment = await computePublicBytecodeCommitment(packedBytecode);
+-      const correctClassId = await computeContractClassId({
+-        artifactHash,
+-        privateFunctionsRoot,
+-        publicBytecodeCommitment: bytecodeCommitment,
+-      });
+-      const contractClassId = opts?.contractClassId ?? correctClassId;
++      const payload = opts?.payload ?? bufferAsFields(Buffer.from('aabbccdd', 'hex'));
+ 
+-      const bytecodeFields = bufferAsFields(packedBytecode, CONTRACT_CLASS_LOG_SIZE_IN_FIELDS);
+-      let lastNonZero = bytecodeFields.length - 1;
+-      while (lastNonZero >= 0 && bytecodeFields[lastNonZero].isZero()) {
+-        lastNonZero--;
+-      }
+-      const bytecodeEmittedFields = bytecodeFields.slice(0, lastNonZero + 1);
++      const contractClassId =
++        opts?.contractClassId ??
++        (await computeContractClassId({
++          artifactHash,
++          privateFunctionsRoot,
++          publicBytecodeCommitment: computeContractClassLogPayloadDigest(payload),
++        }));
+ 
+-      const headerFields = [
++      const emittedFields = [
+         new Fr(CONTRACT_CLASS_PUBLISHED_MAGIC_VALUE),
+         contractClassId,
+         new Fr(1), // version
+         artifactHash,
+         privateFunctionsRoot,
++        ...payload,
+       ];
+-
+-      const emittedFields = [...headerFields, ...bytecodeEmittedFields];
+-      const emittedLength = emittedFields.length;
+-
+-      const allFields = [
+-        ...emittedFields,
+-        ...Array(CONTRACT_CLASS_LOG_SIZE_IN_FIELDS - emittedFields.length).fill(Fr.ZERO),
+-      ];
+-
+-      const fields = new ContractClassLogFields(allFields);
+-      const log = new ContractClassLog(ProtocolContractAddress.ContractClassRegistry, fields, emittedLength);
+-      return { log, emittedLength };
+-    }
+-
+-    async function injectContractClassLog(tx: Tx, log: ContractClassLog, emittedLength: number) {
+-      tx.contractClassLogFields.push(log.fields);
+-      const logHashes = tx.data.forPublic!.nonRevertibleAccumulatedData.contractClassLogsHashes;
+-      const emptyIdx = logHashes.findIndex(h => h.isEmpty());
+-      if (emptyIdx >= 0) {
+-        logHashes[emptyIdx] = LogHash.from({
+-          value: await log.fields.hash(),
+-          length: emittedLength,
+-        }).scope(log.contractAddress);
+-      }
++      return new ContractClassLog(
++        ProtocolContractAddress.ContractClassRegistry,
++        ContractClassLogFields.fromEmittedFields(emittedFields),
++        emittedFields.length,
++      );
+     }
+ 
+-    it('allows transactions with correct contract class ids', async () => {
+-      const tx = await mockTx(2, {
++    async function makeTxWithContractClassLog(seed: number, log: ContractClassLog) {
++      const tx = await mockTx(seed, {
+         numberOfNonRevertiblePublicCallRequests: 1,
+         numberOfRevertiblePublicCallRequests: 0,
+       });
+-      const { log, emittedLength } = await buildContractClassLog();
+-      await injectContractClassLog(tx, log, emittedLength);
++      tx.contractClassLogFields.push(log.fields);
++      tx.data.forPublic!.nonRevertibleAccumulatedData.contractClassLogsHashes[0] = LogHash.from({
++        value: await log.hash(),
++        length: log.emittedLength,
++      }).scope(log.contractAddress);
+       await tx.recomputeHash();
++      return tx;
++    }
++
++    it('allows transactions with correct contract class ids', async () => {
++      const tx = await makeTxWithContractClassLog(2, await buildContractClassLog());
++      await expect(validator.validateTx(tx)).resolves.toEqual({ result: 'valid' });
++    });
++
++    it('allows a payload whose last packed field is zero', async () => {
++      const payload = bufferAsFields(Buffer.concat([Buffer.from('aabbccdd', 'hex'), Buffer.alloc(31)]));
++      expect(payload.at(-1)).toEqual(Fr.ZERO);
++      const tx = await makeTxWithContractClassLog(3, await buildContractClassLog({ payload }));
+       await expect(validator.validateTx(tx)).resolves.toEqual({ result: 'valid' });
+     });
+ 
+     it('rejects transactions with incorrect contract class ids', async () => {
+-      const tx = await mockTx(3, {
+-        numberOfNonRevertiblePublicCallRequests: 1,
+-        numberOfRevertiblePublicCallRequests: 0,
+-      });
+-      const { log, emittedLength } = await buildContractClassLog({ contractClassId: Fr.random() });
+-      await injectContractClassLog(tx, log, emittedLength);
+-      await tx.recomputeHash();
++      const tx = await makeTxWithContractClassLog(4, await buildContractClassLog({ contractClassId: Fr.random() }));
+       await expect(validator.validateTx(tx)).resolves.toEqual({
+         result: 'invalid',
+         reason: [TX_ERROR_INCORRECT_CONTRACT_CLASS_ID],
+       });
+     });
+ 
+-    it('rejects transactions with malformed contract class logs', async () => {
+-      const tx = await mockTx(4, {
+-        numberOfNonRevertiblePublicCallRequests: 1,
+-        numberOfRevertiblePublicCallRequests: 0,
+-      });
+-      const headerFields = [
+-        new Fr(CONTRACT_CLASS_PUBLISHED_MAGIC_VALUE),
+-        Fr.random(),
+-        new Fr(1),
+-        Fr.random(),
+-        Fr.random(),
+-        new Fr(999999), // bogus bytecode length
+-      ];
+-      const allFields = [
+-        ...headerFields,
+-        ...Array(CONTRACT_CLASS_LOG_SIZE_IN_FIELDS - headerFields.length).fill(Fr.ZERO),
+-      ];
+-      const fields = new ContractClassLogFields(allFields);
+-      const log = new ContractClassLog(ProtocolContractAddress.ContractClassRegistry, fields, headerFields.length);
+-      await injectContractClassLog(tx, log, headerFields.length);
+-      await tx.recomputeHash();
+-      const result = await validator.validateTx(tx);
+-      expect(result.result).toBe('invalid');
+-      expect(result.result === 'invalid' && result.reason[0]).toMatch(
+-        new RegExp(`${TX_ERROR_INCORRECT_CONTRACT_CLASS_ID}|${TX_ERROR_MALFORMED_CONTRACT_CLASS_LOG}`),
+-      );
+-    });
+-
+-    it('rejects an over-large declared bytecode length without allocating it', async () => {
+-      const tx = await mockTx(5, {
+-        numberOfNonRevertiblePublicCallRequests: 1,
+-        numberOfRevertiblePublicCallRequests: 0,
+-      });
+-      // A small log that declares a 16 MiB packed-bytecode length. The fixed-size class log can only
+-      // carry ~93 KiB, so decoding it must reject rather than Buffer.alloc the attacker-declared size.
++    it('allows a payload that declares more bytes than it publishes, without allocating them', async () => {
++      // The class id commits to the payload as published, whatever bytecode it decodes to.
+       const overLargeByteLength = 16 * 1024 * 1024;
+-      const headerFields = [
+-        new Fr(CONTRACT_CLASS_PUBLISHED_MAGIC_VALUE),
+-        Fr.random(),
+-        new Fr(1),
+-        Fr.random(),
+-        Fr.random(),
+-        new Fr(overLargeByteLength),
+-      ];
+-      const allFields = [
+-        ...headerFields,
+-        ...Array(CONTRACT_CLASS_LOG_SIZE_IN_FIELDS - headerFields.length).fill(Fr.ZERO),
+-      ];
+-      const fields = new ContractClassLogFields(allFields);
+-      const log = new ContractClassLog(ProtocolContractAddress.ContractClassRegistry, fields, headerFields.length);
+-      await injectContractClassLog(tx, log, headerFields.length);
+-      await tx.recomputeHash();
++      const payload = [new Fr(overLargeByteLength), Fr.random()];
++      const tx = await makeTxWithContractClassLog(5, await buildContractClassLog({ payload }));
+ 
+       const allocSpy = jest.spyOn(Buffer, 'alloc');
+       try {
+-        const result = await validator.validateTx(tx);
+-        expect(result.result).toBe('invalid');
+-        expect(result.result === 'invalid' && result.reason[0]).toBe(TX_ERROR_MALFORMED_CONTRACT_CLASS_LOG);
+-        // The declared length was never allocated.
++        await expect(validator.validateTx(tx)).resolves.toEqual({ result: 'valid' });
+         expect(allocSpy.mock.calls.some(([size]) => Number(size) >= overLargeByteLength)).toBe(false);
+       } finally {
+         allocSpy.mockRestore();
+diff --git a/yarn-project/p2p/src/msg_validators/tx_validator/data_validator.ts b/yarn-project/p2p/src/msg_validators/tx_validator/data_validator.ts
+index 718499b2d52849d8077bed338c87fec35a43e324..6feb3e95d97d1e7f3b4625c393c56ad3c34e30b3 100644
+--- a/yarn-project/p2p/src/msg_validators/tx_validator/data_validator.ts
++++ b/yarn-project/p2p/src/msg_validators/tx_validator/data_validator.ts
+@@ -1,4 +1,8 @@
+-import { MAX_FR_CALLDATA_TO_ALL_ENQUEUED_CALLS } from '@aztec-labs/constants';
++import {
++  CONTRACT_CLASS_LOG_HEADER_LENGTH,
++  CONTRACT_CLASS_LOG_SIZE_IN_FIELDS,
++  MAX_FR_CALLDATA_TO_ALL_ENQUEUED_CALLS,
++} from '@aztec-labs/constants';
+ import { type Logger, type LoggerBindings, createLogger } from '@aztec-labs/foundation/log';
+ import { ContractClassPublishedEvent } from '@aztec-labs/protocol-contracts/class-registry';
+ import { computeContractClassId } from '@aztec-labs/stdlib/contract';
+@@ -9,11 +13,11 @@ import {
+   TX_ERROR_CONTRACT_CLASS_LOGS,
+   TX_ERROR_CONTRACT_CLASS_LOG_COUNT,
+   TX_ERROR_CONTRACT_CLASS_LOG_LENGTH,
++  TX_ERROR_CONTRACT_CLASS_LOG_PADDING,
+   TX_ERROR_CONTRACT_CLASS_LOG_SORTING,
+   TX_ERROR_INCORRECT_CALLDATA,
+   TX_ERROR_INCORRECT_CONTRACT_CLASS_ID,
+   TX_ERROR_INCORRECT_HASH,
+-  TX_ERROR_MALFORMED_CONTRACT_CLASS_LOG,
+   TX_ERROR_PRIVATE_LOG_PADDING,
+   Tx,
+   type TxValidationResult,
+@@ -123,61 +127,58 @@ export class DataTxValidator implements TxValidator<Tx> {
+   }
+ 
+   async #hasCorrectContractClassLogs(tx: Tx): Promise<string | undefined> {
++    const txHash = tx.getTxHash().toString();
+     const contractClassLogsHashes = tx.data.getNonEmptyContractClassLogsHashes();
+     if (contractClassLogsHashes.length !== tx.contractClassLogFields.length) {
+       this.#log.verbose(
+-        `Rejecting tx ${tx.getTxHash().toString()} because of mismatched number of contract class logs. Expected ${
++        `Rejecting tx ${txHash} because of mismatched number of contract class logs. Expected ${
+           contractClassLogsHashes.length
+         }. Got ${tx.contractClassLogFields.length}.`,
+       );
+       return TX_ERROR_CONTRACT_CLASS_LOG_COUNT;
+     }
+ 
+-    const expectedHashes = await Promise.all(tx.contractClassLogFields.map(l => l.hash()));
+-    for (const [i, logHash] of contractClassLogsHashes.entries()) {
+-      const hash = expectedHashes[i];
+-      if (!logHash.value.equals(hash)) {
+-        if (expectedHashes.some(h => logHash.value.equals(h))) {
+-          const matchingLogIndex = expectedHashes.findIndex(l => logHash.value.equals(l));
+-          this.#log.verbose(
+-            `Rejecting tx ${tx
+-              .getTxHash()
+-              .toString()} because of mismatched contract class logs indices. Expected ${i} from the kernel's log hashes. Got ${matchingLogIndex} in the tx.`,
+-          );
+-          return TX_ERROR_CONTRACT_CLASS_LOG_SORTING;
+-        } else {
+-          this.#log.verbose(
+-            `Rejecting tx ${tx.getTxHash().toString()} because of mismatched contract class logs. Expected hash ${
+-              logHash.value
+-            } from the kernels. Got ${hash} in the tx.`,
+-          );
+-          return TX_ERROR_CONTRACT_CLASS_LOGS;
+-        }
+-      }
+-
+-      // The private kernel tail requires every contract class log within the claimed count to have a non-zero length,
+-      // and the tx base treats a zero-length log as absent, so a tx carrying one can never be proven.
+-      if (logHash.logHash.length === 0) {
+-        const txHash = tx.getTxHash().toString();
+-        this.#log.verbose(`Rejecting tx ${txHash} because of a zero-length contract class log at index ${i}.`, {
++    // Only the first `length` fields of a log are published, and its hash covers exactly those. A length outside the
++    // bounds the epoch proof accepts makes the tx unprovable; non-zero fields past it would be neither hashed nor
++    // published.
++    for (const [i, { logHash }] of contractClassLogsHashes.entries()) {
++      if (logHash.length < CONTRACT_CLASS_LOG_HEADER_LENGTH || logHash.length > CONTRACT_CLASS_LOG_SIZE_IN_FIELDS) {
++        this.#log.verbose(`Rejecting tx ${txHash} because of an out of bounds contract class log length.`, {
+           txHash,
+           logIndex: i,
++          length: logHash.length,
+         });
+         return TX_ERROR_CONTRACT_CLASS_LOG_LENGTH;
+       }
++      if (!tx.contractClassLogFields[i].hasZeroPadding(logHash.length)) {
++        this.#log.verbose(`Rejecting tx ${txHash} because of non-zero contract class log fields beyond its length.`, {
++          txHash,
++          logIndex: i,
++          length: logHash.length,
++        });
++        return TX_ERROR_CONTRACT_CLASS_LOG_PADDING;
++      }
++    }
+ 
+-      // The tx base requires exactly the trimmed length; any other length makes the tx unprovable.
+-      const expectedLength = 1 + tx.contractClassLogFields[i].fields.findLastIndex(f => !f.isZero());
+-      if (logHash.logHash.length !== expectedLength) {
++    const expectedHashes = await Promise.all(
++      tx.contractClassLogFields.map((fields, i) => fields.hash(contractClassLogsHashes[i].logHash.length)),
++    );
++    for (const [i, { logHash }] of contractClassLogsHashes.entries()) {
++      const hash = expectedHashes[i];
++      if (logHash.value.equals(hash)) {
++        continue;
++      }
++      const matchingLogIndex = expectedHashes.findIndex(h => logHash.value.equals(h));
++      if (matchingLogIndex !== -1) {
+         this.#log.verbose(
+-          `Rejecting tx ${tx
+-            .getTxHash()
+-            .toString()} because of incorrect contract class log length. Expected ${expectedLength}. Got ${
+-            logHash.logHash.length
+-          }.`,
++          `Rejecting tx ${txHash} because of mismatched contract class logs indices. Expected ${i} from the kernel's log hashes. Got ${matchingLogIndex} in the tx.`,
+         );
+-        return TX_ERROR_CONTRACT_CLASS_LOG_LENGTH;
++        return TX_ERROR_CONTRACT_CLASS_LOG_SORTING;
+       }
++      this.#log.verbose(
++        `Rejecting tx ${txHash} because of mismatched contract class logs. Expected hash ${logHash.value} from the kernels. Got ${hash} in the tx.`,
++      );
++      return TX_ERROR_CONTRACT_CLASS_LOGS;
+     }
+ 
+     return undefined;
+@@ -202,36 +203,14 @@ export class DataTxValidator implements TxValidator<Tx> {
+   }
+ 
+   async #hasCorrectContractClassIds(tx: Tx): Promise<string | undefined> {
+-    const contractClassLogs = tx.getContractClassLogs();
+-    for (const log of contractClassLogs) {
+-      if (!ContractClassPublishedEvent.isContractClassPublishedEvent(log)) {
+-        continue;
+-      }
+-
+-      let event;
+-      try {
+-        event = ContractClassPublishedEvent.fromLog(log);
+-      } catch (e) {
+-        this.#log.warn(`Rejecting tx ${tx.getTxHash()}: failed to parse contract class event: ${e}`);
+-        return TX_ERROR_MALFORMED_CONTRACT_CLASS_LOG;
+-      }
+-
+-      try {
+-        const { publicBytecodeCommitment } = await event.toContractClassPublicWithBytecodeCommitment();
+-        const computedClassId = await computeContractClassId({
+-          artifactHash: event.artifactHash,
+-          privateFunctionsRoot: event.privateFunctionsRoot,
+-          publicBytecodeCommitment,
+-        });
+-        if (!computedClassId.equals(event.contractClassId)) {
+-          this.#log.warn(
+-            `Rejecting tx ${tx.getTxHash()}: contract class id mismatch. Claimed ${event.contractClassId}, computed ${computedClassId}`,
+-          );
+-          return TX_ERROR_INCORRECT_CONTRACT_CLASS_ID;
+-        }
+-      } catch (e) {
+-        this.#log.warn(`Rejecting tx ${tx.getTxHash()}: failed to compute contract class id: ${e}`);
+-        return TX_ERROR_MALFORMED_CONTRACT_CLASS_LOG;
++    const events = ContractClassPublishedEvent.extractContractClassEvents(tx.getContractClassLogs());
++    for (const event of events) {
++      const computedClassId = await computeContractClassId(event.toContractClassPublicWithBytecodeCommitment());
++      if (!computedClassId.equals(event.contractClassId)) {
++        this.#log.warn(
++          `Rejecting tx ${tx.getTxHash()}: contract class id mismatch. Claimed ${event.contractClassId}, computed ${computedClassId}`,
++        );
++        return TX_ERROR_INCORRECT_CONTRACT_CLASS_ID;
+       }
+     }
+     return undefined;
+diff --git a/yarn-project/p2p/src/msg_validators/tx_validator/tx_validator_bench.test.ts b/yarn-project/p2p/src/msg_validators/tx_validator/tx_validator_bench.test.ts
+index 8d1aeb5507dba7c016354f1a28db8e52b33ecd39..c3a99c87e7b8d3eb9574db715e5870de293a0cf4 100644
+--- a/yarn-project/p2p/src/msg_validators/tx_validator/tx_validator_bench.test.ts
++++ b/yarn-project/p2p/src/msg_validators/tx_validator/tx_validator_bench.test.ts
+@@ -77,7 +77,7 @@ describe('TxValidator: Benchmarks', () => {
+   let blockHeaderValidator: BlockHeaderTxValidator<Tx>;
+   let worldStateService: NativeWorldStateService;
+ 
+-  // Deterministic CC log fields for the poseidon2 microbenchmark
++  // Deterministic CC log fields for the class log hash microbenchmark
+   let ccLogFields: ContractClassLogFields;
+ 
+   function makeEntry(name: string, unit: 'ms' | 'us'): BenchEntry {
+@@ -106,7 +106,7 @@ describe('TxValidator: Benchmarks', () => {
+       hasPublicTeardownCallRequest: true,
+     });
+     ccLogFields = ContractClassLogFields.random();
+-    const logHash = await ccLogFields.hash();
++    const logHash = await ccLogFields.hash(CONTRACT_CLASS_LOG_SIZE_IN_FIELDS);
+     const scopedLogHash = LogHash.from({ value: logHash, length: CONTRACT_CLASS_LOG_SIZE_IN_FIELDS }).scope(
+       AztecAddress.fromNumberUnsafe(1),
+     );
+@@ -204,7 +204,7 @@ describe('TxValidator: Benchmarks', () => {
+     dataValidator = new DataTxValidator();
+ 
+     // --- Warmup: run each validator once to warm WASM/JIT ---
+-    await ccLogFields.hash();
++    await ccLogFields.hash(CONTRACT_CLASS_LOG_SIZE_IN_FIELDS);
+     await dataValidator.validateTx(privateTx);
+     await dataValidator.validateTx(publicTx);
+     await dataValidator.validateTx(ccLogTx);
+@@ -245,11 +245,11 @@ describe('TxValidator: Benchmarks', () => {
+     }
+   });
+ 
+-  it('poseidon2Hash of CONTRACT_CLASS_LOG_SIZE_IN_FIELDS fields', async () => {
+-    const entry = makeEntry('poseidon2Hash-3023-fields', 'ms');
++  it('contract class log hash of CONTRACT_CLASS_LOG_SIZE_IN_FIELDS fields', async () => {
++    const entry = makeEntry('contractClassLogHash-3023-fields', 'ms');
+     for (let i = 0; i < RUNS; i++) {
+       const timer = new Timer();
+-      await ccLogFields.hash();
++      await ccLogFields.hash(CONTRACT_CLASS_LOG_SIZE_IN_FIELDS);
+       entry.histogram.record(Math.max(1, Math.ceil(timer.ms())));
+     }
+   });
+diff --git a/yarn-project/protocol-contracts/src/class-registry/__snapshots__/contract_class_published_event.test.ts.snap b/yarn-project/protocol-contracts/src/class-registry/__snapshots__/contract_class_published_event.test.ts.snap
+index 344c5d423fd86d4851e1d6b06f7d3953c7155a71..e996dc770a2d802ecd4655d808bbb004360e7c68 100644
+--- a/yarn-project/protocol-contracts/src/class-registry/__snapshots__/contract_class_published_event.test.ts.snap
++++ b/yarn-project/protocol-contracts/src/class-registry/__snapshots__/contract_class_published_event.test.ts.snap
+@@ -6,6 +6,7 @@ ContractClassPublishedEvent {
+   "contractClassId": Fr<0x26559968ae400cfc5a5f72fadae08656fa02fc20e64b6c455d1d21fb1dc8d2bc>,
+   "packedPublicBytecode": Buffer<0x27000204012800000104804d270000044d2500000041270203040127020404001f0a00030004004c2d084c0225000000b7270202044d27020304003b0e000300022c0000430030644e72e131a029b85045b68181585d2833e84879b9709143e1f593f00000002900004404ffffffff27004504032700460000270047010127004804012900004900c732f9772b00004a00000000000000000200000000000000002b00004b0000000000000000030000000000000000262902000300324de62f0a2a02030427020504002702070403002a0507062d0801030008010601270303040100220302062d0e050600220602062d0e05062702060403002a0306052702050402270206040027020701002902000800d9b51578240200040000012323000006202d08010427020904030008010901270304040100220402091f3200050048000900220448092d0b0909002a04050a2d0b0a0a1e020004001e02000b001e02000b002d08010c27020d04030008010d0127030c040100220c020d360e000b000d0000220c480d2d0b0d0d002a0c050e2d0b0e0e1c0a0d0c00042a0c0e0f2402000d000001b027020c04003c060c012d08010c27020d04030008010d0127030c040100220c020d360e000b000d0200220c480b2d0b0b0b002a0c050d2d0b0d0d1c0a0b0c00042a0c0d0e2402000b000001fc27020c04003c060c012d08010b27020c04020008010c0127030b040100220b020c1f3800480006000c00220b480c2d0b0c0c1c0a0c0d041c0a0d0b002d08010c27020d04030008010d0127030c040100220c020d1f3200050048000d00220c480d2d0b0d0d002a0c05102d0b10102902000c00d52de36b2d08011127021204050008011201270311040100221102122d0a12132d0e0c1300221302132d0e0d1300221302132d0e101300221302132d0c4b132d08010c27020d04050008010d0127030c0401002211020d00220c02103f0f000d001000220c480d2d0b0d0d2902000c0016f8af272d08011027021104050008011101270310040100221002112d0a11122d0e0c1200221202122d0e0b1200221202122d0e0d1200221202122d0c4b122d08010b27020c04050008010c0127030b0401002210020c00220b020d3f0f000c000d00220b480c2d0b0c0c0a2a0e0c0b2402000b000003532500000c770a220f460b1e02000c010a220c430d160a0d0e1c0a0e1000042a100c0e0a2a0d070c2402000c0000038627021004003c0610010a2a0f0e0c122a0b0c0d2402000d0000039d2500000c892d08010b27020c04040008010c0127030b040100220b020c2d0a0c0d2d0e080d00220d020d2d0e090d00220d020d2d0e0a0d00220b02093903200044004400040045000920020004210200092d08010b27020a040000220b020d2d0b0d0d27020e0403002a0b0e0c223a00090006000c2d0a090d27030b040100220b020e2d0e0d0e00220e020e2d0e0d0e27020f0403002a0d0f0e0008010e0127020e04002d0a0d0f06220f020f0a2a0a0e102d0a0f0a240200100000045a2d0a0a0a24020010000004740a2a0a0f1124020011000004742500000c9b24020004000004aa23000004812d0b0b0400220402042d0e040b00220b02092d0b090927020c0403002a0b0c043c0e090423000004aa0a2a0a060424020004000004c027020904003c0609011e020004002d08010927020a04030008010a012703090401002209020a360e0004000a02002209480a2d0b0a0a002a09050b2d0b0b0b1c0a0a0900042a090b0c2402000a0000051127020904003c0609012902000900ede022762d08010a27020b04050008010b0127030a040100220a020b2d0a0b0d2d0e090d00220d020d2d0e040d00220d020d2d0e0c0d00220d020d2d0c4b0d2d08010427020904050008010901270304040100220a0209002204020b3f0f0009000b00220448092d0b0909340200091e020004002d08010927020a04050008010a012703090401002209020a2d0a0a0b2d0c490b00220b020b2d0e040b00220b020b2d0c460b00220b020b2d0c4a0b2d08010427020a04050008010a012703040401002209020a002204020b3f0f000a000b00220448092d0b0909340200092d0b030400220402042d0e040300220302092d0b090927020a0403002a030a043b0e00090004230000062029020004005bd9f2da0a2a02040927020400022902000a00ef52534d2402000900000649230000075d2d08010927020b04030008010b012703090401002209020b1f3200050048000b002209480b2d0b0b0b002a09050c2d0b0c0c1e020009001e02000900270209040d2d08000d00080009002500000cad2d0200002d08010927020d04050008010d012703090401002209020d2d0a0d0e2d0e0a0e00220e020e2d0e040e00220e020e2d0e0b0e00220e020e2d0c4b0e2d08010b27020d04050008010d0127030b0401002209020d00220b020e3f0f000d000e00220b48092d0b09090a2209460b0a2a0b070d2402000d0000071a2500000da21e02000b002f2a0009000b000d002a0d0c0b300a000b00092d0b030900220902092d0e0903002203020b2d0b0b0b27020c0403002a030c093b0e000b0009230000075d0a2a020809240200090000076f230000086c2d08010827020904030008010901270308040100220802091f3200050048000900220848092d0b0909002a08050b2d0b0b0b1e020005001e020005002d08010527020804050008010801270305040100220502082d0a080c2d0e0a0c00220c020c2d0e040c00220c020c2d0e090c00220c020c2d0c4b0c2d0801082702090405000801090127030804010022050209002208020c3f0f0009000c00220848052d0b05050a220546080a2a08070924020009000008292500000da21e020008002f2a000500080009002a090b08300a000800052d0b030500220502052d0e050300220302082d0b08082702090403002a0309053b0e00080005230000086c2902000500bb19097e0a2a020508240200080000088723000009b62d08010527020804020008010801270305040100220502081f3000480048000800220548082d0b08081e020005001e020005001e0200050924020005000008cc2500000db42d08010527020904050008010901270305040100220502092d0a090b2d0e0a0b00220b020b2d0e040b00220b020b2d0e080b00220b020b2d0c4b0b2d080104270208040500080108012703040401002205020800220402093f0f0008000900220448052d0b05050a220546040a2a040708240200080000094a2500000da21e020004002f2a000500040008270205040127020a0403002a050a092d0801040008010901270304040100220402092d0e050900220902092d0e05092702090403002a0409052d0a05092d0e080900220402082d0b08082702090403002a0409053b0e0008000523000009b62902000400ee21e57b0a2a02040524020005000009d12300000ab11e020004010a22044305160a05081c0a080900042a0904080a2a05070424020004000009ff27020904003c0609011e020004000a2a0804052402000500000a162500000dc61e020004002d08010527020804050008010801270305040100220502082d0a08092d0c490900220902092d0e040900220902092d0c460900220902092d0c4a092d080104270208040500080108012703040401002205020800220402093f0f0008000900220448052d0b0505340200052d0b030400220402042d0e040300220302052d0b05052702080403002a0308043b0e000500042300000ab12702030255270204026e270205026b270206026f2702080277270209022027020a027327020b026527020c026c27020d026327020e027427020f0272270210027b270211027d2d080112270213041c0008011301270312040100221202132d0a13142d0e031400221402142d0e041400221402142d0e051400221402142d0e041400221402142d0e061400221402142d0e081400221402142d0e041400221402142d0e091400221402142d0e0a1400221402142d0e0b1400221402142d0e0c1400221402142d0e0b1400221402142d0e0d1400221402142d0e0e1400221402142d0e061400221402142d0e0f1400221402142d0e091400221402142d0e101400221402142d0e0a1400221402142d0e0b1400221402142d0e0c1400221402142d0e0b1400221402142d0e0d1400221402142d0e0e1400221402142d0e061400221402142d0e0f1400221402142d0e111427020300010a220747042402000400000c77270205041e2d080106270208041e00080108012d0a06082a030008059b5bbff74a5bff190022080208002212020927020a041b2d0209032d0208042d020a052500000dd8270209041b002a0809082d0e030800220802082d0e020800220802083c0e05062a010001058a553a2c2b67c8ef3c040201262a01000105c80d73736ecdb4e13c040201262a0100010575fef108377c8a4f3c040201261e020002002d08010327020404050008010401270303040100220302042d0a04052d0c490500220502052d0e020500220502052d0c460500220502052d0c4a052d080102270204040500080104012703020401002203020400220202053f0f0004000500220248032d0b03031e020002002902000400036d527f2d08010527020604050008010601270305040100220502062d0a06072d0e040700220702072d0e020700220702072d0e030700220702072d0c4b072d080102270203040500080103012703020401002205020300220202043f0f0003000400220248032d0b0303330a000300022402000200000da12500000e0a262a01000105babb21d7823318643c040201262a01000105c5cc62b50ed35c303c040201262a010001052ab9ecbeb3430ae13c0402012600000305072d0003082d0004092300000dfc2d0108062d040609000008020800000902090c0008070a2400000a00000dea262a0100010506613b3d0b9dbd333c04020126>,
+   "privateFunctionsRoot": Fr<0x057fbcf1b72ef5ee5728900ed74b60aa529e7105879514665b46590ab37c17d2>,
++  "publicBytecodeCommitment": Fr<0x00f41398898015daebb8f5a70a8c434161dd56ef7fedc52277c650ed98142532>,
+   "version": 1,
+ }
+ `;
+diff --git a/yarn-project/protocol-contracts/src/class-registry/contract_class_published_event.test.ts b/yarn-project/protocol-contracts/src/class-registry/contract_class_published_event.test.ts
+index 5b133e1d553aea4742afd1c60207f9be9a19ec9c..7a25c4255d7e0a5bd9a9d958eda436bd7517d825 100644
+--- a/yarn-project/protocol-contracts/src/class-registry/contract_class_published_event.test.ts
++++ b/yarn-project/protocol-contracts/src/class-registry/contract_class_published_event.test.ts
+@@ -6,6 +6,8 @@ import {
+ import { Fr } from '@aztec-labs/foundation/curves/bn254';
+ import { setupCustomSnapshotSerializers } from '@aztec-labs/foundation/testing';
+ import { bufferAsFields } from '@aztec-labs/stdlib/abi';
++import { computePublicBytecodeCommitment } from '@aztec-labs/stdlib/contract';
++import { computeContractClassLogPayloadDigest } from '@aztec-labs/stdlib/hash';
+ import { ContractClassLog, ContractClassLogFields } from '@aztec-labs/stdlib/logs';
+ import { Buffer } from 'buffer';
+ 
+@@ -13,24 +15,20 @@ import { ProtocolContractAddress } from '../protocol_contract_data.js';
+ import { getSampleContractClassPublishedEventPayload } from '../tests/fixtures.js';
+ import { ContractClassPublishedEvent } from './contract_class_published_event.js';
+ 
+-/**
+- * Builds a fixed-width ContractClassPublished log whose bytecode encoding declares `byteLength` bytes
+- * but carries no payload bytes, as malformed log data within the physical log width would.
+- */
+-function buildPublicationLogWithDeclaredLength(byteLength: number): ContractClassLog {
+-  const fields = [
++/** Builds a ContractClassPublished log that publishes exactly `payload` after its header. */
++function buildPublicationLog(payload: Fr[]): ContractClassLog {
++  const emittedFields = [
+     new Fr(CONTRACT_CLASS_PUBLISHED_MAGIC_VALUE),
+     Fr.random(), // contractClassId
+     new Fr(1), // version
+     Fr.random(), // artifactHash
+     Fr.random(), // privateFunctionsRoot
+-    new Fr(byteLength),
++    ...payload,
+   ];
+-  const padded = [...fields, ...Array(CONTRACT_CLASS_LOG_SIZE_IN_FIELDS - fields.length).fill(Fr.ZERO)];
+   return new ContractClassLog(
+     ProtocolContractAddress.ContractClassRegistry,
+-    new ContractClassLogFields(padded),
+-    fields.length,
++    ContractClassLogFields.fromEmittedFields(emittedFields),
++    emittedFields.length,
+   );
+ }
+ 
+@@ -47,51 +45,63 @@ describe('ContractClassPublishedEvent', () => {
+     expect(event).toMatchSnapshot();
+   });
+ 
++  it('gives back the bytecode of a canonical payload, with its commitment', () => {
++    const bytecode = Buffer.from('aabbccdd'.repeat(20), 'hex');
++    const event = ContractClassPublishedEvent.fromLog(buildPublicationLog(bufferAsFields(bytecode)));
++
++    expect(event.packedPublicBytecode).toEqual(bytecode);
++    expect(event.publicBytecodeCommitment).toEqual(computePublicBytecodeCommitment(bytecode));
++  });
++
++  it('gives back the bytecode of a canonical payload whose last packed field is zero', () => {
++    const bytecode = Buffer.concat([Buffer.from('aabbccdd', 'hex'), Buffer.alloc(40)]);
++    const payload = bufferAsFields(bytecode);
++    expect(payload.at(-1)).toEqual(Fr.ZERO);
++
++    const event = ContractClassPublishedEvent.fromLog(buildPublicationLog(payload));
++
++    expect(event.packedPublicBytecode).toEqual(bytecode);
++    expect(event.publicBytecodeCommitment).toEqual(computePublicBytecodeCommitment(bytecode));
++  });
++
++  it('gives back the empty bytecode', () => {
++    const event = ContractClassPublishedEvent.fromLog(buildPublicationLog(bufferAsFields(Buffer.alloc(0))));
++
++    expect(event.packedPublicBytecode).toEqual(Buffer.alloc(0));
++    expect(event.publicBytecodeCommitment).toEqual(computePublicBytecodeCommitment(Buffer.alloc(0)));
++  });
++
++  it('cuts a declared bytecode length above the published bytes, and commits to the payload as published', () => {
++    const chunk = Fr.fromBuffer(Buffer.from('00' + 'ab'.repeat(31), 'hex'));
++    const payload = [new Fr(Fr.MODULUS - 1n), chunk, chunk];
++
++    const event = ContractClassPublishedEvent.fromLog(buildPublicationLog(payload));
++
++    expect(event.packedPublicBytecode).toEqual(Buffer.from('ab'.repeat(62), 'hex'));
++    expect(event.publicBytecodeCommitment).toEqual(computeContractClassLogPayloadDigest(payload));
++  });
++
++  it('decodes no bytecode from an empty payload', () => {
++    const event = ContractClassPublishedEvent.fromLog(buildPublicationLog([]));
++
++    expect(event.packedPublicBytecode).toEqual(Buffer.alloc(0));
++    expect(event.publicBytecodeCommitment).toEqual(computeContractClassLogPayloadDigest([]));
++  });
++
+   it('fits a max-size public bytecode within CONTRACT_CLASS_LOG_SIZE_IN_FIELDS', () => {
+-    // Create a bytecode that fills the maximum allowed size.
+-    // bufferAsFields encodes as [length_in_bytes, ...31-byte-chunks, ...zero-padding] up to the target length.
+     // The max bytecode in bytes is (MAX_PACKED_PUBLIC_BYTECODE_SIZE_IN_FIELDS - 1) * 31,
+     // since one field is used for the length prefix.
+     const maxBytecodeBytes = (MAX_PACKED_PUBLIC_BYTECODE_SIZE_IN_FIELDS - 1) * 31;
+     const maxBytecode = Buffer.alloc(maxBytecodeBytes, 0xab);
+ 
+-    // Encode the bytecode as fields (same encoding used in the Noir contract).
+-    const bytecodeFields = bufferAsFields(maxBytecode, MAX_PACKED_PUBLIC_BYTECODE_SIZE_IN_FIELDS);
+-    expect(bytecodeFields).toHaveLength(MAX_PACKED_PUBLIC_BYTECODE_SIZE_IN_FIELDS);
+-
+-    // The event header: [magic, contractClassId, version, artifactHash, privateFunctionsRoot]
+-    const headerFields = [
+-      new Fr(CONTRACT_CLASS_PUBLISHED_MAGIC_VALUE),
+-      Fr.random(), // contractClassId
+-      new Fr(1), // version
+-      Fr.random(), // artifactHash
+-      Fr.random(), // privateFunctionsRoot
+-    ];
+-
+-    // This is the main assertion: the CONTRACT_CLASS_LOG_SIZE_IN_FIELDS is enough such that
+-    // a max-size bytecode can be included in the event log together with the header fields
+-    const totalFields = headerFields.length + bytecodeFields.length;
+-    expect(totalFields).toBeLessThanOrEqual(CONTRACT_CLASS_LOG_SIZE_IN_FIELDS);
+-
+-    // Verify it round-trips through ContractClassLog and ContractClassPublishedEvent.
+-    const allFields = [...headerFields, ...bytecodeFields];
+-    const padded = [...allFields, ...Array(CONTRACT_CLASS_LOG_SIZE_IN_FIELDS - allFields.length).fill(Fr.ZERO)];
+-    const logFields = new ContractClassLogFields(padded);
+-    const log = new ContractClassLog(ProtocolContractAddress.ContractClassRegistry, logFields, allFields.length);
++    const payload = bufferAsFields(maxBytecode);
++    expect(payload).toHaveLength(MAX_PACKED_PUBLIC_BYTECODE_SIZE_IN_FIELDS);
+ 
++    const log = buildPublicationLog(payload);
++    expect(log.emittedLength).toBeLessThanOrEqual(CONTRACT_CLASS_LOG_SIZE_IN_FIELDS);
+     expect(ContractClassPublishedEvent.isContractClassPublishedEvent(log)).toBe(true);
+ 
+     const event = ContractClassPublishedEvent.fromLog(log);
+     expect(event.packedPublicBytecode).toEqual(maxBytecode);
+   });
+-
+-  it('rejects a declared bytecode length one byte over the packed public bytecode limit', () => {
+-    const maxBytecodeBytes = (MAX_PACKED_PUBLIC_BYTECODE_SIZE_IN_FIELDS - 1) * (Fr.SIZE_IN_BYTES - 1);
+-    const log = buildPublicationLogWithDeclaredLength(maxBytecodeBytes + 1);
+-
+-    expect(ContractClassPublishedEvent.isContractClassPublishedEvent(log)).toBe(true);
+-    expect(() => ContractClassPublishedEvent.fromLog(log)).toThrow(
+-      `Declared byte length ${maxBytecodeBytes + 1} exceeds maximum ${maxBytecodeBytes}`,
+-    );
+-  });
+ });
+diff --git a/yarn-project/protocol-contracts/src/class-registry/contract_class_published_event.ts b/yarn-project/protocol-contracts/src/class-registry/contract_class_published_event.ts
+index 200614d0ace9d30f98f1cfd5aa3c844777efcb95..134a98dc3336ead280c6c8ba782a68f2f288e174 100644
+--- a/yarn-project/protocol-contracts/src/class-registry/contract_class_published_event.ts
++++ b/yarn-project/protocol-contracts/src/class-registry/contract_class_published_event.ts
+@@ -1,12 +1,8 @@
+-import { CONTRACT_CLASS_PUBLISHED_MAGIC_VALUE, MAX_PACKED_PUBLIC_BYTECODE_SIZE_IN_FIELDS } from '@aztec-labs/constants';
+-import { Fr } from '@aztec-labs/foundation/curves/bn254';
+-import { FieldReader } from '@aztec-labs/foundation/serialize';
++import { CONTRACT_CLASS_LOG_HEADER_LENGTH, CONTRACT_CLASS_PUBLISHED_MAGIC_VALUE } from '@aztec-labs/constants';
++import type { Fr } from '@aztec-labs/foundation/curves/bn254';
+ import { bufferFromFields } from '@aztec-labs/stdlib/abi';
+-import {
+-  type ContractClassPublic,
+-  type ContractClassPublicWithCommitment,
+-  computePublicBytecodeCommitment,
+-} from '@aztec-labs/stdlib/contract';
++import type { ContractClassPublic, ContractClassPublicWithCommitment } from '@aztec-labs/stdlib/contract';
++import { computeContractClassLogPayloadDigest } from '@aztec-labs/stdlib/hash';
+ import type { ContractClassLog } from '@aztec-labs/stdlib/logs';
+ 
+ import { ProtocolContractAddress } from '../protocol_contract_data.js';
+@@ -19,6 +15,8 @@ export class ContractClassPublishedEvent {
+     public readonly artifactHash: Fr,
+     public readonly privateFunctionsRoot: Fr,
+     public readonly packedPublicBytecode: Buffer,
++    /** The digest of the log's payload as published, which the class id commits to. */
++    public readonly publicBytecodeCommitment: Fr,
+   ) {}
+ 
+   static isContractClassPublishedEvent(log: ContractClassLog) {
+@@ -28,35 +26,26 @@ export class ContractClassPublishedEvent {
+     );
+   }
+ 
++  /**
++   * Parses the event from a log of the ContractClassRegistry. Every log parses: the bytecode is decoded from the
++   * payload as published, its declared length cut to the bytes the payload carries.
++   */
+   static fromLog(log: ContractClassLog) {
+     // See how the log is serialized in `noir-projects/fnd/noir-contracts/contracts/protocol/contract_class_registry_contract/src/events/class_published.nr`.
+-    const fieldsWithoutTag = log.fields.fields.slice(1);
+-    const reader = new FieldReader(fieldsWithoutTag);
+-    const contractClassId = reader.readField();
+-    const version = reader.readField().toNumber();
+-    const artifactHash = reader.readField();
+-    const privateFunctionsRoot = reader.readField();
+-    const bytecodeFields = reader.readFieldArray(fieldsWithoutTag.length - reader.cursor);
+-    // Bound the declared length by both the physical capacity of this log's bytecode encoding and the
+-    // protocol's maximum packed public bytecode. Both limits count one length-prefix field, with each
+-    // remaining field carrying 31 bytes. The physical bound stops a malformed log declaring a multi-MiB
+-    // length backed by a tiny payload and forcing a large allocation during early (pre-proof) validation;
+-    // the semantic bound stops a length that decodes here only to fail later when the bytecode commitment
+-    // repacks it into fields.
+-    const maxByteLength =
+-      (Math.min(bytecodeFields.length, MAX_PACKED_PUBLIC_BYTECODE_SIZE_IN_FIELDS) - 1) * (Fr.SIZE_IN_BYTES - 1);
+-    const packedPublicBytecode = bufferFromFields(bytecodeFields, maxByteLength);
++    const [, contractClassId, version, artifactHash, privateFunctionsRoot] = log.fields.fields;
++    const payload = log.fields.fields.slice(CONTRACT_CLASS_LOG_HEADER_LENGTH, log.emittedLength);
+ 
+     return new ContractClassPublishedEvent(
+       contractClassId,
+-      version,
++      version.toNumberUnsafe(),
+       artifactHash,
+       privateFunctionsRoot,
+-      packedPublicBytecode,
++      bufferFromFields(payload),
++      computeContractClassLogPayloadDigest(payload),
+     );
+   }
+ 
+-  /** Converts the event to a contract class, without computing or validating the bytecode commitment. */
++  /** Converts the event to a contract class, without its bytecode commitment. */
+   toContractClassPublic(): ContractClassPublic {
+     return {
+       id: this.contractClassId,
+@@ -67,10 +56,9 @@ export class ContractClassPublishedEvent {
+     };
+   }
+ 
+-  /** Converts the event to a contract class with its bytecode commitment (expensive). */
+-  async toContractClassPublicWithBytecodeCommitment(): Promise<ContractClassPublicWithCommitment> {
+-    const publicBytecodeCommitment = await computePublicBytecodeCommitment(this.packedPublicBytecode);
+-    return { ...this.toContractClassPublic(), publicBytecodeCommitment };
++  /** Converts the event to a contract class with its bytecode commitment. */
++  toContractClassPublicWithBytecodeCommitment(): ContractClassPublicWithCommitment {
++    return { ...this.toContractClassPublic(), publicBytecodeCommitment: this.publicBytecodeCommitment };
+   }
+ 
+   public static extractContractClassEvents(logs: ContractClassLog[]): ContractClassPublishedEvent[] {
+diff --git a/yarn-project/pxe/src/contract_function_simulator/oracle/private_execution_oracle.ts b/yarn-project/pxe/src/contract_function_simulator/oracle/private_execution_oracle.ts
+index 65bdaced8a6d2d307bd01b7c27e5ed54997ad0cb..54e51a271431351f7fce86d7e6a8902d1331827e 100644
+--- a/yarn-project/pxe/src/contract_function_simulator/oracle/private_execution_oracle.ts
++++ b/yarn-project/pxe/src/contract_function_simulator/oracle/private_execution_oracle.ts
+@@ -609,7 +609,7 @@ export class PrivateExecutionOracle extends UtilityExecutionOracle implements IP
+    * keep the preimage in ts for later.
+    * @param contractAddress - The address of the contract emitting the log.
+    * @param message - The log fields, zero-padded to `CONTRACT_CLASS_LOG_SIZE_IN_FIELDS`.
+-   * @param length - How many of the fields are meaningful, trailing zeros excluded.
++   * @param length - How many of the fields are emitted: the header and the payload, trailing zeros included.
+    * @param counter - The contract class log's counter.
+    */
+   public notifyCreatedContractClassLog(contractAddress: AztecAddress, message: Fr[], length: number, counter: number) {
+diff --git a/yarn-project/simulator/src/public/fixtures/utils.ts b/yarn-project/simulator/src/public/fixtures/utils.ts
+index befd6f897d62f07691f4652200fb948ea4585926..29c52648a08acbb9a0b27a329664fe4ae4e5f065 100644
+--- a/yarn-project/simulator/src/public/fixtures/utils.ts
++++ b/yarn-project/simulator/src/public/fixtures/utils.ts
+@@ -206,7 +206,7 @@ export async function addNewContractClassToTx(
+   const logFields = ContractClassLogFields.fromEmittedFields(contractClassLogFields);
+ 
+   const contractClassLogHash = LogHash.from({
+-    value: await logFields.hash(),
++    value: await logFields.hash(emittedLength),
+     length: emittedLength,
+   }).scope(contractAddress);
+ 
+diff --git a/yarn-project/simulator/src/public/public_db_sources.test.ts b/yarn-project/simulator/src/public/public_db_sources.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..6526f27b4d0c43d971caec0455822a5de3dbfd0b
+--- /dev/null
++++ b/yarn-project/simulator/src/public/public_db_sources.test.ts
+@@ -0,0 +1,54 @@
++import { CONTRACT_CLASS_PUBLISHED_MAGIC_VALUE } from '@aztec-labs/constants';
++import { Fr } from '@aztec-labs/foundation/curves/bn254';
++import { ProtocolContractAddress } from '@aztec-labs/protocol-contracts';
++import { bufferAsFields } from '@aztec-labs/stdlib/abi';
++import {
++  type ContractDataSource,
++  ContractDeploymentData,
++  computePublicBytecodeCommitment,
++} from '@aztec-labs/stdlib/contract';
++import { computeContractClassLogPayloadDigest } from '@aztec-labs/stdlib/hash';
++import { ContractClassLog, ContractClassLogFields } from '@aztec-labs/stdlib/logs';
++import { Buffer } from 'buffer';
++import { mock } from 'jest-mock-extended';
++
++import { PublicContractsDB } from './public_db_sources.js';
++
++describe('PublicContractsDB', () => {
++  let db: PublicContractsDB;
++
++  /** Adds the class that a ContractClassPublished log publishing `payload` declares, and returns its id. */
++  const publishClass = (payload: Fr[]) => {
++    const classId = Fr.random();
++    const fields = [new Fr(CONTRACT_CLASS_PUBLISHED_MAGIC_VALUE), classId, new Fr(1), Fr.random(), Fr.random()];
++    const emittedFields = [...fields, ...payload];
++    const log = new ContractClassLog(
++      ProtocolContractAddress.ContractClassRegistry,
++      ContractClassLogFields.fromEmittedFields(emittedFields),
++      emittedFields.length,
++    );
++    db.addContractsFromLogs(new ContractDeploymentData([log], []));
++    return classId;
++  };
++
++  beforeEach(() => {
++    db = new PublicContractsDB(mock<ContractDataSource>());
++  });
++
++  it('gives a published class the commitment of its bytecode', async () => {
++    const bytecode = Buffer.from('aabbccdd'.repeat(10), 'hex');
++    const classId = publishClass(bufferAsFields(bytecode));
++
++    expect((await db.getContractClass(classId))?.packedBytecode).toEqual(bytecode);
++    expect(await db.getBytecodeCommitment(classId)).toEqual(computePublicBytecodeCommitment(bytecode));
++  });
++
++  it('gives a class published with a non-canonical payload the digest of the payload as published', async () => {
++    const chunk = Fr.fromBuffer(Buffer.from('20' + 'ab'.repeat(31), 'hex'));
++    const payload = [new Fr(1000), chunk];
++    const classId = publishClass(payload);
++
++    expect((await db.getContractClass(classId))?.packedBytecode).toEqual(Buffer.from('ab'.repeat(31), 'hex'));
++    expect(await db.getBytecodeCommitment(classId)).toEqual(computeContractClassLogPayloadDigest(payload));
++  });
++});
+diff --git a/yarn-project/simulator/src/public/public_db_sources.ts b/yarn-project/simulator/src/public/public_db_sources.ts
+index 65f290fc9400ab509d00b6e953b69cd7fc78224e..41ed8dde787300bcb54bbe2d2ac5773a3b8b194e 100644
+--- a/yarn-project/simulator/src/public/public_db_sources.ts
++++ b/yarn-project/simulator/src/public/public_db_sources.ts
+@@ -172,7 +172,7 @@ export class PublicContractsDB implements PublicContractsDBInterface {
+       return undefined;
+     }
+ 
+-    const value = await computePublicBytecodeCommitment(contractClass.packedBytecode);
++    const value = computePublicBytecodeCommitment(contractClass.packedBytecode);
+     // Add to cache (current checkpoint state) so we don't compute again
+     currentState.addBytecodeCommitment(contractClassId, value);
+     return value;
+@@ -188,8 +188,10 @@ export class PublicContractsDB implements PublicContractsDBInterface {
+   ) {
+     for (const event of contractClassEvents) {
+       this.log.debug(`Adding class ${event.contractClassId.toString()} to contract state`);
+-      const contractClass = event.toContractClassPublic();
+-      state.addClass(event.contractClassId, contractClass);
++      state.addClass(event.contractClassId, event.toContractClassPublic());
++      // The class id commits to the payload as published, which repacking the decoded bytecode gives back only when
++      // the payload is the bytecode's canonical packing.
++      state.addBytecodeCommitment(event.contractClassId, event.publicBytecodeCommitment);
+     }
+   }
+ 
+diff --git a/yarn-project/simulator/src/public/public_processor/public_processor.test.ts b/yarn-project/simulator/src/public/public_processor/public_processor.test.ts
+index ae470d4889424ac8659711270fad0b62c28fa6f6..fc3c7791b34582f2d0dc2a1405c6b9eb194845e5 100644
+--- a/yarn-project/simulator/src/public/public_processor/public_processor.test.ts
++++ b/yarn-project/simulator/src/public/public_processor/public_processor.test.ts
+@@ -68,7 +68,7 @@ describe('public_processor', () => {
+     tx.contractClassLogFields.push(logFields);
+ 
+     const contractClassLogHash = LogHash.from({
+-      value: await logFields.hash(),
++      value: await logFields.hash(emittedLength),
+       length: emittedLength,
+     }).scope(contractAddress);
+     if (revertible) {
+diff --git a/yarn-project/stdlib/src/abi/buffer.test.ts b/yarn-project/stdlib/src/abi/buffer.test.ts
+index f6b8a2a815c2f454354ebf47be0dd59983a85b88..d9e5847e5cffe5964662835c74bdd31643c0c896 100644
+--- a/yarn-project/stdlib/src/abi/buffer.test.ts
++++ b/yarn-project/stdlib/src/abi/buffer.test.ts
+@@ -15,36 +15,34 @@ describe('buffer', () => {
+     expect(() => bufferAsFields(buffer, 3)).toThrow(/exceeds maximum size/);
+   });
+ 
+-  it('pads with zeros when declared length exceeds payload', () => {
+-    // Create a small buffer, encode it, then truncate the field array before decoding.
+-    const buffer = Buffer.from('aabbccdd', 'hex'); // 4 bytes
+-    const fields = bufferAsFields(buffer, 10);
+-    // Declared length is 4 bytes, stored in fields[0]. Payload fields follow.
+-    // Artificially inflate the declared length to 62 bytes (2 full fields).
+-
+-    const inflatedFields = [new Fr(62), ...fields.slice(1)];
+-    const result = bufferFromFields(inflatedFields);
+-    // Result should be exactly 62 bytes: original 4 bytes followed by 58 zero bytes.
+-    expect(result.length).toBe(62);
+-    expect(result.subarray(0, 4).toString('hex')).toEqual('aabbccdd');
+-    expect(result.subarray(4).every(b => b === 0)).toBe(true);
+-  });
+-
+-  it('pads with zeros when payload fields are truncated', () => {
+-    // Simulate the blob reconstruction scenario: declared length says 93 bytes (3 fields),
+-    // but only 1 payload field is present.
+-
+-    const payloadField = Fr.fromBuffer(
+-      Buffer.from('00' + 'ab'.repeat(31), 'hex'), // 31 bytes of 0xab
+-    );
+-    // Declared length = 93 bytes (would need 3 fields), but only 1 field in payload.
+-    const fields = [new Fr(93), payloadField];
+-    const result = bufferFromFields(fields);
+-    expect(result.length).toBe(93);
+-    // First 31 bytes come from the single payload field.
+-    expect(result.subarray(0, 31).every(b => b === 0xab)).toBe(true);
+-    // Remaining 62 bytes are zero-padded.
+-    expect(result.subarray(31).every(b => b === 0)).toBe(true);
++  it('adds no zero-fields without a target length', () => {
++    const buffer = Buffer.from('ab'.repeat(32), 'hex');
++    const fields = bufferAsFields(buffer);
++    expect(fields).toEqual([
++      new Fr(32),
++      Fr.fromHexString('0x' + 'ab'.repeat(31)),
++      Fr.fromHexString('0xab' + '00'.repeat(30)),
++    ]);
++    expect(bufferAsFields(Buffer.alloc(0))).toEqual([Fr.ZERO]);
++  });
++
++  it('cuts a declared length above the bytes the fields carry', () => {
++    const fields = [new Fr(93), Fr.fromBuffer(Buffer.from('00' + 'ab'.repeat(31), 'hex'))];
++    expect(bufferFromFields(fields)).toEqual(Buffer.from('ab'.repeat(31), 'hex'));
++  });
++
++  it('cuts a declared length as large as a field', () => {
++    const fields = [new Fr(Fr.MODULUS - 1n), Fr.fromBuffer(Buffer.from('00' + 'ab'.repeat(31), 'hex'))];
++    expect(bufferFromFields(fields)).toEqual(Buffer.from('ab'.repeat(31), 'hex'));
++  });
++
++  it('ignores the bytes after the declared length and the top byte of each field', () => {
++    const fields = [new Fr(2), Fr.fromBuffer(Buffer.from('20' + 'ab'.repeat(31), 'hex')), Fr.ONE];
++    expect(bufferFromFields(fields)).toEqual(Buffer.from('abab', 'hex'));
++  });
++
++  it('decodes a declared length with no fields after it to an empty buffer', () => {
++    expect(bufferFromFields([new Fr(10)])).toEqual(Buffer.alloc(0));
+   });
+ 
+   it('returns exact buffer when payload matches declared length', () => {
+diff --git a/yarn-project/stdlib/src/abi/buffer.ts b/yarn-project/stdlib/src/abi/buffer.ts
+index 37aa1db7f54903d7706dcff28515e96171736fd8..d1d6b4a700cd77c7c55c96cbaac7fbd8f65ec752 100644
+--- a/yarn-project/stdlib/src/abi/buffer.ts
++++ b/yarn-project/stdlib/src/abi/buffer.ts
+@@ -2,22 +2,29 @@ import { Fr } from '@aztec-labs/foundation/curves/bn254';
+ import { Buffer } from 'buffer';
+ import chunk from 'lodash.chunk';
+ 
++const BYTES_PER_FIELD = Fr.SIZE_IN_BYTES - 1;
++
+ /**
+  * Formats a buffer as an array of fields. Splits the input into 31-byte chunks, and stores each
+- * of them into a field, omitting the field's first byte, then adds zero-fields at the end until the max length.
++ * of them into a field, omitting the field's first byte. With a target length, adds zero-fields at the end until it.
+  * @param input - Input to format.
+- * @param targetLength - Length of the target array in number of fields.
+- * @returns A field with the total length in bytes, followed by an array of fields such that their concatenation is equal to the input buffer, followed by enough zeroes to reach targetLength.
++ * @param targetLength - Length of the target array in number of fields. Without it, no zero-fields are added, so the
++ * result has exactly `1 + ceil(input.length / 31)` fields.
++ * @returns A field with the total length in bytes, followed by an array of fields such that their concatenation is
++ * equal to the input buffer (the last one zero-padded after its bytes), followed by enough zeroes to reach targetLength.
+  */
+-export function bufferAsFields(input: Buffer, targetLength: number): Fr[] {
++export function bufferAsFields(input: Buffer, targetLength?: number): Fr[] {
+   const encoded = [
+     new Fr(input.length),
+-    ...chunk(input, Fr.SIZE_IN_BYTES - 1).map(c => {
++    ...chunk(input, BYTES_PER_FIELD).map(c => {
+       const fieldBytes = Buffer.alloc(Fr.SIZE_IN_BYTES);
+       Buffer.from(c).copy(fieldBytes, 1);
+       return Fr.fromBuffer(fieldBytes);
+     }),
+   ];
++  if (targetLength === undefined) {
++    return encoded;
++  }
+   if (encoded.length > targetLength) {
+     throw new Error(`Input buffer exceeds maximum size: got ${encoded.length} but max is ${targetLength}`);
+   }
+@@ -26,44 +33,19 @@ export function bufferAsFields(input: Buffer, targetLength: number): Fr[] {
+ }
+ 
+ /**
+- * Recovers a buffer from an array of fields previously encoded with bufferAsFields.
+- *
+- * The first field encodes the byte length of the original buffer. The remaining fields
+- * each carry 31 bytes of payload (the leading byte of each 32-byte field element is skipped).
+- *
+- * If the declared byte length exceeds the bytes available from the payload fields, the result
+- * is zero-padded to the full declared length. This is important for correctness when the field
+- * array has been truncated (e.g. contract class logs reconstructed from blobs using a short
+- * emittedLength): without padding, the resulting buffer would be shorter than declared, causing
+- * bytecode commitment computations to diverge from what the circuit produced.
+- *
+- * @param fields - An output from bufferAsFields: [byteLength, ...payloadFields].
+- * @param maxByteLength - Optional upper bound on the declared byte length. When the field array comes
+- *   from untrusted input (e.g. a gossiped contract-class log), pass the payload capacity so an
+- *   attacker-declared length cannot force a large `Buffer.alloc` before the value is otherwise
+- *   rejected. Throws if the declared length exceeds it, before allocating.
+- * @returns A buffer of exactly `byteLength` bytes.
++ * Decodes a buffer from fields laid out as {@link bufferAsFields} lays them out. Every array of fields decodes to some
++ * buffer: the first field declares the length in bytes and each next field carries its low 31 bytes. A declared length
++ * above the bytes the fields carry is cut to them, and the bytes after the declared length are ignored, as is the top
++ * byte of each field.
++ * @param fields - The byte length, then the fields carrying the bytes.
++ * @returns A buffer of `min(declared length, 31 * (fields.length - 1))` bytes, empty for an empty array.
+  */
+-export function bufferFromFields(fields: Fr[], maxByteLength?: number): Buffer {
+-  // A valid bufferAsFields output always has at least the leading byte-length field, so an empty
+-  // input encodes no data. Guard so `length` (the destructured head) is never undefined.
++export function bufferFromFields(fields: Fr[]): Buffer {
+   if (fields.length === 0) {
+     return Buffer.alloc(0);
+   }
+-  const [length, ...payload] = fields;
+-  const byteLength = length.toNumber();
+-  if (maxByteLength !== undefined && byteLength > maxByteLength) {
+-    throw new Error(`Declared byte length ${byteLength} exceeds maximum ${maxByteLength}`);
+-  }
+-  const raw = Buffer.concat(payload.map(f => f.toBuffer().subarray(1)));
+-  if (raw.length >= byteLength) {
+-    return raw.subarray(0, byteLength);
+-  }
+-  // Pad with zeros if the declared length exceeds the available payload bytes.
+-  // This ensures the returned buffer always matches the declared length, so that
+-  // downstream bytecode commitment computations are consistent even when the
+-  // source field array was truncated (e.g. reconstructed from blob with a short emittedLength).
+-  const result = Buffer.alloc(byteLength);
+-  raw.copy(result);
+-  return result;
++  const [declaredLength, ...payload] = fields;
++  const available = payload.length * BYTES_PER_FIELD;
++  const byteLength = declaredLength.toBigInt() < BigInt(available) ? Number(declaredLength.toBigInt()) : available;
++  return Buffer.concat(payload.map(f => f.toBuffer().subarray(1))).subarray(0, byteLength);
+ }
+diff --git a/yarn-project/stdlib/src/contract/contract_class_id.test.ts b/yarn-project/stdlib/src/contract/contract_class_id.test.ts
+index 23c57bec059a72d6f7c005265e97874003e4a107..06a99be2b044e592b21e071864acf76333b44b8f 100644
+--- a/yarn-project/stdlib/src/contract/contract_class_id.test.ts
++++ b/yarn-project/stdlib/src/contract/contract_class_id.test.ts
+@@ -1,3 +1,4 @@
++import { times } from '@aztec-labs/foundation/collection';
+ import { Fr } from '@aztec-labs/foundation/curves/bn254';
+ import { createLogger } from '@aztec-labs/foundation/log';
+ import { elapsed } from '@aztec-labs/foundation/timer';
+@@ -6,7 +7,7 @@ import { Buffer } from 'buffer';
+ import { FunctionSelector } from '../abi/function_selector.js';
+ import { getBenchmarkContractArtifact, getTestContractArtifact, getTokenContractArtifact } from '../tests/fixtures.js';
+ import { getContractClassFromArtifact } from './contract_class.js';
+-import { computeContractClassId } from './contract_class_id.js';
++import { computeContractClassId, computePublicBytecodeCommitment } from './contract_class_id.js';
+ import type { ContractClass } from './interfaces/contract_class.js';
+ 
+ describe('ContractClass', () => {
+@@ -20,7 +21,25 @@ describe('ContractClass', () => {
+       };
+       const contractClassId = await computeContractClassId(contractClass);
+       expect(contractClassId.toString()).toMatchInlineSnapshot(
+-        `"0x19d84e3076730c5d608938a94a77c2680bc9036af0af0adc4f4d82d0230d8f11"`,
++        `"0x16777dcb1f527ba18908427092933a552ee732c5c7d1ed6658a212ffc550f23b"`,
++      );
++    });
++
++    it('calculates the bytecode commitment and the class id of the test vector shared with Noir, C++ and Rust', async () => {
++      const packedBytecode = Buffer.from(times(300, i => (7 * i + 3) % 256));
++
++      const publicBytecodeCommitment = computePublicBytecodeCommitment(packedBytecode);
++      const contractClassId = await computeContractClassId({
++        artifactHash: Fr.fromHexString('0xa11ce'),
++        privateFunctionsRoot: Fr.fromHexString('0xb0b'),
++        publicBytecodeCommitment,
++      });
++
++      expect(publicBytecodeCommitment).toEqual(
++        Fr.fromHexString('0xb81dfb8c7874d6ae26a777cc9f5834820d7614750982a7e2237d847cae25f4'),
++      );
++      expect(contractClassId).toEqual(
++        Fr.fromHexString('0x068a9ef81fff9fea058de0cd1dea0fef6c41d0452e78ed8ed301892db6921343'),
+       );
+     });
+ 
+diff --git a/yarn-project/stdlib/src/contract/contract_class_id.ts b/yarn-project/stdlib/src/contract/contract_class_id.ts
+index fb5c31be06f654ebd707b44e887d1f1ab5b20177..29d80fc0d8d55fe1cb1d7d8d9a0e315e72691bba 100644
+--- a/yarn-project/stdlib/src/contract/contract_class_id.ts
++++ b/yarn-project/stdlib/src/contract/contract_class_id.ts
+@@ -1,9 +1,9 @@
+-import { DomainSeparator, MAX_PACKED_PUBLIC_BYTECODE_SIZE_IN_FIELDS } from '@aztec-labs/constants';
++import { DomainSeparator } from '@aztec-labs/constants';
+ import { poseidon2HashWithSeparator } from '@aztec-labs/foundation/crypto/poseidon';
+-import { Fr } from '@aztec-labs/foundation/curves/bn254';
+-import { assert } from '@aztec-labs/foundation/validation';
++import type { Fr } from '@aztec-labs/foundation/curves/bn254';
+ 
+ import { bufferAsFields } from '../abi/index.js';
++import { computeContractClassLogPayloadDigest } from '../hash/hash.js';
+ import type { ContractClass } from './interfaces/contract_class.js';
+ import { computePrivateFunctionsRoot } from './private_function.js';
+ 
+@@ -14,7 +14,7 @@ import { computePrivateFunctionsRoot } from './private_function.js';
+  * version = 1
+  * private_function_leaves = private_functions.map(fn => poseidon2(DOM_SEP__PRIVATE_FUNCTION_LEAF, [fn.function_selector as Field, fn.vk_hash]))
+  * private_functions_root = merkleize(private_function_leaves)
+- * bytecode_commitment = calculate_commitment(packed_bytecode)
++ * bytecode_commitment = sha256_to_field(be32(p_0) || ... || be32(p_n-1)), with p the canonical packing of packed_bytecode
+  * contract_class_id = poseidon2(DOM_SEP__CONTRACT_CLASS_ID, [version, artifact_hash, private_functions_root, bytecode_commitment])
+  * ```
+  * @param contractClass - Contract class.
+@@ -36,7 +36,7 @@ export async function computeContractClassIdWithPreimage(
+   const publicBytecodeCommitment =
+     'publicBytecodeCommitment' in contractClass
+       ? contractClass.publicBytecodeCommitment
+-      : await computePublicBytecodeCommitment(contractClass.packedBytecode);
++      : computePublicBytecodeCommitment(contractClass.packedBytecode);
+   const id = await poseidon2HashWithSeparator(
+     [artifactHash, privateFunctionsRoot, publicBytecodeCommitment],
+     DomainSeparator.CONTRACT_CLASS_ID,
+@@ -47,7 +47,7 @@ export async function computeContractClassIdWithPreimage(
+ /** Returns the preimage of a contract class id given a contract class. */
+ export async function computeContractClassIdPreimage(contractClass: ContractClass): Promise<ContractClassIdPreimage> {
+   const privateFunctionsRoot = await computePrivateFunctionsRoot(contractClass.privateFunctions);
+-  const publicBytecodeCommitment = await computePublicBytecodeCommitment(contractClass.packedBytecode);
++  const publicBytecodeCommitment = computePublicBytecodeCommitment(contractClass.packedBytecode);
+   return { artifactHash: contractClass.artifactHash, privateFunctionsRoot, publicBytecodeCommitment };
+ }
+ 
+@@ -58,19 +58,11 @@ export type ContractClassIdPreimage = {
+   publicBytecodeCommitment: Fr;
+ };
+ 
+-export async function computePublicBytecodeCommitment(packedBytecode: Buffer) {
+-  // Encode the buffer into field elements (chunked into 31 bytes each)
+-  // The first element is the length of the bytecode (in bytes)
+-  const [bytecodeLengthAsField, ...bytecodeAsFields] = bufferAsFields(
+-    packedBytecode,
+-    MAX_PACKED_PUBLIC_BYTECODE_SIZE_IN_FIELDS,
+-  );
+-
+-  const bytecodeLength = Math.ceil(bytecodeLengthAsField.toNumber() / (Fr.SIZE_IN_BYTES - 1));
+-  assert(bytecodeLength < MAX_PACKED_PUBLIC_BYTECODE_SIZE_IN_FIELDS, 'Bytecode exceeds maximum deployable size');
+-
+-  // NOTE: hash the bytecode here only up to the actual length of the bytecode.
+-  // We do not hash the entire max bytecode length!
+-  const sep = BigInt(DomainSeparator.PUBLIC_BYTECODE) + (bytecodeLengthAsField.toBigInt() << 32n);
+-  return await poseidon2HashWithSeparator(bytecodeAsFields.slice(0, bytecodeLength), new Fr(sep).toNumber());
++/**
++ * Computes the commitment to a class's public bytecode: the payload digest of the bytecode's canonical packing, which
++ * is the payload of the log that publishes the class. The packing is the length in bytes, then the bytecode in 31-byte
++ * chunks as big-endian fields, the last one zero-padded after its bytes: exactly `1 + ceil(length / 31)` fields.
++ */
++export function computePublicBytecodeCommitment(packedBytecode: Buffer): Fr {
++  return computeContractClassLogPayloadDigest(bufferAsFields(packedBytecode));
+ }
+diff --git a/yarn-project/stdlib/src/hash/hash.ts b/yarn-project/stdlib/src/hash/hash.ts
+index f52f76520fa3c0cc99da4da43e1b173515c6ca71..de78b69a542daed80b2cbb5e7e44be4bae43b30c 100644
+--- a/yarn-project/stdlib/src/hash/hash.ts
++++ b/yarn-project/stdlib/src/hash/hash.ts
+@@ -178,6 +178,16 @@ export function computeCalldataHash(calldata: Fr[]): Promise<Fr> {
+   return poseidon2HashWithSeparator(calldata, DomainSeparator.PUBLIC_CALLDATA);
+ }
+ 
++/**
++ * Computes the digest of a contract class log's payload: the SHA-256 of its fields, each as 32 big-endian bytes, as a
++ * field (the hash's first 31 bytes). For the payload of a contract class publication, this is the class's public
++ * bytecode commitment.
++ * @param payload - The fields of the log after its header.
++ */
++export function computeContractClassLogPayloadDigest(payload: Fr[]): Fr {
++  return sha256ToField(payload);
++}
++
+ /**
+  * Computes the hash of the private content of an L1 to L2 message.
+  * @dev Used for the L1 to L2 message flow and for the TransparentNote.
+diff --git a/yarn-project/stdlib/src/interfaces/archiver.test.ts b/yarn-project/stdlib/src/interfaces/archiver.test.ts
+index 483206cb1fb2f3f9646ea130fc1ff5e1ccf3ddce..94719b5432f115ac6254edaa29d47a284b8b2c14 100644
+--- a/yarn-project/stdlib/src/interfaces/archiver.test.ts
++++ b/yarn-project/stdlib/src/interfaces/archiver.test.ts
+@@ -226,7 +226,7 @@ describe('ArchiverApiSchema', () => {
+   it('getBytecodeCommitment', async () => {
+     const contractClass = await getContractClassFromArtifact(artifact);
+     const result = await context.client.getBytecodeCommitment(Fr.random());
+-    expect(result).toEqual(await computePublicBytecodeCommitment(contractClass.packedBytecode));
++    expect(result).toEqual(computePublicBytecodeCommitment(contractClass.packedBytecode));
+   });
+ 
+   it('getContractClassIds', async () => {
+diff --git a/yarn-project/stdlib/src/logs/contract_class_log.test.ts b/yarn-project/stdlib/src/logs/contract_class_log.test.ts
+index 207470542852a0b42ab797ed73ff61c402389d2c..463566c09b8ce7c345136921b5073755f7506b38 100644
+--- a/yarn-project/stdlib/src/logs/contract_class_log.test.ts
++++ b/yarn-project/stdlib/src/logs/contract_class_log.test.ts
+@@ -2,7 +2,9 @@ import { CONTRACT_CLASS_LOG_SIZE_IN_FIELDS } from '@aztec-labs/constants';
+ import { times } from '@aztec-labs/foundation/collection';
+ import { Fr } from '@aztec-labs/foundation/curves/bn254';
+ import { jsonStringify } from '@aztec-labs/foundation/json-rpc';
++import { Buffer } from 'buffer';
+ 
++import { bufferAsFields } from '../abi/buffer.js';
+ import { AztecAddress } from '../aztec-address/index.js';
+ import { ContractClassLog, ContractClassLogFields } from './contract_class_log.js';
+ 
+@@ -24,6 +26,42 @@ describe('ContractClassLog', () => {
+     expect(parsed).toEqual(log);
+   });
+ 
++  describe('hash', () => {
++    const header = ['0x1234', '0x5678', '0x1', '0xabc', '0xdef'].map(h => Fr.fromHexString(h));
++    const payload = bufferAsFields(Buffer.from(times(300, i => (7 * i + 3) % 256)));
++    const emittedFields = [...header, ...payload];
++
++    const makeLog = (fields: Fr[], emittedLength: number) =>
++      new ContractClassLog(
++        AztecAddress.fromFieldUnsafe(Fr.ONE),
++        ContractClassLogFields.fromEmittedFields(fields),
++        emittedLength,
++      );
++
++    it('hashes the test vector shared with Noir, C++ and Rust', async () => {
++      expect(payload).toHaveLength(11);
++      expect(await makeLog(emittedFields, emittedFields.length).hash()).toEqual(
++        Fr.fromHexString('0x0d41c56a68bffc8d8de53b75ffd86f3f2d4e7408f823aad6afca7dc4600803d5'),
++      );
++    });
++
++    it('covers the trailing zero fields of the payload up to the emitted length', async () => {
++      const withTrailingZero = [...emittedFields, Fr.ZERO];
++      const hash = await makeLog(withTrailingZero, emittedFields.length).hash();
++      const hashWithTrailingZero = await makeLog(withTrailingZero, withTrailingZero.length).hash();
++      expect(hashWithTrailingZero).not.toEqual(hash);
++    });
++
++    it('changes with a header field and with a payload field', async () => {
++      const hash = await makeLog(emittedFields, emittedFields.length).hash();
++      for (const index of [0, header.length - 1, header.length, emittedFields.length - 1]) {
++        const changed = [...emittedFields];
++        changed[index] = changed[index].add(Fr.ONE);
++        expect(await makeLog(changed, emittedFields.length).hash()).not.toEqual(hash);
++      }
++    });
++  });
++
+   it('number of emitted blob fields is correct', () => {
+     const smallLogFields = [new Fr(1), new Fr(2), new Fr(3)];
+     const smallLog = new ContractClassLog(
+diff --git a/yarn-project/stdlib/src/logs/contract_class_log.ts b/yarn-project/stdlib/src/logs/contract_class_log.ts
+index b8abf37620358f530bf1887dab76712650877ffe..00db8b7445dceba934eb883665fed1a9553bd2aa 100644
+--- a/yarn-project/stdlib/src/logs/contract_class_log.ts
++++ b/yarn-project/stdlib/src/logs/contract_class_log.ts
+@@ -1,4 +1,8 @@
+-import { CONTRACT_CLASS_LOG_LENGTH, CONTRACT_CLASS_LOG_SIZE_IN_FIELDS } from '@aztec-labs/constants';
++import {
++  CONTRACT_CLASS_LOG_HEADER_LENGTH,
++  CONTRACT_CLASS_LOG_LENGTH,
++  CONTRACT_CLASS_LOG_SIZE_IN_FIELDS,
++} from '@aztec-labs/constants';
+ import { times } from '@aztec-labs/foundation/collection';
+ import { poseidon2Hash } from '@aztec-labs/foundation/crypto/poseidon';
+ import { Fr } from '@aztec-labs/foundation/curves/bn254';
+@@ -15,6 +19,7 @@ import type { FieldsOf } from '@aztec-labs/foundation/types';
+ import { z } from 'zod';
+ 
+ import { AztecAddress } from '../aztec-address/index.js';
++import { computeContractClassLogPayloadDigest } from '../hash/hash.js';
+ 
+ export class ContractClassLogFields {
+   // Below line gives error 'Type instantiation is excessively deep and possibly infinite. ts(2589)'
+@@ -106,8 +111,20 @@ export class ContractClassLogFields {
+     );
+   }
+ 
+-  async hash() {
+-    return await poseidon2Hash(this.fields);
++  /**
++   * Computes the hash of the log as emitted with `emittedLength` fields: its header of
++   * `CONTRACT_CLASS_LOG_HEADER_LENGTH` fields, then the digest of its payload (the fields after the header, up to
++   * `emittedLength`, trailing zeros included).
++   */
++  async hash(emittedLength: number): Promise<Fr> {
++    const header = this.fields.slice(0, CONTRACT_CLASS_LOG_HEADER_LENGTH);
++    const payload = this.fields.slice(CONTRACT_CLASS_LOG_HEADER_LENGTH, emittedLength);
++    return await poseidon2Hash([...header, computeContractClassLogPayloadDigest(payload)]);
++  }
++
++  /** Returns whether every field after the first `emittedLength` is zero. */
++  hasZeroPadding(emittedLength: number): boolean {
++    return this.fields.slice(emittedLength).every(f => f.isZero());
+   }
+ 
+   clone() {
+@@ -194,8 +211,9 @@ export class ContractClassLog {
+     );
+   }
+ 
+-  async hash() {
+-    return await this.fields.hash();
++  /** Computes the hash of the log, which the kernels carry in its `LogHash`. */
++  async hash(): Promise<Fr> {
++    return await this.fields.hash(this.emittedLength);
+   }
+ 
+   static get schema() {
+diff --git a/yarn-project/stdlib/src/tests/factories.ts b/yarn-project/stdlib/src/tests/factories.ts
+index 5c2b41bc4ce0cba966e4cbb9f409797cd2c3997d..5a34fa6a46917f49e60ad095f6ba3e3647e58966 100644
+--- a/yarn-project/stdlib/src/tests/factories.ts
++++ b/yarn-project/stdlib/src/tests/factories.ts
+@@ -1155,7 +1155,7 @@ export async function makeContractClassPublic(seed = 0, publicBytecode?: Buffer)
+   const artifactHash = fr(seed + 1);
+   const privateFunctionsRoot = fr(seed + 3);
+   const packedBytecode = publicBytecode ?? makeBytes(100, seed + 4);
+-  const publicBytecodeCommitment = await computePublicBytecodeCommitment(packedBytecode);
++  const publicBytecodeCommitment = computePublicBytecodeCommitment(packedBytecode);
+   const id = await computeContractClassId({ artifactHash, privateFunctionsRoot, publicBytecodeCommitment });
+   return {
+     id,
+@@ -1451,10 +1451,10 @@ export function makeAvmContractClassHint(seed = 0): AvmContractClassHint {
+   return new AvmContractClassHint(seed, new Fr(seed), new Fr(seed + 0x2), new Fr(seed + 0x3), bytecode);
+ }
+ 
+-export async function makeAvmBytecodeCommitmentHint(seed = 0): Promise<AvmBytecodeCommitmentHint> {
++export function makeAvmBytecodeCommitmentHint(seed = 0): Promise<AvmBytecodeCommitmentHint> {
+   const classId = new Fr(seed + 2);
+   const bytecode = makeBytes(32, seed + 0x5);
+-  return new AvmBytecodeCommitmentHint(seed, classId, await computePublicBytecodeCommitment(bytecode));
++  return Promise.resolve(new AvmBytecodeCommitmentHint(seed, classId, computePublicBytecodeCommitment(bytecode)));
+ }
+ 
+ export async function makePublicCallRequestWithCalldata(seed = 0): Promise<PublicCallRequestWithCalldata> {
+diff --git a/yarn-project/stdlib/src/tx/tx_effect.test.ts b/yarn-project/stdlib/src/tx/tx_effect.test.ts
+index 89d5a4839d236719b95cbb8a805b1df09d4caaec..47e3f3471e4407e9b8d7401718254428f6827094 100644
+--- a/yarn-project/stdlib/src/tx/tx_effect.test.ts
++++ b/yarn-project/stdlib/src/tx/tx_effect.test.ts
+@@ -45,7 +45,7 @@ function smallFixture(): TxEffect {
+     [new PublicDataWrite(new Fr(41), new Fr(42))],
+     [PrivateLog.fromBlobFields(3, [new Fr(101), new Fr(102), new Fr(103)])],
+     [new PublicLog(AztecAddress.fromBigIntUnsafe(PUBLIC_LOG_ADDRESS), [new Fr(201), new Fr(202)])],
+-    [ContractClassLog.fromBlobFields(2, [new Fr(CONTRACT_CLASS_LOG_ADDRESS), new Fr(301), new Fr(302)])],
++    [ContractClassLog.fromBlobFields(7, [new Fr(CONTRACT_CLASS_LOG_ADDRESS), ...times(7, i => new Fr(301 + i))])],
+   );
+ }
+ 
+@@ -194,7 +194,7 @@ describe('TxEffect', () => {
+     it('computes the leaf of the fixture', async () => {
+       const leaf = await smallFixture().computeTxEffectsTreeLeaf();
+       expect(leaf.toString()).toMatchInlineSnapshot(
+-        `"0x2d0cc62a893d49f71987d6bddb8d5d3f1efe4c7f015cbc8f4b7b2b04331a8978"`,
++        `"0x2071a53043c57e3ee54b311db07125d0c7f1f8f8d724ccd09fd4c60d544b94a9"`,
+       );
+ 
+       // Run with AZTEC_GENERATE_TEST_DATA=1 to update noir test data
+@@ -216,10 +216,10 @@ describe('TxEffect', () => {
+         `"0x036639112ad40a8f951bfcc348b9906cee3f554dd05d0903c6e32a42d3f15d5a"`,
+       );
+       expect(maximumLeaf.toString()).toMatchInlineSnapshot(
+-        `"0x228fa718cc3dd39f719454454739a177add7a7ee2a127c3923f47a6b23d68118"`,
++        `"0x111a42d2604d54f6ce69dc09b4504c614934c0cc54ba4d56bdfb0de1038c0d69"`,
+       );
+       expect(threeTxRoot.toString()).toMatchInlineSnapshot(
+-        `"0x10aefe4df8cb37d89dc3278432c6c732c7b3740fb53d5ef128f86f9a9b4bbafb"`,
++        `"0x1547394bf07e26c401e12f495d318a492cf6ce80b014939236fb4c92f5e21c0f"`,
+       );
+ 
+       updateInlineFndTestData(
+diff --git a/yarn-project/stdlib/src/tx/validator/error_texts.ts b/yarn-project/stdlib/src/tx/validator/error_texts.ts
+index b52dfb65f04e1df2701487888142540578b9bc75..ed0b8cd23a036c23ced2d4ac08ede5e088919be9 100644
+--- a/yarn-project/stdlib/src/tx/validator/error_texts.ts
++++ b/yarn-project/stdlib/src/tx/validator/error_texts.ts
+@@ -34,6 +34,7 @@ export const TX_ERROR_CONTRACT_CLASS_LOG_COUNT = 'Mismatched number of contract
+ export const TX_ERROR_CONTRACT_CLASS_LOG_LENGTH = 'Incorrect contract class logs length';
+ export const TX_ERROR_CONTRACT_CLASS_LOGS = 'Mismatched contract class logs';
+ export const TX_ERROR_CONTRACT_CLASS_LOG_SORTING = 'Incorrectly sorted contract class logs';
++export const TX_ERROR_CONTRACT_CLASS_LOG_PADDING = 'Non-zero contract class log fields beyond emitted length';
+ export const TX_ERROR_PRIVATE_LOG_PADDING = 'Non-zero private log fields beyond emitted length';
+ export const TX_ERROR_INCORRECT_HASH = 'Incorrect tx hash';
+ 
+@@ -49,7 +50,6 @@ export const TX_ERROR_MALFORMED_CONTRACT_INSTANCE_LOG = 'Failed to parse contrac
+ 
+ // Contract class
+ export const TX_ERROR_INCORRECT_CONTRACT_CLASS_ID = 'Incorrect contract class id';
+-export const TX_ERROR_MALFORMED_CONTRACT_CLASS_LOG = 'Failed to parse contract class registration log';
+ 
+ // General
+ export const TX_ERROR_DURING_VALIDATION = 'Unexpected error during validation';
