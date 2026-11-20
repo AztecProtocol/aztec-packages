@@ -1,18 +1,20 @@
-//! The epoch program's input: a header, then the two tx base VKs, then each transaction's tx base
-//! public inputs and proof and, for a public one, its simulation input, then the trees' witness.
+//! The epoch program's input: a header, then each transaction's tx base public inputs and proof
+//! and, for a public one, its simulation input, then the trees' witness.
 //!
 //! The input is a sequence of frames, which the zkVM programs read one by one where their zkVM puts
 //! them, without copies:
 //!
 //! 1. the [`Header`], in the guest's encoding (`avm_sim_guest::codec`), as words;
-//! 2. the private tx base VK, then the public one, as bb writes them (bytes);
-//! 3. for each transaction, in the order of the header's blocks: its tx base public inputs and
+//! 2. for each transaction, in the order of the header's blocks: its tx base public inputs and
 //!    proof, as bb writes them (bytes), then for a public transaction its encoded `GuestInput`
 //!    (`avm_sim_guest::encode_input`, made in order for the whole epoch with one
 //!    `BatchBytecodes`), as words: its contract DB's answers, and no world-state DB answers, since
 //!    the program simulates it on its own trees;
-//! 4. the witness of the world-state trees and the archive for the whole epoch, as words, in the
+//! 3. the witness of the world-state trees and the archive for the whole epoch, as words, in the
 //!    order the program asks for it (`avm_sim_core::trees::WitnessReplay`).
+//!
+//! The tx base VKs are not part of the input: the program verifies every tx base proof against the
+//! VK of its kind that it has compiled in ([`crate::TX_BASE_VKS`]), which pins the tx base circuits.
 
 use alloc::vec::Vec;
 
@@ -32,8 +34,9 @@ use crate::kernel::TxKind;
 pub const TOO_MANY_CHECKPOINTS: EpochError =
     EpochError::Input("more checkpoints than an epoch holds");
 
-/// The version of the [`Header`] encoding this program accepts.
-pub const FORMAT_VERSION: u32 = 9;
+/// The version of the input's encoding, the [`Header`]'s and the frames', that this program
+/// accepts.
+pub const FORMAT_VERSION: u32 = 10;
 
 /// The epoch's constants. Every transaction is checked against them.
 #[derive(Clone, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
@@ -135,8 +138,6 @@ pub struct Tx<'a> {
 /// An epoch input, read from its frames.
 pub struct EpochInput<'a> {
     pub header: Header,
-    /// The private tx base VK, then the public one.
-    pub vks: [&'a [u8]; 2],
     pub txs: Vec<Tx<'a>>,
     /// The trees' witness.
     pub witness: &'a [u64],
@@ -160,7 +161,6 @@ impl<'a> EpochInput<'a> {
         if header.checkpoints.len() > MAX_CHECKPOINTS_PER_EPOCH as usize {
             return Err(TOO_MANY_CHECKPOINTS);
         }
-        let vks = [frames.bytes().ok_or(MISSING)?, frames.bytes().ok_or(MISSING)?];
         let mut txs = Vec::new();
         for (_, kind) in header.txs() {
             txs.push(Tx {
@@ -173,7 +173,7 @@ impl<'a> EpochInput<'a> {
             });
         }
         let witness = frames.words().ok_or(MISSING)?;
-        Ok(EpochInput { header, vks, txs, witness })
+        Ok(EpochInput { header, txs, witness })
     }
 }
 
@@ -197,14 +197,12 @@ impl Frame {
 /// The frames of an input, in order.
 pub fn frames(
     header: &Header,
-    vks: [Vec<u8>; 2],
     txs: impl IntoIterator<Item = (Vec<u8>, Vec<u8>, Option<Vec<u64>>)>,
     witness: Vec<u64>,
 ) -> Result<Vec<Frame>, EpochError> {
     let header =
         codec::encode(header).map_err(|_| EpochError::Input("the header does not encode"))?;
     let mut frames = alloc::vec![Frame::Words(header)];
-    frames.extend(vks.map(Frame::Bytes));
     for (public_inputs, proof, simulation) in txs {
         frames.push(Frame::Bytes(public_inputs));
         frames.push(Frame::Bytes(proof));

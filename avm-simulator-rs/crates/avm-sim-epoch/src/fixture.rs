@@ -2,10 +2,12 @@
 //!
 //! The directory holds `fixture.json` (the epoch's constants, the hinted output fields, the header
 //! of the block before the epoch, the checkpoints with their headers, blob fields and blocks and
-//! transactions, and the witnesses of the world state the epoch starts from), `vks/{private,public}`,
-//! for each transaction its directory with `public_inputs` and `proof`, and `avm_inputs.bin` for a
-//! public one, and `blobs.json`: each checkpoint's blob commitments and KZG proof, which the host
-//! makes (`avm-sim epoch blobs`, crate `avm-sim-kzg`) from the transition this loader runs.
+//! transactions, and the witnesses of the world state the epoch starts from), for each transaction
+//! its directory with `public_inputs` and `proof`, and `avm_inputs.bin` for a public one, and
+//! `blobs.json`: each checkpoint's blob commitments and KZG proof, which the host makes
+//! (`avm-sim epoch blobs`, crate `avm-sim-kzg`) from the transition this loader runs. It also holds
+//! `vks/{private,public}`, the tx base VKs its proofs were made with, which are not part of the
+//! input: the program verifies the proofs against its own ([`crate::TX_BASE_VKS`]).
 //!
 //! Each public transaction's simulation input is made here from its AVM inputs, by simulating it
 //! natively to record its contract DB's answers. The trees' witness is recorded by running the
@@ -200,7 +202,6 @@ pub fn load_with_report(dir: &Path) -> Result<Loaded, String> {
     };
 
     let read = |path: &Path| fs::read(path).map_err(|e| format!("{}: {e}", path.display()));
-    let vks = [read(&dir.join("vks/private"))?, read(&dir.join("vks/public"))?];
     let mut batch = BatchCache::default();
     let mut public_inputs = Vec::new();
     let mut proofs = Vec::new();
@@ -301,7 +302,6 @@ pub fn load_with_report(dir: &Path) -> Result<Loaded, String> {
         .collect::<Result<Vec<_>, String>>()?;
     let frames = input::frames(
         &header,
-        vks,
         public_inputs.into_iter().zip(proofs).zip(encoded).map(|((p, q), s)| (p, q, s)),
         recorder.stream,
     )

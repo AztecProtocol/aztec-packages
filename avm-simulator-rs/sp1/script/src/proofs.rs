@@ -99,9 +99,11 @@ pub fn execute_epoch(args: &EpochArgs) -> Result<bool> {
         .len();
     println!("input: {} ({txs} transactions)", args.dir.display());
 
+    let vks = avm_sim_epoch::tx_base_vks().map_err(|e| anyhow!("a tx base VK: {e:?}"))?;
     let start = Instant::now();
     let native = avm_sim_epoch::run_frames(
         &mut FrameReader::new(&frames),
+        &vks,
         &ArkworksPairing::new(),
         &InPlace,
     )
@@ -125,6 +127,9 @@ pub fn execute_epoch(args: &EpochArgs) -> Result<bool> {
     let cycles = report.total_instruction_count();
     println!("native run: {native_ms:.1} ms; SP1 executor: {execute_ms:.0} ms");
     println!("cycles: {cycles} ({} per transaction)", cycles / txs.max(1) as u64);
+    for (stage, c) in &report.cycle_tracker {
+        println!("  {stage}: {c} cycles");
+    }
     print_syscalls_and_gas(&report);
     let matched = public_values.as_slice() == native.as_slice();
     if matched {

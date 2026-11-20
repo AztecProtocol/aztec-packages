@@ -5,7 +5,6 @@
 //! | Bytes | Field | How the program obtains it |
 //! | --- | --- | --- |
 //! | 5 × 32 | `chain_id`, `version`, `vk_tree_root`, `protocol_contracts_hash`, `prover_id` | input; checked (see [`FIELDS`]) |
-//! | 2 × 32 | `tx_base_vk_hashes`: private, public | computed from the VKs the proofs verify against |
 //! | 2 × 32 | `previous_archive_root`, `new_archive_root` | input, bound to the start state; computed |
 //! | 32 | the number of checkpoints, `n` | computed |
 //! | n × 32 | `checkpoint_header_hashes` | computed |
@@ -16,6 +15,10 @@
 //!
 //! The digest is the Keccak-256 of the encoding, which a Solidity contract can rebuild from the
 //! same values with one `abi.encodePacked`.
+//!
+//! **The tx bases are not in the output.** Every transaction's tx base proof is verified against
+//! the tx base VK of its kind that the program has compiled in ([`crate::TX_BASE_VKS`]), so the
+//! program's identity pins the tx base circuits, and the output need not name them.
 //!
 //! **The transactions reach the output twice**: through `new_archive_root`, the archive after the
 //! epoch's blocks, each block's header built from the trees' roots after its transactions; and
@@ -53,7 +56,6 @@ pub const FIELDS: &[(&str, &str)] = &[
         "checked: every kernel's constants, and the hash of every public tx's protocol contracts",
     ),
     ("prover_id", "checked: every public tx's simulation (the AVM's prover id)"),
-    ("tx_base_vk_hashes", "computed: the VKs every tx base proof is verified against"),
     (
         "previous_archive_root",
         "input: the archive whose last leaf is the previous block's header, whose state the trees \
@@ -101,8 +103,6 @@ pub struct Fee {
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct EpochOutput {
     pub constants: Constants,
-    /// The keccak VK hashes of the private and the public tx base.
-    pub tx_base_vk_hashes: [Fr; 2],
     pub previous_archive_root: Fr,
     pub new_archive_root: Fr,
     pub checkpoint_header_hashes: Vec<Fr>,
@@ -120,7 +120,7 @@ impl EpochOutput {
     pub fn encode(&self) -> Vec<u8> {
         let c = &self.constants;
         let n = self.checkpoint_header_hashes.len();
-        let mut fields = Vec::with_capacity(13 + 3 * n);
+        let mut fields = Vec::with_capacity(11 + 3 * n);
         fields.extend([
             c.chain_id,
             c.version,
@@ -128,7 +128,6 @@ impl EpochOutput {
             c.protocol_contracts_hash,
             c.prover_id,
         ]);
-        fields.extend(self.tx_base_vk_hashes);
         fields.extend([self.previous_archive_root, self.new_archive_root, Fr::from_u64(n as u64)]);
         fields.extend(&self.checkpoint_header_hashes);
         fields.extend(self.fees.iter().flat_map(|fee| [fee.coinbase, fee.amount]));

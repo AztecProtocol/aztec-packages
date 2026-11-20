@@ -408,11 +408,12 @@ fn epoch_run(args: &EpochRunArgs) -> Result<bool> {
     let frames = loaded.frames;
     let input = EpochInput::read(&mut FrameReader::new(&frames))
         .map_err(|e| anyhow::anyhow!("bad input: {e:?}"))?;
+    let vks = avm_sim_epoch::tx_base_vks().map_err(|e| anyhow::anyhow!("bad tx base VK: {e:?}"))?;
     avm_sim_honk::stats::take();
     let advisor = CountingAdvisor::default();
     let start = std::time::Instant::now();
     let verdict =
-        avm_sim_epoch::run(&input, &avm_sim_chonk::host::ArkworksPairing::new(), &advisor);
+        avm_sim_epoch::run(&input, &vks, &avm_sim_chonk::host::ArkworksPairing::new(), &advisor);
     let elapsed = start.elapsed();
     let stats = avm_sim_honk::stats::take();
     let outcome = match verdict {
@@ -438,7 +439,6 @@ fn epoch_run(args: &EpochRunArgs) -> Result<bool> {
     println!("  vk_tree_root: {}", c.vk_tree_root);
     println!("  protocol_contracts_hash: {}", c.protocol_contracts_hash);
     println!("  prover_id: {}", c.prover_id);
-    println!("  tx_base_vk_hashes: {}, {}", out.tx_base_vk_hashes[0], out.tx_base_vk_hashes[1]);
     println!("  previous_archive_root: {}", out.previous_archive_root);
     println!("  new_archive_root: {}", out.new_archive_root);
     for (i, (hash, fee)) in out.checkpoint_header_hashes.iter().zip(&out.fees).enumerate() {

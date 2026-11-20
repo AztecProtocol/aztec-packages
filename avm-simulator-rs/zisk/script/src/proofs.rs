@@ -135,10 +135,16 @@ pub fn native_digest(batch: &Batch) -> (Result<[u8; 32]>, f64) {
             avm_sim_honk::batch::verify_encoded(&encoded, &pairing, &InPlace)
                 .map_err(|e| format!("{e:?}"))
         }
-        Verifier::Epoch => {
-            avm_sim_epoch::run_frames(&mut FrameReader::new(&batch.epoch), &pairing, &InPlace)
-                .map_err(|e| format!("{e:?}"))
-        }
+        Verifier::Epoch => avm_sim_epoch::tx_base_vks()
+            .and_then(|vks| {
+                avm_sim_epoch::run_frames(
+                    &mut FrameReader::new(&batch.epoch),
+                    &vks,
+                    &pairing,
+                    &InPlace,
+                )
+            })
+            .map_err(|e| format!("{e:?}")),
     };
     let digest = digest.map_err(|e| anyhow!("the native verifier rejects the batch: {e}"));
     (digest, start.elapsed().as_secs_f64() * 1e3)

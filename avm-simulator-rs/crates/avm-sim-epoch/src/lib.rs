@@ -1,6 +1,6 @@
 //! The epoch program: the work above the tx bases for a range of checkpoints, in one zkVM run.
 //!
-//! From an [`input::EpochInput`] it:
+//! From an [`input::EpochInput`] and the two tx base VKs it:
 //!
 //! 1. verifies every transaction's tx base proof (`noir/crates/tx_base_{private,public}`, Keccak
 //!    UltraHonk rollup proofs) against the tx base VK of its kind, with one pairing check for all
@@ -34,6 +34,14 @@
 //! 7. builds each checkpoint's header ([`checkpoint`]), whose epoch out hash is the root of the
 //!    epoch's tree of the checkpoints' out hashes up to it, and the output, and returns its
 //!    Keccak-256 digest ([`output`]). The block and checkpoint headers hold no hint.
+//!
+//! **Which tx bases it accepts.** The two tx base VKs are compiled in ([`TX_BASE_VKS`]), not part
+//! of the input. [`run`] takes them as an argument, separate from the input, and the zkVM programs
+//! pass the compiled-in ones, parsed and hashed at run time ([`tx_base_vks`]). A proof of any other
+//! circuit, or of the tx base of the other kind, does not verify against them, so the output holds
+//! no VK hash: the program's identity, which a verifier of its proofs holds, pins the tx bases.
+//! The kernels the tx bases verify are pinned by the VK tree root, which every kernel's constants
+//! must hold.
 //!
 //! **What it does not do yet.** The IPA claims of the tx base proofs are not checked.
 //!
@@ -142,9 +150,16 @@ pub struct Outcome {
     pub blob_challenges: Vec<(Challenges, avm_sim_crypto::bls12_381::Scalar)>,
 }
 
-/// Runs the epoch program on `input`.
+/// [`TX_BASE_VKS`], parsed and hashed.
+pub fn tx_base_vks() -> Result<[HonkVk; 2], EpochError> {
+    Ok([HonkVk::from_bytes(TX_BASE_VKS[0])?, HonkVk::from_bytes(TX_BASE_VKS[1])?])
+}
+
+/// Runs the epoch program on `input`, with `vks` the private and the public tx base VKs: the
+/// compiled-in ones ([`tx_base_vks`]) in the zkVM programs.
 pub fn run(
     input: &EpochInput<'_>,
+    vks: &[HonkVk; 2],
     pairing: &dyn KzgPairingCheck,
     advisor: &dyn Advisor,
 ) -> Result<Outcome, EpochError> {
@@ -155,13 +170,12 @@ pub fn run(
         return Err(EpochError::Input("the header's transactions and the input's differ"));
     }
 
-    let vks = [HonkVk::from_bytes(input.vks[0])?, HonkVk::from_bytes(input.vks[1])?];
     let proofs: Vec<_> = kinds
         .iter()
         .zip(&input.txs)
         .map(|((_, kind), tx)| (kind.vk_index(), tx.public_inputs, tx.proof))
         .collect();
-    let reduced = avm_sim_honk::batch::verify_with_vks(&vks, &proofs, pairing, advisor)?;
+    let reduced = avm_sim_honk::batch::verify_with_vks(vks, &proofs, pairing, advisor)?;
 
     for block in header.blocks() {
         let gv = &block.global_variables;
@@ -259,7 +273,6 @@ pub fn run(
 
     let output = EpochOutput {
         constants: header.constants.clone(),
-        tx_base_vk_hashes: [vks[0].hash, vks[1].hash],
         previous_archive_root: header.hints.previous_archive_root,
         new_archive_root: transition.new_archive_root,
         checkpoint_header_hashes: checkpoint_headers.iter().map(CheckpointHeader::hash).collect(),
@@ -308,14 +321,15 @@ fn check_protocol_contracts(contracts: &ProtocolContracts, hash: Fr) -> Result<u
 /// [`run`] on an input read from `frames`, returning the digest.
 pub fn run_frames<'a>(
     frames: &mut impl input::Frames<'a>,
+    vks: &[HonkVk; 2],
     pairing: &dyn KzgPairingCheck,
     advisor: &dyn Advisor,
 ) -> Result<[u8; 32], EpochError> {
-    Ok(run(&EpochInput::read(frames)?, pairing, advisor)?.digest)
+    Ok(run(&EpochInput::read(frames)?, vks, pairing, advisor)?.digest)
 }
 
 impl TxKind {
-    /// The index of the kind's tx base VK in the input.
+    /// The index of the kind's tx base VK in [`TX_BASE_VKS`] and in [`run`]'s VKs.
     pub fn vk_index(self) -> usize {
         self as usize
     }

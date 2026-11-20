@@ -45,8 +45,9 @@ fn the_nodes_blob_opening_vectors_are_current() {
 fn the_blob_vectors_fixture_case_is_the_programs_opening() {
     let frames = avm_sim_epoch::fixture::load(&fixture_dir()).expect("the fixture loads");
     let input = EpochInput::read(&mut FrameReader::new(&frames)).expect("the input reads");
-    let outcome =
-        avm_sim_epoch::run(&input, &ArkworksPairing::new(), &InPlace).expect("the fixture runs");
+    let vks = avm_sim_epoch::tx_base_vks().expect("the tx base VKs parse");
+    let outcome = avm_sim_epoch::run(&input, &vks, &ArkworksPairing::new(), &InPlace)
+        .expect("the fixture runs");
 
     let case = &vectors::cases(&fixture_dir()).expect("the cases")[0];
     let values = vectors::compute(case).expect("the values");

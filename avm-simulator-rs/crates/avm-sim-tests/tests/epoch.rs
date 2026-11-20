@@ -38,10 +38,12 @@ use avm_sim_epoch::kernel::{Half, Kernel, TxKind};
 use avm_sim_epoch::out_hash::{EpochTree, block_out_hash, checkpoint_out_hash, tx_out_hash};
 use avm_sim_epoch::{EpochError, Outcome, tx_effects};
 use avm_sim_guest::{GuestError, GuestInput, codec};
+use avm_sim_honk::HonkVk;
+use avm_sim_honk::batch::verify_with_vks;
 use avm_sim_tests::{check_parity, load_inputs, public_tx_fixtures, testdata_dir};
 
 /// The digest of the committed fixture's output.
-const DIGEST: &str = "3a233c1936875b889a3325560f138c43d364fc7f4ab0f70f4c2834b08e0b89c5";
+const DIGEST: &str = "f052864e34da8e1c970675ae8e1ef0e3f2c568de6dee96565ac138fc2641da22";
 
 fn fixture_dir() -> PathBuf {
     testdata_dir().join("epoch")
@@ -58,15 +60,15 @@ fn node_fixture() -> Vec<Frame> {
     avm_sim_epoch::fixture::load(&node_fixture_dir()).expect("the fixture loads")
 }
 
-/// The frames of the fixture: the header, the two VKs, each transaction's, then the witness.
+/// The frames of the fixture: the header, each transaction's, then the witness.
 fn fixture() -> Vec<Frame> {
     avm_sim_epoch::fixture::load(&fixture_dir()).expect("the fixture loads")
 }
 
 const HEADER: usize = 0;
-const PRIVATE_VK: usize = 1;
-const PUBLIC_VK: usize = 2;
-const FIRST_PROOF: usize = 4;
+/// The first transaction's first frame, its public inputs.
+const FIRST_TX: usize = 1;
+const FIRST_PROOF: usize = 2;
 
 fn header(frames: &[Frame]) -> Header {
     let Frame::Words(words) = &frames[HEADER] else { panic!("the header is words") };
@@ -75,7 +77,7 @@ fn header(frames: &[Frame]) -> Header {
 
 /// The index of the frame of the first public transaction's simulation input.
 fn first_simulation(frames: &[Frame]) -> usize {
-    let mut at = PUBLIC_VK + 1;
+    let mut at = FIRST_TX;
     for (_, kind) in header(frames).txs() {
         at += 2;
         if kind == TxKind::Public {
@@ -90,9 +92,14 @@ fn witness(frames: &mut [Frame]) -> &mut Vec<u64> {
     words
 }
 
+/// The compiled-in tx base VKs.
+fn vks() -> [HonkVk; 2] {
+    avm_sim_epoch::tx_base_vks().expect("the tx base VKs parse")
+}
+
 fn run(frames: &[Frame]) -> Result<Outcome, EpochError> {
     let input = EpochInput::read(&mut FrameReader::new(frames))?;
-    avm_sim_epoch::run(&input, &ArkworksPairing::new(), &InPlace)
+    avm_sim_epoch::run(&input, &vks(), &ArkworksPairing::new(), &InPlace)
 }
 
 fn with_header(frames: &mut [Frame], change: impl FnOnce(&mut Header)) {
@@ -146,9 +153,13 @@ fn the_compiled_in_tx_base_vks_are_the_fixtures() {
 
 #[test]
 fn the_fixture_runs_to_its_pinned_digest() {
-    let outcome = run(&fixture()).expect("the fixture runs");
+    let frames = fixture();
+    let outcome = run(&frames).expect("the fixture runs");
     assert_eq!(hex(&outcome.digest), DIGEST);
     assert_eq!((outcome.private_txs, outcome.public_txs), (5, 5));
+    // The header, two frames per transaction and a simulation input per public one, the witness:
+    // no VK.
+    assert_eq!(frames.len(), 1 + 2 * 10 + 5 + 1);
     assert_eq!(outcome.transition.reverted_txs, 0);
     assert_eq!(outcome.output.checkpoint_header_hashes.len(), 3);
     assert_eq!(outcome.digest, outcome.output.digest());
@@ -379,7 +390,7 @@ fn a_block_after_a_private_only_transactions_expiration_is_rejected() {
     let last = blocks.iter().rposition(|b| !b.txs.is_empty()).expect("a block with transactions");
     let in_last = blocks[..last].iter().map(|b| b.txs.len()).sum::<usize>();
     let in_next = in_last + blocks[last].txs.len();
-    let mut at = PUBLIC_VK + 1;
+    let mut at = FIRST_TX;
     let mut expirations = Vec::new();
     for (i, (_, kind)) in h.txs().enumerate() {
         if (in_last..in_next).contains(&i) {
@@ -418,11 +429,64 @@ fn a_tampered_proof_is_rejected() {
     assert!(matches!(run(&frames), Err(EpochError::Proof(_))));
 }
 
+/// Each transaction's first frame.
+fn tx_frames(frames: &[Frame]) -> Vec<usize> {
+    let mut at = FIRST_TX;
+    let mut starts = Vec::new();
+    for (_, kind) in header(frames).txs() {
+        starts.push(at);
+        at += if kind == TxKind::Public { 3 } else { 2 };
+    }
+    starts
+}
+
+fn set_kind(frames: &mut [Frame], tx: usize, kind: TxKind) {
+    with_header(frames, |h| {
+        let mut txs = h.checkpoints.iter_mut().flat_map(|c| &mut c.blocks).flat_map(|b| &mut b.txs);
+        *txs.nth(tx).expect("the transaction") = kind;
+    });
+}
+
+/// A transaction's proof given as one of the other kind is verified against the other tx base VK,
+/// and rejected: a public tx base proof as a private-only transaction's, without its simulation
+/// input, and a private one as a public transaction's, with another's simulation input.
 #[test]
-fn proofs_against_the_other_kinds_vk_are_rejected() {
+fn a_proof_of_the_other_kind_is_rejected() {
+    let kinds: Vec<TxKind> = header(&fixture()).txs().map(|(_, kind)| kind).collect();
+    let public = kinds.iter().position(|k| *k == TxKind::Public).expect("a public transaction");
+    let private = kinds.iter().position(|k| *k == TxKind::Private).expect("a private one");
+
     let mut frames = fixture();
-    frames.swap(PRIVATE_VK, PUBLIC_VK);
-    assert!(matches!(run(&frames), Err(EpochError::Proof(_))));
+    frames.remove(tx_frames(&frames)[public] + 2);
+    set_kind(&mut frames, public, TxKind::Private);
+    assert!(matches!(run(&frames), Err(EpochError::Proof(_))), "{:?}", run(&frames).err());
+
+    let mut frames = fixture();
+    let simulation = frames[first_simulation(&frames)].clone();
+    frames.insert(tx_frames(&frames)[private] + 2, simulation);
+    set_kind(&mut frames, private, TxKind::Public);
+    assert!(matches!(run(&frames), Err(EpochError::Proof(_))), "{:?}", run(&frames).err());
+}
+
+/// With the two tx base VKs exchanged in [`avm_sim_epoch::run`]'s argument, the epoch is rejected:
+/// every transaction's proof fails to verify against the VK of the other kind, and verifies
+/// against its own.
+#[test]
+fn every_proof_fails_against_the_exchanged_tx_base_vks() {
+    let frames = fixture();
+    let input = EpochInput::read(&mut FrameReader::new(&frames)).expect("the input reads");
+    let [private, public] = vks();
+    let exchanged = [public, private];
+    let pairing = ArkworksPairing::new();
+    assert!(matches!(
+        avm_sim_epoch::run(&input, &exchanged, &pairing, &InPlace),
+        Err(EpochError::Proof(_))
+    ));
+    for (i, ((_, kind), tx)) in input.header.txs().zip(&input.txs).enumerate() {
+        let proof = [(kind.vk_index(), tx.public_inputs, tx.proof)];
+        assert!(verify_with_vks(&exchanged, &proof, &pairing, &InPlace).is_err(), "tx {i}");
+        assert!(verify_with_vks(&vks(), &proof, &pairing, &InPlace).is_ok(), "tx {i}");
+    }
 }
 
 #[test]
@@ -659,7 +723,7 @@ fn called_classes(txs: &[PathBuf]) -> Vec<Fr> {
 
 /// The indices of the frames of the public transactions' simulation inputs.
 fn simulations(frames: &[Frame]) -> Vec<usize> {
-    let mut at = PUBLIC_VK + 1;
+    let mut at = FIRST_TX;
     let mut simulations = Vec::new();
     for (_, kind) in header(frames).txs() {
         at += 2;
@@ -969,7 +1033,7 @@ fn the_public_consumption_of_an_epoch_message_runs_as_the_node_ran_it() {
 #[test]
 fn a_changed_l2_to_l1_message_in_a_kernel_breaks_its_proof() {
     let mut frames = fixture();
-    let mut at = PUBLIC_VK + 1;
+    let mut at = FIRST_TX;
     let mut changed = false;
     for (_, kind) in header(&frames).txs() {
         let Frame::Bytes(bytes) = &frames[at] else { panic!("public inputs are bytes") };

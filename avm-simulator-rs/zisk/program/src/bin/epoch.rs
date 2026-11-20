@@ -1,8 +1,8 @@
 //! The epoch program as a ZisK program (`avm_sim_epoch`). It reads the epoch's input frame by frame
-//! (`avm_sim_epoch::input`), verifies the tx base proofs, ties the public transactions to their
-//! kernels, runs the state transition on the world-state trees and the archive, opens the
-//! checkpoints' blobs, and commits the output's Keccak-256 digest as its public output. A rejected
-//! epoch panics, so no valid proof of the execution exists.
+//! (`avm_sim_epoch::input`), verifies the tx base proofs against the compiled-in tx base VKs, ties
+//! the public transactions to their kernels, runs the state transition on the world-state trees and
+//! the archive, opens the checkpoints' blobs, and commits the output's Keccak-256 digest as its
+//! public output. A rejected epoch panics, so no valid proof of the execution exists.
 //!
 //! Field inverses come from ZisK's free calls, the pairing check from ziskos's BN254 pairing, and
 //! Keccak-f from ZisK's precompile, as in the Honk verifier's program. The blobs' BLS12-381
@@ -42,7 +42,9 @@ impl Frames<'static> for ZiskFrames {
 }
 
 fn main() {
-    let digest = avm_sim_epoch::run_frames(&mut ZiskFrames, &ZiskPairing, &FreeCalls)
+    let vks = avm_sim_epoch::tx_base_vks()
+        .unwrap_or_else(|e| panic!("epoch program failed: a tx base VK: {e:?}"));
+    let digest = avm_sim_epoch::run_frames(&mut ZiskFrames, &vks, &ZiskPairing, &FreeCalls)
         .unwrap_or_else(|e| panic!("epoch program failed: {e:?}"));
     ziskos::io::commit_slice(&digest);
 }

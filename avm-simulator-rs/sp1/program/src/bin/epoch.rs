@@ -1,13 +1,16 @@
 //! The epoch program as an SP1 program (`avm_sim_epoch`). It reads the epoch's input frame by frame
-//! (`avm_sim_epoch::input`), verifies the tx base proofs, ties the public transactions to their
-//! kernels, runs the state transition on the world-state trees and the archive, opens the
-//! checkpoints' blobs, and commits the output's Keccak-256 digest as its public values. A rejected
-//! epoch panics, so no valid proof of the execution exists.
+//! (`avm_sim_epoch::input`), verifies the tx base proofs against the compiled-in tx base VKs, ties
+//! the public transactions to their kernels, runs the state transition on the world-state trees and
+//! the archive, opens the checkpoints' blobs, and commits the output's Keccak-256 digest as its
+//! public values. A rejected epoch panics, so no valid proof of the execution exists.
 //!
 //! Field inverses are computed in SP1's unconstrained mode, the pairing check uses
 //! `substrate-bn-succinct-rs`, and Keccak-f runs on SP1's precompile, as in the Honk verifier's
 //! program. The blobs' BLS12-381 arithmetic runs on SP1's BLS12-381 field and curve precompiles and
 //! its 256-bit modular multiplication.
+//!
+//! The `cycle-tracker-report-*` lines attribute the cycles of parsing and hashing the tx base VKs
+//! in SP1's execution report.
 //!
 //! **Partly unconstrained**: the simulations trust their contract DB answers (see `avm-sim-guest`);
 //! their world-state reads are checked against the trees.
@@ -40,7 +43,11 @@ impl Frames<'static> for Sp1Frames {
 
 pub fn main() {
     let pairing = Sp1Pairing::new();
-    let digest = avm_sim_epoch::run_frames(&mut Sp1Frames, &pairing, &Unconstrained)
+    println!("cycle-tracker-report-start: tx base vks");
+    let vks = avm_sim_epoch::tx_base_vks()
+        .unwrap_or_else(|e| panic!("epoch program failed: a tx base VK: {e:?}"));
+    println!("cycle-tracker-report-end: tx base vks");
+    let digest = avm_sim_epoch::run_frames(&mut Sp1Frames, &vks, &pairing, &Unconstrained)
         .unwrap_or_else(|e| panic!("epoch program failed: {e:?}"));
     sp1_zkvm::io::commit_slice(&digest);
 }
