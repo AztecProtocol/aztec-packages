@@ -5,7 +5,9 @@ use alloc::collections::BTreeMap;
 
 use avm_sim_crypto::Fr;
 
-use super::{Flavour, KeyedLeaf, Leaf, LeafPreimage, TreeError, WitnessSource, node_hash};
+use super::{
+    Flavour, KeyedLeaf, Leaf, LeafPreimage, LoadedLeaves, TreeError, WitnessSource, node_hash,
+};
 use crate::types::{AppendOnlyTreeSnapshot, MerkleTreeId};
 
 /// A whole tree, sparse in memory: untouched subtrees are the empty subtree.
@@ -146,7 +148,12 @@ pub fn low_leaf_index(leaves: impl Iterator<Item = (u64, LeafPreimage)>, key: &F
 }
 
 impl<L: Leaf> WitnessSource for EagerTree<L> {
-    fn low_leaf_index(&mut self, tree: MerkleTreeId, key: &Fr) -> Result<u64, TreeError> {
+    fn low_leaf_index(
+        &mut self,
+        tree: MerkleTreeId,
+        key: &Fr,
+        _: &dyn LoadedLeaves,
+    ) -> Result<u64, TreeError> {
         if tree != self.id {
             return Err(TreeError::WitnessMissing(tree));
         }

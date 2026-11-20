@@ -4,7 +4,9 @@ use alloc::vec::Vec;
 
 use avm_sim_crypto::{Fr, poseidon2};
 
-use super::{Leaf, Permutations, TreeError, Witness};
+use super::{
+    KeyedLeaf, Leaf, LeafPreimage, LoadedLeaves, Permutations, TreeError, Witness, low_leaf_index,
+};
 use crate::types::{AppendOnlyTreeSnapshot, MerkleTreeId};
 
 /// The height of the tallest tree.
@@ -57,6 +59,7 @@ struct JournalEntry<L> {
 
 #[derive(Clone, Copy, Debug)]
 struct LeafEntry<L> {
+    index: u64,
     content: L,
     /// The content at the last root computation, which the leaf node's hash is the hash of.
     hashed: L,
@@ -128,11 +131,6 @@ impl<L: Leaf> PartialTree<L> {
     /// The leaves held.
     pub fn leaf_count(&self) -> usize {
         self.leaves.len()
-    }
-
-    /// The leaves held, with their contents. A host uses them to find low leaves.
-    pub fn loaded_leaves(&self) -> impl Iterator<Item = &L> {
-        self.leaves.iter().map(|e| &e.content)
     }
 
     fn capacity_exceeded(&self, index: u64) -> bool {
@@ -354,7 +352,7 @@ impl<L: Leaf> PartialTree<L> {
             current = child;
         }
         let entry = self.leaves.len() as u32;
-        self.leaves.push(LeafEntry { content, hashed: content });
+        self.leaves.push(LeafEntry { index, content, hashed: content });
         let node = self.node_mut(current)?;
         node.children = [entry, NONE];
         node.pending |= mark;
@@ -393,5 +391,13 @@ impl<L: Leaf> PartialTree<L> {
         node.hash = hash;
         node.pending = false;
         Ok(hash)
+    }
+}
+
+impl<L: KeyedLeaf> LoadedLeaves for PartialTree<L> {
+    fn loaded_low_leaf(&self, key: &Fr) -> Option<(u64, LeafPreimage)> {
+        let index = low_leaf_index(self.leaves.iter().map(|e| (e.index, e.content.into())), key)?;
+        let entry = self.leaves.iter().find(|e| e.index == index)?;
+        Some((index, entry.content.into()))
     }
 }

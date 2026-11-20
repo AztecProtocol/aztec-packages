@@ -494,7 +494,7 @@ fn a_written_leaf_is_read_from_its_node() {
         Err(TreeError::WitnessMissing(MerkleTreeId::PublicDataTree))
     );
     // Only the low leaf's index is asked again; the leaf comes from its node.
-    let index = source.low_leaf_index(MerkleTreeId::PublicDataTree, &keys[0]).unwrap();
+    let index = source.low_leaf_index(MerkleTreeId::PublicDataTree, &keys[0], &tree.tree).unwrap();
     let mut replay = WitnessReplay::new(core::slice::from_ref(&index));
     assert_eq!(tree.read_slot(&keys[0], &mut replay), Ok(Fr::from_u64(99)));
     assert!(replay.is_finished());

@@ -14,7 +14,8 @@ use avm_sim_crypto::{Fr, FrKey};
 use crate::db::{ContractDb, MerkleDb};
 use crate::errors::{DbError, DbQuery};
 use crate::trees::{
-    LeafPreimage, NullifierLeaf, PublicDataLeaf, Recording, TreeError, WitnessSource, WorldTrees,
+    LeafPreimage, LoadedLeaves, NullifierLeaf, PublicDataLeaf, Recording, TreeError, WitnessSource,
+    WorldTrees,
 };
 use crate::types::{
     AppendOnlyTreeSnapshot, AztecAddress, ContractClass, ContractClassId, ContractDeploymentData,
@@ -501,7 +502,12 @@ fn missing(tree: MerkleTreeId) -> impl Fn(DbError) -> TreeError {
 /// The hints at the DB's current state: what the C++ simulator asked for when it made the same
 /// operation in the same state.
 impl WitnessSource for HintedMerkleDb<'_> {
-    fn low_leaf_index(&mut self, tree: MerkleTreeId, key: &Fr) -> Result<u64, TreeError> {
+    fn low_leaf_index(
+        &mut self,
+        tree: MerkleTreeId,
+        key: &Fr,
+        _: &dyn LoadedLeaves,
+    ) -> Result<u64, TreeError> {
         if let Ok(low) = self.low_leaf(tree, key) {
             return Ok(low.index);
         }
@@ -547,6 +553,8 @@ pub struct HintedTrees<'a, 'h> {
     trees: &'a mut WorldTrees,
     stream: &'a mut Vec<u64>,
     hinted: HintedMerkleDb<'h>,
+    fallback: Option<&'a mut dyn WitnessSource>,
+    fallbacks: u32,
     check_roots: bool,
 }
 
@@ -556,7 +564,25 @@ impl<'a, 'h> HintedTrees<'a, 'h> {
         stream: &'a mut Vec<u64>,
         hints: &'h ExecutionHints,
     ) -> HintedTrees<'a, 'h> {
-        HintedTrees { trees, stream, hinted: HintedMerkleDb::new(hints), check_roots: false }
+        HintedTrees {
+            trees,
+            stream,
+            hinted: HintedMerkleDb::new(hints),
+            fallback: None,
+            fallbacks: 0,
+            check_roots: false,
+        }
+    }
+
+    /// Asks `fallback` for the witnesses the hints lack.
+    pub fn with_fallback(mut self, fallback: &'a mut dyn WitnessSource) -> HintedTrees<'a, 'h> {
+        self.fallback = Some(fallback);
+        self
+    }
+
+    /// The witness items the fallback gave.
+    pub fn fallbacks(&self) -> u32 {
+        self.fallbacks
     }
 
     /// Also computes the trees' roots after every operation that changes them, and requires the
@@ -582,10 +608,65 @@ impl<'a, 'h> HintedTrees<'a, 'h> {
     }
 }
 
-/// Runs `op` on the trees, with the hinted DB as the recorded witness source.
+/// The hinted DB as a witness source, then a fallback for what it lacks.
+struct WithFallback<'s, 'h, 'f> {
+    hinted: &'s mut HintedMerkleDb<'h>,
+    fallback: Option<&'s mut (dyn WitnessSource + 'f)>,
+    used: &'s mut u32,
+}
+
+impl WithFallback<'_, '_, '_> {
+    fn or_fallback<T>(
+        &mut self,
+        hinted: Result<T, TreeError>,
+        fallback: impl FnOnce(&mut dyn WitnessSource) -> Result<T, TreeError>,
+    ) -> Result<T, TreeError> {
+        match (hinted, &mut self.fallback) {
+            (Err(_), Some(source)) => {
+                *self.used += 1;
+                fallback(&mut **source)
+            }
+            (result, _) => result,
+        }
+    }
+}
+
+impl WitnessSource for WithFallback<'_, '_, '_> {
+    fn low_leaf_index(
+        &mut self,
+        tree: MerkleTreeId,
+        key: &Fr,
+        loaded: &dyn LoadedLeaves,
+    ) -> Result<u64, TreeError> {
+        let hinted = self.hinted.low_leaf_index(tree, key, loaded);
+        self.or_fallback(hinted, |s| s.low_leaf_index(tree, key, loaded))
+    }
+
+    fn leaf(&mut self, tree: MerkleTreeId, index: u64) -> Result<LeafPreimage, TreeError> {
+        let hinted = self.hinted.leaf(tree, index);
+        self.or_fallback(hinted, |s| s.leaf(tree, index))
+    }
+
+    fn siblings(
+        &mut self,
+        tree: MerkleTreeId,
+        index: u64,
+        out: &mut [Fr],
+    ) -> Result<(), TreeError> {
+        let hinted = self.hinted.siblings(tree, index, out);
+        self.or_fallback(hinted, |s| s.siblings(tree, index, out))
+    }
+}
+
+/// Runs `op` on the trees, with the hinted DB, then the fallback, as the recorded witness source.
 macro_rules! on_trees {
     ($self:ident, $op:ident ( $($arg:expr),* )) => {{
-        let mut witness = Recording { out: &mut *$self.stream, source: &mut $self.hinted };
+        let source = WithFallback {
+            hinted: &mut $self.hinted,
+            fallback: $self.fallback.as_deref_mut(),
+            used: &mut $self.fallbacks,
+        };
+        let mut witness = Recording { out: &mut *$self.stream, source };
         $self.trees.db(&mut witness).$op($($arg),*)
     }};
 }

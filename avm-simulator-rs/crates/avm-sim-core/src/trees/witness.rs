@@ -15,10 +15,22 @@ use avm_sim_crypto::Fr;
 use super::{Leaf, LeafPreimage, TreeError};
 use crate::types::MerkleTreeId;
 
+/// The leaves a tree holds, which a host may search for a low leaf.
+pub trait LoadedLeaves {
+    /// The nonempty held leaf with the largest key not above `key`, with its index.
+    fn loaded_low_leaf(&self, key: &Fr) -> Option<(u64, LeafPreimage)>;
+}
+
 /// What the trees ask for.
 pub trait Witness {
-    /// The index of the leaf of `tree` with the largest key not above `key`.
-    fn low_leaf_index(&mut self, tree: MerkleTreeId, key: &Fr) -> Result<u64, TreeError>;
+    /// The index of the leaf of `tree` with the largest key not above `key`. `loaded` are the
+    /// leaves the tree holds, for a host to search.
+    fn low_leaf_index(
+        &mut self,
+        tree: MerkleTreeId,
+        key: &Fr,
+        loaded: &dyn LoadedLeaves,
+    ) -> Result<u64, TreeError>;
     /// The content of leaf `index` of `tree`.
     fn leaf<L: Leaf>(&mut self, tree: MerkleTreeId, index: u64) -> Result<L, TreeError>;
     /// The lowest `out.len()` siblings of leaf `index` of `tree`, from the leaf's up.
@@ -73,8 +85,37 @@ impl<'a> WitnessReplay<'a> {
     }
 }
 
+impl<W: Witness> Witness for &mut W {
+    fn low_leaf_index(
+        &mut self,
+        tree: MerkleTreeId,
+        key: &Fr,
+        loaded: &dyn LoadedLeaves,
+    ) -> Result<u64, TreeError> {
+        (**self).low_leaf_index(tree, key, loaded)
+    }
+
+    fn leaf<L: Leaf>(&mut self, tree: MerkleTreeId, index: u64) -> Result<L, TreeError> {
+        (**self).leaf(tree, index)
+    }
+
+    fn siblings(
+        &mut self,
+        tree: MerkleTreeId,
+        index: u64,
+        out: &mut [Fr],
+    ) -> Result<(), TreeError> {
+        (**self).siblings(tree, index, out)
+    }
+}
+
 impl Witness for WitnessReplay<'_> {
-    fn low_leaf_index(&mut self, tree: MerkleTreeId, _: &Fr) -> Result<u64, TreeError> {
+    fn low_leaf_index(
+        &mut self,
+        tree: MerkleTreeId,
+        _: &Fr,
+        _: &dyn LoadedLeaves,
+    ) -> Result<u64, TreeError> {
         self.words.word().ok_or(TreeError::WitnessMissing(tree))
     }
 
@@ -92,15 +133,25 @@ impl Witness for WitnessReplay<'_> {
 
 /// What knows the trees, on a host: the answers a [`Recording`] records.
 pub trait WitnessSource {
-    fn low_leaf_index(&mut self, tree: MerkleTreeId, key: &Fr) -> Result<u64, TreeError>;
+    fn low_leaf_index(
+        &mut self,
+        tree: MerkleTreeId,
+        key: &Fr,
+        loaded: &dyn LoadedLeaves,
+    ) -> Result<u64, TreeError>;
     fn leaf(&mut self, tree: MerkleTreeId, index: u64) -> Result<LeafPreimage, TreeError>;
     fn siblings(&mut self, tree: MerkleTreeId, index: u64, out: &mut [Fr])
     -> Result<(), TreeError>;
 }
 
 impl<S: WitnessSource + ?Sized> WitnessSource for &mut S {
-    fn low_leaf_index(&mut self, tree: MerkleTreeId, key: &Fr) -> Result<u64, TreeError> {
-        (**self).low_leaf_index(tree, key)
+    fn low_leaf_index(
+        &mut self,
+        tree: MerkleTreeId,
+        key: &Fr,
+        loaded: &dyn LoadedLeaves,
+    ) -> Result<u64, TreeError> {
+        (**self).low_leaf_index(tree, key, loaded)
     }
 
     fn leaf(&mut self, tree: MerkleTreeId, index: u64) -> Result<LeafPreimage, TreeError> {
@@ -124,8 +175,13 @@ pub struct Recording<'a, S> {
 }
 
 impl<S: WitnessSource> Witness for Recording<'_, S> {
-    fn low_leaf_index(&mut self, tree: MerkleTreeId, key: &Fr) -> Result<u64, TreeError> {
-        let index = self.source.low_leaf_index(tree, key)?;
+    fn low_leaf_index(
+        &mut self,
+        tree: MerkleTreeId,
+        key: &Fr,
+        loaded: &dyn LoadedLeaves,
+    ) -> Result<u64, TreeError> {
+        let index = self.source.low_leaf_index(tree, key, loaded)?;
         self.out.push(index);
         Ok(index)
     }

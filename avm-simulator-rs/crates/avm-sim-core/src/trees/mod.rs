@@ -36,7 +36,7 @@ pub use eager::{EagerTree, low_leaf_index};
 pub use indexed::{IndexedTree, LowLeaf, NullifierTree, PublicDataTree};
 pub use leaf::{KeyedLeaf, Leaf, LeafPreimage, NullifierLeaf, PublicDataLeaf};
 pub use partial::{Flavour, MAX_HEIGHT, PartialTree, node_hash};
-pub use witness::{Recording, Witness, WitnessReplay, WitnessSource, Words};
+pub use witness::{LoadedLeaves, Recording, Witness, WitnessReplay, WitnessSource, Words};
 pub use world::{TreesDb, WorldTrees};
 pub use zero::{MERKLE, NULLIFIER, PUBLIC_DATA};
 

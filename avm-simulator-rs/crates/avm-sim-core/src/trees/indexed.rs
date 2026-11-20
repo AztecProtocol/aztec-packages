@@ -31,7 +31,7 @@ impl<L: KeyedLeaf> IndexedTree<L> {
     /// is `key`, or below it with the next key above it or none.
     pub fn low_leaf<W: Witness>(&mut self, key: &Fr, w: &mut W) -> Result<LowLeaf<L>, TreeError> {
         let id = self.tree.id();
-        let index = w.low_leaf_index(id, key)?;
+        let index = w.low_leaf_index(id, key, &self.tree)?;
         if index >= self.tree.next_index() {
             return Err(TreeError::InvalidLowLeaf(id));
         }
