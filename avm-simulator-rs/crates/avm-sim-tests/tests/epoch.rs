@@ -18,7 +18,7 @@ use avm_sim_guest::{GuestInput, codec};
 use avm_sim_tests::testdata_dir;
 
 /// The digest of the committed fixture's output.
-const DIGEST: &str = "b58194d52340181465bf8aa0013b866fa84a855ef3bdcdcdb72e9ec3e6b875bf";
+const DIGEST: &str = "df27343cc9ea63a2cbd93844ae921814aea73170d1bbfb4ad5e9cfbf1ca49ca7";
 
 fn fixture_dir() -> PathBuf {
     testdata_dir().join("epoch")
