@@ -7,21 +7,21 @@
     },
     "functions": {
       "getBucket(uint256)": {
-        "calls": 4689,
+        "calls": 5231,
         "min": 7475,
         "mean": 7475,
         "median": 7475,
         "max": 7475
       },
       "getCurrentBucketSeq()": {
-        "calls": 4694,
+        "calls": 5236,
         "min": 441,
         "mean": 1441,
         "median": 2441,
         "max": 2441
       },
       "getFeeAssetPortal()": {
-        "calls": 2592,
+        "calls": 2863,
         "min": 345,
         "mean": 345,
         "median": 345,
@@ -42,9 +42,9 @@
         "max": 2596
       },
       "sendL2Message((bytes32,uint256),bytes32,bytes32)": {
-        "calls": 37489,
+        "calls": 41825,
         "min": 43269,
-        "mean": 46587,
+        "mean": 46622,
         "median": 43269,
         "max": 102063
       }
@@ -74,7 +74,7 @@
     },
     "functions": {
       "owner()": {
-        "calls": 5184,
+        "calls": 5726,
         "min": 397,
         "mean": 397,
         "median": 397,
@@ -90,21 +90,21 @@
     },
     "functions": {
       "getCanonicalRollup()": {
-        "calls": 1686,
+        "calls": 1796,
         "min": 1073,
         "mean": 4073,
         "median": 4073,
         "max": 7073
       },
       "getRewardDistributor()": {
-        "calls": 2592,
+        "calls": 2863,
         "min": 420,
         "mean": 420,
         "median": 420,
         "max": 420
       },
       "owner()": {
-        "calls": 7776,
+        "calls": 8589,
         "min": 353,
         "mean": 353,
         "median": 353,
@@ -120,7 +120,7 @@
     },
     "functions": {
       "availableTo(address)": {
-        "calls": 843,
+        "calls": 898,
         "min": 20573,
         "mean": 20573,
         "median": 20573,
@@ -132,50 +132,50 @@
     "contract": "test/RollupWithPreheating.sol:RollupWithPreheating",
     "deployment": {
       "gas": 0,
-      "size": 45505
+      "size": 45168
     },
     "functions": {
       "archive()": {
-        "calls": 2344,
+        "calls": 2615,
         "min": 4641,
         "mean": 4641,
         "median": 4641,
         "max": 4641
       },
       "getCheckpoint(uint256)": {
-        "calls": 855,
-        "min": 27497,
-        "mean": 27497,
-        "median": 27497,
-        "max": 27497
+        "calls": 1181,
+        "min": 25238,
+        "mean": 25238,
+        "median": 25238,
+        "max": 25238
       },
       "getCheckpointReward()": {
-        "calls": 2595,
+        "calls": 2866,
         "min": 1062,
-        "mean": 1067,
+        "mean": 1066,
         "median": 1062,
         "max": 5562
       },
       "getCollectiveProverRewardsForEpoch(uint256)": {
         "calls": 3,
-        "min": 5881,
-        "mean": 5881,
-        "median": 5881,
-        "max": 5881
+        "min": 5903,
+        "mean": 5903,
+        "median": 5903,
+        "max": 5903
       },
       "getCurrentEpoch()": {
-        "calls": 844,
-        "min": 959,
-        "mean": 959,
-        "median": 959,
-        "max": 959
+        "calls": 899,
+        "min": 1003,
+        "mean": 1003,
+        "median": 1003,
+        "max": 1003
       },
       "getCurrentSlot()": {
         "calls": 100,
-        "min": 2737,
-        "mean": 2737,
-        "median": 2737,
-        "max": 2737
+        "min": 2759,
+        "mean": 2759,
+        "median": 2759,
+        "max": 2759
       },
       "getEpochDuration()": {
         "calls": 2,
@@ -184,33 +184,40 @@
         "median": 2530,
         "max": 2530
       },
-      "getEpochProofPublicInputs(uint256,uint256,(bytes32,bytes32,bytes32,bytes32,bytes32,address),(bytes32,bytes32,bytes32,bytes32,bytes32,uint256,uint256,address,bytes32,(uint128,uint128),uint256,uint256)[],bytes)": {
-        "calls": 5,
-        "min": 18670,
-        "mean": 49450,
-        "median": 64959,
-        "max": 71851
+      "getEpochOutputDigest(uint256,uint256,(bytes32,bytes32,bytes32,bytes32,bytes32,address),(bytes32,bytes32,bytes32,bytes32,bytes32,uint256,uint256,address,bytes32,(uint128,uint128),uint256,uint256)[],bytes)": {
+        "calls": 10,
+        "min": 18517,
+        "mean": 74236,
+        "median": 85205,
+        "max": 92930
+      },
+      "getEpochProofVerifier()": {
+        "calls": 2,
+        "min": 813,
+        "mean": 813,
+        "median": 813,
+        "max": 813
       },
       "getEthPerFeeAsset()": {
         "calls": 2,
-        "min": 11087,
-        "mean": 11087,
-        "median": 11087,
-        "max": 11087
+        "min": 11109,
+        "mean": 11109,
+        "median": 11109,
+        "max": 11109
       },
       "getFeeAssetPortal()": {
-        "calls": 4672,
+        "calls": 5212,
         "min": 945,
         "mean": 945,
         "median": 945,
         "max": 945
       },
       "getInbox()": {
-        "calls": 9112,
-        "min": 922,
-        "mean": 922,
-        "median": 922,
-        "max": 922
+        "calls": 10194,
+        "min": 944,
+        "mean": 944,
+        "median": 944,
+        "max": 944
       },
       "getL1FeesAt(uint256)": {
         "calls": 2,
@@ -220,35 +227,42 @@
         "max": 9196
       },
       "getManaMinFeeAt(uint256,bool)": {
-        "calls": 2347,
+        "calls": 2618,
         "min": 27396,
-        "mean": 29054,
+        "mean": 28890,
         "median": 27396,
         "max": 32414
       },
       "getManaTarget()": {
-        "calls": 1026,
-        "min": 2481,
-        "mean": 2481,
-        "median": 2481,
-        "max": 2481
+        "calls": 1030,
+        "min": 2503,
+        "mean": 2503,
+        "median": 2503,
+        "max": 2503
       },
       "getOutbox()": {
         "calls": 2,
-        "min": 878,
-        "mean": 878,
-        "median": 878,
-        "max": 878
+        "min": 922,
+        "mean": 922,
+        "median": 922,
+        "max": 922
       },
       "getPendingCheckpointNumber()": {
-        "calls": 1681,
-        "min": 2484,
-        "mean": 2484,
-        "median": 2484,
-        "max": 2484
+        "calls": 1687,
+        "min": 2506,
+        "mean": 2506,
+        "median": 2506,
+        "max": 2506
+      },
+      "getProtocolContractsHash()": {
+        "calls": 6,
+        "min": 888,
+        "mean": 888,
+        "median": 888,
+        "max": 888
       },
       "getProvenCheckpointNumber()": {
-        "calls": 1687,
+        "calls": 1694,
         "min": 2563,
         "mean": 2563,
         "median": 2563,
@@ -256,17 +270,17 @@
       },
       "getProvingCostPerManaInEth()": {
         "calls": 1,
-        "min": 5662,
-        "mean": 5662,
-        "median": 5662,
-        "max": 5662
+        "min": 5684,
+        "mean": 5684,
+        "median": 5684,
+        "max": 5684
       },
       "getProvingCostPerManaInFeeAsset()": {
         "calls": 1,
-        "min": 14631,
-        "mean": 14631,
-        "median": 14631,
-        "max": 14631
+        "min": 14653,
+        "mean": 14653,
+        "median": 14653,
+        "max": 14653
       },
       "getSequencerRewards(address)": {
         "calls": 3,
@@ -276,60 +290,67 @@
         "max": 6047
       },
       "getTimestampForSlot(uint256)": {
-        "calls": 2455,
-        "min": 2830,
-        "mean": 2830,
-        "median": 2830,
-        "max": 2830
+        "calls": 2726,
+        "min": 2852,
+        "mean": 2852,
+        "median": 2852,
+        "max": 2852
       },
       "getVersion()": {
-        "calls": 4936,
+        "calls": 5484,
         "min": 852,
         "mean": 852,
         "median": 852,
         "max": 852
       },
+      "getVkTreeRoot()": {
+        "calls": 6,
+        "min": 882,
+        "mean": 882,
+        "median": 882,
+        "max": 882
+      },
       "owner()": {
-        "calls": 5185,
+        "calls": 5727,
         "min": 577,
         "mean": 577,
         "median": 577,
         "max": 2577
       },
       "propose((bytes32,(int256),(bytes32,bytes32,bytes32,bytes32,bytes32,uint256,uint256,address,bytes32,(uint128,uint128),uint256,uint256),uint256),(bytes,bytes),address[],(uint8,bytes32,bytes32),bytes)": {
-        "calls": 2350,
-        "min": 55426,
-        "mean": 266212,
-        "median": 283575,
-        "max": 324661
+        "calls": 2621,
+        "min": 55368,
+        "mean": 255870,
+        "median": 271637,
+        "max": 311430
       },
       "prune()": {
         "calls": 7,
-        "min": 26755,
-        "mean": 33345,
-        "median": 33748,
-        "max": 38340
+        "min": 26777,
+        "mean": 34739,
+        "median": 33770,
+        "max": 38362
       },
       "setProvingCostPerMana(uint256)": {
         "calls": 1,
-        "min": 55887,
-        "mean": 55887,
-        "median": 55887,
-        "max": 55887
+        "min": 55931,
+        "mean": 55931,
+        "median": 55931,
+        "max": 55931
       },
       "submitEpochRootProof((uint256,uint256,(bytes32,bytes32,bytes32,bytes32,bytes32,address),(address,uint256)[],(bytes32,bytes32,bytes32,bytes32,bytes32,uint256,uint256,address,bytes32,(uint128,uint128),uint256,uint256)[],(bytes,bytes),bytes,bytes))": {
-        "calls": 851,
-        "min": 60949,
-        "mean": 398287,
-        "median": 404666,
-        "max": 437416
+        "calls": 1164,
+        "min": 59395,
+        "mean": 316731,
+        "median": 391030,
+        "max": 424536
       },
       "updateManaTarget(uint256)": {
-        "calls": 512,
-        "min": 29255,
-        "mean": 31927,
-        "median": 30568,
-        "max": 34646
+        "calls": 514,
+        "min": 29100,
+        "mean": 31749,
+        "median": 30401,
+        "max": 34491
       }
     }
   },
@@ -341,7 +362,7 @@
     },
     "functions": {
       "isAllBeneficiariesAllowed()": {
-        "calls": 2592,
+        "calls": 2863,
         "min": 404,
         "mean": 404,
         "median": 404,

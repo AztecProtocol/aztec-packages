@@ -2,30 +2,30 @@
 
 | Proof submission | Gas |
 |---|---:|
-| 1 Checkpoint | 657,030 |
-| 1 Checkpoint With Calculator | 677,860 |
-| 1 Checkpoint With Premium Calculator | 700,867 |
-| 1 Checkpoint With Premium Calculator Two Premium Stakers | 715,507 |
-| 1 Checkpoint With Reduction Calculator | 702,392 |
-| 1 Checkpoint With Reduction Calculator Two Mock Stakers | 692,755 |
-| 8 Checkpoints | 955,408 |
-| 8 Checkpoints With Calculator | 1,018,289 |
-| 8 Checkpoints With Premium Calculator | 1,174,448 |
-| 8 Checkpoints With Premium Calculator Two Premium Stakers | 1,170,493 |
-| 8 Checkpoints With Reduction Calculator | 1,156,023 |
-| 8 Checkpoints With Reduction Calculator Two Mock Stakers | 1,077,124 |
-| 8 More Checkpoints | 908,892 |
-| 16 Checkpoints | 1,240,476 |
-| 16 Checkpoints With Calculator | 1,347,472 |
-| 16 Checkpoints With Premium Calculator | 1,634,144 |
-| 16 Checkpoints With Premium Calculator Two Premium Stakers | 1,605,106 |
-| 16 Checkpoints With Reduction Calculator | 1,593,404 |
-| 16 Checkpoints With Reduction Calculator Two Mock Stakers | 1,446,459 |
-| 32 Checkpoints | 1,718,746 |
-| 32 Checkpoints With Calculator | 1,894,885 |
-| 32 Checkpoints With Premium Calculator | 2,430,903 |
-| 32 Checkpoints With Premium Calculator Two Premium Stakers | 2,319,907 |
-| 32 Checkpoints With Reduction Calculator | 2,302,078 |
-| 32 Checkpoints With Reduction Calculator Two Mock Stakers | 2,064,278 |
+| 1 Checkpoint | 643,025 |
+| 1 Checkpoint With Calculator | 663,888 |
+| 1 Checkpoint With Premium Calculator | 686,945 |
+| 1 Checkpoint With Premium Calculator Two Premium Stakers | 701,538 |
+| 1 Checkpoint With Reduction Calculator | 688,434 |
+| 1 Checkpoint With Reduction Calculator Two Mock Stakers | 678,869 |
+| 8 Checkpoints | 947,204 |
+| 8 Checkpoints With Calculator | 1,010,378 |
+| 8 Checkpoints With Premium Calculator | 1,166,475 |
+| 8 Checkpoints With Premium Calculator Two Premium Stakers | 1,162,594 |
+| 8 Checkpoints With Reduction Calculator | 1,148,122 |
+| 8 Checkpoints With Reduction Calculator Two Mock Stakers | 1,069,117 |
+| 8 More Checkpoints | 907,496 |
+| 16 Checkpoints | 1,238,799 |
+| 16 Checkpoints With Calculator | 1,346,646 |
+| 16 Checkpoints With Premium Calculator | 1,633,200 |
+| 16 Checkpoints With Premium Calculator Two Premium Stakers | 1,604,092 |
+| 16 Checkpoints With Reduction Calculator | 1,592,472 |
+| 16 Checkpoints With Reduction Calculator Two Mock Stakers | 1,445,609 |
+| 32 Checkpoints | 1,730,545 |
+| 32 Checkpoints With Calculator | 1,907,848 |
+| 32 Checkpoints With Premium Calculator | 2,443,924 |
+| 32 Checkpoints With Premium Calculator Two Premium Stakers | 2,332,894 |
+| 32 Checkpoints With Reduction Calculator | 2,315,029 |
+| 32 Checkpoints With Reduction Calculator Two Mock Stakers | 2,077,165 |
 
 _Uses the mock epoch proof verifier._

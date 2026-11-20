@@ -2,62 +2,62 @@
   "no_validators": {
     "propose": {
       "calls": 150,
-      "min": 185014,
-      "mean": 198659,
-      "median": 194404,
-      "max": 224842,
+      "min": 173069,
+      "mean": 186714,
+      "median": 182454,
+      "max": 212897,
       "calldata_size": 996,
       "calldata_gas": 15936
     },
     "setupEpoch": {
       "calls": 150,
-      "min": 29287,
-      "mean": 32020,
-      "median": 29287,
-      "max": 113815
+      "min": 29309,
+      "mean": 32042,
+      "median": 29309,
+      "max": 113837
     },
     "submitEpochRootProof": {
       "calls": 4,
-      "min": 887740,
-      "mean": 908757,
-      "median": 898544,
-      "max": 950203,
-      "calldata_size": 14212,
-      "calldata_gas": 227392
+      "min": 900424,
+      "mean": 921230,
+      "median": 911235,
+      "max": 962027,
+      "calldata_size": 14116,
+      "calldata_gas": 225856
     }
   },
   "validators": {
     "propose": {
       "calls": 150,
-      "min": 304642,
-      "mean": 327076,
-      "median": 326483,
-      "max": 354943,
+      "min": 292745,
+      "mean": 315111,
+      "median": 314589,
+      "max": 343025,
       "calldata_size": 4516,
       "calldata_gas": 72256
     },
     "setupEpoch": {
       "calls": 150,
-      "min": 29287,
-      "mean": 46482,
-      "median": 29287,
-      "max": 547648
+      "min": 29309,
+      "mean": 46504,
+      "median": 29309,
+      "max": 547670
     },
     "submitEpochRootProof": {
       "calls": 4,
-      "min": 1378621,
-      "mean": 1490768,
-      "median": 1496434,
-      "max": 1591582,
-      "calldata_size": 16708,
-      "calldata_gas": 267328
+      "min": 1392273,
+      "mean": 1504154,
+      "median": 1510044,
+      "max": 1604256,
+      "calldata_size": 16612,
+      "calldata_gas": 265792
     },
     "aggregate3": {
       "calls": 55,
-      "min": 364864,
-      "mean": 375964,
-      "median": 375713,
-      "max": 389343
+      "min": 352938,
+      "mean": 364043,
+      "median": 363807,
+      "max": 377457
     }
   }
 }

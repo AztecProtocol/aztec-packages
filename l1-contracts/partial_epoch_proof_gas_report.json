@@ -3,183 +3,183 @@
     "contract": "test/RollupWithPreheating.sol:RollupWithPreheating",
     "deployment": {
       "gas": 0,
-      "size": 45512
+      "size": 45168
     },
     "functions": {
       "gasReportSubmit16Checkpoints((uint256,uint256,(bytes32,bytes32,bytes32,bytes32,bytes32,address),(address,uint256)[],(bytes32,bytes32,bytes32,bytes32,bytes32,uint256,uint256,address,bytes32,(uint128,uint128),uint256,uint256)[],(bytes,bytes),bytes,bytes))": {
         "calls": 1,
-        "min": 1240476,
-        "mean": 1240476,
-        "median": 1240476,
-        "max": 1240476
+        "min": 1238799,
+        "mean": 1238799,
+        "median": 1238799,
+        "max": 1238799
       },
       "gasReportSubmit16CheckpointsWithCalculator((uint256,uint256,(bytes32,bytes32,bytes32,bytes32,bytes32,address),(address,uint256)[],(bytes32,bytes32,bytes32,bytes32,bytes32,uint256,uint256,address,bytes32,(uint128,uint128),uint256,uint256)[],(bytes,bytes),bytes,bytes))": {
         "calls": 1,
-        "min": 1347472,
-        "mean": 1347472,
-        "median": 1347472,
-        "max": 1347472
+        "min": 1346646,
+        "mean": 1346646,
+        "median": 1346646,
+        "max": 1346646
       },
       "gasReportSubmit16CheckpointsWithPremiumCalculator((uint256,uint256,(bytes32,bytes32,bytes32,bytes32,bytes32,address),(address,uint256)[],(bytes32,bytes32,bytes32,bytes32,bytes32,uint256,uint256,address,bytes32,(uint128,uint128),uint256,uint256)[],(bytes,bytes),bytes,bytes))": {
         "calls": 1,
-        "min": 1634144,
-        "mean": 1634144,
-        "median": 1634144,
-        "max": 1634144
+        "min": 1633200,
+        "mean": 1633200,
+        "median": 1633200,
+        "max": 1633200
       },
       "gasReportSubmit16CheckpointsWithPremiumCalculatorTwoPremiumStakers((uint256,uint256,(bytes32,bytes32,bytes32,bytes32,bytes32,address),(address,uint256)[],(bytes32,bytes32,bytes32,bytes32,bytes32,uint256,uint256,address,bytes32,(uint128,uint128),uint256,uint256)[],(bytes,bytes),bytes,bytes))": {
         "calls": 1,
-        "min": 1605106,
-        "mean": 1605106,
-        "median": 1605106,
-        "max": 1605106
+        "min": 1604092,
+        "mean": 1604092,
+        "median": 1604092,
+        "max": 1604092
       },
       "gasReportSubmit16CheckpointsWithReductionCalculator((uint256,uint256,(bytes32,bytes32,bytes32,bytes32,bytes32,address),(address,uint256)[],(bytes32,bytes32,bytes32,bytes32,bytes32,uint256,uint256,address,bytes32,(uint128,uint128),uint256,uint256)[],(bytes,bytes),bytes,bytes))": {
         "calls": 1,
-        "min": 1593404,
-        "mean": 1593404,
-        "median": 1593404,
-        "max": 1593404
+        "min": 1592472,
+        "mean": 1592472,
+        "median": 1592472,
+        "max": 1592472
       },
       "gasReportSubmit16CheckpointsWithReductionCalculatorTwoMockStakers((uint256,uint256,(bytes32,bytes32,bytes32,bytes32,bytes32,address),(address,uint256)[],(bytes32,bytes32,bytes32,bytes32,bytes32,uint256,uint256,address,bytes32,(uint128,uint128),uint256,uint256)[],(bytes,bytes),bytes,bytes))": {
         "calls": 1,
-        "min": 1446459,
-        "mean": 1446459,
-        "median": 1446459,
-        "max": 1446459
+        "min": 1445609,
+        "mean": 1445609,
+        "median": 1445609,
+        "max": 1445609
       },
       "gasReportSubmit1Checkpoint((uint256,uint256,(bytes32,bytes32,bytes32,bytes32,bytes32,address),(address,uint256)[],(bytes32,bytes32,bytes32,bytes32,bytes32,uint256,uint256,address,bytes32,(uint128,uint128),uint256,uint256)[],(bytes,bytes),bytes,bytes))": {
         "calls": 1,
-        "min": 657030,
-        "mean": 657030,
-        "median": 657030,
-        "max": 657030
+        "min": 643025,
+        "mean": 643025,
+        "median": 643025,
+        "max": 643025
       },
       "gasReportSubmit1CheckpointWithCalculator((uint256,uint256,(bytes32,bytes32,bytes32,bytes32,bytes32,address),(address,uint256)[],(bytes32,bytes32,bytes32,bytes32,bytes32,uint256,uint256,address,bytes32,(uint128,uint128),uint256,uint256)[],(bytes,bytes),bytes,bytes))": {
         "calls": 1,
-        "min": 677860,
-        "mean": 677860,
-        "median": 677860,
-        "max": 677860
+        "min": 663888,
+        "mean": 663888,
+        "median": 663888,
+        "max": 663888
       },
       "gasReportSubmit1CheckpointWithPremiumCalculator((uint256,uint256,(bytes32,bytes32,bytes32,bytes32,bytes32,address),(address,uint256)[],(bytes32,bytes32,bytes32,bytes32,bytes32,uint256,uint256,address,bytes32,(uint128,uint128),uint256,uint256)[],(bytes,bytes),bytes,bytes))": {
         "calls": 1,
-        "min": 700867,
-        "mean": 700867,
-        "median": 700867,
-        "max": 700867
+        "min": 686945,
+        "mean": 686945,
+        "median": 686945,
+        "max": 686945
       },
       "gasReportSubmit1CheckpointWithPremiumCalculatorTwoPremiumStakers((uint256,uint256,(bytes32,bytes32,bytes32,bytes32,bytes32,address),(address,uint256)[],(bytes32,bytes32,bytes32,bytes32,bytes32,uint256,uint256,address,bytes32,(uint128,uint128),uint256,uint256)[],(bytes,bytes),bytes,bytes))": {
         "calls": 1,
-        "min": 715507,
-        "mean": 715507,
-        "median": 715507,
-        "max": 715507
+        "min": 701538,
+        "mean": 701538,
+        "median": 701538,
+        "max": 701538
       },
       "gasReportSubmit1CheckpointWithReductionCalculator((uint256,uint256,(bytes32,bytes32,bytes32,bytes32,bytes32,address),(address,uint256)[],(bytes32,bytes32,bytes32,bytes32,bytes32,uint256,uint256,address,bytes32,(uint128,uint128),uint256,uint256)[],(bytes,bytes),bytes,bytes))": {
         "calls": 1,
-        "min": 702392,
-        "mean": 702392,
-        "median": 702392,
-        "max": 702392
+        "min": 688434,
+        "mean": 688434,
+        "median": 688434,
+        "max": 688434
       },
       "gasReportSubmit1CheckpointWithReductionCalculatorTwoMockStakers((uint256,uint256,(bytes32,bytes32,bytes32,bytes32,bytes32,address),(address,uint256)[],(bytes32,bytes32,bytes32,bytes32,bytes32,uint256,uint256,address,bytes32,(uint128,uint128),uint256,uint256)[],(bytes,bytes),bytes,bytes))": {
         "calls": 1,
-        "min": 692755,
-        "mean": 692755,
-        "median": 692755,
-        "max": 692755
+        "min": 678869,
+        "mean": 678869,
+        "median": 678869,
+        "max": 678869
       },
       "gasReportSubmit32Checkpoints((uint256,uint256,(bytes32,bytes32,bytes32,bytes32,bytes32,address),(address,uint256)[],(bytes32,bytes32,bytes32,bytes32,bytes32,uint256,uint256,address,bytes32,(uint128,uint128),uint256,uint256)[],(bytes,bytes),bytes,bytes))": {
         "calls": 1,
-        "min": 1718746,
-        "mean": 1718746,
-        "median": 1718746,
-        "max": 1718746
+        "min": 1730545,
+        "mean": 1730545,
+        "median": 1730545,
+        "max": 1730545
       },
       "gasReportSubmit32CheckpointsWithCalculator((uint256,uint256,(bytes32,bytes32,bytes32,bytes32,bytes32,address),(address,uint256)[],(bytes32,bytes32,bytes32,bytes32,bytes32,uint256,uint256,address,bytes32,(uint128,uint128),uint256,uint256)[],(bytes,bytes),bytes,bytes))": {
         "calls": 1,
-        "min": 1894885,
-        "mean": 1894885,
-        "median": 1894885,
-        "max": 1894885
+        "min": 1907848,
+        "mean": 1907848,
+        "median": 1907848,
+        "max": 1907848
       },
       "gasReportSubmit32CheckpointsWithPremiumCalculator((uint256,uint256,(bytes32,bytes32,bytes32,bytes32,bytes32,address),(address,uint256)[],(bytes32,bytes32,bytes32,bytes32,bytes32,uint256,uint256,address,bytes32,(uint128,uint128),uint256,uint256)[],(bytes,bytes),bytes,bytes))": {
         "calls": 1,
-        "min": 2430903,
-        "mean": 2430903,
-        "median": 2430903,
-        "max": 2430903
+        "min": 2443924,
+        "mean": 2443924,
+        "median": 2443924,
+        "max": 2443924
       },
       "gasReportSubmit32CheckpointsWithPremiumCalculatorTwoPremiumStakers((uint256,uint256,(bytes32,bytes32,bytes32,bytes32,bytes32,address),(address,uint256)[],(bytes32,bytes32,bytes32,bytes32,bytes32,uint256,uint256,address,bytes32,(uint128,uint128),uint256,uint256)[],(bytes,bytes),bytes,bytes))": {
         "calls": 1,
-        "min": 2319907,
-        "mean": 2319907,
-        "median": 2319907,
-        "max": 2319907
+        "min": 2332894,
+        "mean": 2332894,
+        "median": 2332894,
+        "max": 2332894
       },
       "gasReportSubmit32CheckpointsWithReductionCalculator((uint256,uint256,(bytes32,bytes32,bytes32,bytes32,bytes32,address),(address,uint256)[],(bytes32,bytes32,bytes32,bytes32,bytes32,uint256,uint256,address,bytes32,(uint128,uint128),uint256,uint256)[],(bytes,bytes),bytes,bytes))": {
         "calls": 1,
-        "min": 2302078,
-        "mean": 2302078,
-        "median": 2302078,
-        "max": 2302078
+        "min": 2315029,
+        "mean": 2315029,
+        "median": 2315029,
+        "max": 2315029
       },
       "gasReportSubmit32CheckpointsWithReductionCalculatorTwoMockStakers((uint256,uint256,(bytes32,bytes32,bytes32,bytes32,bytes32,address),(address,uint256)[],(bytes32,bytes32,bytes32,bytes32,bytes32,uint256,uint256,address,bytes32,(uint128,uint128),uint256,uint256)[],(bytes,bytes),bytes,bytes))": {
         "calls": 1,
-        "min": 2064278,
-        "mean": 2064278,
-        "median": 2064278,
-        "max": 2064278
+        "min": 2077165,
+        "mean": 2077165,
+        "median": 2077165,
+        "max": 2077165
       },
       "gasReportSubmit8Checkpoints((uint256,uint256,(bytes32,bytes32,bytes32,bytes32,bytes32,address),(address,uint256)[],(bytes32,bytes32,bytes32,bytes32,bytes32,uint256,uint256,address,bytes32,(uint128,uint128),uint256,uint256)[],(bytes,bytes),bytes,bytes))": {
         "calls": 1,
-        "min": 955408,
-        "mean": 955408,
-        "median": 955408,
-        "max": 955408
+        "min": 947204,
+        "mean": 947204,
+        "median": 947204,
+        "max": 947204
       },
       "gasReportSubmit8CheckpointsWithCalculator((uint256,uint256,(bytes32,bytes32,bytes32,bytes32,bytes32,address),(address,uint256)[],(bytes32,bytes32,bytes32,bytes32,bytes32,uint256,uint256,address,bytes32,(uint128,uint128),uint256,uint256)[],(bytes,bytes),bytes,bytes))": {
         "calls": 1,
-        "min": 1018289,
-        "mean": 1018289,
-        "median": 1018289,
-        "max": 1018289
+        "min": 1010378,
+        "mean": 1010378,
+        "median": 1010378,
+        "max": 1010378
       },
       "gasReportSubmit8CheckpointsWithPremiumCalculator((uint256,uint256,(bytes32,bytes32,bytes32,bytes32,bytes32,address),(address,uint256)[],(bytes32,bytes32,bytes32,bytes32,bytes32,uint256,uint256,address,bytes32,(uint128,uint128),uint256,uint256)[],(bytes,bytes),bytes,bytes))": {
         "calls": 1,
-        "min": 1174448,
-        "mean": 1174448,
-        "median": 1174448,
-        "max": 1174448
+        "min": 1166475,
+        "mean": 1166475,
+        "median": 1166475,
+        "max": 1166475
       },
       "gasReportSubmit8CheckpointsWithPremiumCalculatorTwoPremiumStakers((uint256,uint256,(bytes32,bytes32,bytes32,bytes32,bytes32,address),(address,uint256)[],(bytes32,bytes32,bytes32,bytes32,bytes32,uint256,uint256,address,bytes32,(uint128,uint128),uint256,uint256)[],(bytes,bytes),bytes,bytes))": {
         "calls": 1,
-        "min": 1170493,
-        "mean": 1170493,
-        "median": 1170493,
-        "max": 1170493
+        "min": 1162594,
+        "mean": 1162594,
+        "median": 1162594,
+        "max": 1162594
       },
       "gasReportSubmit8CheckpointsWithReductionCalculator((uint256,uint256,(bytes32,bytes32,bytes32,bytes32,bytes32,address),(address,uint256)[],(bytes32,bytes32,bytes32,bytes32,bytes32,uint256,uint256,address,bytes32,(uint128,uint128),uint256,uint256)[],(bytes,bytes),bytes,bytes))": {
         "calls": 1,
-        "min": 1156023,
-        "mean": 1156023,
-        "median": 1156023,
-        "max": 1156023
+        "min": 1148122,
+        "mean": 1148122,
+        "median": 1148122,
+        "max": 1148122
       },
       "gasReportSubmit8CheckpointsWithReductionCalculatorTwoMockStakers((uint256,uint256,(bytes32,bytes32,bytes32,bytes32,bytes32,address),(address,uint256)[],(bytes32,bytes32,bytes32,bytes32,bytes32,uint256,uint256,address,bytes32,(uint128,uint128),uint256,uint256)[],(bytes,bytes),bytes,bytes))": {
         "calls": 1,
-        "min": 1077124,
-        "mean": 1077124,
-        "median": 1077124,
-        "max": 1077124
+        "min": 1069117,
+        "mean": 1069117,
+        "median": 1069117,
+        "max": 1069117
       },
       "gasReportSubmit8MoreCheckpoints((uint256,uint256,(bytes32,bytes32,bytes32,bytes32,bytes32,address),(address,uint256)[],(bytes32,bytes32,bytes32,bytes32,bytes32,uint256,uint256,address,bytes32,(uint128,uint128),uint256,uint256)[],(bytes,bytes),bytes,bytes))": {
         "calls": 1,
-        "min": 908892,
-        "mean": 908892,
-        "median": 908892,
-        "max": 908892
+        "min": 907496,
+        "mean": 907496,
+        "median": 907496,
+        "max": 907496
       }
     }
   }
