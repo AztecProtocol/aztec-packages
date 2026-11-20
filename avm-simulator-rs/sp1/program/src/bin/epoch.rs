@@ -1,12 +1,13 @@
 //! The epoch program as an SP1 program (`avm_sim_epoch`). It reads the epoch's input frame by frame
 //! (`avm_sim_epoch::input`), verifies the tx base proofs, ties the public transactions to their
-//! kernels, runs the state transition on the world-state trees and the archive, and commits the
-//! output's Keccak-256 digest as its public values. A rejected epoch panics, so no valid proof of the
-//! execution exists.
+//! kernels, runs the state transition on the world-state trees and the archive, opens the
+//! checkpoints' blobs, and commits the output's Keccak-256 digest as its public values. A rejected
+//! epoch panics, so no valid proof of the execution exists.
 //!
 //! Field inverses are computed in SP1's unconstrained mode, the pairing check uses
 //! `substrate-bn-succinct-rs`, and Keccak-f runs on SP1's precompile, as in the Honk verifier's
-//! program.
+//! program. The blobs' BLS12-381 arithmetic runs on SP1's BLS12-381 field and curve precompiles and
+//! its 256-bit modular multiplication.
 //!
 //! **Partly unconstrained**: the simulations trust their contract DB answers (see `avm-sim-guest`);
 //! their world-state reads are checked against the trees.

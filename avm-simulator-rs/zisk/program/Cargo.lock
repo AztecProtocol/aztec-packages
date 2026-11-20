@@ -42,6 +42,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ark-bls12-381"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "be2ede2c0c96fa37d5d3484e8a59fec566c4a52b8c84bf993eaa6c67d7225a4c"
+dependencies = [
+ "ark-ec 0.6.0",
+ "ark-ff 0.6.0",
+ "ark-serialize 0.6.0",
+ "ark-std 0.6.0",
+]
+
+[[package]]
 name = "ark-bn254"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -360,6 +372,7 @@ dependencies = [
 name = "avm-sim-crypto"
 version = "0.1.0"
 dependencies = [
+ "ark-bls12-381 0.6.0",
  "ark-bn254 0.6.0",
  "ark-ec 0.6.0",
  "ark-ff 0.6.0",
@@ -1371,7 +1384,7 @@ version = "1.4.0-alpha"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c7516e0a9b1909657c3096e2d26cb56a70bc89ccae10a5d713ae43a0136064ae"
 dependencies = [
- "ark-bls12-381",
+ "ark-bls12-381 0.5.0",
  "ark-bn254 0.5.0",
  "ark-ff 0.5.0",
  "ark-secp256k1",
