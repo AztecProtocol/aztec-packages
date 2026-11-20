@@ -4,17 +4,13 @@ pub global MAX_COMMITMENT_READ_REQUESTS_PER_CALL: u32 = 2;
 pub global MAX_COMMITMENT_READ_REQUESTS_PER_TX: u32 = 4;
 
 pub use protocol_types::{
-    abis::avm_circuit_public_inputs::AvmCircuitPublicInputs,
     constants::{
-        AVM_V2_PROOF_LENGTH_IN_FIELDS, CHONK_PROOF_LENGTH, CHONK_VK_LENGTH_IN_FIELDS,
-        MEGA_APP_VK_LENGTH_IN_FIELDS, MEGA_KERNEL_VK_LENGTH_IN_FIELDS,
-        NESTED_RECURSIVE_ROLLUP_HONK_PROOF_LENGTH, PROOF_TYPE_AVM, PROOF_TYPE_CHONK, PROOF_TYPE_HN,
-        PROOF_TYPE_HN_FINAL, PROOF_TYPE_OINK, PROOF_TYPE_ROLLUP_HONK, PROOF_TYPE_ROOT_ROLLUP_HONK,
+        CHONK_PROOF_LENGTH, CHONK_VK_LENGTH_IN_FIELDS, MEGA_APP_VK_LENGTH_IN_FIELDS,
+        MEGA_KERNEL_VK_LENGTH_IN_FIELDS, NESTED_RECURSIVE_ROLLUP_HONK_PROOF_LENGTH,
+        PROOF_TYPE_CHONK, PROOF_TYPE_HN, PROOF_TYPE_HN_FINAL, PROOF_TYPE_OINK,
+        PROOF_TYPE_ROLLUP_HONK, PROOF_TYPE_ROOT_ROLLUP_HONK,
     },
-    proof::{
-        traits::SerializeToColumns,
-        verification_key::{RollupHonkVerificationKey, VerificationKey},
-    },
+    proof::verification_key::{RollupHonkVerificationKey, VerificationKey},
     traits::Serialize,
 };
 

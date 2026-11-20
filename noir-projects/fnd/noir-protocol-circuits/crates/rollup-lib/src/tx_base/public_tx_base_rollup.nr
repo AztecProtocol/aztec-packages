@@ -9,7 +9,7 @@ use types::{
     },
     blob_data::SpongeBlob,
     constants::{ARCHIVE_HEIGHT, CONTRACT_CLASS_LOG_SIZE_IN_FIELDS, MAX_CONTRACT_CLASS_LOGS_PER_TX},
-    proof::proof_data::{AvmV2ProofData, RollupHonkProofData},
+    proof::proof_data::{RollupHonkProofData, UnverifiedProofData},
 };
 
 pub struct PublicTxBaseRollupPrivateInputs {
@@ -17,9 +17,9 @@ pub struct PublicTxBaseRollupPrivateInputs {
     // `public_chonk_verifier`, whose public inputs are identical to those inputs, and are validated in this circuit.
     pub(crate) public_chonk_verifier_proof_data: RollupHonkProofData<PublicChonkVerifierPublicInputs>,
 
-    // AVM proof data. The public inputs contains the data from executing the public functions. The proof is unused:
-    // the public inputs are not authenticated by this circuit.
-    pub(crate) avm_proof_data: AvmV2ProofData<AvmCircuitPublicInputs>,
+    // The public inputs of the AVM, which contain the data from executing the public functions. They are not
+    // authenticated by this circuit.
+    pub(crate) avm_proof_data: UnverifiedProofData<AvmCircuitPublicInputs>,
 
     // The sponge blob immediately before this tx.
     // This circuit absorbs the tx effect into the sponge blob. The resulting sponge blob becomes the

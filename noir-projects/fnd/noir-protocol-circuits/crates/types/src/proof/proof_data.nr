@@ -1,8 +1,8 @@
 use crate::{
     constants::{
-        AVM_V2_PROOF_LENGTH_IN_FIELDS, CHONK_PROOF_LENGTH, CHONK_VK_LENGTH_IN_FIELDS,
-        PROOF_TYPE_CHONK, PROOF_TYPE_HONK, PROOF_TYPE_ROLLUP_HONK, PROOF_TYPE_ROOT_ROLLUP_HONK,
-        RECURSIVE_PROOF_LENGTH, RECURSIVE_ROLLUP_HONK_PROOF_LENGTH, ULTRA_VK_LENGTH_IN_FIELDS,
+        CHONK_PROOF_LENGTH, CHONK_VK_LENGTH_IN_FIELDS, PROOF_TYPE_CHONK, PROOF_TYPE_HONK,
+        PROOF_TYPE_ROLLUP_HONK, PROOF_TYPE_ROOT_ROLLUP_HONK, RECURSIVE_PROOF_LENGTH,
+        RECURSIVE_ROLLUP_HONK_PROOF_LENGTH, ULTRA_VK_LENGTH_IN_FIELDS,
     },
     proof::vk_data::VkData,
     traits::Serialize,
@@ -66,9 +66,9 @@ where
     }
 }
 
-pub struct ProofDataForFixedVk<T, let ProofLen: u32> {
+/// The public inputs of a proof that the circuit taking them does not verify. The proof is not an input.
+pub struct UnverifiedProofData<T> {
     pub public_inputs: T,
-    pub proof: [Field; ProofLen],
 }
 
 // CHONK: "Client Honk" - An UltraHonk variant with incremental folding and delayed non-native arithmetic.
@@ -79,5 +79,3 @@ pub type UltraHonkProofData<T> = ProofData<T, RECURSIVE_PROOF_LENGTH, ULTRA_VK_L
 
 /// Using this type for both RECURSIVE_ROLLUP_HONK_PROOF_LENGTH and NESTED_RECURSIVE_ROLLUP_HONK_PROOF_LENGTH.
 pub type RollupHonkProofData<T> = ProofData<T, RECURSIVE_ROLLUP_HONK_PROOF_LENGTH, ULTRA_VK_LENGTH_IN_FIELDS>;
-
-pub type AvmV2ProofData<T> = ProofDataForFixedVk<T, AVM_V2_PROOF_LENGTH_IN_FIELDS>;

@@ -7,7 +7,7 @@ use types::{
     },
     constants::{ARCHIVE_HEIGHT, PUBLIC_CHONK_VERIFIER_VK_INDEX},
     messaging::l2_to_l1_message::L2ToL1Message,
-    proof::proof_data::{AvmV2ProofData, RollupHonkProofData},
+    proof::proof_data::{RollupHonkProofData, UnverifiedProofData},
     side_effect::Scoped,
     traits::Empty,
     utils::arrays::{array_length, array_padded_with},
@@ -30,7 +30,7 @@ where
 
 pub struct PublicTxBaseInputsValidator {
     public_chonk_verifier_proof_data: RollupHonkProofData<PublicChonkVerifierPublicInputs>,
-    avm_proof_data: AvmV2ProofData<AvmCircuitPublicInputs>,
+    avm_proof_data: UnverifiedProofData<AvmCircuitPublicInputs>,
     constants: BlockConstantData,
     anchor_block_archive_sibling_path: [Field; ARCHIVE_HEIGHT],
 }
@@ -38,7 +38,7 @@ pub struct PublicTxBaseInputsValidator {
 impl PublicTxBaseInputsValidator {
     pub fn new(
         public_chonk_verifier_proof_data: RollupHonkProofData<PublicChonkVerifierPublicInputs>,
-        avm_proof_data: AvmV2ProofData<AvmCircuitPublicInputs>,
+        avm_proof_data: UnverifiedProofData<AvmCircuitPublicInputs>,
         constants: BlockConstantData,
         anchor_block_archive_sibling_path: [Field; ARCHIVE_HEIGHT],
     ) -> Self {

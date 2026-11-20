@@ -6,7 +6,7 @@ use bigcurve::BigCurve;
 use bignum::BigNum;
 use blob::abis::{BlobAccumulator, BLSPoint, FinalBlobBatchingChallenges};
 use protocol_test_utils::{
-    fixtures::{proof_data::{make_proof_data, make_proof_data_for_fixed_vk}, vk_tree::vk_tree_root},
+    fixtures::{proof_data::make_proof_data, vk_tree::vk_tree_root},
     utils::make_fixture,
 };
 use types::{
@@ -31,7 +31,7 @@ use types::{
         append_only_tree::append_leaves_to_snapshot, MerkleTree,
         test_utils::SingleSubtreeMerkleTree,
     },
-    proof::proof_data::{AvmV2ProofData, ProofData},
+    proof::proof_data::{ProofData, UnverifiedProofData},
     traits::{Deserialize, Empty, Hash},
 };
 
@@ -79,8 +79,8 @@ impl RollupFixtureBuilder {
         make_proof_data(public_inputs, vk_index)
     }
 
-    pub fn make_avm_proof_data<T>(public_inputs: T) -> AvmV2ProofData<T> {
-        make_proof_data_for_fixed_vk(public_inputs, 42)
+    pub fn make_avm_proof_data<T>(public_inputs: T) -> UnverifiedProofData<T> {
+        UnverifiedProofData { public_inputs }
     }
 
     pub fn build_archive_tree(
