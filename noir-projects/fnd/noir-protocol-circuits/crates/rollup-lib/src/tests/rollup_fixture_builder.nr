@@ -269,7 +269,7 @@ impl RollupFixtureBuilder {
         BlockHeader {
             last_archive: self.get_archive(block_number - 1),
             state: self.get_state_reference(block_number),
-            sponge_blob_hash: block_number as Field * 9439783,
+            sponge_blob_hash: 0,
             tx_effects_tree_root: self.get_tx_effects_tree_root(block_number),
             global_variables: self.get_global_variables(block_number),
             total_fees: self.get_fee(block_number),

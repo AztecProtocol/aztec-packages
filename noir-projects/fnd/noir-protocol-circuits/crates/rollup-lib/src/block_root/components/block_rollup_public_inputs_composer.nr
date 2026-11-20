@@ -261,16 +261,10 @@ impl BlockRollupPublicInputsComposer {
             self.accumulated_mana_used,
         );
 
-        // Duplicate the `block_end_sponge_blob` so that we can squeeze it.
-        // This is because `squeeze` will mutate the sponge to be in squeeze mode to update the state. But we want to
-        // propagate the un-squeezed sponge so that it can keep absorbing data in the next block.
-        let mut duplicated_end_sponge_blob = block_end_sponge_blob;
-        let sponge_blob_hash = duplicated_end_sponge_blob.squeeze();
-
         let block_header = BlockHeader {
             last_archive,
             state,
-            sponge_blob_hash,
+            sponge_blob_hash: 0,
             tx_effects_tree_root: self.tx_effects_tree_root,
             global_variables,
             total_fees: self.accumulated_fees,

@@ -10,11 +10,9 @@ use crate::{
         MAX_PRIVATE_LOGS_PER_TX, MAX_TOTAL_PUBLIC_DATA_UPDATE_REQUESTS_PER_TX,
         NUM_TX_EFFECT_CATEGORIES, TX_EFFECT_CATEGORIES_HASH_PREIMAGE_LENGTH,
     },
-    hash::{
-        compute_contract_class_log_hash_from_fields, poseidon2_hash_subarray_with_separator,
-        poseidon2_hash_with_separator,
-    },
+    hash::{compute_contract_class_log_hash_from_fields, poseidon2_hash_with_separator},
     traits::{Deserialize, Empty, Serialize, ToField},
+    utils::field::field_from_bytes_32_trunc,
 };
 use super::tx_blob_data::{create_tx_blob_data_sections, TxBlobDataSections, TxEffectArrayLengths};
 
@@ -57,15 +55,33 @@ impl Empty for TxEffect {
 /// public logs and contract-class logs. The resulting seven category hashes are then hashed with the tx start marker
 /// and transaction fee to form the categories hash. An empty category hashes to 0 rather than to a hash of nothing;
 /// every category count is bound by the tx start marker.
-fn compute_tx_effect_category_hash<let N: u32>(blob_fields: [Field; N], length: u32) -> Field {
+///
+/// A non-empty category hashes to the SHA-256 of `DOM_SEP__TX_EFFECT_CATEGORY_HASH` as 4 big-endian bytes followed by
+/// the first `length` fields as 32 big-endian bytes each, with the last byte of the digest dropped (see
+/// [`crate::hash::sha256_to_field`]).
+///
+/// Unconstrained: a category holds thousands of fields, which is far too many to hash with SHA-256 in a circuit.
+/// Circuits take the category hashes as hints ([`compute_tx_effect_category_hashes`]).
+unconstrained fn compute_tx_effect_category_hash<let N: u32>(
+    blob_fields: [Field; N],
+    length: u32,
+) -> Field {
+    assert(length <= N, "Tx effect category length exceeds the category");
     if length == 0 {
         0
     } else {
-        poseidon2_hash_subarray_with_separator(
-            blob_fields,
-            length,
-            DOM_SEP__TX_EFFECT_CATEGORY_HASH,
-        )
+        let mut bytes = [0 as u8; 4 + N * 32];
+        let separator_bytes: [u8; 4] = (DOM_SEP__TX_EFFECT_CATEGORY_HASH as Field).to_be_bytes();
+        for i in 0..4 {
+            bytes[i] = separator_bytes[i];
+        }
+        for i in 0..length {
+            let field_bytes: [u8; 32] = blob_fields[i].to_be_bytes();
+            for j in 0..32 {
+                bytes[4 + i * 32 + j] = field_bytes[j];
+            }
+        }
+        field_from_bytes_32_trunc(sha256::sha256_var(bytes, 4 + length * 32))
     }
 }
 
@@ -79,21 +95,22 @@ unconstrained fn compute_contract_class_log_hashes(
     })
 }
 
-/// The tx start marker and category hashes of a tx effect. They are derived from the same category data, so they are
-/// computed together.
-fn compute_tx_effect_categories_hash_inputs(
+/// The seven category hashes of a tx effect, in the order of the categories hash's preimage.
+///
+/// Unconstrained for the reason [`compute_tx_effect_category_hash`] is.
+unconstrained fn compute_tx_effect_category_hashes(
     tx_effect: TxEffect,
     array_lengths: TxEffectArrayLengths,
     blob_data_sections: TxBlobDataSections,
     contract_class_log_hashes: [Field; MAX_CONTRACT_CLASS_LOGS_PER_TX],
-) -> (Field, [Field; NUM_TX_EFFECT_CATEGORIES]) {
+) -> [Field; NUM_TX_EFFECT_CATEGORIES] {
     let contract_class_log_hash_fields = [
         tx_effect.contract_class_logs[0].contract_address.to_field(),
         contract_class_log_hashes[0],
     ];
     let num_contract_class_log_hash_fields = array_lengths.contract_class_logs * 2;
 
-    let tx_effect_category_hashes = [
+    [
         compute_tx_effect_category_hash(tx_effect.note_hashes, array_lengths.note_hashes),
         compute_tx_effect_category_hash(tx_effect.nullifiers, array_lengths.nullifiers),
         compute_tx_effect_category_hash(tx_effect.l2_to_l1_msgs, array_lengths.l2_to_l1_msgs),
@@ -113,7 +130,27 @@ fn compute_tx_effect_categories_hash_inputs(
             contract_class_log_hash_fields,
             num_contract_class_log_hash_fields,
         ),
-    ];
+    ]
+}
+
+/// The tx start marker and category hashes of a tx effect. The marker is constrained by
+/// [`create_tx_blob_data_sections`]; the category hashes are hints, which a circuit does not constrain.
+fn compute_tx_effect_categories_hash_inputs(
+    tx_effect: TxEffect,
+    array_lengths: TxEffectArrayLengths,
+    blob_data_sections: TxBlobDataSections,
+    contract_class_log_hashes: [Field; MAX_CONTRACT_CLASS_LOGS_PER_TX],
+) -> (Field, [Field; NUM_TX_EFFECT_CATEGORIES]) {
+    // Safety: a category hash is not constrained here. Hashing the thousands of fields of a category with SHA-256 is
+    // too expensive for a circuit, and the epoch program recomputes the category hashes from the blob fields.
+    let tx_effect_category_hashes = unsafe {
+        compute_tx_effect_category_hashes(
+            tx_effect,
+            array_lengths,
+            blob_data_sections,
+            contract_class_log_hashes,
+        )
+    };
 
     (blob_data_sections.tx_start_marker, tx_effect_category_hashes)
 }
@@ -236,7 +273,7 @@ mod tests {
         },
         hash::{
             compute_contract_class_log_hash, compute_contract_class_log_payload_digest,
-            poseidon2_hash_with_separator,
+            poseidon2_hash_with_separator, sha256_to_field,
         },
         traits::{Deserialize, Empty, FromField, Serialize},
     };
@@ -298,11 +335,24 @@ mod tests {
         (tx_effect, array_lengths)
     }
 
+    /// The category hash of `blob_fields`, built independently of the code under test: the separator and every field
+    /// as big-endian bytes, hashed with `sha256_to_field`.
     fn category_hash<let N: u32>(blob_fields: [Field; N]) -> Field {
-        poseidon2_hash_with_separator(blob_fields, DOM_SEP__TX_EFFECT_CATEGORY_HASH)
+        let separator_bytes: [u8; 4] = (DOM_SEP__TX_EFFECT_CATEGORY_HASH as Field).to_be_bytes();
+        let mut bytes = [0 as u8; 4 + N * 32];
+        for i in 0..4 {
+            bytes[i] = separator_bytes[i];
+        }
+        for i in 0..N {
+            let field_bytes: [u8; 32] = blob_fields[i].to_be_bytes();
+            for j in 0..32 {
+                bytes[4 + i * 32 + j] = field_bytes[j];
+            }
+        }
+        sha256_to_field(bytes)
     }
 
-    fn assert_category_hash_matches_fixed<let N: u32, let M: u32>(
+    unconstrained fn assert_category_hash_matches_fixed<let N: u32, let M: u32>(
         fields: [Field; N],
         padded_fields: [Field; M],
     ) {
@@ -310,7 +360,7 @@ mod tests {
     }
 
     #[test]
-    fn category_hash_matches_fixed_length_for_each_small_prefix() {
+    unconstrained fn category_hash_matches_fixed_length_for_each_small_prefix() {
         let padded_fields = [11, 12, 13, 14, 15, 16, 17, 18];
 
         assert_eq(compute_tx_effect_category_hash(padded_fields, 0), 0);
@@ -322,6 +372,35 @@ mod tests {
         assert_category_hash_matches_fixed([11, 12, 13, 14, 15, 16], padded_fields);
         assert_category_hash_matches_fixed([11, 12, 13, 14, 15, 16, 17], padded_fields);
         assert_category_hash_matches_fixed(padded_fields, padded_fields);
+    }
+
+    #[test]
+    unconstrained fn category_hash_is_sha256_of_the_separator_and_the_big_endian_fields() {
+        // The separator is 1030022731 = 0x3d64e64b. The fields are 1 and 0x0100, so the preimage is the separator, 31
+        // zero bytes and 0x01, then 30 zero bytes and 0x0100.
+        let mut bytes = [0 as u8; 68];
+        bytes[0] = 0x3d;
+        bytes[1] = 0x64;
+        bytes[2] = 0xe6;
+        bytes[3] = 0x4b;
+        bytes[35] = 0x01;
+        bytes[66] = 0x01;
+        let expected = sha256_to_field(bytes);
+
+        assert_eq(compute_tx_effect_category_hash([1, 0x0100, 0xdead], 2), expected);
+        assert_eq(category_hash([1, 0x0100]), expected);
+    }
+
+    #[test]
+    unconstrained fn an_empty_category_hashes_to_zero() {
+        assert_eq(compute_tx_effect_category_hash([11, 12, 13], 0), 0);
+        assert_eq(compute_tx_effect_category_hash([0; 0], 0), 0);
+        assert(compute_tx_effect_category_hash([0], 1) != 0);
+    }
+
+    #[test(should_fail_with = "Tx effect category length exceeds the category")]
+    unconstrained fn a_category_longer_than_its_array_is_rejected() {
+        let _ = compute_tx_effect_category_hash([11, 12], 3);
     }
 
     /// The tx start marker of the fixture, computed independently of the code under test.
@@ -385,7 +464,7 @@ mod tests {
 
         // Generated from yarn-project/stdlib/src/tx/tx_effect.test.ts
         let test_data_tx_effect_leaf =
-            0x2071a53043c57e3ee54b311db07125d0c7f1f8f8d724ccd09fd4c60d544b94a9;
+            0x06dfd15b72f9f1dbd75f4a1810b03bbd15d9bc1acde19dc6f8958abdcd51ca2a;
 
         assert_eq(compute_tx_effects_tree_leaf(tx_effect, array_lengths), test_data_tx_effect_leaf);
     }
@@ -765,9 +844,9 @@ mod tests {
         let test_data_empty_tx_effect_leaf =
             0x036639112ad40a8f951bfcc348b9906cee3f554dd05d0903c6e32a42d3f15d5a;
         let test_data_maximum_tx_effect_leaf =
-            0x111a42d2604d54f6ce69dc09b4504c614934c0cc54ba4d56bdfb0de1038c0d69;
+            0x02ea1cd063a8fdd7fc09978120b7a92240157f0859a1330474ffaaf11c5c8d00;
         let test_data_three_tx_effects_tree_root =
-            0x1547394bf07e26c401e12f495d318a492cf6ce80b014939236fb4c92f5e21c0f;
+            0x1157b4f3f4634af7faa833d453d84688b28b276c2e91d0ad9407d236a518769b;
 
         assert_eq(empty_leaf, test_data_empty_tx_effect_leaf);
         assert_eq(maximum_leaf, test_data_maximum_tx_effect_leaf);

@@ -138,11 +138,10 @@ impl TestBuilder {
 
         // --- Archive: the block header hash is inserted at the next available index. ---
         assert_eq(pi.previous_archive, self.previous_archive);
-        let sponge_blob_hash = expected_end_sponge_blob.squeeze();
         let block_header = BlockHeader {
             last_archive: pi.previous_archive,
             state: pi.end_state,
-            sponge_blob_hash,
+            sponge_blob_hash: 0,
             // A block with no txs has an empty tx effects tree.
             tx_effects_tree_root: 0,
             global_variables: self.constants_as_global_variables(),

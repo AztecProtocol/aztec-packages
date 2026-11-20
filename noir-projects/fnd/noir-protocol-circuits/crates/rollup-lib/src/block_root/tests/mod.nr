@@ -326,11 +326,10 @@ impl TestBuilder {
         assert_eq(pi.previous_archive, left.constants.last_archive);
 
         // Check new archive by reconstructing the block header.
-        let sponge_blob_hash = expected_end_sponge_blob.squeeze();
         let block_header = BlockHeader {
             last_archive: pi.previous_archive,
             state: pi.end_state,
-            sponge_blob_hash,
+            sponge_blob_hash: 0,
             tx_effects_tree_root: expected_tx_effects_tree_root,
             global_variables: left.constants.global_variables,
             total_fees: pi.accumulated_fees,
