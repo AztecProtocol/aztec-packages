@@ -6,11 +6,13 @@
 //! the blobs L1 saw, witnesses of the world state the epoch starts from, and the blobs'
 //! commitments and KZG proofs.
 
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
 use avm_sim_chonk::host::ArkworksPairing;
 use avm_sim_core::trees::TreeError;
-use avm_sim_core::types::{L2ToL1Message, MerkleTreeId, ScopedL2ToL1Message, Tx};
+use avm_sim_core::types::{AvmProvingInputs, L2ToL1Message, MerkleTreeId, ScopedL2ToL1Message, Tx};
+use avm_sim_core::{BatchCache, SimulationError};
 use avm_sim_crypto::advice::InPlace;
 use avm_sim_crypto::bls12_381::G1;
 use avm_sim_crypto::{Fr, poseidon2};
@@ -19,8 +21,8 @@ use avm_sim_epoch::input::BlsPoint;
 use avm_sim_epoch::input::{EpochInput, Frame, FrameReader, Header};
 use avm_sim_epoch::kernel::TxKind;
 use avm_sim_epoch::{EpochError, Outcome};
-use avm_sim_guest::{GuestInput, codec};
-use avm_sim_tests::testdata_dir;
+use avm_sim_guest::{GuestError, GuestInput, codec};
+use avm_sim_tests::{check_parity, load_inputs, public_tx_fixtures, testdata_dir};
 
 /// The digest of the committed fixture's output.
 const DIGEST: &str = "8fe707ee378a565847b9a973a4b67ce1a218b0964722947d87dd10967a3d24a7";
@@ -522,4 +524,178 @@ fn a_tampered_header_hint_changes_the_archive() {
     let mut frames = fixture();
     with_header(&mut frames, |h| h.checkpoints[0].blocks[0].tx_effects_tree_root += Fr::ONE);
     assert_eq!(run(&frames).err(), Some(EpochError::Mismatch("a transaction's anchor block")));
+}
+
+/// The fixture with `change` made to the contract class log hints of the block that publishes a
+/// class.
+fn with_class_logs(change: impl FnOnce(&mut Vec<(u32, Vec<Fr>)>)) -> Vec<Frame> {
+    let mut frames = fixture();
+    with_header(&mut frames, |h| {
+        let logs = h
+            .checkpoints
+            .iter_mut()
+            .flat_map(|c| &mut c.blocks)
+            .map(|b| &mut b.contract_class_logs)
+            .find(|logs| !logs.is_empty())
+            .expect("the fixture publishes a class");
+        change(logs);
+    });
+    frames
+}
+
+#[test]
+fn a_contract_class_log_hint_that_is_not_its_kernels_log_is_rejected() {
+    let not_the_kernels =
+        || Some(EpochError::Mismatch("a contract class log that is not the kernel's"));
+    let other_length =
+        || Some(EpochError::Input("a contract class log hint of another length than its log"));
+    let cases = [
+        (
+            "a payload field",
+            with_class_logs(|logs| *logs[0].1.last_mut().expect("a payload") += Fr::ONE),
+            not_the_kernels(),
+        ),
+        ("a header field", with_class_logs(|logs| logs[0].1[3] += Fr::ONE), not_the_kernels()),
+        (
+            "one field short",
+            with_class_logs(|logs| {
+                logs[0].1.pop();
+            }),
+            other_length(),
+        ),
+        ("one field long", with_class_logs(|logs| logs[0].1.push(Fr::ZERO)), other_length()),
+        (
+            "no hint",
+            with_class_logs(|logs| {
+                logs.remove(0);
+            }),
+            Some(EpochError::Input("a contract class log without its hint")),
+        ),
+    ];
+    for (change, frames, expected) in cases {
+        assert_eq!(run(&frames).err(), expected, "{change}");
+    }
+}
+
+/// The id of the class the fixture publishes: the second field of its contract class log, and the
+/// index of the block that publishes it.
+fn published_class(frames: &[Frame]) -> (Fr, usize) {
+    let h = header(frames);
+    let mut logs = h.blocks().enumerate().flat_map(|(block, b)| {
+        b.contract_class_logs.iter().map(move |(_, fields)| (fields[1], block))
+    });
+    let published = logs.next().expect("the fixture publishes a class");
+    assert!(logs.next().is_none(), "the fixture publishes one class");
+    published
+}
+
+/// The index of the block of each public transaction of the fixture.
+fn public_tx_blocks(frames: &[Frame]) -> Vec<usize> {
+    let h = header(frames);
+    let blocks = h.blocks().enumerate().flat_map(|(block, b)| {
+        b.txs.iter().filter(|kind| **kind == TxKind::Public).map(move |_| block)
+    });
+    blocks.collect()
+}
+
+/// The current class of the contract that each public transaction's first app logic call calls.
+fn called_classes(txs: &[PathBuf]) -> Vec<Fr> {
+    txs.iter()
+        .map(|path| {
+            let hints = load_inputs(path).hints;
+            let address = hints.tx.app_logic_enqueued_calls[0].request.contract_address;
+            let called = hints.contract_instances.iter().find(|h| h.address == address);
+            called.expect("the called instance").instance.current_contract_class_id
+        })
+        .collect()
+}
+
+/// The indices of the frames of the public transactions' simulation inputs.
+fn simulations(frames: &[Frame]) -> Vec<usize> {
+    let mut at = PUBLIC_VK + 1;
+    let mut simulations = Vec::new();
+    for (_, kind) in header(frames).txs() {
+        at += 2;
+        if kind == TxKind::Public {
+            simulations.push(at);
+            at += 1;
+        }
+    }
+    simulations
+}
+
+/// The fixture with its public transactions' simulation inputs recorded again from their AVM
+/// inputs, as the fixture's loader records them, after `change` to the `n`th one's.
+fn with_avm_inputs(n: usize, change: impl FnOnce(&mut AvmProvingInputs)) -> Vec<Frame> {
+    let mut frames = fixture();
+    let prover_id = header(&frames).constants.prover_id;
+    let mut change = Some(change);
+    let mut batch = BatchCache::default();
+    for (i, (at, path)) in simulations(&frames).into_iter().zip(public_tx_fixtures()).enumerate() {
+        let mut inputs = load_inputs(&path);
+        if i == n
+            && let Some(change) = change.take()
+        {
+            change(&mut inputs);
+        }
+        let mut input =
+            GuestInput::from_proving_inputs_in_batch(inputs, Some(prover_id), false, &mut batch)
+                .expect("the answers record");
+        input.config.collect_public_inputs = false;
+        input.db_answers.merkle_db = Cow::Owned(Vec::new());
+        let bytes = avm_sim_guest::encode_input(&input).expect("the input encodes");
+        frames[at] = Frame::Words(codec::from_bytes(&bytes).expect("whole words"));
+    }
+    frames
+}
+
+/// A class's payload must be the one its id derives from: one byte changed in the bytecode the
+/// contract DB gives for the class the epoch publishes, or for the token's, is rejected.
+#[test]
+fn a_class_whose_payload_differs_in_one_byte_is_rejected() {
+    let frames = fixture();
+    let (published, _) = published_class(&frames);
+    let txs = public_tx_fixtures();
+    let called = called_classes(&txs);
+    let token = *called.iter().find(|class| **class != published).expect("a call to the token");
+    assert_eq!(run(&with_avm_inputs(usize::MAX, |_| {})), run(&frames));
+    for class in [published, token] {
+        let first = txs
+            .iter()
+            .position(|path| {
+                load_inputs(path).hints.contract_classes.iter().any(|h| h.class.id == class)
+            })
+            .expect("a transaction retrieves the class");
+        let frames = with_avm_inputs(first, |inputs| {
+            for hint in inputs.hints.contract_classes.iter_mut().filter(|h| h.class.id == class) {
+                hint.class.packed_bytecode[0] ^= 1;
+            }
+        });
+        assert_eq!(
+            run(&frames).err(),
+            Some(EpochError::Simulation(GuestError::Simulation(
+                SimulationError::InvalidContractClass("class id does not derive from the class")
+            ))),
+            "class {class:?}"
+        );
+    }
+}
+
+/// A transaction in a later block calls the class the epoch publishes, and its simulation is the
+/// node's.
+#[test]
+fn the_class_published_in_the_epoch_runs_as_the_node_ran_it() {
+    let frames = fixture();
+    let (published, publishing_block) = published_class(&frames);
+    let txs = public_tx_fixtures();
+    let at = called_classes(&txs)
+        .iter()
+        .position(|class| *class == published)
+        .expect("a public transaction calls the class the epoch publishes");
+    assert!(public_tx_blocks(&frames)[at] > publishing_block);
+    if let Err(differences) = check_parity(&txs[at]) {
+        panic!("{}: {differences:#?}", txs[at].display());
+    }
+    assert!(!load_inputs(&txs[at]).public_inputs.reverted);
+    run(&frames).expect("the fixture runs");
 }
