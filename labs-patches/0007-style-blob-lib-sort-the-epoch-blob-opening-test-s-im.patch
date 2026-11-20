@@ -1,0 +1,22 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Facundo <facundo@aztec-labs.com>
+Date: Fri, 20 Nov 2026 20:50:09 +0000
+Subject: [PATCH] style(blob-lib): sort the epoch blob opening test's imports
+
+
+diff --git a/yarn-project/blob-lib/src/epoch_blob_opening.test.ts b/yarn-project/blob-lib/src/epoch_blob_opening.test.ts
+index d51e60eae01b4d4dd3f5cda6656900b0aa34d4d0..d2d72e84681304075a5fe01f84b3d02094600a4d 100644
+--- a/yarn-project/blob-lib/src/epoch_blob_opening.test.ts
++++ b/yarn-project/blob-lib/src/epoch_blob_opening.test.ts
+@@ -1,10 +1,10 @@
+-import { Buffer } from 'buffer';
+ import { BLOBS_PER_CHECKPOINT, FIELDS_PER_BLOB } from '@aztec-labs/constants';
+ import { times } from '@aztec-labs/foundation/collection';
+ import { BLS12Point } from '@aztec-labs/foundation/curves/bls12';
+ import { Fr } from '@aztec-labs/foundation/curves/bn254';
+ import { bufferToHex } from '@aztec-labs/foundation/string';
+ import { fileURLToPath } from '@aztec-labs/foundation/url';
++import { Buffer } from 'buffer';
+ import { readFileSync } from 'fs';
+ import { dirname, resolve } from 'path';
+ 
