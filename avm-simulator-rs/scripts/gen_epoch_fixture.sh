@@ -2,14 +2,15 @@
 # Makes the epoch program's fixture: a few real transactions with their tx base proofs and AVM
 # inputs, and the blocks and checkpoints that hold them.
 #
-# Usage: gen_epoch_fixture.sh [-o <dir>] [-r <raw dir>]
+# Usage: gen_epoch_fixture.sh [-o <dir>] [-r <raw dir>] [-b <blocks>] [-t <txs per block>]
 #
 # 1. Runs the end-to-end test scripts/epoch_fixture.test.ts (copied into labs' end-to-end/src/automine
-#    for the run, and removed afterwards) with DUMP_AVM_INPUTS_TO_DIR set. It proves two private
-#    transfers and two public ones for real with the PXE, over two blocks, and writes their kernel
-#    public inputs, Chonk proofs, the hiding kernels' VKs and VK tree paths, and the blocks'
-#    and checkpoints' data to <raw dir> (default corpus/epoch-raw). With -r, an existing <raw dir>
-#    is reused and the test is not run.
+#    for the run, and removed afterwards) with DUMP_AVM_INPUTS_TO_DIR set. It proves private and
+#    public transfers for real with the PXE, half and half, <txs per block> (default 2) in each of
+#    <blocks> (default 2) blocks, and writes their kernel public inputs, Chonk proofs, the hiding
+#    kernels' VKs and VK tree paths, the blocks' and checkpoints' data, and witnesses of the world
+#    state the epoch starts from to <raw dir> (default corpus/epoch-raw). With -r, an existing
+#    <raw dir> is reused and the test is not run.
 # 2. Proves each transaction's tx base circuit (noir/crates/tx_base_{private,public}) with bb as a
 #    Keccak rollup circuit (--scheme ultra_honk --oracle_hash keccak --ipa_accumulation), as
 #    gen_honk_vectors.sh proves the Chonk wrappers.
@@ -30,12 +31,16 @@ nargo=${NARGO:-$root/noir/noir-repo/target/release/nargo}
 out="$here/testdata/epoch"
 raw="$here/corpus/epoch-raw"
 reuse_raw=0
+blocks=2
+txs_per_block=2
 
-while getopts "o:r:" opt; do
+while getopts "o:r:b:t:" opt; do
   case $opt in
     o) out=$OPTARG ;;
     r) raw=$OPTARG; reuse_raw=1 ;;
-    *) echo "usage: $0 [-o <dir>] [-r <raw dir>]" >&2; exit 1 ;;
+    b) blocks=$OPTARG ;;
+    t) txs_per_block=$OPTARG ;;
+    *) echo "usage: $0 [-o <dir>] [-r <raw dir>] [-b <blocks>] [-t <txs per block>]" >&2; exit 1 ;;
   esac
 done
 [ -x "$bb" ] || { echo "bb not found at $bb" >&2; exit 1; }
@@ -56,6 +61,7 @@ if [ $reuse_raw = 0 ]; then
   cp "$here/scripts/epoch_fixture.test.ts" "$test_copy"
   echo "Running the end-to-end test (log: $raw/e2e.log)"
   (cd "$e2e" && limited env -u root -u ci3 DUMP_AVM_INPUTS_TO_DIR="$raw/avm" EPOCH_FIXTURE_OUT="$raw" \
+    EPOCH_FIXTURE_BLOCKS="$blocks" EPOCH_FIXTURE_TXS_PER_BLOCK="$txs_per_block" \
     LOG_LEVEL=info ./scripts/test_simple.sh src/automine/avm_sim_epoch_fixture.test.ts) > "$raw/e2e.log" 2>&1 \
     || { echo "the end-to-end test failed, see $raw/e2e.log" >&2; exit 1; }
   rm -f "$test_copy"
