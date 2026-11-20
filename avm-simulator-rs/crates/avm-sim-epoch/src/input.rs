@@ -79,9 +79,10 @@ pub struct Block {
     pub tx_effects_tree_root: Fr,
     /// The kinds of the block's transactions, in order.
     pub txs: Vec<TxKind>,
-    /// Hint, unchecked: the fields of each contract class log of the block's transactions, with the
-    /// transaction's index in the block. The first `length` of them go into the blob, `length`
-    /// being the log's in the kernel; nothing checks them against the kernel's hash of the log.
+    /// Hint: the fields of each contract class log of the block's transactions, with the
+    /// transaction's index in the block: exactly the log's `length` fields, `length` being the
+    /// log's in the kernel, a header and a payload that must hash to the kernel's hash of the log.
+    /// They go into the blob.
     pub contract_class_logs: Vec<(u32, Vec<Fr>)>,
 }
 

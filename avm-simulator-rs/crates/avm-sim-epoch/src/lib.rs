@@ -16,16 +16,18 @@
 //!    archive the epoch starts from, it checks every transaction's anchor block, applies every
 //!    transaction's tree changes (simulating the public ones on the trees), checking every read
 //!    against the trees' start roots, builds and hashes each block's header and appends it to the
-//!    archive, and builds each checkpoint's blob data from its transactions' effects;
+//!    archive, and builds each checkpoint's blob data from its transactions' effects, each contract
+//!    class log's fields checked against the log's hash in its kernel;
 //! 6. opens each checkpoint's blobs ([`blobs`]): from its blob data and the hinted commitments and
 //!    KZG proof, it folds the checkpoint into the two points `D` and `E` that L1's point-evaluation
 //!    precompile checks, and computes the checkpoint header's `blobs_hash` from the commitments;
 //! 7. builds each checkpoint's header ([`checkpoint`]) and the output, and returns its Keccak-256
 //!    digest ([`output`]).
 //!
-//! **What it does not do yet.** It checks no answer of the contract DB, nor the L1-to-L2 messages
-//! against the inbox, nor the transactions' validity against their blocks (expiration, gas
-//! limits), nor the contract class logs' fields against their hashes; it computes no tx effects
+//! **What it does not do yet.** It checks the contract instances the contract DB gives (each derives
+//! its address and has the class its updates give) but not the classes' bytecode against their
+//! class ids; it checks neither the L1-to-L2 messages against the inbox, nor the transactions'
+//! validity against their blocks (expiration, gas limits); it computes no tx effects
 //! tree, out hash, inbox rolling hash or blob sponge: the block headers' `sponge_blob_hash` and
 //! `tx_effects_tree_root`, and the checkpoint headers' inbox and out hashes, are hints. The IPA
 //! claims of the tx base proofs are not checked.

@@ -22,9 +22,12 @@
 
 use alloc::vec::Vec;
 
-use avm_sim_core::constants::{ARCHIVE_HEIGHT, MAX_NOTE_HASHES_PER_TX, MAX_NULLIFIERS_PER_TX};
+use avm_sim_core::constants::{
+    ARCHIVE_HEIGHT, CONTRACT_CLASS_LOG_HEADER_LENGTH, CONTRACT_CLASS_LOG_SIZE_IN_FIELDS,
+    MAX_NOTE_HASHES_PER_TX, MAX_NULLIFIERS_PER_TX,
+};
 use avm_sim_core::errors::DbError;
-use avm_sim_core::hashing::HashMemo;
+use avm_sim_core::hashing::{HashMemo, contract_class_log_hash, contract_class_log_payload_digest};
 use avm_sim_core::trees::{MERKLE, PartialTree, Permutations, Witness, WitnessReplay, WorldTrees};
 use avm_sim_core::types::{
     AppendOnlyTreeSnapshot, GasFees, MerkleTreeId, PublicDataWrite, RevertCode, TxSimulationResult,
@@ -263,8 +266,9 @@ fn class_log_fields(block: &Block, in_block: u32) -> Result<Option<&[Fr]>, Epoch
     Ok(hint)
 }
 
-/// The contract class log of a transaction whose kernel holds `log`, with its fields from `hint`:
-/// unchecked against the log's hash.
+/// The contract class log of a transaction whose kernel holds `log`, with its fields from `hint`.
+/// The hint must hold exactly the log's `length` fields: a header and a payload, whose hash
+/// ([`contract_class_log_hash`] of the header and the payload's digest) is the kernel's.
 fn class_log(
     log: Option<crate::kernel::ContractClassLogHash>,
     hint: Option<&[Fr]>,
@@ -272,9 +276,24 @@ fn class_log(
     match (log, hint) {
         (None, None) => Ok(None),
         (Some(log), Some(fields)) => {
-            let fields = fields
-                .get(..log.length as usize)
-                .ok_or(EpochError::Input("a contract class log hint shorter than its log"))?;
+            let length = log.length as usize;
+            if !(CONTRACT_CLASS_LOG_HEADER_LENGTH..=CONTRACT_CLASS_LOG_SIZE_IN_FIELDS)
+                .contains(&length)
+            {
+                return Err(EpochError::Mismatch("a contract class log of a length out of range"));
+            }
+            if fields.len() != length {
+                return Err(EpochError::Input(
+                    "a contract class log hint of another length than its log",
+                ));
+            }
+            let (header, payload) = fields
+                .split_first_chunk::<CONTRACT_CLASS_LOG_HEADER_LENGTH>()
+                .ok_or(EpochError::Input("a contract class log hint without its header"))?;
+            let digest = contract_class_log_payload_digest(payload);
+            if contract_class_log_hash(header, &digest) != log.value {
+                return Err(EpochError::Mismatch("a contract class log that is not the kernel's"));
+            }
             Ok(Some((log.contract_address, fields)))
         }
         (None, Some(_)) => Err(EpochError::Input("a contract class log hint without a log")),
@@ -625,6 +644,60 @@ mod tests {
         assert_eq!(transition.headers[0].total_mana_used, Fr::from_u64(20));
     }
 
+    /// A contract class log of a 5-field header and a 2-field payload, and its hash.
+    fn class_log_fields() -> (Vec<Fr>, Fr) {
+        let fields: Vec<Fr> = (0..7).map(|i| Fr::from_u64(900 + i)).collect();
+        let (header, payload) =
+            fields.split_first_chunk::<CONTRACT_CLASS_LOG_HEADER_LENGTH>().unwrap();
+        let hash = contract_class_log_hash(header, &contract_class_log_payload_digest(payload));
+        (fields, hash)
+    }
+
+    /// The epoch of one private-only transaction whose kernel holds the class log `(hash, length)`
+    /// and whose hint is `hint`.
+    fn run_with_class_log(
+        hash: Fr,
+        length: u32,
+        hint: Option<Vec<Fr>>,
+    ) -> Result<Transition, EpochError> {
+        let mut fields = tx(Fr::from_u64(300));
+        fields.class_log(hash, length, Fr::from_u64(0xadd));
+        let (start, mut header) = world(100);
+        header.checkpoints[0].blocks[0].contract_class_logs =
+            hint.into_iter().map(|h| (0, h)).collect();
+        let txs = [TxIn { kernel: Kernel::new(TxKind::Private, &fields.0)?, simulation: None }];
+        let mut env = Recorder { stream: Vec::new(), start };
+        run(&header, &txs, &mut env, &InPlace)
+    }
+
+    #[test]
+    fn a_class_log_must_be_the_kernels() {
+        let (fields, hash) = class_log_fields();
+        assert!(run_with_class_log(hash, 7, Some(fields.clone())).is_ok());
+        let not_the_kernels =
+            Some(EpochError::Mismatch("a contract class log that is not the kernel's"));
+        for i in [0, 4, 5, 6] {
+            let mut changed = fields.clone();
+            changed[i] += Fr::ONE;
+            assert_eq!(run_with_class_log(hash, 7, Some(changed)).err(), not_the_kernels, "{i}");
+        }
+        let other_length =
+            Some(EpochError::Input("a contract class log hint of another length than its log"));
+        assert_eq!(run_with_class_log(hash, 7, Some(fields[..6].to_vec())).err(), other_length);
+        let mut longer = fields.clone();
+        longer.push(Fr::ZERO);
+        assert_eq!(run_with_class_log(hash, 7, Some(longer)).err(), other_length);
+        assert_eq!(
+            run_with_class_log(hash, 7, None).err(),
+            Some(EpochError::Input("a contract class log without its hint"))
+        );
+        let out_of_range =
+            Some(EpochError::Mismatch("a contract class log of a length out of range"));
+        assert_eq!(run_with_class_log(hash, 4, Some(fields[..4].to_vec())).err(), out_of_range);
+        let too_long = CONTRACT_CLASS_LOG_SIZE_IN_FIELDS as u32 + 1;
+        assert_eq!(run_with_class_log(hash, too_long, Some(fields)).err(), out_of_range);
+    }
+
     /// The transaction's blob fields: after the marker, hash and fee, its note hash, nullifier, fee
     /// payer's balance write, private logs and contract class log, from the hint.
     #[test]
@@ -632,9 +705,9 @@ mod tests {
         let mut fields = tx(Fr::from_u64(300));
         let log = [Fr::from_u64(11), Fr::from_u64(12)];
         fields.private_log(0, &log);
-        fields.class_log(Fr::from_u64(0xc1a55), 3, Fr::from_u64(0xadd));
+        let (hint, hash) = class_log_fields();
+        fields.class_log(hash, 7, Fr::from_u64(0xadd));
         let (start, mut header) = world(100);
-        let hint = (0..5).map(|i| Fr::from_u64(900 + i)).collect();
         header.checkpoints[0].blocks[0].contract_class_logs = alloc::vec![(0, hint)];
         let txs = [TxIn {
             kernel: Kernel::new(TxKind::Private, &fields.0).expect("ok"),
@@ -643,16 +716,16 @@ mod tests {
         let mut env = Recorder { stream: Vec::new(), start };
         let transition = run(&header, &txs, &mut env, &InPlace).expect("runs");
         let blob = &transition.blobs[0].fields;
-        let tx_fields = 3 + 1 + 1 + 2 + (1 + 2) + (1 + 3);
+        let tx_fields = 3 + 1 + 1 + 2 + (1 + 2) + (1 + 7);
         assert_eq!(blob.len(), tx_fields + 7 + 1);
         assert_eq!(&blob[5..7], &[balance_slot(), Fr::from_u64(70)]);
         assert_eq!(&blob[7..10], &[Fr::from_u64(2), log[0], log[1]]);
-        let class: Vec<Fr> = [0xadd, 900, 901, 902].map(Fr::from_u64).to_vec();
-        assert_eq!(&blob[10..14], class.as_slice());
-        // The marker's sizes: 14 fields, the class log's 3, two private log fields in one log.
+        let class: Vec<Fr> = [0xadd, 900, 901, 902, 903, 904, 905, 906].map(Fr::from_u64).to_vec();
+        assert_eq!(&blob[10..18], class.as_slice());
+        // The marker's sizes: 18 fields, the class log's 7, two private log fields in one log.
         let marker = blob[0].to_canonical_limbs();
-        assert_eq!(marker[0] & 0xffff_ffff, 14);
-        assert_eq!((marker[0] >> 40) & 0xffff, 3);
+        assert_eq!(marker[0] & 0xffff_ffff, 18);
+        assert_eq!((marker[0] >> 40) & 0xffff, 7);
 
         header.checkpoints[0].blocks[0].contract_class_logs = alloc::vec![];
         let (start, _) = world(100);
