@@ -23,6 +23,7 @@
 
 use alloc::vec::Vec;
 
+use avm_sim_core::constants::generated::MAX_PROCESSABLE_L2_GAS;
 use avm_sim_core::constants::{
     ARCHIVE_HEIGHT, CONTRACT_CLASS_LOG_HEADER_LENGTH, CONTRACT_CLASS_LOG_SIZE_IN_FIELDS,
     MAX_NOTE_HASHES_PER_TX, MAX_NULLIFIERS_PER_TX,
@@ -31,7 +32,8 @@ use avm_sim_core::errors::DbError;
 use avm_sim_core::hashing::{HashMemo, contract_class_log_hash, contract_class_log_payload_digest};
 use avm_sim_core::trees::{MERKLE, PartialTree, Permutations, Witness, WitnessReplay, WorldTrees};
 use avm_sim_core::types::{
-    AppendOnlyTreeSnapshot, GasFees, MerkleTreeId, PublicDataWrite, RevertCode, TxSimulationResult,
+    AppendOnlyTreeSnapshot, GasFees, GlobalVariables, MerkleTreeId, PublicDataWrite, RevertCode,
+    TxSimulationResult,
 };
 use avm_sim_core::{BatchCache, SimulationError, simulate_fast_in_batch};
 use avm_sim_crypto::Fr;
@@ -44,7 +46,7 @@ use crate::blob_data::{TxEffect, block_end_fields, l2_to_l1_message_hash};
 use crate::blobs::{CheckpointData, DataChain};
 use crate::header::BlockHeader;
 use crate::input::{Block, Header};
-use crate::kernel::{Half, Kernel};
+use crate::kernel::{Half, Kernel, TxKind};
 use crate::{inbox, out_hash, tie};
 
 /// Where the transition's witness and public simulations come from.
@@ -161,6 +163,7 @@ pub fn run<E: Env>(
                 {
                     return Err(EpochError::Mismatch("a transaction's anchor block"));
                 }
+                check_validity(&tx.kernel, gv)?;
                 let class_log = class_log_fields(block, in_block as u32)?;
                 let (fee, l2_gas, tx_out_hash) = match &tx.simulation {
                     None => {
@@ -228,6 +231,27 @@ pub fn run<E: Env>(
     transition.permutations = [a, b, c, d, archive.permutations()];
     transition.nodes = trees.node_count() + archive.node_count();
     Ok(transition)
+}
+
+/// The tx base's rules for a transaction in the block of global variables `gv`, which its kernel
+/// cannot check (`private_tail_validator.nr`):
+/// - it has not expired: its expiration timestamp is at least the block's, except in block 1, whose
+///   transactions are anchored to the genesis block's zero timestamp;
+/// - its L2 gas limit is at most `MAX_PROCESSABLE_L2_GAS`;
+/// - every private log slot of its kernel, in both halves of a public one, is zero after its length
+///   ([`Kernel::check_private_logs`]).
+fn check_validity(kernel: &Kernel<'_>, gv: &GlobalVariables) -> Result<(), EpochError> {
+    if gv.block_number != 1 && kernel.expiration_timestamp()? < gv.timestamp {
+        return Err(EpochError::Mismatch("a transaction that expired before its block"));
+    }
+    if u128::from(kernel.gas_settings()?.gas_limits.l2_gas) > MAX_PROCESSABLE_L2_GAS {
+        return Err(EpochError::Mismatch("a transaction's L2 gas limit above the processable"));
+    }
+    kernel.check_private_logs(Half::NonRevertible)?;
+    if kernel.kind() == TxKind::Public {
+        kernel.check_private_logs(Half::Revertible)?;
+    }
+    Ok(())
 }
 
 /// A private-only transaction's tree changes, as the private tx base makes them; returns its fee,
@@ -359,7 +383,7 @@ fn private_effect(
 fn public_effect(
     kernel: &Kernel<'_>,
     result: &TxSimulationResult,
-    gv: &avm_sim_core::types::GlobalVariables,
+    gv: &GlobalVariables,
     class_log_hint: Option<&[Fr]>,
     out: &mut Vec<Fr>,
 ) -> Result<Fr, EpochError> {
@@ -467,13 +491,13 @@ mod tests {
         PublicDataLeaf, Recording, TreeError, WitnessSource,
     };
     use avm_sim_core::types::{
-        GlobalVariables, IndexedLeaf, NullifierLeafValue, PublicDataLeafValue, TreeSnapshots,
+        IndexedLeaf, NullifierLeafValue, PublicDataLeafValue, TreeSnapshots,
     };
     use avm_sim_crypto::advice::InPlace;
 
     use super::*;
     use crate::input::{Block, Checkpoint};
-    use crate::kernel::{PrivateFields, PublicFields, TxKind};
+    use crate::kernel::{PrivateFields, PublicFields};
 
     /// Whole trees at the epoch's start: since a first touch is of an untouched subtree, their
     /// start state is a valid witness throughout.
@@ -833,6 +857,118 @@ mod tests {
         let reverted = encode(RevertCode::AppLogicReverted);
         assert_eq!(&reverted[3..], &[1, 1].map(Fr::from_u64));
         assert_eq!((reverted[0].to_canonical_limbs()[0] >> 32) & 0xff, 1);
+    }
+
+    const EXPIRED: EpochError = EpochError::Mismatch("a transaction that expired before its block");
+    const TOO_MUCH_GAS: EpochError =
+        EpochError::Mismatch("a transaction's L2 gas limit above the processable");
+    const AFTER_LENGTH: EpochError =
+        EpochError::Mismatch("a private log with a field after its length");
+    const MAX_L2_GAS: u32 = MAX_PROCESSABLE_L2_GAS as u32;
+    const LOG_FIELDS: usize =
+        avm_sim_core::constants::generated::PRIVATE_LOG_SIZE_IN_FIELDS as usize;
+
+    /// Block `number` at timestamp 1,000.
+    fn block_at(number: u32) -> GlobalVariables {
+        GlobalVariables { block_number: number, timestamp: 1000, ..Default::default() }
+    }
+
+    /// Valid transactions of each kind for [`block_at`]: expiring at its timestamp, with an L2 gas
+    /// limit of `MAX_PROCESSABLE_L2_GAS`, a private log of 3 fields in each half, the
+    /// revertible one in slot 1.
+    fn valid() -> (PrivateFields, PublicFields) {
+        let log = [1, 2, 3].map(Fr::from_u64);
+        let mut private = PrivateFields::new();
+        private.expiration(1000);
+        private.l2_gas_limit(MAX_L2_GAS);
+        private.private_log(0, &log);
+        let mut public = PublicFields::new();
+        public.expiration(1000);
+        public.l2_gas_limit(MAX_L2_GAS);
+        public.private_log(Half::NonRevertible, 0, &log);
+        public.private_log(Half::Revertible, 1, &log);
+        (private, public)
+    }
+
+    fn private_validity(fields: &PrivateFields, number: u32) -> Result<(), EpochError> {
+        check_validity(&Kernel::new(TxKind::Private, &fields.0)?, &block_at(number))
+    }
+
+    fn public_validity(fields: &PublicFields, number: u32) -> Result<(), EpochError> {
+        check_validity(&Kernel::new(TxKind::Public, &fields.0)?, &block_at(number))
+    }
+
+    #[test]
+    fn a_transaction_that_expired_before_its_block_is_rejected_except_in_block_1() {
+        let (mut private, mut public) = valid();
+        assert_eq!(private_validity(&private, 10), Ok(()));
+        assert_eq!(public_validity(&public, 10), Ok(()));
+        private.expiration(999);
+        public.expiration(999);
+        assert_eq!(private_validity(&private, 10), Err(EXPIRED));
+        assert_eq!(public_validity(&public, 10), Err(EXPIRED));
+        assert_eq!(private_validity(&private, 1), Ok(()));
+        assert_eq!(public_validity(&public, 1), Ok(()));
+    }
+
+    #[test]
+    fn an_l2_gas_limit_above_the_processable_is_rejected() {
+        let (mut private, mut public) = valid();
+        private.l2_gas_limit(MAX_L2_GAS + 1);
+        public.l2_gas_limit(MAX_L2_GAS + 1);
+        assert_eq!(private_validity(&private, 10), Err(TOO_MUCH_GAS));
+        assert_eq!(public_validity(&public, 10), Err(TOO_MUCH_GAS));
+    }
+
+    /// In the slot of a log and in an empty one, in a private-only transaction and in each half of
+    /// a public one.
+    #[test]
+    fn a_private_log_field_after_its_length_is_rejected() {
+        for (slot, i) in [(0, 3), (0, 15), (1, 0), (63, 15)] {
+            let (mut private, _) = valid();
+            private.private_log_field(slot, i, Fr::ONE);
+            assert_eq!(private_validity(&private, 10), Err(AFTER_LENGTH), "{slot}, {i}");
+        }
+        for half in [Half::NonRevertible, Half::Revertible] {
+            for (slot, i) in [(0, 3), (1, 3), (2, 0)] {
+                let (_, mut public) = valid();
+                public.private_log_field(half, slot, i, Fr::ONE);
+                assert_eq!(public_validity(&public, 10), Err(AFTER_LENGTH), "{slot}, {i}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_private_log_longer_than_its_fields_is_rejected() {
+        let (mut private, _) = valid();
+        private.private_log_length(0, LOG_FIELDS as u64);
+        private.private_log_field(0, LOG_FIELDS - 1, Fr::ONE);
+        assert_eq!(private_validity(&private, 10), Ok(()));
+        private.private_log_length(0, LOG_FIELDS as u64 + 1);
+        assert_eq!(
+            private_validity(&private, 10),
+            Err(EpochError::Mismatch("a private log longer than a log's fields"))
+        );
+    }
+
+    /// The transition applies the rules to every transaction of both kinds, before its effects.
+    #[test]
+    fn the_transition_rejects_a_transaction_that_breaks_a_rule() {
+        let mut fields = tx(Fr::from_u64(300));
+        fields.l2_gas_limit(MAX_L2_GAS + 1);
+        assert_eq!(transition(100, &fields).err(), Some(TOO_MUCH_GAS));
+
+        let (start, mut header) = world(100);
+        header.checkpoints[0].blocks[0].txs = alloc::vec![TxKind::Public];
+        let mut fields = PublicFields::new();
+        fields.anchor(3, Fr::from_u64(7003));
+        fields.private_log_field(Half::Revertible, 5, 0, Fr::ONE);
+        let txs = [TxIn {
+            kernel: Kernel::new(TxKind::Public, &fields.0).expect("ok"),
+            simulation: None,
+        }];
+        let mut env = Recorder { stream: Vec::new(), start };
+        assert_eq!(run(&header, &txs, &mut env, &InPlace).err(), Some(AFTER_LENGTH));
     }
 
     #[test]

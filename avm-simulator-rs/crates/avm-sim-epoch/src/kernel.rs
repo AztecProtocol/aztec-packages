@@ -196,6 +196,13 @@ impl<'a> Kernel<'a> {
         self.at(self.kind.tail() + 2)
     }
 
+    /// The last timestamp of a block that may include the transaction.
+    pub fn expiration_timestamp(&self) -> Result<u64, EpochError> {
+        self.at(self.kind.tail() + 3)
+            .to_u64()
+            .ok_or(EpochError::Input("kernel output: integer out of range"))
+    }
+
     /// The offset of a half's accumulated data; a private-only transaction has one, its `end`, at
     /// the offset of the non-revertible half.
     fn accumulated(&self, half: Half) -> usize {
@@ -249,6 +256,25 @@ impl<'a> Kernel<'a> {
         Ok(logs)
     }
 
+    /// Checks every private log slot of a half as the tx base does (`validate_private_logs`): its
+    /// length is at most `PRIVATE_LOG_SIZE_IN_FIELDS`, and its fields from its length on are zero.
+    /// The tx hash commits to all the fields of every slot, the blob holds only `length` of them.
+    pub fn check_private_logs(&self, half: Half) -> Result<(), EpochError> {
+        let at = self.accumulated(half) + PRIVATE_LOGS;
+        let slots = &self.fields[at..at + n(MAX_PRIVATE_LOGS_PER_TX) * PRIVATE_LOG];
+        for slot in slots.chunks_exact(PRIVATE_LOG) {
+            let (fields, length) = slot.split_at(PRIVATE_LOG_FIELDS);
+            let tail = length[0]
+                .to_u64()
+                .and_then(|length| fields.get(length as usize..))
+                .ok_or(EpochError::Mismatch("a private log longer than a log's fields"))?;
+            if tail.iter().any(|f| !f.is_zero()) {
+                return Err(EpochError::Mismatch("a private log with a field after its length"));
+            }
+        }
+        Ok(())
+    }
+
     /// The contract class log of a half, if it has one (one of length above zero).
     pub fn contract_class_log(
         &self,
@@ -291,8 +317,25 @@ impl PrivateFields {
     }
 
     pub fn anchor(&mut self, number: u32, hash: Fr) {
-        self.0[ANCHOR_BLOCK_NUMBER] = Fr::from_u64(u64::from(number));
-        self.0[TxKind::Private.kernel_length() + 1] = hash;
+        set_anchor(&mut self.0, TxKind::Private, number, hash);
+    }
+
+    pub fn expiration(&mut self, timestamp: u64) {
+        set_expiration(&mut self.0, TxKind::Private, timestamp);
+    }
+
+    pub fn l2_gas_limit(&mut self, limit: u32) {
+        self.0[GAS_SETTINGS_AT + 1] = Fr::from_u64(u64::from(limit));
+    }
+
+    /// Sets field `i` of private log slot `slot` without changing its length.
+    pub fn private_log_field(&mut self, slot: usize, i: usize, v: Fr) {
+        self.0[NON_REVERTIBLE + PRIVATE_LOGS + slot * PRIVATE_LOG + i] = v;
+    }
+
+    pub fn private_log_length(&mut self, slot: usize, length: u64) {
+        self.0[NON_REVERTIBLE + PRIVATE_LOGS + slot * PRIVATE_LOG + PRIVATE_LOG_FIELDS] =
+            Fr::from_u64(length);
     }
 
     pub fn nullifier(&mut self, i: usize, v: Fr) {
@@ -323,6 +366,17 @@ impl PrivateFields {
 }
 
 #[cfg(test)]
+fn set_anchor(fields: &mut [Fr], kind: TxKind, number: u32, hash: Fr) {
+    fields[ANCHOR_BLOCK_NUMBER] = Fr::from_u64(u64::from(number));
+    fields[kind.kernel_length() + 1] = hash;
+}
+
+#[cfg(test)]
+fn set_expiration(fields: &mut [Fr], kind: TxKind, timestamp: u64) {
+    fields[kind.tail() + 3] = Fr::from_u64(timestamp);
+}
+
+#[cfg(test)]
 fn set_private_log(fields: &mut [Fr], half: usize, i: usize, log: &[Fr]) {
     let at = half + PRIVATE_LOGS + i * PRIVATE_LOG;
     fields[at..at + log.len()].copy_from_slice(log);
@@ -349,6 +403,23 @@ impl PublicFields {
 
     pub fn private_log(&mut self, half: Half, i: usize, fields: &[Fr]) {
         set_private_log(&mut self.0, half_offset(half), i, fields);
+    }
+
+    pub fn anchor(&mut self, number: u32, hash: Fr) {
+        set_anchor(&mut self.0, TxKind::Public, number, hash);
+    }
+
+    pub fn expiration(&mut self, timestamp: u64) {
+        set_expiration(&mut self.0, TxKind::Public, timestamp);
+    }
+
+    pub fn l2_gas_limit(&mut self, limit: u32) {
+        self.0[GAS_SETTINGS_AT + 1] = Fr::from_u64(u64::from(limit));
+    }
+
+    /// Sets field `i` of private log slot `slot` of `half` without changing its length.
+    pub fn private_log_field(&mut self, half: Half, slot: usize, i: usize, v: Fr) {
+        self.0[half_offset(half) + PRIVATE_LOGS + slot * PRIVATE_LOG + i] = v;
     }
 }
 

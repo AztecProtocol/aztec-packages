@@ -19,7 +19,7 @@ use avm_sim_crypto::{Fr, poseidon2};
 use avm_sim_epoch::blobs::{MAX_BLOB_FIELDS, versioned_hash};
 use avm_sim_epoch::input::BlsPoint;
 use avm_sim_epoch::input::{EpochInput, Frame, FrameReader, Header};
-use avm_sim_epoch::kernel::TxKind;
+use avm_sim_epoch::kernel::{Kernel, TxKind};
 use avm_sim_epoch::{EpochError, Outcome};
 use avm_sim_guest::{GuestError, GuestInput, codec};
 use avm_sim_tests::{check_parity, load_inputs, public_tx_fixtures, testdata_dir};
@@ -318,11 +318,10 @@ fn an_input_of_more_than_32_checkpoints_is_rejected() {
     assert_eq!(read(33).err(), Some(EpochError::Input("more checkpoints than an epoch holds")));
 }
 
-/// Without the last transaction the epoch still runs, to another archive and digest: the output
-/// depends on the transactions.
-#[test]
-fn the_output_depends_on_the_transactions() {
-    let dir = std::env::temp_dir().join(format!("avm-sim-epoch-variant-{}", std::process::id()));
+/// The committed fixture with the transactions of its last block changed by `change`, loaded with
+/// the witness the change needs.
+fn with_last_block_txs(name: &str, change: impl FnOnce(&mut Vec<serde_json::Value>)) -> Vec<Frame> {
+    let dir = std::env::temp_dir().join(format!("avm-sim-epoch-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("creates");
     for entry in ["vks", "txs", "blobs.json"] {
         let link = dir.join(entry);
@@ -336,18 +335,68 @@ fn the_output_depends_on_the_transactions() {
         .expect("blocks")
         .last_mut()
         .expect("a block");
-    let txs = last["txs"].as_array_mut().expect("txs");
-    assert_eq!(txs.pop().expect("a transaction")["kind"], "public");
+    change(last["txs"].as_array_mut().expect("txs"));
     std::fs::write(dir.join("fixture.json"), variant.to_string()).expect("writes");
 
     let loaded = avm_sim_epoch::fixture::load_with_report(&dir).expect("the variant loads");
     assert!(!loaded.mismatches.is_empty(), "the variant's last block cannot be the node's");
-    let outcome = run(&loaded.frames).expect("the variant runs");
+    let _ = std::fs::remove_dir_all(&dir);
+    loaded.frames
+}
+
+/// Without the last transaction the epoch still runs, to another archive and digest: the output
+/// depends on the transactions.
+#[test]
+fn the_output_depends_on_the_transactions() {
+    let frames = with_last_block_txs("without-last", |txs| {
+        assert_eq!(txs.pop().expect("a transaction")["kind"], "public");
+    });
+    let outcome = run(&frames).expect("the variant runs");
     let original = run(&fixture()).expect("the fixture runs");
     assert_eq!(outcome.public_txs, original.public_txs - 1);
     assert_ne!(outcome.output.new_archive_root, original.output.new_archive_root);
     assert_ne!(outcome.digest, original.digest);
-    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A block's timestamp is an input that L1 checks through the checkpoint header's hash, and the
+/// program against every public transaction's simulation. In a block of private-only
+/// transactions, a timestamp after a transaction's expiration reaches the expiration rule.
+#[test]
+fn a_block_after_a_private_only_transactions_expiration_is_rejected() {
+    let mut frames = with_last_block_txs("private-only", |txs| {
+        txs.retain(|t| t["kind"] == "private");
+    });
+    let h = header(&frames);
+    let last = h.blocks().count() - 1;
+    let in_last = h.txs().count() - h.blocks().last().expect("a block").txs.len();
+    let mut at = PUBLIC_VK + 1;
+    let mut expirations = Vec::new();
+    for (i, (_, kind)) in h.txs().enumerate() {
+        if i >= in_last {
+            let Frame::Bytes(bytes) = &frames[at] else { panic!("public inputs are bytes") };
+            let fields: Vec<Fr> = bytes
+                .chunks(32)
+                .map(|c| Fr::from_be_bytes_canonical(c.try_into().expect("32")).expect("a field"))
+                .collect();
+            let kernel = Kernel::new(kind, &fields).expect("a kernel");
+            expirations.push(kernel.expiration_timestamp().expect("a timestamp"));
+        }
+        at += if kind == TxKind::Public { 3 } else { 2 };
+    }
+    let expiration = *expirations.iter().min().expect("a private-only transaction");
+    let set_timestamp = |frames: &mut [Frame], timestamp: u64| {
+        with_header(frames, |h| {
+            let block = h.checkpoints.iter_mut().flat_map(|c| &mut c.blocks).nth(last);
+            block.expect("the block").global_variables.timestamp = timestamp;
+        })
+    };
+    set_timestamp(&mut frames, expiration);
+    run(&frames).expect("a block at the expiration runs");
+    set_timestamp(&mut frames, expiration + 1);
+    assert_eq!(
+        run(&frames).err(),
+        Some(EpochError::Mismatch("a transaction that expired before its block"))
+    );
 }
 
 #[test]
