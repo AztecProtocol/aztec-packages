@@ -3,9 +3,10 @@
 //!
 //! 1. **Start.** The previous block's header must be the last leaf of the archive whose root is
 //!    `previous_archive_root`; its state reference is where the four trees start.
-//! 2. **Each block** appends its L1-to-L2 messages, then runs its transactions, each after its
-//!    anchor check: the anchor block's header hash, which the tx base computed, must be the
-//!    archive's leaf at the anchor's number, an earlier block.
+//! 2. **Each block** appends its L1-to-L2 messages, which extend the inbox rolling hash from the
+//!    one before the epoch, then runs its transactions, each after its anchor check: the anchor
+//!    block's header hash, which the tx base computed, must be the archive's leaf at the anchor's
+//!    number, an earlier block.
 //!    - A private-only transaction inserts its nullifiers (none may exist) and appends its note
 //!      hashes, both padded to the per-transaction maximum, and pays its fee from its fee payer's
 //!      balance, which must cover it.
@@ -44,7 +45,7 @@ use crate::blobs::{CheckpointData, DataChain};
 use crate::header::BlockHeader;
 use crate::input::{Block, Header};
 use crate::kernel::{Half, Kernel};
-use crate::{out_hash, tie};
+use crate::{inbox, out_hash, tie};
 
 /// Where the transition's witness and public simulations come from.
 pub trait Env {
@@ -96,6 +97,8 @@ pub struct Transition {
     pub blobs: Vec<CheckpointData>,
     /// Each checkpoint's out hash, the root of its L2-to-L1 messages' tree ([`crate::out_hash`]).
     pub checkpoint_out_hashes: Vec<Fr>,
+    /// Each checkpoint's inbox rolling hash, after its blocks' L1-to-L2 messages ([`crate::inbox`]).
+    pub inbox_rolling_hashes: Vec<Fr>,
 }
 
 fn first_touch(trees: &WorldTrees, archive: &PartialTree<Fr>) -> u64 {
@@ -128,6 +131,7 @@ pub fn run<E: Env>(
     let mut batch = BatchCache::default();
     let mut transition = Transition::default();
     let mut txs = txs.iter().enumerate();
+    let mut inbox_rolling_hash = header.hints.previous_inbox_rolling_hash;
 
     for checkpoint in &header.checkpoints {
         let mut chain = DataChain::new();
@@ -139,6 +143,7 @@ pub fn run<E: Env>(
             }
             for message in &block.l1_to_l2_messages {
                 trees.l1_to_l2.append(*message, &mut env.witness())?;
+                inbox_rolling_hash = inbox::link(inbox_rolling_hash, *message);
             }
             let last_archive = archive.snapshot()?;
 
@@ -212,6 +217,7 @@ pub fn run<E: Env>(
         }
         transition.blobs.push(chain.end_checkpoint()?);
         transition.checkpoint_out_hashes.push(out_hash::checkpoint_out_hash(&block_out_hashes));
+        transition.inbox_rolling_hashes.push(inbox_rolling_hash);
     }
     if txs.next().is_some() {
         return Err(EpochError::Input("more transactions than blocks hold"));
@@ -637,6 +643,65 @@ mod tests {
         let mut env = Recorder { stream: Vec::new(), start };
         let transition = run(&header, &txs, &mut env, &InPlace)?;
         Ok((transition, env.start))
+    }
+
+    /// The transition of blocks without transactions, `messages[c][b]` the L1-to-L2 messages of
+    /// block `b` of checkpoint `c`, from the inbox rolling hash `start`.
+    fn run_messages(start: Fr, messages: &[&[&[Fr]]]) -> (Transition, Start) {
+        let (trees, mut header) = world(0);
+        header.hints.previous_inbox_rolling_hash = start;
+        let gv = header.checkpoints[0].blocks[0].global_variables.clone();
+        let mut number = PREVIOUS;
+        header.checkpoints = messages
+            .iter()
+            .map(|blocks| Checkpoint {
+                blocks: blocks
+                    .iter()
+                    .map(|leaves| {
+                        number += 1;
+                        Block {
+                            global_variables: GlobalVariables {
+                                block_number: number,
+                                ..gv.clone()
+                            },
+                            l1_to_l2_messages: leaves.to_vec(),
+                            ..Default::default()
+                        }
+                    })
+                    .collect(),
+                ..Default::default()
+            })
+            .collect();
+        let mut env = Recorder { stream: Vec::new(), start: trees };
+        let transition = run(&header, &[], &mut env, &InPlace).expect("runs");
+        (transition, env.start)
+    }
+
+    /// Each checkpoint's inbox rolling hash chains the messages of all its blocks, in order, onto
+    /// the previous checkpoint's; a checkpoint without messages keeps its predecessor's. The tree
+    /// holds the same messages in the same order.
+    #[test]
+    fn the_inbox_rolling_hash_chains_the_messages_the_tree_appends() {
+        let m: Vec<Fr> = (1..=5).map(|i| Fr::from_u64(0x100 + i)).collect();
+        let start = Fr::from_u64(0x2a);
+        let (transition, mut trees) =
+            run_messages(start, &[&[&[m[0], m[1]], &[], &[m[2]]], &[&[]], &[&[m[3]], &[m[4]]]]);
+        let first = inbox::accumulate(start, &m[..3]);
+        let third = inbox::accumulate(first, &m[3..]);
+        assert_eq!(transition.inbox_rolling_hashes, [first, first, third]);
+        m.iter().for_each(|leaf| {
+            trees.l1_to_l2.append(*leaf);
+        });
+        let last = transition.headers.last().expect("blocks");
+        assert_eq!(last.state.l1_to_l2_message_tree, trees.l1_to_l2.snapshot());
+
+        let (swapped, _) =
+            run_messages(start, &[&[&[m[1], m[0]], &[], &[m[2]]], &[&[]], &[&[m[3]], &[m[4]]]]);
+        assert_ne!(swapped.inbox_rolling_hashes[0], first);
+        let (moved, _) =
+            run_messages(start, &[&[&[m[0], m[1]], &[], &[]], &[&[m[2]]], &[&[m[3]], &[m[4]]]]);
+        assert_eq!(moved.inbox_rolling_hashes[2], third);
+        assert_ne!(moved.inbox_rolling_hashes[..2], [first, first]);
     }
 
     #[test]

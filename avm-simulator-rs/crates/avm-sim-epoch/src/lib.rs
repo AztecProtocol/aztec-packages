@@ -43,6 +43,7 @@ pub mod checkpoint;
 #[cfg(feature = "host")]
 pub mod fixture;
 pub mod header;
+pub mod inbox;
 pub mod input;
 pub mod kernel;
 pub mod out_hash;
@@ -205,9 +206,13 @@ pub fn run(
     let mut checkpoint_headers = Vec::with_capacity(header.checkpoints.len());
     let mut blob_challenges = Vec::with_capacity(header.checkpoints.len());
     let mut first_block = 0;
-    let checkpoints =
-        header.checkpoints.iter().zip(&transition.blobs).zip(&transition.checkpoint_out_hashes);
-    for ((checkpoint, data), out_hash) in checkpoints {
+    let checkpoints = header
+        .checkpoints
+        .iter()
+        .zip(&transition.blobs)
+        .zip(&transition.checkpoint_out_hashes)
+        .zip(&transition.inbox_rolling_hashes);
+    for (((checkpoint, data), out_hash), inbox_rolling_hash) in checkpoints {
         let commitments = checkpoint
             .blob_commitments
             .iter()
@@ -226,7 +231,7 @@ pub fn run(
             transition.headers.get(blocks.clone()).unwrap_or_default(),
             transition.header_hashes.get(blocks).unwrap_or_default(),
             blobs_hash(&commitments),
-            checkpoint.inbox_rolling_hash,
+            *inbox_rolling_hash,
             out_hashes.append(*out_hash).ok_or(input::TOO_MANY_CHECKPOINTS)?,
         )?);
         blob_challenges.push((challenges, alpha));

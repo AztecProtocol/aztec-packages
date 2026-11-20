@@ -33,7 +33,7 @@ pub const TOO_MANY_CHECKPOINTS: EpochError =
     EpochError::Input("more checkpoints than an epoch holds");
 
 /// The version of the [`Header`] encoding this program accepts.
-pub const FORMAT_VERSION: u32 = 6;
+pub const FORMAT_VERSION: u32 = 7;
 
 /// The epoch's constants. Every transaction is checked against them.
 #[derive(Clone, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
@@ -77,7 +77,8 @@ pub struct Hints {
 #[derive(Clone, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
 pub struct Block {
     pub global_variables: GlobalVariables,
-    /// Hint: the L1-to-L2 messages the block appends before its transactions.
+    /// The L1-to-L2 messages the block appends before its transactions, in the order the Inbox
+    /// received them: the checkpoint header's inbox rolling hash is their chain.
     pub l1_to_l2_messages: Vec<Fr>,
     /// Hint: the header's blob sponge hash.
     pub sponge_blob_hash: Fr,
@@ -94,8 +95,6 @@ pub struct Block {
 
 #[derive(Clone, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
 pub struct Checkpoint {
-    /// Hint: the header's inbox rolling hash, after the checkpoint's L1-to-L2 messages.
-    pub inbox_rolling_hash: Fr,
     /// Hint: the KZG commitments to the checkpoint's blobs, bound to L1 through the header's
     /// `blobs_hash`.
     pub blob_commitments: Vec<BlsPoint>,

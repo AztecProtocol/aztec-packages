@@ -191,12 +191,7 @@ pub fn load_with_report(dir: &Path) -> Result<Loaded, String> {
         }
         let (blob_commitments, blob_proof) =
             blobs.as_ref().and_then(|b| b.get(k)).cloned().unwrap_or_default();
-        checkpoints.push(Checkpoint {
-            inbox_rolling_hash: field(&c["header"], "inboxRollingHash")?,
-            blob_commitments,
-            blob_proof,
-            blocks,
-        });
+        checkpoints.push(Checkpoint { blob_commitments, blob_proof, blocks });
     }
     let header = Header {
         format_version: FORMAT_VERSION,

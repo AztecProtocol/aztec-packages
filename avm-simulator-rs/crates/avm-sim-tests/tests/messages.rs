@@ -1,7 +1,9 @@
-//! The epoch program's message hashes against `testdata/messages/vectors.json`, which
-//! `scripts/gen_message_vectors.mjs` makes with the node's own functions.
+//! The epoch program's message hashes, the out hash and the inbox rolling hash, against
+//! `testdata/messages/vectors.json`, which `scripts/gen_message_vectors.mjs` makes with the node's
+//! own functions.
 
 use avm_sim_crypto::Fr;
+use avm_sim_epoch::inbox;
 use avm_sim_epoch::out_hash::{EpochTree, block_out_hash, checkpoint_out_hash, tx_out_hash};
 use avm_sim_tests::testdata_dir;
 use serde_json::Value;
@@ -75,5 +77,14 @@ fn the_epoch_out_hashes_are_the_nodes() {
             out_hashes.iter().map(|h| tree.append(*h).expect("not full")).collect();
         assert_eq!(roots, fields(&v["roots"]), "epoch vector {i}");
         assert_eq!(roots.last(), Some(&field(&v["out_hash"])), "epoch vector {i}");
+    }
+}
+
+#[test]
+fn the_inbox_rolling_hashes_are_the_nodes() {
+    let vectors = vectors();
+    for (i, v) in list(&vectors["inbox"]).iter().enumerate() {
+        let end = inbox::accumulate(field(&v["start"]), &fields(&v["leaves"]));
+        assert_eq!(end, field(&v["end"]), "inbox vector {i}");
     }
 }

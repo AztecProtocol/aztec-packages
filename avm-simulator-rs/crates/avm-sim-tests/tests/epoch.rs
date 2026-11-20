@@ -180,8 +180,8 @@ fn the_blob_fields_are_the_nodes() {
     assert_eq!(computed, node);
 }
 
-/// Each checkpoint header the program builds is the node's, its out hash included, and so are the
-/// fees and the out and inbox hashes the output takes from the last one.
+/// Each checkpoint header the program builds is the node's, its out hash and inbox rolling hash
+/// included, and so are the fees and the out and inbox hashes the output takes from the last one.
 #[test]
 fn the_checkpoint_headers_are_the_nodes() {
     let outcome = run(&node_fixture()).expect("the fixture runs");
@@ -197,6 +197,10 @@ fn the_checkpoint_headers_are_the_nodes() {
             field(&c["header"]["blockHeadersHash"])
         );
         assert_eq!(hex(&header.epoch_out_hash.to_be_bytes()), field(&c["header"]["epochOutHash"]));
+        assert_eq!(
+            hex(&header.inbox_rolling_hash.to_be_bytes()),
+            field(&c["header"]["inboxRollingHash"])
+        );
         assert_eq!(hex(&out.checkpoint_header_hashes[k].to_be_bytes()), field(&c["headerHash"]));
         assert_eq!(hex(&out.fees[k].amount.to_be_bytes()), field(&c["fees"]));
         assert_eq!(hex(&out.fees[k].coinbase.to_be_bytes()), field(&c["coinbase"]));
@@ -293,19 +297,6 @@ fn blob_hints_off_the_curve_or_miscounted_are_rejected() {
         run(&frames).err(),
         Some(EpochError::Input("a checkpoint's blob commitments are not one per blob"))
     );
-}
-
-/// The checkpoint header's hinted inbox rolling hash goes into its hash, which L1 must have stored
-/// for the proof to be accepted: a changed hint gives a header hash L1 does not have.
-#[test]
-fn a_hinted_checkpoint_header_field_changes_its_hash() {
-    let original = run(&fixture()).expect("the fixture runs");
-    let mut frames = fixture();
-    with_header(&mut frames, |h| h.checkpoints[0].inbox_rolling_hash += Fr::ONE);
-    let outcome = run(&frames).expect("the epoch runs");
-    let hashes = |o: &Outcome| o.output.checkpoint_header_hashes.clone();
-    assert_ne!(hashes(&outcome)[0], hashes(&original)[0]);
-    assert_eq!(hashes(&outcome)[1], hashes(&original)[1]);
 }
 
 /// An epoch has at most `MAX_CHECKPOINTS_PER_EPOCH` (32) checkpoints, the leaves of its out hash
