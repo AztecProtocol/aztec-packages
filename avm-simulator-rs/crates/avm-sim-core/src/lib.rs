@@ -31,6 +31,7 @@ pub mod opcodes;
 pub mod simulate;
 pub mod tagged_value;
 pub mod to_radix;
+pub mod trees;
 pub mod tx_execution;
 pub mod types;
 pub mod world_state;
