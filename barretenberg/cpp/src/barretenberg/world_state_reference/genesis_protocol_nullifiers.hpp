@@ -20,12 +20,12 @@ namespace bb::world_state {
 inline std::vector<bb::fr> genesis_protocol_nullifiers()
 {
     return {
-        bb::fr("0x04287df03953b0d68b0e83e08a89067afc602626defd6002277cd6df34696818"),
         bb::fr("0x0d99507b7ecac720c73bf197a0e7366a5ed80c1c1b0afe8ff8c6ecc7b5a7aefe"),
+        bb::fr("0x0dd0556bec1896dc62c5db9453bd3d535c4519e33e54511bb3a95f8d66e0eb1a"),
         bb::fr("0x0eb50b367fb754d3a7d1238bfc105cc9b391a02e187be69038876ae9a502e877"),
-        bb::fr("0x16f917edd8e333013e5bb0633f7f484725bd19403854d6112992dccef4961e32"),
+        bb::fr("0x12bb6e517ffcc25f3b57810be6c8c869882d1a7e65d65caae62b80df669e4173"),
         bb::fr("0x1cea539e01abaa5db980e7ff52ef0d2a7772310306ac625783ae435756ee326d"),
-        bb::fr("0x268b77cfa59397698ab19812d17573156d9a964fae96ab2d80929882f4a93837"),
+        bb::fr("0x2cb22965d0cc53e09a76ea18ac76553a1ab0cbfbc57679b1a8cee72b1407d0da"),
     };
 }
 
@@ -40,17 +40,17 @@ inline std::vector<bb::fr> genesis_protocol_nullifiers()
  */
 inline bb::fr genesis_nullifier_tree_root()
 {
-    return bb::fr("0x238a0a0523fa750b77e243f8d6f485f03e90f1319fe76f5876f4af3d88b3fa89");
+    return bb::fr("0x106b2761ad59971beb4b06220d2f8d6e8550141598246c5d6d10fcb5163fa71a");
 }
 
 inline bb::fr genesis_block_header_hash()
 {
-    return bb::fr("0x0a72ed6f85f785d34e0a09a57c971b1623bb579531f3b85325e1d60f8209b3b8");
+    return bb::fr("0x2ccbe7e76891b407f1c3dfac79ad840ee64a82c8bb40ec6a5654f7a1a92f76dc");
 }
 
 inline bb::fr genesis_archive_root()
 {
-    return bb::fr("0x1fdfe7b76afd4dc9b9b6bd09f5fd6fb354f22cf7055ef1f11490b55a4e197291");
+    return bb::fr("0x0cc711033ffda2018007e81e75303578c2789d13c0e91f8dfd44cf3709d11e94");
 }
 
 } // namespace bb::world_state

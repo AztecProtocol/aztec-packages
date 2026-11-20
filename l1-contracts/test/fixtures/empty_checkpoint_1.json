@@ -25,21 +25,21 @@
     "l2ToL1Messages": []
   },
   "checkpoint": {
-    "archive": "0x0a8fd7829cfae24284c08ad57a0811db691d530374a3486478927fdf9f2d9d6b",
-    "blobCommitments": "0x0190972137b03e44eea8a04ece4f9d39b24773403283c222716d52c490ef4f03b89aa4b64540e8b353df1d097ca28869fe",
-    "batchedBlobInputs": "0x0197f0f37a4c4b738711064782db6175529f2cda8e8da95be361e414077aecd818c367228a2fb0fcfa6cbac34ed751a99755fa97de667a74217831ba6dad440b586e0cc943fae0db24a1b57c56960e972ff9073bdd30083ba1c7310644f7211d90972137b03e44eea8a04ece4f9d39b24773403283c222716d52c490ef4f03b89aa4b64540e8b353df1d097ca28869fe9664a7af246e189e1ebbfdc54b970a578716ea2789d9e5593c2b13da7ce6169cd5307e99fcc875b470cd8671fe07906f",
+    "archive": "0x2f9fe26b6b23477773b57212527e6fddece5c587ebe32c2251ae4260abcbdf16",
+    "blobCommitments": "0x01807cda7cc92b848fd844822e871de613c963d6fee354a2bf787cda9a5cf77e41c2f566de4ddab52f9cd361e2dc0c0fbc",
+    "batchedBlobInputs": "0x01a13af51b64f4e8f7e8a89a00bb9db4f3aad444de7c8301862850a98a987c200c0097664e6378de0ebbdcb6ccea00f000e326b4a3e75fa92c0ccb75ef7ba45b33134cdaff0bd4b2dc691ccd60c5f9cc09c0ed4c13c4eb1dd464dc85f7414c22807cda7cc92b848fd844822e871de613c963d6fee354a2bf787cda9a5cf77e41c2f566de4ddab52f9cd361e2dc0c0fbc8ea1a8d40edbe40b73edde7d43d846310fbac1a782f6ca119984fdc4e6bd3a3c2f7a95df11bb7ffb11b589bf7927ef84",
     "checkpointNumber": 1,
     "body": "0x00000000",
     "header": {
-      "lastArchiveRoot": "0x1fdfe7b76afd4dc9b9b6bd09f5fd6fb354f22cf7055ef1f11490b55a4e197291",
-      "blockHeadersHash": "0x29572641551dfbd6ccb0a28f49034bfcb9bd5018790ecdf974621ca950852295",
-      "blobsHash": "0x00c50134eacf2bd9108a4c35a41f42b7061cbea1d63570b07133ebbc5f3358f6",
-      "inboxRollingHash": "0x005c6485bb4ccce3fc04be76fbc03c143e521d89b07c2bb5d99cdd94696b11b4",
+      "lastArchiveRoot": "0x0cc711033ffda2018007e81e75303578c2789d13c0e91f8dfd44cf3709d11e94",
+      "blockHeadersHash": "0x0d8da3e5a0b68ca3d488858ee9ded39823808cc2d88358878cb5b1bc1e96e62a",
+      "blobsHash": "0x00754d51ecc9991545299908dc583c1ec330e01acf277d8e7616583b96a87e3d",
+      "inboxRollingHash": "0x003194b3cc694a5d8d13bca2dc3f01aa053738c382536de9fe8cd33909c80acf",
       "outHash": "0x00c95e0ceb41951039e1592745ec2faea9866f6eaf01bf189a4463b4143af093",
       "slotNumber": 99,
-      "timestamp": 1793971965,
-      "coinbase": "0xa53c00b375a3717187744db30a4de25696898179",
-      "feeRecipient": "0x150460dcca04f90768d6370b1a6c9342e86c7746c6c2ea639bbf4988ab349b33",
+      "timestamp": 1795190630,
+      "coinbase": "0x8488d256dbac76a5f5dd5ae558994960b8e5fc35",
+      "feeRecipient": "0x0367a619d323908476b1068fd2580e1f91037956cfbee6bf84ab1a94ab8c3952",
       "gasFees": {
         "feePerDaGas": 0,
         "feePerL2Gas": 405563500000
@@ -47,7 +47,7 @@
       "totalManaUsed": 0,
       "accumulatedFees": 0
     },
-    "headerHash": "0x005f1479733d54a75a532aceadc4d63536f6d812fad49e3873e02786fc2ac258",
+    "headerHash": "0x00b3123df9c6ee2a8e9bbc6beb0d466efac400fb714efe2396abd1bfdd40638c",
     "numTxs": 0
   }
 }
