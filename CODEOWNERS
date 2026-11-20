@@ -22,7 +22,6 @@
 /barretenberg/cpp/src/barretenberg/vm2_wsdb @IlyasRidhuan @fcarreiro
 /barretenberg/cpp/src/barretenberg/avm @IlyasRidhuan @fcarreiro
 /barretenberg/cpp/src/barretenberg/avm_fuzzer @IlyasRidhuan @fcarreiro
-/barretenberg/cpp/src/barretenberg/goblin_avm @IlyasRidhuan @fcarreiro
 # on changes to the AVM transpiler: its sources, the C interface it exposes,
 # and the manifest that pins what it compiles against. Not Cargo.lock, which
 # churns on transitive bumps that do not change transpilation.
