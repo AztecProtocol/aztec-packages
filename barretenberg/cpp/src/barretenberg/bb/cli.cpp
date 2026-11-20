@@ -33,6 +33,9 @@
 #include "barretenberg/dsl/acir_format/serde/index.hpp"
 #include "barretenberg/srs/factories/native_crs_factory.hpp"
 #include "barretenberg/srs/global_crs.hpp"
+#ifdef BB_AVM_SIMULATE
+#include "barretenberg/vm2/api_avm.hpp"
+#endif
 #include <atomic>
 #include <fstream>
 #include <iostream>
@@ -590,6 +593,19 @@ int parse_and_run_cli_command(int argc, char* argv[])
     add_crs_path_option(write_solidity_verifier);
     add_optimized_solidity_verifier_flag(write_solidity_verifier);
 
+#ifdef BB_AVM_SIMULATE
+    std::filesystem::path avm_inputs_path{ "./target/avm_inputs.bin" };
+
+    /***************************************************************************************************************
+     * Subcommand: avm_simulate
+     ***************************************************************************************************************/
+    CLI::App* avm_simulate_command = app.add_subcommand("avm_simulate", "Simulate AVM execution.");
+    avm_simulate_command->group(aztec_internal_group);
+    add_verbose_flag(avm_simulate_command);
+    add_debug_flag(avm_simulate_command);
+    avm_simulate_command->add_option("--avm-inputs", avm_inputs_path, "");
+#endif
+
     /***************************************************************************************************************
      * Subcommand: aztec_process_artifact
      ***************************************************************************************************************/
@@ -918,7 +934,13 @@ int parse_and_run_cli_command(int argc, char* argv[])
             std::string output = artifact_output_path.empty() ? input : artifact_output_path;
             return process_aztec_artifact(input, output, force_regenerate) ? 0 : 1;
 #endif
-        } else if (flags.scheme == "chonk") {
+        }
+#ifdef BB_AVM_SIMULATE
+        else if (avm_simulate_command->parsed()) {
+            avm_simulate(avm_inputs_path);
+        }
+#endif
+        else if (flags.scheme == "chonk") {
             ChonkAPI api;
             if (prove->parsed()) {
                 if (flags.write_vk) {

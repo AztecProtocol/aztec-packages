@@ -34,7 +34,8 @@ barretenberg/cpp/src/barretenberg/vm2/
 ├── testing/                # Shared test fixtures and helpers (the vm2_testing library).
 ├── tooling/                # Stats.
 ├── simulation_helper.*pp   # External simulation API.
-└── avm_sim_api.*pp         # Simulation entry points used by bb-avm-sim.
+├── avm_sim_api.*pp         # Simulation entry points used by bb-avm-sim.
+└── api_avm.*pp             # The one-shot `bb avm_simulate` command.
 ```
 
 ## Git workflow
