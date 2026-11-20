@@ -358,9 +358,6 @@ unconstrained fn discard_reverted_side_effects() {
 
     builder.update_private_tail_accumulated_data(fixture_builder);
 
-    // Clear the contract class log fields since it is reverted.
-    builder.contract_class_log_fields[0] = [0; CONTRACT_CLASS_LOG_SIZE_IN_FIELDS];
-
     // Data from avm already has the reverted removed.
     let num_note_hashes = 2;
     fixture_builder.append_note_hashes(num_note_hashes);

@@ -59,36 +59,6 @@ unconstrained fn gas_settings_l2_gas_limit_exceeds_max_processable_l2_gas() {
     builder.execute_and_fail();
 }
 
-#[test(should_fail_with = "Mismatched contract class log hash")]
-unconstrained fn mismatch_contract_class_log_fields() {
-    let mut builder = TestBuilder::new();
-
-    // Add a contract class log.
-    let mut fixture_builder = FixtureBuilder::new();
-    fixture_builder.append_contract_class_logs(1);
-    builder.update_private_tail_accumulated_data(fixture_builder);
-
-    // Tweak the log fields.
-    builder.contract_class_log_fields[0][0] += 1;
-
-    builder.execute_and_fail();
-}
-
-#[test(should_fail_with = "Mismatched contract class log hash")]
-unconstrained fn extra_non_zero_contract_class_log_fields() {
-    let mut builder = TestBuilder::new();
-
-    // Add a contract class log.
-    let mut fixture_builder = FixtureBuilder::new();
-    fixture_builder.append_contract_class_logs_with_length::<10>(1);
-    builder.update_private_tail_accumulated_data(fixture_builder);
-
-    // Add a non-zero field beyond the length.
-    builder.contract_class_log_fields[0][20] = 99;
-
-    builder.execute_and_fail();
-}
-
 #[test(should_fail_with = "Found non-zero field after breakpoint")]
 unconstrained fn non_zero_private_log_fields_beyond_length() {
     let mut builder = TestBuilder::new();
@@ -119,41 +89,6 @@ unconstrained fn non_zero_private_log_fields_beyond_length_for_reverted_log() {
 
     // The log is dropped from the blob because the tx reverted, but the tx hash still commits to it.
     builder.private_tail.revertible_accumulated_data.private_logs[0].fields[5] = 99;
-
-    builder.execute_and_fail();
-}
-
-#[test(should_fail_with = "Incorrect contract class log length")]
-unconstrained fn incorrect_contract_class_log_length() {
-    let mut builder = TestBuilder::new();
-
-    // Add a contract class log.
-    let mut fixture_builder = FixtureBuilder::new();
-    fixture_builder.append_contract_class_logs(1);
-    builder.update_private_tail_accumulated_data(fixture_builder);
-
-    // Tweak the length to be less.
-    builder.private_tail.revertible_accumulated_data.contract_class_logs_hashes[0].inner.length -=
-        1;
-
-    builder.execute_and_fail();
-}
-
-#[test(should_fail_with = "Incorrect contract class log length")]
-unconstrained fn non_empty_contract_class_log_fields_for_reverted_log() {
-    let mut builder = TestBuilder::new();
-
-    // Mark the tx as reverted.
-    builder.avm.reverted = true;
-
-    let mut fixture_builder = FixtureBuilder::new();
-    fixture_builder.end_setup();
-    // Add a revertible contract class log.
-    fixture_builder.append_contract_class_logs(1);
-
-    builder.update_private_tail_accumulated_data(fixture_builder);
-
-    // The contract class log fields are not empty and are provided via private inputs.
 
     builder.execute_and_fail();
 }

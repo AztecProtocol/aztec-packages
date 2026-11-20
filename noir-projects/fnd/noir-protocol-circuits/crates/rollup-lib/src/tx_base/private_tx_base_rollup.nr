@@ -38,9 +38,8 @@ pub struct PrivateTxBaseRollupPrivateInputs {
     // The `start_sponge_blob` of the first tx in a checkpoint contains no fields and is validated in `checkpoint_root`.
     pub(crate) start_sponge_blob: SpongeBlob,
 
-    // Fields of the contract class logs.
-    // These fields are validated against the hashes committed to and propagated from the private tail kernel. The
-    // fields themselves are added to the blobs, instead of the hashes.
+    // Fields of the contract class logs, added to the blobs up to the lengths of the log hashes propagated from the
+    // private tail kernel. This circuit does not check them against those hashes.
     pub(crate) contract_class_log_fields: [[Field; CONTRACT_CLASS_LOG_SIZE_IN_FIELDS]; MAX_CONTRACT_CLASS_LOGS_PER_TX],
 
     // Preimage of the fee payer's balance leaf.
@@ -62,7 +61,6 @@ pub struct PrivateTxBaseRollupPrivateInputs {
 /// - Verifies the hiding kernel proof, which validates and propagates the output of the Private Kernel Tail circuit
 /// - Validates that the transaction's anchor block exists in the archive tree
 /// - Validates the fee payer's balance and deducts the transaction fee from it
-/// - Validates the contract class log hashes from Private Kernel Tail against the provided log fields
 /// - Silos the L2 to L1 messages and computes the out hash
 /// - Inserts new note hashes, nullifiers, and the public data write for the fee payer's updated balance into their
 ///   respective trees
@@ -77,7 +75,6 @@ pub fn execute(inputs: PrivateTxBaseRollupPrivateInputs) -> TxRollupPublicInputs
     let validator = PrivateTxBaseInputsValidator::new(
         inputs.hiding_kernel_proof_data,
         inputs.constants,
-        inputs.contract_class_log_fields,
         inputs.fee_payer_balance_leaf_preimage,
         inputs.anchor_block_archive_sibling_path,
     );

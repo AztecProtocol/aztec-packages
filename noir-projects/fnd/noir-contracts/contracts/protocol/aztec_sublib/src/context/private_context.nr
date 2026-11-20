@@ -18,16 +18,16 @@ use crate::protocol::{
     },
     address::{AztecAddress, EthAddress},
     constants::{
-        CONTRACT_CLASS_LOG_SIZE_IN_FIELDS, MAX_CONTRACT_CLASS_LOGS_PER_CALL, MAX_ENQUEUED_CALLS_PER_CALL,
-        MAX_L2_TO_L1_MSGS_PER_CALL, MAX_NULLIFIER_READ_REQUESTS_PER_CALL, MAX_NULLIFIERS_PER_CALL,
-        MAX_PRIVATE_CALL_STACK_LENGTH_PER_CALL, MAX_PRIVATE_LOGS_PER_CALL, MAX_TX_LIFETIME,
+        CONTRACT_CLASS_LOG_HEADER_LENGTH, CONTRACT_CLASS_LOG_SIZE_IN_FIELDS, MAX_CONTRACT_CLASS_LOGS_PER_CALL,
+        MAX_ENQUEUED_CALLS_PER_CALL, MAX_L2_TO_L1_MSGS_PER_CALL, MAX_NULLIFIER_READ_REQUESTS_PER_CALL,
+        MAX_NULLIFIERS_PER_CALL, MAX_PRIVATE_CALL_STACK_LENGTH_PER_CALL, MAX_PRIVATE_LOGS_PER_CALL, MAX_TX_LIFETIME,
         NULL_MSG_SENDER_CONTRACT_ADDRESS, PRIVATE_LOG_SIZE_IN_FIELDS,
     },
-    hash::poseidon2_hash,
+    hash::compute_contract_class_log_hash,
     messaging::l2_to_l1_message::L2ToL1Message,
     side_effect::{Counted, scoped::Scoped},
     traits::Empty,
-    utils::arrays::{ClaimedLengthArray, trimmed_array_length_hint},
+    utils::arrays::ClaimedLengthArray,
 };
 
 /// Minimal PrivateContext for protocol contracts going to audit.
@@ -199,26 +199,38 @@ impl PrivateContext {
         self.private_logs.push(private_log);
     }
 
-    /// Emits a contract class log. Used by class_registry.
-    pub fn emit_contract_class_log<let N: u32>(&mut self, log: [Field; N]) {
+    /// Emits a contract class log: the `header`, then the first `payload_length` fields of `payload`. Used by
+    /// class_registry.
+    ///
+    /// The log hash binds the header and `payload_digest` only. The payload, its length and its digest are not checked
+    /// against each other here: the log's fields must be published with a payload whose digest
+    /// (`compute_contract_class_log_payload_digest`) is `payload_digest`, or the transaction is invalid.
+    pub fn emit_contract_class_log<let N: u32>(
+        &mut self,
+        header: [Field; CONTRACT_CLASS_LOG_HEADER_LENGTH],
+        payload: [Field; N],
+        payload_length: u32,
+        payload_digest: Field,
+    ) {
         let contract_address = self.this_address();
         let counter = self.next_counter();
 
-        let log_to_emit: [Field; CONTRACT_CLASS_LOG_SIZE_IN_FIELDS] =
-            log.concat([0; CONTRACT_CLASS_LOG_SIZE_IN_FIELDS - N]);
-        // Safety: The below length is constrained in the base rollup, which checks that all the fields beyond length
-        // are zero and that the field at length - 1 is not, i.e. that the length is exactly the trimmed length.
-        let length = unsafe { trimmed_array_length_hint(log_to_emit) };
-        // We hash the entire padded log to ensure a user cannot pass a shorter length and so emit incorrect shorter
-        // bytecode.
-        let log_hash = poseidon2_hash(log_to_emit);
-        // Safety: the below only exists to broadcast the raw log, so we can provide it to the base rollup later to be
-        // constrained.
+        let length = CONTRACT_CLASS_LOG_HEADER_LENGTH + payload_length;
+        assert(length <= CONTRACT_CLASS_LOG_SIZE_IN_FIELDS, "Contract class log is too long");
+        let log_hash = compute_contract_class_log_hash(header, payload_digest);
+
+        // Safety: the oracle only hands the fields to the PXE, which publishes them. The circuit commits to the log
+        // through its hash and length alone.
         unsafe {
-            notify_created_contract_class_log(contract_address, log_to_emit, length, counter);
+            notify_created_contract_class_log(
+                contract_address,
+                contract_class_log_fields(header, payload, payload_length),
+                length,
+                counter,
+            );
         }
 
-        self.contract_class_logs_hashes.push(LogHash { value: log_hash, length: length }.count(counter));
+        self.contract_class_logs_hashes.push(LogHash { value: log_hash, length }.count(counter));
     }
 
     /// Enqueues a call to a public function with a calldata hash. Used by fee_juice and auth_registry.
@@ -251,4 +263,22 @@ impl PrivateContext {
         self.side_effect_counter += 1;
         counter
     }
+}
+
+/// The fields of a contract class log as they are published: the header, then the first `payload_length` fields of
+/// the payload, zero-padded to `CONTRACT_CLASS_LOG_SIZE_IN_FIELDS`.
+unconstrained fn contract_class_log_fields<let N: u32>(
+    header: [Field; CONTRACT_CLASS_LOG_HEADER_LENGTH],
+    payload: [Field; N],
+    payload_length: u32,
+) -> [Field; CONTRACT_CLASS_LOG_SIZE_IN_FIELDS] {
+    assert(payload_length <= N, "Contract class log payload length exceeds the payload");
+    let mut fields = [0; CONTRACT_CLASS_LOG_SIZE_IN_FIELDS];
+    for i in 0..CONTRACT_CLASS_LOG_HEADER_LENGTH {
+        fields[i] = header[i];
+    }
+    for i in 0..payload_length {
+        fields[CONTRACT_CLASS_LOG_HEADER_LENGTH + i] = payload[i];
+    }
+    fields
 }

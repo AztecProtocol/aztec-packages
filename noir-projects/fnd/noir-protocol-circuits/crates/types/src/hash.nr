@@ -8,10 +8,10 @@ use crate::{
     },
     address::{AztecAddress, EthAddress},
     constants::{
-        CONTRACT_CLASS_LOG_SIZE_IN_FIELDS, DOM_SEP__NOTE_HASH_NONCE,
-        DOM_SEP__PRIVATE_LOG_FIRST_FIELD, DOM_SEP__SILOED_NOTE_HASH, DOM_SEP__SILOED_NULLIFIER,
-        DOM_SEP__UNIQUE_NOTE_HASH, FUNCTION_TREE_HEIGHT, NULL_MSG_SENDER_CONTRACT_ADDRESS,
-        TWO_POW_64,
+        CONTRACT_CLASS_LOG_HEADER_LENGTH, CONTRACT_CLASS_LOG_SIZE_IN_FIELDS,
+        DOM_SEP__NOTE_HASH_NONCE, DOM_SEP__PRIVATE_LOG_FIRST_FIELD, DOM_SEP__SILOED_NOTE_HASH,
+        DOM_SEP__SILOED_NULLIFIER, DOM_SEP__UNIQUE_NOTE_HASH, FUNCTION_TREE_HEIGHT,
+        NULL_MSG_SENDER_CONTRACT_ADDRESS, TWO_POW_64,
     },
     merkle_tree::root_from_sibling_path,
     messaging::l2_to_l1_message::L2ToL1Message,
@@ -156,8 +156,58 @@ pub fn compute_siloed_private_log(contract_address: AztecAddress, log: PrivateLo
     PrivateLog::new(fields, log.length)
 }
 
-pub fn compute_contract_class_log_hash(log: [Field; CONTRACT_CLASS_LOG_SIZE_IN_FIELDS]) -> Field {
-    poseidon2_hash(log)
+/// The digest a contract class log commits to its payload with: the SHA-256 of the first `payload_length` fields of
+/// `payload`, each as 32 big-endian bytes, as a field (see [`sha256_to_field`]).
+///
+/// No circuit computes it. The circuit that emits a log takes the digest as given and hashes it into the log hash
+/// ([`compute_contract_class_log_hash`]); whoever publishes the log's fields must publish a payload with this digest.
+pub unconstrained fn compute_contract_class_log_payload_digest<let N: u32>(
+    payload: [Field; N],
+    payload_length: u32,
+) -> Field {
+    assert(payload_length <= N, "Contract class log payload length exceeds the payload");
+    let mut bytes = [0; N * 32];
+    for i in 0..payload_length {
+        let field_bytes: [u8; 32] = payload[i].to_be_bytes();
+        for j in 0..32 {
+            bytes[i * 32 + j] = field_bytes[j];
+        }
+    }
+    field_from_bytes_32_trunc(sha256::sha256_var(bytes, payload_length * 32))
+}
+
+/// The hash a contract class log is committed to by: its header, then the digest of its payload
+/// ([`compute_contract_class_log_payload_digest`]).
+pub fn compute_contract_class_log_hash(
+    header: [Field; CONTRACT_CLASS_LOG_HEADER_LENGTH],
+    payload_digest: Field,
+) -> Field {
+    poseidon2_hash(header.concat([payload_digest]))
+}
+
+/// The hash of a contract class log given as the fields it publishes: the first `length` of `fields`, the header and
+/// then the payload.
+pub unconstrained fn compute_contract_class_log_hash_from_fields(
+    fields: [Field; CONTRACT_CLASS_LOG_SIZE_IN_FIELDS],
+    length: u32,
+) -> Field {
+    assert(
+        length >= CONTRACT_CLASS_LOG_HEADER_LENGTH,
+        "Contract class log is shorter than its header",
+    );
+    let mut header = [0; CONTRACT_CLASS_LOG_HEADER_LENGTH];
+    for i in 0..CONTRACT_CLASS_LOG_HEADER_LENGTH {
+        header[i] = fields[i];
+    }
+    let mut payload = [0; CONTRACT_CLASS_LOG_SIZE_IN_FIELDS - CONTRACT_CLASS_LOG_HEADER_LENGTH];
+    for i in 0..payload.len() {
+        payload[i] = fields[CONTRACT_CLASS_LOG_HEADER_LENGTH + i];
+    }
+    let payload_digest = compute_contract_class_log_payload_digest(
+        payload,
+        length - CONTRACT_CLASS_LOG_HEADER_LENGTH,
+    );
+    compute_contract_class_log_hash(header, payload_digest)
 }
 
 pub fn compute_app_siloed_secret_key(
@@ -401,6 +451,96 @@ fn smoke_sha256_to_field() {
     assert(truncated_field == result);
     let mod_res = result + (result_bytes[31] as Field);
     assert(mod_res == 0x448ebbc9e1a31220a2f3830c18eef61b9bd070e5084b7fa2a359fe729184e0);
+}
+
+/// The payload of a 300-byte bytecode, `(7 * i + 3) % 256` for `i` in `0..300`, in the registry's packing: the length
+/// in bytes, then 31-byte chunks, the last one zero-padded after its bytes.
+global TEST_VECTOR_PAYLOAD: [Field; 11] = [
+    0x12c,
+    0x30a11181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5,
+    0xdce3eaf1f8ff060d141b222930373e454c535a61686f767d848b9299a0a7ae,
+    0xb5bcc3cad1d8dfe6edf4fb020910171e252c333a41484f565d646b72798087,
+    0x8e959ca3aab1b8bfc6cdd4dbe2e9f0f7fe050c131a21282f363d444b525960,
+    0x676e757c838a91989fa6adb4bbc2c9d0d7dee5ecf3fa01080f161d242b3239,
+    0x40474e555c636a71787f868d949ba2a9b0b7bec5ccd3dae1e8eff6fd040b12,
+    0x1920272e353c434a51585f666d747b828990979ea5acb3bac1c8cfd6dde4eb,
+    0xf2f900070e151c232a31383f464d545b626970777e858c939aa1a8afb6bdc4,
+    0xcbd2d9e0e7eef5fc030a11181f262d343b424950575e656c737a81888f969d,
+    0xa4abb2b9c0c7ced5dce3eaf1f8ff060d141b22293000000000000000000000,
+];
+global TEST_VECTOR_HEADER: [Field; CONTRACT_CLASS_LOG_HEADER_LENGTH] =
+    [0x1234, 0x5678, 1, 0xabc, 0xdef];
+// Computed independently of this crate, with Python's hashlib and TypeScript's `poseidon2Hash`.
+global TEST_VECTOR_PAYLOAD_DIGEST: Field =
+    0xb81dfb8c7874d6ae26a777cc9f5834820d7614750982a7e2237d847cae25f4;
+global TEST_VECTOR_LOG_HASH: Field =
+    0x0d41c56a68bffc8d8de53b75ffd86f3f2d4e7408f823aad6afca7dc4600803d5;
+global TEST_VECTOR_CLASS_ID: Field =
+    0x068a9ef81fff9fea058de0cd1dea0fef6c41d0452e78ed8ed301892db6921343;
+
+#[test]
+unconstrained fn contract_class_log_hash_matches_test_vector() {
+    let payload_digest =
+        compute_contract_class_log_payload_digest(TEST_VECTOR_PAYLOAD, TEST_VECTOR_PAYLOAD.len());
+    assert_eq(payload_digest, TEST_VECTOR_PAYLOAD_DIGEST);
+
+    assert_eq(
+        compute_contract_class_log_hash(TEST_VECTOR_HEADER, payload_digest),
+        TEST_VECTOR_LOG_HASH,
+    );
+
+    // The payload digest is the bytecode commitment of the class.
+    let class_id =
+        crate::contract_class_id::ContractClassId::compute(0xa11ce, 0xb0b, payload_digest);
+    assert_eq(class_id.to_field(), TEST_VECTOR_CLASS_ID);
+}
+
+#[test]
+unconstrained fn contract_class_log_hash_from_fields_matches_test_vector() {
+    let mut fields = [0; CONTRACT_CLASS_LOG_SIZE_IN_FIELDS];
+    for i in 0..CONTRACT_CLASS_LOG_HEADER_LENGTH {
+        fields[i] = TEST_VECTOR_HEADER[i];
+    }
+    for i in 0..TEST_VECTOR_PAYLOAD.len() {
+        fields[CONTRACT_CLASS_LOG_HEADER_LENGTH + i] = TEST_VECTOR_PAYLOAD[i];
+    }
+    let length = CONTRACT_CLASS_LOG_HEADER_LENGTH + TEST_VECTOR_PAYLOAD.len();
+
+    assert_eq(compute_contract_class_log_hash_from_fields(fields, length), TEST_VECTOR_LOG_HASH);
+}
+
+#[test]
+unconstrained fn contract_class_log_payload_digest_covers_exactly_the_payload_length() {
+    let mut padded = [0; 16];
+    for i in 0..TEST_VECTOR_PAYLOAD.len() {
+        padded[i] = TEST_VECTOR_PAYLOAD[i];
+    }
+    let payload_length = TEST_VECTOR_PAYLOAD.len();
+
+    // Fields after the payload length are not hashed.
+    let mut garbage_after_payload = padded;
+    garbage_after_payload[payload_length] = 99;
+    assert_eq(
+        compute_contract_class_log_payload_digest(garbage_after_payload, payload_length),
+        TEST_VECTOR_PAYLOAD_DIGEST,
+    );
+
+    // A trailing zero field inside the payload length is hashed: the payload is not trimmed.
+    assert(
+        compute_contract_class_log_payload_digest(padded, payload_length + 1)
+            != TEST_VECTOR_PAYLOAD_DIGEST,
+    );
+
+    // An empty payload hashes to the SHA-256 of no bytes.
+    assert_eq(compute_contract_class_log_payload_digest(padded, 0), sha256_to_field([0 as u8; 0]));
+}
+
+#[test(should_fail_with = "Contract class log is shorter than its header")]
+unconstrained fn contract_class_log_hash_from_fields_rejects_a_log_shorter_than_its_header() {
+    let _ = compute_contract_class_log_hash_from_fields(
+        [1; CONTRACT_CLASS_LOG_SIZE_IN_FIELDS],
+        CONTRACT_CLASS_LOG_HEADER_LENGTH - 1,
+    );
 }
 
 #[test]

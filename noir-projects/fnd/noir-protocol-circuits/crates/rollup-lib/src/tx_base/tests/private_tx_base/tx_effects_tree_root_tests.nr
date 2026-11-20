@@ -63,7 +63,7 @@ fn tx_with_all_private_side_effects() {
     fixture_builder.append_nullifiers(1);
     fixture_builder.append_l2_to_l1_msgs(1);
     fixture_builder.append_private_logs_with_lengths([2]);
-    fixture_builder.append_contract_class_logs_with_lengths([3]);
+    fixture_builder.append_contract_class_logs_with_lengths([7]);
     builder.update_private_tail_accumulated_data(fixture_builder);
     builder.build_hints_for_new_nullifiers();
 
@@ -80,8 +80,8 @@ fn tx_with_all_private_side_effects() {
     let contract_class_log_hash = builder.private_tail.end.contract_class_logs_hashes[0];
 
     // The 3 leading fields, 2 note hashes, 1 nullifier, 1 l2-to-l1 message, the fee payer's balance write (2 fields),
-    // 1 private log (1 length field + 2 fields) and 1 contract class log (1 address field + 3 fields).
-    let num_blob_fields = 3 + 2 + 1 + 1 + 2 + 3 + 4;
+    // 1 private log (1 length field + 2 fields) and 1 contract class log (1 address field + 7 fields).
+    let num_blob_fields = 3 + 2 + 1 + 1 + 2 + 3 + 8;
     let array_lengths = TxEffectArrayLengths {
         note_hashes: 2,
         nullifiers: 1,
@@ -95,7 +95,7 @@ fn tx_with_all_private_side_effects() {
         array_lengths,
         2, // private_logs_length
         0, // public_logs_length
-        3, // contract_class_log_length
+        7, // contract_class_log_length
         0, // revert_code
     );
 

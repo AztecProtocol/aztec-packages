@@ -1,6 +1,6 @@
 use crate::protocol::address::AztecAddress;
 
-/// The below only exists to broadcast the raw log, so we can provide it to the base rollup later to be constrained.
+/// Hands the fields of a contract class log to the PXE, which publishes them with the transaction.
 pub unconstrained fn notify_created_contract_class_log<let N: u32>(
     contract_address: AztecAddress,
     message: [Field; N],

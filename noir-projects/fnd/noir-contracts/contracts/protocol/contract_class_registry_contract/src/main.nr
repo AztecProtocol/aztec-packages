@@ -1,5 +1,6 @@
 mod events;
-mod validate_bytecode;
+mod packed_bytecode;
+mod test;
 
 /// Protocol contract that tracks which contract classes have been published to the network.
 ///
@@ -21,13 +22,14 @@ mod validate_bytecode;
 /// need to be published here as private functions are executed on user devices.
 pub contract ContractClassRegistry {
     use crate::events::class_published::ContractClassPublished;
-    use crate::validate_bytecode::validate_packed_public_bytecode;
+    use crate::packed_bytecode::payload_length;
     use aztec::{
         oracle::capsules,
         protocol::{
             address::AztecAddress,
             constants::{CONTRACT_CLASS_REGISTRY_BYTECODE_CAPSULE_SLOT, MAX_PACKED_PUBLIC_BYTECODE_SIZE_IN_FIELDS},
             contract_class_id::ContractClassId,
+            hash::compute_contract_class_log_payload_digest,
             traits::ToField,
         },
     };
@@ -35,26 +37,28 @@ pub contract ContractClassRegistry {
     /// Publishes a contract class to the network.
     ///
     /// The caller provides the three components of the contract class id (artifact_hash, private_functions_root,
-    /// public_bytecode_commitment) together with the packed public bytecode loaded via a capsule. Even contracts with
-    /// no public functions have non-empty bytecode because the AVM transpiler adds a public dispatch function that
-    /// simply reverts. Without it, publishing would fail due to the non-zero bytecode length check in
-    /// `compute_public_bytecode_commitment`.
+    /// public_bytecode_commitment) together with the packed public bytecode loaded via a capsule: the bytecode's
+    /// length in bytes, then 31 bytes per field.
+    ///
+    /// The public bytecode commitment is the digest of the packed bytecode as the payload of a contract class log
+    /// (`compute_contract_class_log_payload_digest`). This circuit does not compute it. It binds the commitment to the
+    /// class id, and so to the nullifier, and to the hash of the log, whose published payload must have that digest.
     ///
     /// Note that there is only one public bytecode commitment per contract instead of per contract-function as
     /// bytecode of public functions is merged into one `public_dispatch` function and the relevant code branch is then
     /// executed based on the function selector.
     ///
     /// This function:
-    /// 1. Validates the packed bytecode against the provided commitment.
+    /// 1. Checks, in simulation only, that the packed bytecode has the provided commitment.
     /// 2. Recomputes and emits the contract class id as a nullifier (preventing duplicate registration and serving as
     /// a proof of publication).
-    /// 3. Broadcasts a `ContractClassPublished` event containing the full class metadata and bytecode so that nodes
-    /// can reconstruct the class.
+    /// 3. Broadcasts a `ContractClassPublished` event, the class metadata as the header of a contract class log and the
+    /// packed bytecode as its payload, so that nodes can reconstruct the class.
     // Mirrors the private entrypoint the aztec-nr macro generates: PrivateCircuitPublicInputs has constant fields
     // that cannot be dropped from the protocol ABI.
     #[allow(constant_return)]
     #[aztec::macros::internals_functions_generation::abi_attributes::abi_private]
-    fn publish(
+    pub(crate) fn publish(
         inputs: aztec::context::inputs::PrivateContextInputs,
         artifact_hash: Field,
         private_functions_root: Field,
@@ -71,8 +75,8 @@ pub contract ContractClassRegistry {
         let mut context: aztec::context::PrivateContext = aztec::context::PrivateContext::new(inputs, args_hash);
         // MACRO CODE END
 
-        // Safety: We load the bytecode via a capsule, which is unconstrained. In order to ensure the loaded bytecode
-        // matches the expected one, we recompute the commitment and assert it matches the one provided by the caller.
+        // Safety: the bytecode is loaded unconstrained. The circuit commits to it only through
+        // `public_bytecode_commitment`, the digest the published payload of the log below must have.
         let packed_public_bytecode: [Field; MAX_PACKED_PUBLIC_BYTECODE_SIZE_IN_FIELDS] = unsafe {
             capsules::load(
                 context.this_address(),
@@ -82,7 +86,18 @@ pub contract ContractClassRegistry {
                 .unwrap()
         };
 
-        validate_packed_public_bytecode(packed_public_bytecode, public_bytecode_commitment);
+        // Safety: the payload length only sets how many fields the log publishes, and the log's length is charged for
+        // them. A payload of another length does not have the digest of the bytecode, which makes the transaction
+        // invalid.
+        let payload_length = unsafe { payload_length(packed_public_bytecode) };
+
+        // Safety: this assertion proves nothing, since the prover controls the unconstrained digest. It makes a wrong
+        // `public_bytecode_commitment` fail here, during simulation in the wallet, instead of producing a transaction
+        // whose published payload does not have the digest in its log hash: such a transaction is invalid and never
+        // included.
+        let payload_digest =
+            unsafe { compute_contract_class_log_payload_digest(packed_public_bytecode, payload_length) };
+        assert_eq(payload_digest, public_bytecode_commitment, "Public bytecode does not match its commitment");
 
         // Compute contract class id from preimage
         let contract_class_id = ContractClassId::compute(
@@ -103,14 +118,13 @@ pub contract ContractClassRegistry {
             [contract_class_id.to_field(), artifact_hash, private_functions_root, public_bytecode_commitment],
         );
 
-        let event = ContractClassPublished {
-            contract_class_id,
-            version: 1,
-            artifact_hash,
-            private_functions_root,
+        let event = ContractClassPublished { contract_class_id, version: 1, artifact_hash, private_functions_root };
+        context.emit_contract_class_log(
+            event.log_header(),
             packed_public_bytecode,
-        };
-        context.emit_contract_class_log(event.serialize_non_standard());
+            payload_length,
+            public_bytecode_commitment,
+        );
 
         // MACRO CODE START
         context.finish()

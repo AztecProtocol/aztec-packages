@@ -74,7 +74,7 @@ use types::{
         with_hash::derive_storage_slot_of_packed_values_hash,
     },
     hash::{
-        compute_contract_class_log_hash, compute_note_nonce_and_unique_note_hash,
+        compute_contract_class_log_hash_from_fields, compute_note_nonce_and_unique_note_hash,
         compute_siloed_note_hash, compute_siloed_nullifier, compute_siloed_private_log_first_field,
         create_protocol_nullifier,
     },
@@ -1155,7 +1155,8 @@ impl FixtureBuilder {
             let fields = self.mock_contract_class_log_fields_with_length(index_offset + i, length);
             self.contract_class_log_fields.push(fields);
 
-            let log_hash = compute_contract_class_log_hash(fields);
+            // Safety: test fixture.
+            let log_hash = unsafe { compute_contract_class_log_hash_from_fields(fields, length) };
             self.add_contract_class_log_hash(log_hash, length);
         }
     }

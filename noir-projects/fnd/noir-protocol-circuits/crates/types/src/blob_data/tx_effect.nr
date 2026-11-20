@@ -11,7 +11,7 @@ use crate::{
         NUM_TX_EFFECT_CATEGORIES, TX_EFFECT_CATEGORIES_HASH_PREIMAGE_LENGTH,
     },
     hash::{
-        compute_contract_class_log_hash, poseidon2_hash_subarray_with_separator,
+        compute_contract_class_log_hash_from_fields, poseidon2_hash_subarray_with_separator,
         poseidon2_hash_with_separator,
     },
     traits::{Deserialize, Empty, Serialize, ToField},
@@ -69,10 +69,14 @@ fn compute_tx_effect_category_hash<let N: u32>(blob_fields: [Field; N], length: 
     }
 }
 
-fn compute_contract_class_log_hashes(
+unconstrained fn compute_contract_class_log_hashes(
     tx_effect: TxEffect,
 ) -> [Field; MAX_CONTRACT_CLASS_LOGS_PER_TX] {
-    tx_effect.contract_class_logs.map(|log| compute_contract_class_log_hash(log.log.fields))
+    tx_effect.contract_class_logs.map(|log| if log.log.length == 0 {
+        0
+    } else {
+        compute_contract_class_log_hash_from_fields(log.log.fields, log.log.length)
+    })
 }
 
 /// The tx start marker and category hashes of a tx effect. They are derived from the same category data, so they are
@@ -122,10 +126,14 @@ fn compute_tx_effect_categories_hash_inputs(
 /// opaque witnesses.
 ///
 /// Each category-hash preimage is that category's slice of the blob encoding over the actual runtime length, except
-/// for the contract-class log. Its preimage is the contract address and full padded-log hash that the tx base already
-/// validates against the kernel output. The tx start marker binds the revert code, every array count and the total
+/// for the contract-class log. Its preimage is the contract address and the log's hash as the kernel outputs it (see
+/// `compute_contract_class_log_hash`). The tx start marker binds the revert code, every array count and the total
 /// blob field count; the transaction fee is small enough to inline. The tx hash is bound at the leaf level instead.
-pub fn compute_tx_effect_categories_hash(
+///
+/// Unconstrained because it recomputes each contract class log's hash from the log's fields, which hashes the payload
+/// with SHA-256. Circuits take the log hashes from the kernel output instead
+/// ([`compute_tx_effect_categories_hash_from_blob_data_sections`]).
+pub unconstrained fn compute_tx_effect_categories_hash(
     tx_effect: TxEffect,
     array_lengths: TxEffectArrayLengths,
 ) -> Field {
@@ -164,7 +172,10 @@ pub fn compute_tx_effect_categories_hash_from_blob_data_sections(
 /// membership proof against `BlockHeader.tx_effects_tree_root`. The verifier must recompute this leaf from the tx
 /// effect (or otherwise validate the leaf preimage under `DOM_SEP__TX_EFFECTS_TREE_LEAF`): because the tree has
 /// variable-depth paths, accepting a bare untrusted leaf could let an internal node be presented as a leaf.
-pub fn compute_tx_effects_tree_leaf(
+///
+/// Unconstrained for the reason [`compute_tx_effect_categories_hash`] is; circuits use
+/// [`compute_tx_effects_tree_leaf_from_blob_data_sections`].
+pub unconstrained fn compute_tx_effects_tree_leaf(
     tx_effect: TxEffect,
     array_lengths: TxEffectArrayLengths,
 ) -> Field {
@@ -223,7 +234,10 @@ mod tests {
             MAX_TOTAL_PUBLIC_DATA_UPDATE_REQUESTS_PER_TX, MAX_TX_BLOB_DATA_SIZE_IN_FIELDS,
             PRIVATE_LOG_SIZE_IN_FIELDS,
         },
-        hash::{compute_contract_class_log_hash, poseidon2_hash_with_separator},
+        hash::{
+            compute_contract_class_log_hash, compute_contract_class_log_payload_digest,
+            poseidon2_hash_with_separator,
+        },
         traits::{Deserialize, Empty, FromField, Serialize},
     };
     use crate::blob_data::{
@@ -269,7 +283,7 @@ mod tests {
         // of this fixture builds the payload out of a `PublicLog`, so an arbitrary payload could not be reproduced.
         tx_effect.public_logs = PublicLogs::new(pad_end([2, PUBLIC_LOG_ADDRESS, 201, 202]), 4);
         tx_effect.contract_class_logs[0] = ContractClassLog {
-            log: Log::new(pad_end([301, 302]), 2),
+            log: Log::new(pad_end([301, 302, 303, 304, 305, 306, 307]), 7),
             contract_address: AztecAddress::from_field(CONTRACT_CLASS_LOG_ADDRESS),
         };
         let array_lengths = TxEffectArrayLengths {
@@ -313,21 +327,21 @@ mod tests {
     /// The tx start marker of the fixture, computed independently of the code under test.
     fn small_fixture_tx_start_marker() -> Field {
         // 3 leading fields, 2 note hashes, 1 nullifier, 1 l2->l1 msg, 1 write (2 fields), 1 private log (1 length
-        // field + 3 fields), 4 public log fields, 1 contract class log (1 address field + 2 fields).
-        let num_blob_fields = 3 + 2 + 1 + 1 + 2 + 4 + 4 + 3;
+        // field + 3 fields), 4 public log fields, 1 contract class log (1 address field + 7 fields).
+        let num_blob_fields = 3 + 2 + 1 + 1 + 2 + 4 + 4 + 8;
         let (_, array_lengths) = small_fixture();
         create_tx_start_marker(
             num_blob_fields,
             array_lengths,
             3, // private_logs_length
             4, // public_logs_length
-            2, // contract_class_log_length
+            7, // contract_class_log_length
             REVERT_CODE,
         )
     }
 
     #[test]
-    fn leaf_of_small_fixture_matches_hand_computed_value() {
+    unconstrained fn leaf_of_small_fixture_matches_hand_computed_value() {
         let (tx_effect, array_lengths) = small_fixture();
 
         let expected_tx_effect_categories_hash = poseidon2_hash_with_separator(
@@ -342,7 +356,10 @@ mod tests {
                 category_hash([2, PUBLIC_LOG_ADDRESS, 201, 202]),
                 category_hash([
                     CONTRACT_CLASS_LOG_ADDRESS,
-                    compute_contract_class_log_hash(tx_effect.contract_class_logs[0].log.fields),
+                    compute_contract_class_log_hash(
+                        [301, 302, 303, 304, 305],
+                        compute_contract_class_log_payload_digest([306, 307], 2),
+                    ),
                 ]),
             ],
             DOM_SEP__TX_EFFECT_CATEGORIES_HASH,
@@ -363,12 +380,12 @@ mod tests {
     /// Both sides must agree: the archiver recomputes the tx effects tree root from the effects it decodes from blobs,
     /// and compares it against the root the rollup circuits put in the block header.
     #[test]
-    fn leaf_of_small_fixture_matches_typescript() {
+    unconstrained fn leaf_of_small_fixture_matches_typescript() {
         let (tx_effect, array_lengths) = small_fixture();
 
         // Generated from yarn-project/stdlib/src/tx/tx_effect.test.ts
         let test_data_tx_effect_leaf =
-            0x2d0cc62a893d49f71987d6bddb8d5d3f1efe4c7f015cbc8f4b7b2b04331a8978;
+            0x2071a53043c57e3ee54b311db07125d0c7f1f8f8d724ccd09fd4c60d544b94a9;
 
         assert_eq(compute_tx_effects_tree_leaf(tx_effect, array_lengths), test_data_tx_effect_leaf);
     }
@@ -401,16 +418,21 @@ mod tests {
             CONTRACT_CLASS_LOG_ADDRESS,
             301,
             302,
+            303,
+            304,
+            305,
+            306,
+            307,
         ]);
 
         let mut flat_sponge = SpongeBlob::init();
-        flat_sponge.absorb(expected_blob_fields, 20);
+        flat_sponge.absorb(expected_blob_fields, 25);
 
         assert_eq(sectioned_sponge, flat_sponge);
     }
 
     #[test]
-    fn empty_effect_has_zero_tx_effect_category_hashes() {
+    unconstrained fn empty_effect_has_zero_tx_effect_category_hashes() {
         let tx_effect = TxEffect::empty();
         let array_lengths = TxEffectArrayLengths {
             note_hashes: 0,
@@ -444,7 +466,7 @@ mod tests {
     }
 
     #[test]
-    fn empty_tx_effect_category_hashes_to_zero_while_others_do_not() {
+    unconstrained fn empty_tx_effect_category_hashes_to_zero_while_others_do_not() {
         let mut tx_effect = TxEffect::empty();
         tx_effect.note_hashes[0] = 11;
         let array_lengths = TxEffectArrayLengths {
@@ -474,7 +496,7 @@ mod tests {
     }
 
     #[test]
-    fn array_counts_are_bound_by_the_tx_start_marker() {
+    unconstrained fn array_counts_are_bound_by_the_tx_start_marker() {
         // One note hash, then a trailing zero note hash counted as real. Reading the second entry as data or as
         // padding must not give the same effect hash, even though the field's payload is unchanged.
         let mut tx_effect = TxEffect::empty();
@@ -497,7 +519,7 @@ mod tests {
     }
 
     #[test]
-    fn equal_count_cross_category_swap_changes_leaf() {
+    unconstrained fn equal_count_cross_category_swap_changes_leaf() {
         let mut note_then_nullifier = TxEffect::empty();
         note_then_nullifier.tx_hash = TX_HASH;
         note_then_nullifier.note_hashes[0] = 11;
@@ -524,7 +546,7 @@ mod tests {
     }
 
     #[test]
-    fn scalar_mutations_change_leaf() {
+    unconstrained fn scalar_mutations_change_leaf() {
         let (tx_effect, array_lengths) = small_fixture();
         let original_leaf = compute_tx_effects_tree_leaf(tx_effect, array_lengths);
 
@@ -572,7 +594,7 @@ mod tests {
     }
 
     #[test]
-    fn category_mutations_change_leaf() {
+    unconstrained fn category_mutations_change_leaf() {
         let (tx_effect, array_lengths) = small_fixture();
         let contract_class_log_hashes = compute_contract_class_log_hashes(tx_effect);
         let original_leaf = compute_tx_effects_tree_leaf_with_reused_hashes(
@@ -712,7 +734,7 @@ mod tests {
     }
 
     #[test]
-    fn maximum_size_effect_can_be_committed() {
+    unconstrained fn maximum_size_effect_can_be_committed() {
         let (tx_effect, array_lengths) = maximum_size_fixture();
         assert(compute_tx_effects_tree_leaf(tx_effect, array_lengths) != 0);
         let mut sponge = SpongeBlob::init();
@@ -721,7 +743,7 @@ mod tests {
     }
 
     #[test]
-    fn cross_language_fixture_commitments() {
+    unconstrained fn cross_language_fixture_commitments() {
         let empty_lengths = TxEffectArrayLengths {
             note_hashes: 0,
             nullifiers: 0,
@@ -743,9 +765,9 @@ mod tests {
         let test_data_empty_tx_effect_leaf =
             0x036639112ad40a8f951bfcc348b9906cee3f554dd05d0903c6e32a42d3f15d5a;
         let test_data_maximum_tx_effect_leaf =
-            0x228fa718cc3dd39f719454454739a177add7a7ee2a127c3923f47a6b23d68118;
+            0x111a42d2604d54f6ce69dc09b4504c614934c0cc54ba4d56bdfb0de1038c0d69;
         let test_data_three_tx_effects_tree_root =
-            0x10aefe4df8cb37d89dc3278432c6c732c7b3740fb53d5ef128f86f9a9b4bbafb;
+            0x1547394bf07e26c401e12f495d318a492cf6ce80b014939236fb4c92f5e21c0f;
 
         assert_eq(empty_leaf, test_data_empty_tx_effect_leaf);
         assert_eq(maximum_leaf, test_data_maximum_tx_effect_leaf);
@@ -753,7 +775,7 @@ mod tests {
     }
 
     #[test]
-    fn leaf_tx_effect_categories_hash_and_tx_effect_category_hashes_are_all_distinct() {
+    unconstrained fn leaf_tx_effect_categories_hash_and_tx_effect_category_hashes_are_all_distinct() {
         let (tx_effect, array_lengths) = small_fixture();
 
         let leaf = compute_tx_effects_tree_leaf(tx_effect, array_lengths);

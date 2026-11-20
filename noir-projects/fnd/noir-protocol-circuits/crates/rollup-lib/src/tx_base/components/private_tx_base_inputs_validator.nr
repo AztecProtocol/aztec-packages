@@ -6,10 +6,7 @@ use types::{
         block_constant_data::BlockConstantData,
         kernel_circuit_public_inputs::PrivateToRollupKernelCircuitPublicInputs,
     },
-    constants::{
-        ARCHIVE_HEIGHT, CONTRACT_CLASS_LOG_SIZE_IN_FIELDS, HIDING_KERNEL_TO_ROLLUP_VK_INDEX,
-        MAX_CONTRACT_CLASS_LOGS_PER_TX,
-    },
+    constants::{ARCHIVE_HEIGHT, HIDING_KERNEL_TO_ROLLUP_VK_INDEX},
     data::public_data_tree_leaf_preimage::PublicDataTreeLeafPreimage,
     proof::proof_data::ChonkProofData,
 };
@@ -17,7 +14,6 @@ use types::{
 pub struct PrivateTxBaseInputsValidator {
     hiding_kernel_proof_data: ChonkProofData<PrivateToRollupKernelCircuitPublicInputs>,
     constants: BlockConstantData,
-    contract_class_log_fields: [[Field; CONTRACT_CLASS_LOG_SIZE_IN_FIELDS]; MAX_CONTRACT_CLASS_LOGS_PER_TX],
     fee_payer_balance_leaf_preimage: PublicDataTreeLeafPreimage,
     anchor_block_archive_sibling_path: [Field; ARCHIVE_HEIGHT],
 }
@@ -26,14 +22,12 @@ impl PrivateTxBaseInputsValidator {
     pub fn new(
         hiding_kernel_proof_data: ChonkProofData<PrivateToRollupKernelCircuitPublicInputs>,
         constants: BlockConstantData,
-        contract_class_log_fields: [[Field; CONTRACT_CLASS_LOG_SIZE_IN_FIELDS]; MAX_CONTRACT_CLASS_LOGS_PER_TX],
         fee_payer_balance_leaf_preimage: PublicDataTreeLeafPreimage,
         anchor_block_archive_sibling_path: [Field; ARCHIVE_HEIGHT],
     ) -> Self {
         PrivateTxBaseInputsValidator {
             hiding_kernel_proof_data,
             constants,
-            contract_class_log_fields,
             fee_payer_balance_leaf_preimage,
             anchor_block_archive_sibling_path,
         }
@@ -90,11 +84,6 @@ impl PrivateTxBaseInputsValidator {
         private_tail_validator::validate_expiration_timestamp(
             private_tail.expiration_timestamp,
             self.constants.global_variables,
-        );
-
-        private_tail_validator::validate_contract_class_logs(
-            private_tail.end.contract_class_logs_hashes,
-            self.contract_class_log_fields,
         );
 
         private_tail_validator::validate_private_logs(private_tail.end.private_logs);

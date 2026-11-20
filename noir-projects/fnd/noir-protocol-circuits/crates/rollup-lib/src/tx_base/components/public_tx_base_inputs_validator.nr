@@ -92,10 +92,6 @@ impl PublicTxBaseInputsValidator {
             self.anchor_block_archive_sibling_path,
         );
 
-        // Note: `validate_contract_class_logs` is called in `public_tx_effect_builder` after the non-revertible and
-        // revertible accumulated data are merged, or after the revertible data is discarded, depending on the revert
-        // flag.
-
         private_tail_validator::validate_expiration_timestamp(
             private_tail.expiration_timestamp,
             self.constants.global_variables,

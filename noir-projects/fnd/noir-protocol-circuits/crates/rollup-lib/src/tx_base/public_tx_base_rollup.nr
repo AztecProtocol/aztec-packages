@@ -33,11 +33,9 @@ pub struct PublicTxBaseRollupPrivateInputs {
     // Sibling path proving that the anchor block header used during tx execution exists in the archive tree.
     pub(crate) anchor_block_archive_sibling_path: [Field; ARCHIVE_HEIGHT],
 
-    // Fields of the contract class logs.
-    // These fields are validated against the contract class log hashes that are committed to and propagated
-    // from the private tail kernel. The fields themselves are added to the blobs, instead of the hashes.
-    // Note: if the avm reverted, only the _non-revertible_ contract class logs will be fed into this circuit, and
-    // only the _non-revertible_ contract class log hashes will be reconciled.
+    // Fields of the contract class logs, added to the blobs up to the lengths of the log hashes propagated from the
+    // private tail kernel. This circuit does not check them against those hashes.
+    // Note: if the avm reverted, only the _non-revertible_ contract class logs are added to the blobs.
     pub(crate) contract_class_log_fields: [[Field; CONTRACT_CLASS_LOG_SIZE_IN_FIELDS]; MAX_CONTRACT_CLASS_LOGS_PER_TX],
 }
 
@@ -50,7 +48,6 @@ pub struct PublicTxBaseRollupPrivateInputs {
 ///   Tail-to-Public circuit
 /// - Validates the consistency between the output of the AVM and the output of the Private Kernel Tail-to-Public
 /// - Silos the L2 to L1 messages and computes the out hash
-/// - Validates the contract class log hashes from Private Kernel Tail-to-Public against the provided log fields
 /// - Absorbs the transaction effects into the sponge blob for data availability
 ///
 /// The output feeds into a Tx Merge circuit if more transactions need to be combined,

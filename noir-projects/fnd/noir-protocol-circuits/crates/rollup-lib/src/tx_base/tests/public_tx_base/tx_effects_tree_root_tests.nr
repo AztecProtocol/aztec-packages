@@ -14,7 +14,7 @@ unconstrained fn tx_with_all_side_effects() {
     fixture_builder.append_nullifiers(1);
     fixture_builder.append_l2_to_l1_msgs(1);
     fixture_builder.append_private_logs_with_lengths([2]);
-    fixture_builder.append_contract_class_logs_with_lengths([3]);
+    fixture_builder.append_contract_class_logs_with_lengths([7]);
 
     builder.update_private_tail_accumulated_data(fixture_builder);
 
@@ -40,9 +40,9 @@ unconstrained fn tx_with_all_side_effects() {
         builder.private_tail.revertible_accumulated_data.contract_class_logs_hashes[0];
 
     // The 3 leading fields, 2 note hashes, 2 nullifiers, 2 l2-to-l1 messages, 1 public data write (2 fields), 1
-    // private log (1 length field + 2 fields), 2 public log fields and 1 contract class log (1 address field + 3
+    // private log (1 length field + 2 fields), 2 public log fields and 1 contract class log (1 address field + 7
     // fields).
-    let num_blob_fields = 3 + 2 + 2 + 2 + 2 + 3 + 2 + 4;
+    let num_blob_fields = 3 + 2 + 2 + 2 + 2 + 3 + 2 + 8;
     let array_lengths = TxEffectArrayLengths {
         note_hashes: 2,
         nullifiers: 2,
@@ -56,7 +56,7 @@ unconstrained fn tx_with_all_side_effects() {
         array_lengths,
         2, // private_logs_length
         2, // public_logs_length
-        3, // contract_class_log_length
+        7, // contract_class_log_length
         0, // revert_code
     );
 

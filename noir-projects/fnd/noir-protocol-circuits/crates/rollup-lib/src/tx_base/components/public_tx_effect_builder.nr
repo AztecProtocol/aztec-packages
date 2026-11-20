@@ -1,4 +1,3 @@
-use crate::tx_base::components::private_tail_validator;
 use super::log_array_length::{
     get_contract_class_log_hash_array_length, get_private_log_array_length,
 };
@@ -88,17 +87,6 @@ pub fn build_tx_effect(
             private_to_public.revertible_accumulated_data.contract_class_logs_hashes,
         )
     };
-
-    // Validate the given log fields against the log hashes from kernel circuits.
-    // Notice: this validation check is being done here (instead of by this circuit's 'validator',
-    // and inconsistently vs the tx-private-base circuit), because in the case of an avm revert,
-    // we only wish to reconcile against the contract class log hashes of _non-revertible_ contract
-    // class logs -- and the conditional discarding of the revertible logs has only just happened
-    // (because we try to avoid mutation within a circuit's 'validator').
-    private_tail_validator::validate_contract_class_logs(
-        contract_class_log_hashes,
-        contract_class_log_fields,
-    );
 
     // Construct ContractClassLogs from the hashes from kernel circuits and the log fields given via private inputs.
     let contract_class_logs = contract_class_log_hashes.mapi(|i, log_hash| {
