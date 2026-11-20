@@ -7,6 +7,8 @@
 use core::mem::MaybeUninit;
 use core::ptr;
 
+use crate::bls12_381::G1;
+
 /// The parameters of `syscall_arith384_mod`, laid out as ziskos's `SyscallArith384ModParams`.
 #[repr(C)]
 struct Params384 {
@@ -64,23 +66,20 @@ pub(crate) fn mul_mod_384(a: &[u64; 6], b: &[u64; 6], m: &[u64; 6]) -> [u64; 6] 
     unsafe { d.assume_init() }
 }
 
-/// `p + q` on BLS12-381's G1, each point as `x` then `y` in little-endian limbs: finite points on
-/// the curve, with canonical coordinates, neither equal nor opposite.
-pub(crate) fn bls12_381_add(p: &[u64; 12], q: &[u64; 12]) -> [u64; 12] {
-    let mut out = *p;
-    // SAFETY: both pointers are valid and aligned to 8 bytes for the 96 bytes the syscall reads or,
-    // for `out`, writes; the caller meets the syscall's conditions on the points.
-    unsafe { syscall_bls12_381_curve_add(&mut out, q) };
-    out
+/// `*p = *p + *q` on BLS12-381's G1, in place: finite points on the curve, neither equal nor
+/// opposite.
+pub(crate) fn bls12_381_add(p: &mut G1, q: &G1) {
+    // SAFETY: `G1` is `repr(C)` of two `Fp`, each `repr(transparent)` over `[u64; 6]`, so a point
+    // is laid out as the syscall's `x` then `y`, six little-endian limbs each, aligned to 8 bytes;
+    // the syscall writes canonical coordinates, as `Fp` requires; the caller meets its conditions
+    // on the points.
+    unsafe { syscall_bls12_381_curve_add(ptr::from_mut(p).cast(), ptr::from_ref(q).cast()) };
 }
 
-/// `2 * p` on BLS12-381's G1, for a finite point on the curve with canonical coordinates.
-pub(crate) fn bls12_381_double(p: &[u64; 12]) -> [u64; 12] {
-    let mut out = *p;
-    // SAFETY: the pointer is valid and aligned to 8 bytes for the 96 bytes the syscall reads and
-    // writes; the caller meets the syscall's conditions on the point.
-    unsafe { syscall_bls12_381_curve_dbl(&mut out) };
-    out
+/// `*p = 2 * *p` on BLS12-381's G1, in place, for a finite point on the curve.
+pub(crate) fn bls12_381_double(p: &mut G1) {
+    // SAFETY: as in `bls12_381_add`.
+    unsafe { syscall_bls12_381_curve_dbl(ptr::from_mut(p).cast()) };
 }
 
 /// Keccak-f[1600] in place.

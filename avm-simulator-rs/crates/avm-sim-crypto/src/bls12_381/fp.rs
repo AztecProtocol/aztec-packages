@@ -11,6 +11,7 @@ use ark_ff::{BigInt, Field, MontConfig, PrimeField};
 /// precompile in SP1 and ZisK guests built with their feature (SP1's BLS12-381 field multiplication,
 /// ZisK's 384-bit modular multiply-add), and arkworks' Montgomery multiplication everywhere else.
 #[derive(Clone, Copy, Eq, Default)]
+#[repr(transparent)]
 pub struct Fp([u64; 6]);
 
 impl PartialEq for Fp {
@@ -39,13 +40,6 @@ impl Fp {
     /// modulus.
     pub fn from_canonical_limbs(limbs: [u64; 6]) -> Option<Fp> {
         below_modulus(&limbs).then_some(Fp(limbs))
-    }
-
-    /// Builds a field element from the limbs of a value a zkVM's precompile constrains to be
-    /// below the modulus.
-    #[cfg(mul_mod_precompile)]
-    pub(crate) const fn from_reduced_limbs(limbs: [u64; 6]) -> Fp {
-        Fp(limbs)
     }
 
     pub fn from_u64(v: u64) -> Fp {

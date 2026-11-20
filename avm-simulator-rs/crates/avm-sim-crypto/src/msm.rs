@@ -14,6 +14,15 @@ pub trait MsmPoint: Copy + PartialEq {
     /// `self + other`, for any two points, equal, opposite or the identity included.
     fn add(&self, other: &Self, advisor: &dyn Advisor) -> Self;
     fn double(&self, advisor: &dyn Advisor) -> Self;
+    /// `*self = *self + other`, for a point that can be updated where it is more cheaply than
+    /// copied.
+    fn add_assign(&mut self, other: &Self, advisor: &dyn Advisor) {
+        *self = self.add(other, advisor);
+    }
+    /// `*self = 2 * *self`, as [`MsmPoint::add_assign`].
+    fn double_assign(&mut self, advisor: &dyn Advisor) {
+        *self = self.double(advisor);
+    }
     fn neg(&self) -> Self;
     /// The canonical integer of a scalar as little-endian 64-bit limbs.
     fn scalar_limbs(s: &Self::Scalar) -> [u64; 4];
@@ -104,11 +113,15 @@ fn straus<P: MsmPoint>(terms: Vec<(P, P::Scalar)>, advisor: &dyn Advisor) -> P {
     let mut acc = P::IDENTITY;
     for bit in (0..=top).rev() {
         if !acc.is_identity() {
-            acc = acc.double(advisor);
+            acc.double_assign(advisor);
         }
         for (term, digit) in &schedule[starts[bit]..starts[bit + 1]] {
             let entry = &tables[usize::from(*term)][(usize::from(digit.unsigned_abs()) - 1) / 2];
-            acc = if *digit > 0 { acc.add(entry, advisor) } else { acc.add(&entry.neg(), advisor) };
+            if *digit > 0 {
+                acc.add_assign(entry, advisor);
+            } else {
+                acc.add_assign(&entry.neg(), advisor);
+            }
         }
     }
     acc

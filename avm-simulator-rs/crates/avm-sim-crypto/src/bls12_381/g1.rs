@@ -22,6 +22,7 @@ const LARGEST: u8 = 0x20;
 /// A point on the curve need not be in G1, the subgroup of order `r`: the curve's order is `r`
 /// times an odd cofactor. Nothing here checks membership in the subgroup.
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+#[repr(C)]
 pub struct G1 {
     pub x: Fp,
     pub y: Fp,
@@ -85,42 +86,62 @@ impl G1 {
     /// the precompiles, the zkVM's curve addition, which takes neither equal nor opposite points
     /// nor the point at infinity: those cases are handled here first.
     pub fn add(&self, other: &G1, advisor: &dyn Advisor) -> G1 {
-        #[cfg(any(zkvm = "zisk", zkvm = "sp1"))]
-        {
-            if self.is_infinity() {
-                return *other;
-            }
-            if other.is_infinity() {
-                return *self;
-            }
-            if self.x == other.x {
-                return if self.y == other.y { self.double(advisor) } else { G1::INFINITY };
-            }
-            G1::from_words(&precompile::bls12_381_add(&self.words(), &other.words()))
-        }
-        #[cfg(not(any(zkvm = "zisk", zkvm = "sp1")))]
-        {
-            let (x, y) = crate::affine::add((self.x, self.y), (other.x, other.y), advisor);
-            G1 { x, y }
-        }
+        let mut sum = *self;
+        sum.add_assign(other, advisor);
+        sum
     }
 
     /// `2 * self`, for a point on the curve, which this does not check. In a zkVM guest with the
     /// precompiles, the zkVM's curve doubling.
     pub fn double(&self, advisor: &dyn Advisor) -> G1 {
+        let mut twice = *self;
+        twice.double_assign(advisor);
+        twice
+    }
+
+    /// `*self = *self + other`, as [`G1::add`]. With the precompiles the point is updated in place:
+    /// a point is 96 bytes, which the compiler copies with `memcpy`.
+    pub fn add_assign(&mut self, other: &G1, advisor: &dyn Advisor) {
+        #[cfg(any(zkvm = "zisk", zkvm = "sp1"))]
+        {
+            if other.is_infinity() {
+                return;
+            }
+            if self.is_infinity() {
+                *self = *other;
+            } else if self.x == other.x {
+                if self.y == other.y {
+                    self.double_assign(advisor);
+                } else {
+                    *self = G1::INFINITY;
+                }
+            } else {
+                precompile::bls12_381_add(self, other);
+            }
+        }
+        #[cfg(not(any(zkvm = "zisk", zkvm = "sp1")))]
+        {
+            let (x, y) = crate::affine::add((self.x, self.y), (other.x, other.y), advisor);
+            *self = G1 { x, y };
+        }
+    }
+
+    /// `*self = 2 * *self`, as [`G1::double`], in place with the precompiles.
+    pub fn double_assign(&mut self, advisor: &dyn Advisor) {
         #[cfg(any(zkvm = "zisk", zkvm = "sp1"))]
         {
             let _ = advisor;
             // The curve's order is odd, so no point has `y = 0`.
             if self.is_infinity() || self.y.is_zero() {
-                return G1::INFINITY;
+                *self = G1::INFINITY;
+            } else {
+                precompile::bls12_381_double(self);
             }
-            G1::from_words(&precompile::bls12_381_double(&self.words()))
         }
         #[cfg(not(any(zkvm = "zisk", zkvm = "sp1")))]
         {
             let (x, y) = crate::affine::double((self.x, self.y), advisor);
-            G1 { x, y }
+            *self = G1 { x, y };
         }
     }
 
@@ -131,25 +152,6 @@ impl G1 {
     /// `s * self`.
     pub fn mul(&self, s: &Scalar, advisor: &dyn Advisor) -> G1 {
         crate::msm::msm(&[*self], &[*s], advisor)
-    }
-
-    /// The coordinates in the precompiles' layout: `x` then `y`, little-endian limbs.
-    #[cfg(any(zkvm = "zisk", zkvm = "sp1"))]
-    fn words(&self) -> [u64; 12] {
-        let mut words = [0u64; 12];
-        words[..6].copy_from_slice(&self.x.to_canonical_limbs());
-        words[6..].copy_from_slice(&self.y.to_canonical_limbs());
-        words
-    }
-
-    /// A point from a precompile's result, whose coordinates the zkVM constrains to be canonical.
-    #[cfg(any(zkvm = "zisk", zkvm = "sp1"))]
-    fn from_words(words: &[u64; 12]) -> G1 {
-        let mut x = [0u64; 6];
-        let mut y = [0u64; 6];
-        x.copy_from_slice(&words[..6]);
-        y.copy_from_slice(&words[6..]);
-        G1 { x: Fp::from_reduced_limbs(x), y: Fp::from_reduced_limbs(y) }
     }
 }
 
@@ -177,6 +179,12 @@ impl MsmPoint for G1 {
     }
     fn double(&self, advisor: &dyn Advisor) -> G1 {
         G1::double(self, advisor)
+    }
+    fn add_assign(&mut self, other: &G1, advisor: &dyn Advisor) {
+        G1::add_assign(self, other, advisor);
+    }
+    fn double_assign(&mut self, advisor: &dyn Advisor) {
+        G1::double_assign(self, advisor);
     }
     fn neg(&self) -> G1 {
         G1::neg(self)
