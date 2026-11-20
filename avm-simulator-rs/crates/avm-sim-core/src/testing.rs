@@ -1,0 +1,130 @@
+//! In-memory DBs for unit tests that run contracts.
+
+use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::vec::Vec;
+
+use avm_sim_crypto::{Fr, FrKey};
+
+use crate::constants::CONTRACT_INSTANCE_REGISTRY_CONTRACT_ADDRESS;
+use crate::db::{ContractDb, MerkleDb};
+use crate::errors::DbError;
+use crate::hashing::silo_nullifier;
+use crate::types::{
+    AztecAddress, ContractClass, ContractClassId, ContractDeploymentData, ContractInstance,
+    MerkleTreeId, TreeSnapshots,
+};
+
+/// Contract instances and classes by address and class id.
+#[derive(Default)]
+pub struct Contracts {
+    pub instances: BTreeMap<FrKey, ContractInstance>,
+    pub classes: BTreeMap<FrKey, ContractClass>,
+}
+
+impl Contracts {
+    /// Deploys `bytecode` at `address` in a class of its own, and its deployment nullifier in
+    /// `trees`.
+    pub fn deploy(&mut self, trees: &mut Trees, address: AztecAddress, bytecode: Vec<u8>) {
+        let id = Fr::from_u64(0xc1a55 + self.classes.len() as u64);
+        let instance = ContractInstance {
+            current_contract_class_id: id,
+            original_contract_class_id: id,
+            ..Default::default()
+        };
+        self.instances.insert(address.key(), instance);
+        self.classes.insert(
+            id.key(),
+            ContractClass { id, packed_bytecode: bytecode, ..Default::default() },
+        );
+        trees.deploy(&address);
+    }
+}
+
+impl ContractDb for Contracts {
+    fn get_contract_instance(
+        &self,
+        address: &AztecAddress,
+    ) -> Result<Option<ContractInstance>, DbError> {
+        Ok(self.instances.get(&address.key()).copied())
+    }
+    fn get_contract_class(
+        &self,
+        class_id: &ContractClassId,
+    ) -> Result<Option<ContractClass>, DbError> {
+        Ok(self.classes.get(&class_id.key()).cloned())
+    }
+    fn get_bytecode_commitment(&self, _: &ContractClassId) -> Result<Option<Fr>, DbError> {
+        Ok(None)
+    }
+    fn add_contracts(&mut self, _: &ContractDeploymentData) -> Result<(), DbError> {
+        Ok(())
+    }
+    fn create_checkpoint(&mut self) -> Result<(), DbError> {
+        Ok(())
+    }
+    fn commit_checkpoint(&mut self) -> Result<(), DbError> {
+        Ok(())
+    }
+    fn revert_checkpoint(&mut self) -> Result<(), DbError> {
+        Ok(())
+    }
+}
+
+/// Nullifiers and public data in plain maps, without tree shapes or checkpoints.
+#[derive(Default)]
+pub struct Trees {
+    pub nullifiers: BTreeSet<FrKey>,
+    pub public_data: BTreeMap<FrKey, Fr>,
+    checkpoint: u32,
+}
+
+impl Trees {
+    /// Inserts the deployment nullifier of the contract at `address`.
+    pub fn deploy(&mut self, address: &AztecAddress) {
+        self.nullifiers
+            .insert(silo_nullifier(&CONTRACT_INSTANCE_REGISTRY_CONTRACT_ADDRESS, address).key());
+    }
+}
+
+impl MerkleDb for Trees {
+    fn tree_roots(&mut self) -> Result<TreeSnapshots, DbError> {
+        Ok(TreeSnapshots::default())
+    }
+    fn public_data_read(&mut self, leaf_slot: &Fr) -> Result<Fr, DbError> {
+        Ok(self.public_data.get(&leaf_slot.key()).copied().unwrap_or_default())
+    }
+    fn public_data_write(&mut self, leaf_slot: &Fr, value: &Fr) -> Result<(), DbError> {
+        self.public_data.insert(leaf_slot.key(), *value);
+        Ok(())
+    }
+    fn nullifier_exists(&mut self, nullifier: &Fr) -> Result<bool, DbError> {
+        Ok(self.nullifiers.contains(&nullifier.key()))
+    }
+    fn nullifier_insert(&mut self, nullifier: &Fr) -> Result<bool, DbError> {
+        Ok(self.nullifiers.insert(nullifier.key()))
+    }
+    fn leaf_value(&mut self, _: MerkleTreeId, _: u64) -> Result<Fr, DbError> {
+        Ok(Fr::ZERO)
+    }
+    fn note_hash_append(&mut self, _: &Fr) -> Result<(), DbError> {
+        Ok(())
+    }
+    fn pad_tree(&mut self, _: MerkleTreeId, _: u64) -> Result<(), DbError> {
+        Ok(())
+    }
+    fn create_checkpoint(&mut self) -> Result<(), DbError> {
+        self.checkpoint += 1;
+        Ok(())
+    }
+    fn commit_checkpoint(&mut self) -> Result<(), DbError> {
+        self.checkpoint -= 1;
+        Ok(())
+    }
+    fn revert_checkpoint(&mut self) -> Result<(), DbError> {
+        self.checkpoint -= 1;
+        Ok(())
+    }
+    fn checkpoint_id(&self) -> u32 {
+        self.checkpoint
+    }
+}

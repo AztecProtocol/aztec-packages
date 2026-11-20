@@ -38,6 +38,9 @@ pub mod tx_execution;
 pub mod types;
 pub mod world_state;
 
+#[cfg(test)]
+mod testing;
+
 pub use avm_sim_crypto as crypto;
 pub use avm_sim_crypto::{Fr, FrKey, Point};
 pub use contracts::BatchBytecodes;

@@ -209,6 +209,11 @@ impl<'b> Bytecodes<'b> {
         Ok(index)
     }
 
+    /// Whether the bytecode at `index` is empty. A call to empty bytecode returns nothing at once.
+    pub fn is_empty(&self, index: usize) -> bool {
+        self.batch.code.get(index).is_some_and(|(code, _)| code.is_empty())
+    }
+
     /// The instruction at `pc` of the bytecode at `index`.
     pub fn instruction(&mut self, index: usize, pc: u32) -> Result<&CachedInstruction, FetchError> {
         match self.batch.code.get_mut(index) {

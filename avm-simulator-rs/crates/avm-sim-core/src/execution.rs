@@ -58,6 +58,8 @@ enum Effect<'tx> {
     Continue,
     Halt(CallResult),
     Call(alloc::boxed::Box<Frame<'tx>>),
+    /// The call's bytecode is empty: it returns nothing at once, having run no instruction.
+    EmptyBytecode,
 }
 
 /// The transaction-wide state shared by all calls.
@@ -172,6 +174,15 @@ impl<'tx, C: ContractDb, M: MerkleDb> Machine<'tx, C, M> {
             // Run the current call until it makes a call or halts.
             let effect = loop {
                 let effect = match self.step(frame, caller_memory) {
+                    Ok(Effect::EmptyBytecode) => {
+                        frame.halted = true;
+                        break Effect::Halt(CallResult {
+                            success: true,
+                            gas_used: frame.gas_used,
+                            rd_offset: 0,
+                            rd_size: 0,
+                        });
+                    }
                     Ok(effect) => effect,
                     Err(StepError::Halt(_)) => {
                         frame.gas_used = frame.gas_limit;
@@ -192,7 +203,7 @@ impl<'tx, C: ContractDb, M: MerkleDb> Machine<'tx, C, M> {
             };
 
             match effect {
-                Effect::Continue => {}
+                Effect::Continue | Effect::EmptyBytecode => {}
                 Effect::Call(child) => stack.push(*child),
                 Effect::Halt(call_result) => {
                     result = call_result;
@@ -251,6 +262,9 @@ impl<'tx, C: ContractDb, M: MerkleDb> Machine<'tx, C, M> {
                     &frame.address,
                 )?;
                 frame.bytecode = Some(index);
+                if self.bytecodes.is_empty(index) {
+                    return Ok(Effect::EmptyBytecode);
+                }
                 index
             }
         };
@@ -739,6 +753,141 @@ impl<'tx, C: ContractDb, M: MerkleDb> Machine<'tx, C, M> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::opcodes::WireOpCode;
+    use crate::tagged_value::Tag;
+    use crate::testing::{Contracts, Trees};
+    use avm_sim_crypto::advice::InPlace;
+
+    fn tag(t: Tag) -> u8 {
+        Tag::ALL.iter().position(|x| *x == t).unwrap() as u8
+    }
+
+    fn set32(dst: u16, value: u32) -> Vec<u8> {
+        let mut code = alloc::vec![WireOpCode::Set32 as u8, 0];
+        code.extend(dst.to_be_bytes());
+        code.push(tag(Tag::U32));
+        code.extend(value.to_be_bytes());
+        code
+    }
+
+    fn set_ff(dst: u16, value: Fr) -> Vec<u8> {
+        let mut code = alloc::vec![WireOpCode::SetFF as u8, 0];
+        code.extend(dst.to_be_bytes());
+        code.push(tag(Tag::FF));
+        code.extend(value.to_be_bytes());
+        code
+    }
+
+    /// An instruction of `op` with a zero addressing mode of `mode_bytes` bytes and 16-bit operands.
+    fn op16(op: WireOpCode, mode_bytes: usize, operands: &[u16]) -> Vec<u8> {
+        let mut code = alloc::vec![op as u8];
+        code.extend(core::iter::repeat_n(0, mode_bytes));
+        for operand in operands {
+            code.extend(operand.to_be_bytes());
+        }
+        code
+    }
+
+    fn jumpi(condition: u16, target: u32) -> Vec<u8> {
+        let mut code = op16(WireOpCode::JumpI32, 1, &[condition]);
+        code.extend(target.to_be_bytes());
+        code
+    }
+
+    /// Calls `callee` with no arguments, then returns nothing if the call succeeded with no return
+    /// data, and reverts otherwise.
+    fn caller_of(callee: &AztecAddress) -> Vec<u8> {
+        let mut code = [
+            set32(0, 1000),
+            set32(1, 1000),
+            set_ff(2, *callee),
+            set32(3, 0),
+            op16(WireOpCode::Call, 2, &[0, 1, 2, 3, 4]),
+            op16(WireOpCode::SuccessCopy, 1, &[10]),
+            op16(WireOpCode::ReturndataSize, 1, &[11]),
+            op16(WireOpCode::Eq16, 1, &[11, 3, 12]),
+            op16(WireOpCode::And16, 1, &[10, 12, 13]),
+        ]
+        .concat();
+        let revert = code.len() as u32 + 8;
+        code.extend(jumpi(13, revert + 6));
+        code.extend(op16(WireOpCode::Revert16, 1, &[3, 0]));
+        code.extend(op16(WireOpCode::Return, 1, &[3, 0]));
+        code
+    }
+
+    /// Runs an enqueued call to `address` against `contracts` and `trees`.
+    fn run(
+        contracts: &mut Contracts,
+        trees: &mut Trees,
+        address: &AztecAddress,
+    ) -> (CallResult, u64) {
+        let world = WorldState::new(trees, Fr::from_u64(1));
+        let mut batch = BatchCache::default();
+        let (globals, protocol_contracts) = (GlobalVariables::default(), Default::default());
+        let mut machine =
+            Machine::new(contracts, world, &mut batch, &globals, &protocol_contracts, &InPlace);
+        let result = machine
+            .execute(EnqueuedCall {
+                address: *address,
+                msg_sender: Fr::from_u64(0x5e4d),
+                transaction_fee: Fr::ZERO,
+                is_static: false,
+                calldata: &[],
+                gas_limit: Gas { l2_gas: 100_000, da_gas: 100_000 },
+                gas_used: Gas { l2_gas: 7, da_gas: 3 },
+            })
+            .unwrap();
+        (result, machine.instructions_executed)
+    }
+
+    /// Deploys a caller of a callee with `callee_code`, and runs the caller.
+    fn call_through(callee_code: Vec<u8>) -> (CallResult, u64) {
+        let (mut contracts, mut trees) = (Contracts::default(), Trees::default());
+        let (caller, callee) = (Fr::from_u64(0xca11e4), Fr::from_u64(0xca11ee));
+        contracts.deploy(&mut trees, callee, callee_code);
+        contracts.deploy(&mut trees, caller, caller_of(&callee));
+        run(&mut contracts, &mut trees, &caller)
+    }
+
+    fn gas_of(op: WireOpCode) -> u32 {
+        u32::from(op.exec_opcode().spec().gas.opcode_gas)
+    }
+
+    #[test]
+    fn a_call_to_empty_bytecode_returns_nothing_at_once() {
+        let (empty, empty_instructions) = call_through(alloc::vec![]);
+        assert!(empty.success);
+        assert_eq!(empty.rd_size, 0);
+
+        let returns_nothing = [set32(0, 0), op16(WireOpCode::Return, 1, &[0, 0])].concat();
+        let (one_return, one_return_instructions) = call_through(returns_nothing);
+        assert!(one_return.success);
+        assert_eq!(
+            one_return.gas_used.l2_gas - empty.gas_used.l2_gas,
+            gas_of(WireOpCode::Set32) + gas_of(WireOpCode::Return)
+        );
+        assert_eq!(one_return.gas_used.da_gas, empty.gas_used.da_gas);
+        assert_eq!(one_return_instructions - empty_instructions, 2);
+    }
+
+    #[test]
+    fn an_enqueued_call_to_empty_bytecode_succeeds() {
+        let (mut contracts, mut trees) = (Contracts::default(), Trees::default());
+        let address = Fr::from_u64(0xe3);
+        contracts.deploy(&mut trees, address, alloc::vec![]);
+        let (result, instructions) = run(&mut contracts, &mut trees, &address);
+        assert_eq!(
+            result,
+            CallResult {
+                success: true,
+                gas_used: Gas { l2_gas: 7, da_gas: 3 },
+                rd_offset: 0,
+                rd_size: 0
+            }
+        );
+        assert_eq!(instructions, 0);
+    }
 
     #[test]
     fn copy_pads_and_converts_to_field() {
