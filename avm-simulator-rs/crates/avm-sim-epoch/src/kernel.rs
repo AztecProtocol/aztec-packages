@@ -250,7 +250,10 @@ impl<'a> Kernel<'a> {
     }
 
     /// The contract class log of a half, if it has one (one of length above zero).
-    pub fn contract_class_log(&self, half: Half) -> Result<Option<ContractClassLogHash>, EpochError> {
+    pub fn contract_class_log(
+        &self,
+        half: Half,
+    ) -> Result<Option<ContractClassLogHash>, EpochError> {
         let at = self.accumulated(half) + CONTRACT_CLASS_LOGS;
         let log = ContractClassLogHash {
             value: self.at(at),

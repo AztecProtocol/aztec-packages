@@ -29,8 +29,7 @@ use avm_sim_core::errors::DbError;
 use avm_sim_core::hashing::{compute_leaf_slot, fee_juice_balance_slot};
 use avm_sim_core::trees::{MERKLE, PartialTree, Permutations, Witness, WitnessReplay, WorldTrees};
 use avm_sim_core::types::{
-    AppendOnlyTreeSnapshot, GasFees, MerkleTreeId, PublicDataWrite, RevertCode,
-    TxSimulationResult,
+    AppendOnlyTreeSnapshot, GasFees, MerkleTreeId, PublicDataWrite, RevertCode, TxSimulationResult,
 };
 use avm_sim_core::{BatchBytecodes, SimulationError, simulate_fast_in_batch};
 use avm_sim_crypto::Fr;
@@ -161,7 +160,8 @@ pub fn run<E: Env>(
                     Some(input) => {
                         let result =
                             env.simulate(index, input, &mut trees, &mut bytecodes, advisor)?;
-                        transition.reverted_txs += usize::from(result.revert_code != RevertCode::Ok);
+                        transition.reverted_txs +=
+                            usize::from(result.revert_code != RevertCode::Ok);
                         public_effect(&tx.kernel, &result, gv, class_log, &mut fields)?;
                         (result.public_tx_effect.transaction_fee, result.gas_used.billed_gas.l2_gas)
                     }
@@ -301,7 +301,10 @@ fn private_effect(
         public_data_writes: &[fee_write],
         private_logs: &private_logs,
         public_logs: &[],
-        contract_class_log: class_log(kernel.contract_class_log(Half::NonRevertible)?, class_log_hint)?,
+        contract_class_log: class_log(
+            kernel.contract_class_log(Half::NonRevertible)?,
+            class_log_hint,
+        )?,
     }
     .write(out)
 }
@@ -625,7 +628,10 @@ mod tests {
         let (start, mut header) = world(100);
         let hint = (0..5).map(|i| Fr::from_u64(900 + i)).collect();
         header.checkpoints[0].blocks[0].contract_class_logs = alloc::vec![(0, hint)];
-        let txs = [TxIn { kernel: Kernel::new(TxKind::Private, &fields.0).expect("ok"), simulation: None }];
+        let txs = [TxIn {
+            kernel: Kernel::new(TxKind::Private, &fields.0).expect("ok"),
+            simulation: None,
+        }];
         let mut env = Recorder { stream: Vec::new(), start };
         let transition = run(&header, &txs, &mut env, &InPlace).expect("runs");
         let blob = &transition.blobs[0].fields;
