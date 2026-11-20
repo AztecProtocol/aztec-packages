@@ -24,7 +24,7 @@ struct IsMultilinearBatchingRecursiveFlavorImpl<MultilinearBatchingRecursiveFlav
 template <typename T>
 concept IsUltraHonk = IsAnyOf<T, UltraFlavor, UltraKeccakFlavor, UltraKeccakZKFlavor, UltraZKFlavor>;
 template <typename T>
-concept IsUltraOrMegaHonk = IsUltraHonk<T> || IsAnyOf<T, MegaFlavor, MegaZKFlavor, MegaAvmFlavor>;
+concept IsUltraOrMegaHonk = IsUltraHonk<T> || IsAnyOf<T, MegaFlavor, MegaZKFlavor>;
 
 // Whether the Flavor has randomness at the end of its trace to randomise commitments and evaluations of its polynomials
 // hence requiring an adjustment to the round univariates via the RowDisablingPolynomial.
@@ -66,7 +66,7 @@ concept SupportsSimdSumcheck =
 // Short-monomial flavors that expose the codegen'd array layout -- a `Generated` member (the generated
 // relation/entity definitions) together with an EntityId-keyed ProverUnivariates -- i.e. native Ultra/Mega.
 // The sumcheck prover materializes their edges lazily per column. ECCVM/Translator are short-monomial but lack the
-// nested EntityId, and AVM is dispatched separately, so all of those keep the eager edge-extension path.
+// nested EntityId, so both keep the eager edge-extension path.
 template <typename T>
 concept HasLazyShortEdges = T::USE_SHORT_MONOMIALS && requires {
     typename T::Generated;

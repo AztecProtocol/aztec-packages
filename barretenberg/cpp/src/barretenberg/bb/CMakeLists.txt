@@ -11,7 +11,6 @@ if (NOT(FUZZING))
         barretenberg
         api
         circuit_checker
-        vm2_stub
         ${TRACY_LIBS}
         libdeflate::libdeflate_static
         tracy_mem

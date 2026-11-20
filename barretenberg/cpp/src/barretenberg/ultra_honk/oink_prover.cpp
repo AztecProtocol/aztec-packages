@@ -2,7 +2,6 @@
 #include "barretenberg/commitment_schemes/shplonk/sparse_masking_poly.hpp"
 #include "barretenberg/common/bb_bench.hpp"
 #include "barretenberg/flavor/mega_app_flavor.hpp"
-#include "barretenberg/flavor/mega_avm_flavor.hpp"
 #include "barretenberg/flavor/mega_flavor.hpp"
 #include "barretenberg/flavor/mega_kernel_flavor.hpp"
 #include "barretenberg/honk/library/grand_product_delta.hpp"
@@ -371,7 +370,6 @@ template class OinkProver<UltraKeccakFlavor>;
 template class OinkProver<UltraKeccakZKFlavor>;
 template class OinkProver<MegaFlavor>;
 template class OinkProver<MegaZKFlavor>;
-template class OinkProver<MegaAvmFlavor>;
 template class OinkProver<MegaAppFlavor>;
 template class OinkProver<MegaKernelFlavor>;
 

@@ -72,6 +72,5 @@ field_t<Builder> databus<Builder>::bus_vector::operator[](const field_pt& index)
     return result;
 }
 
-// Only for arithmetizations that carry databus columns.
-INSTANTIATE_CLASS_FOR_EACH_MEGA_BUILDER_WITH_BUS_READ(databus)
+INSTANTIATE_CLASS_FOR_EACH_MEGA_BUILDER(databus)
 } // namespace bb::stdlib

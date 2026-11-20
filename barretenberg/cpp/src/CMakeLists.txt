@@ -97,7 +97,6 @@ add_subdirectory(barretenberg/honk)
 add_subdirectory(barretenberg/trace_to_polynomials)
 add_subdirectory(barretenberg/flavor)
 add_subdirectory(barretenberg/goblin)
-add_subdirectory(barretenberg/goblin_avm)
 add_subdirectory(barretenberg/grumpkin_srs_gen)
 add_subdirectory(barretenberg/multilinear_batching)
 add_subdirectory(barretenberg/numeric)
@@ -113,7 +112,6 @@ add_subdirectory(barretenberg/sumcheck)
 add_subdirectory(barretenberg/transcript)
 add_subdirectory(barretenberg/translator_vm)
 add_subdirectory(barretenberg/ultra_honk)
-add_subdirectory(barretenberg/vm2_stub)
 
 # What a build carries beyond the proving core. WASM, FUZZING and BB_LITE never combine (see
 # CMakePresets.json), so each build is exactly one kind; anything else is a full native build.
@@ -202,7 +200,6 @@ set(BARRETENBERG_TARGET_OBJECTS
     $<TARGET_OBJECTS:trace_to_polynomials_objects>
     $<TARGET_OBJECTS:flavor_objects>
     $<TARGET_OBJECTS:goblin_objects>
-    $<TARGET_OBJECTS:goblin_avm_objects>
     $<TARGET_OBJECTS:hypernova_objects>
     $<TARGET_OBJECTS:honk>
     $<TARGET_OBJECTS:multilinear_batching_objects>
@@ -250,7 +247,6 @@ if(NOT WASM)
         bb-external
         STATIC
         ${BB_EXTERNAL_TARGET_OBJECTS}
-        $<TARGET_OBJECTS:vm2_stub>
     )
 endif()
 
@@ -260,8 +256,6 @@ if(WASM)
     add_executable(
         barretenberg-debug.wasm
         ${BARRETENBERG_TARGET_OBJECTS}
-        # This is an object library, so doesn't need _objects.
-        $<TARGET_OBJECTS:vm2_stub>
     )
 
     target_link_options(

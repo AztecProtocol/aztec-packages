@@ -311,8 +311,6 @@ void build_constraints(Builder& builder, AcirFormat& constraints, const ProgramM
         metadata.ivc,
         /*honk_recursion_data=*/
         { constraints.honk_recursion_constraints, constraints.original_opcode_indices.honk_recursion_constraints },
-        /*avm_recursion_data=*/
-        { constraints.avm_recursion_constraints, constraints.original_opcode_indices.avm_recursion_constraints },
         /*hn_recursion_data=*/
         { constraints.hn_recursion_constraints, constraints.original_opcode_indices.hn_recursion_constraints },
         /*chonk_recursion_data=*/

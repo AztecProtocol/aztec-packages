@@ -2,7 +2,6 @@
 #include <gtest/gtest.h>
 
 #include "barretenberg/flavor/mega_app_flavor.hpp"
-#include "barretenberg/flavor/mega_avm_flavor.hpp"
 #include "barretenberg/flavor/mega_flavor.hpp"
 #include "barretenberg/flavor/mega_kernel_flavor.hpp"
 #include "barretenberg/flavor/mega_zk_flavor.hpp"
@@ -82,36 +81,6 @@ concept CanCreateRomArray = requires(Builder builder) { builder.create_ROM_array
 static_assert(CanCreateEccAddGate<MegaKernelCircuitBuilder>);
 static_assert(!CanCreateEccAddGate<MegaHidingKernelCircuitBuilder>);
 static_assert(!CanCreateRomArray<MegaHidingKernelCircuitBuilder>);
-
-// --- The bilinear gate, which shares the arithmetic block with ordinary arith rows ---------------
-
-// BilinearBatchedEq is the one dropped kind that is not a dropped block: MegaAvmFlavor omits
-// BilinearOrBatchedEqCheckRelation while keeping the arithmetic block those rows live in. A bilinear
-// row in a MegaAvm circuit would therefore reach the prover with populated wires, no gate selector,
-// and no relation evaluating on it. Two independent facts rule that out.
-static_assert(!MegaAvmCircuitBuilder::ExecutionTrace::has_gate_kind(GateKind::BilinearBatchedEq));
-
-using MegaArithmeticBlock = decltype(MegaCircuitBuilder{}.blocks.arithmetic);
-using MegaAvmArithmeticBlock = decltype(MegaAvmCircuitBuilder{}.blocks.arithmetic);
-
-template <typename Block>
-concept CanAppendBilinearGateRow =
-    requires(Block block, typename Block::Row row) { block.template append_gate<GateKind::BilinearBatchedEq>(row); };
-static_assert(CanAppendBilinearGateRow<MegaArithmeticBlock>);
-static_assert(!CanAppendBilinearGateRow<MegaAvmArithmeticBlock>);
-
-// 1. The gate cannot be created on that arithmetization: the only builder-level creator is
-//    constrained away, so a circuit carrying such a row does not compile.
-template <typename Builder>
-concept CanCreateBilinearGate =
-    requires(Builder builder, bilinear_batched_eq_gate_<fr> gate) { builder.create_bilinear_batched_eq_gate(gate); };
-static_assert(CanCreateBilinearGate<MegaCircuitBuilder>);
-static_assert(!CanCreateBilinearGate<MegaAvmCircuitBuilder>);
-
-// 2. A circuit built on an arithmetization that *can* carry the gate cannot be handed to the AVM
-//    flavor's prover, so the row cannot be smuggled in via a fuller builder either.
-static_assert(std::constructible_from<ProverInstance_<MegaAvmFlavor>, MegaAvmCircuitBuilder&>);
-static_assert(!std::constructible_from<ProverInstance_<MegaAvmFlavor>, MegaCircuitBuilder&>);
 
 // --- The databus, whose column is chosen at runtime ------------------------------------------------------
 

@@ -7,7 +7,7 @@ fn main() {
         let lib_dir = get_lib_dir();
         println!("cargo:rustc-link-search=native={}", lib_dir.display());
 
-        // libbb-external.a contains everything needed: barretenberg + env + vm2_stub
+        // libbb-external.a contains everything needed: barretenberg + env
         println!("cargo:rustc-link-lib=static=bb-external");
 
         // Link C++ standard library

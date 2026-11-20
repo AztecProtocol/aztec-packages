@@ -26,8 +26,6 @@ All paths relative to the git root.
 - `nargo` binary: `noir/noir-repo/target/release/nargo` — do NOT use a globally
   installed nargo; version mismatches produce opaque bytecode failures.
 - `bb` binary: `barretenberg/cpp/build/bin/bb`
-- `bb-avm` binary: `barretenberg/cpp/build/bin/bb-avm` — required for circuits that
-  recurse the AVM (see Gotchas).
 - Compiled artifacts: `noir-projects/fnd/noir-protocol-circuits/target/<package_name>.json`
 
 ## Step 1 — Regenerate Variants (only when crates were added/removed)
@@ -152,7 +150,7 @@ still valid. Discard stderr (`2>/dev/null`) to keep output clean.
 ## `bb gates` reference
 
 - `-b, --bytecode_path` — path to the compiled `.json` artifact.
-- `-s, --scheme` — `{chonk, avm, ultra_honk}`. Use `chonk` for client-IVC
+- `-s, --scheme` — `{chonk, ultra_honk}`. Use `chonk` for client-IVC
   kernels, `ultra_honk` for standalone circuits like the rollup circuits.
 - `-t, --verifier_target` — hash/ZK settings. Relevant values:
   `noir-recursive` (poseidon2, ZK; default-ish for recursive noir circuits),
@@ -199,7 +197,7 @@ proof length. Rebuild it:
 
 ```bash
 cd barretenberg/cpp
-cmake --build build --target bb        # add: --target bb-avm  for AVM-recursing circuits
+cmake --build build --target bb
 ```
 
 Then retry `bb gates`.
@@ -262,9 +260,8 @@ old length. Build in dependency order (simplest: `make labs-yarn-project` from
 the git root, which does bb → noir → l1-contracts → protocol circuits → the
 submodule's yarn-project):
 
-- **bb / bb-avm native** at `barretenberg/cpp/build/bin/{bb,bb-avm}`. The
-  prover-client test looks for `bb-avm` and the e2e test for `bb`; both fall
-  back to WASM if absent, but you want a current native build.
+- **bb native** at `barretenberg/cpp/build/bin/bb`. Tests fall back to WASM if it is
+  absent, but you want a current native build.
 - **noir-execute** at `noir/noir-repo/target/release/noir-execute` (witness
   generation; WASM fallback if absent).
 - **Protocol circuits compiled** under `noir-projects/fnd/noir-protocol-circuits`
@@ -302,12 +299,6 @@ length matters. This is a stopgap; the proper fix is regeneration.
   schemes; `chonk` also prints a `ChonkStats` line to stderr.
 - **Rollup circuits need `-t noir-rollup`** (IPA), or construction aborts with
   `IPA proofs present when not expected`.
-- **AVM-recursing circuits need `bb-avm`, not `bb`.** The public base rollup
-  (`rollup_tx_base_public`) recursively verifies the AVM and fails under plain
-  `bb` with `AVM recursion is not supported in this build. Please use the
-  'bb-avm' binary`. Use `barretenberg/cpp/build/bin/bb-avm` for those. The
-  private base rollup (`rollup_tx_base_private`) does not recurse the AVM and
-  works with plain `bb`.
 - **Run `node scripts/generate_variants.js` before compiling newly-added
   crates**, or the workspace `Nargo.toml` won't include them.
 - **Always use the repo-local `nargo`** at `noir/noir-repo/target/release/nargo`.

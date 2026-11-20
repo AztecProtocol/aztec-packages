@@ -5,7 +5,6 @@
 #include "barretenberg/common/memory_profile.hpp"
 #include "barretenberg/common/throw_or_abort.hpp"
 #include "barretenberg/flavor/mega_app_flavor.hpp"
-#include "barretenberg/flavor/mega_avm_flavor.hpp"
 #include "barretenberg/flavor/mega_flavor.hpp"
 #include "barretenberg/flavor/mega_kernel_flavor.hpp"
 #include "barretenberg/honk/composer/composer_lib.hpp"
@@ -399,7 +398,6 @@ template class ProverInstance_<UltraKeccakFlavor>;
 template class ProverInstance_<UltraKeccakZKFlavor>;
 template class ProverInstance_<MegaFlavor>;
 template class ProverInstance_<MegaZKFlavor>;
-template class ProverInstance_<MegaAvmFlavor>;
 template class ProverInstance_<MegaAppFlavor>;
 template class ProverInstance_<MegaKernelFlavor>;
 

@@ -1,7 +1,6 @@
 #include "rom_ram_logic.hpp"
 #include "barretenberg/common/assert.hpp"
 #include "barretenberg/honk/execution_trace/generated/mega_app_execution_trace_generated.hpp"
-#include "barretenberg/honk/execution_trace/generated/mega_avm_execution_trace_generated.hpp"
 #include "barretenberg/honk/execution_trace/generated/mega_execution_trace_generated.hpp"
 #include "barretenberg/honk/execution_trace/generated/mega_kernel_execution_trace_generated.hpp"
 #include "barretenberg/honk/execution_trace/generated/mega_zk_execution_trace_generated.hpp"
@@ -787,7 +786,7 @@ template class RomRamLogic_<UltraExecutionTraceBlocks>;
 template class RomRamLogic_<MegaExecutionTraceBlocks>;
 template class RomRamLogic_<MegaKernelExecutionTraceBlocks>;
 template class RomRamLogic_<MegaAppExecutionTraceBlocks>;
-// MegaZk / MegaAvm have no memory block: their flavors constrain no memory gates, so ROM/RAM is not
-// part of those arithmetizations and its bodies must not be instantiated for them.
+// MegaZk has no memory block: its flavor constrains no memory gates, so ROM/RAM is not
+// part of that arithmetization and its bodies must not be instantiated for it.
 
 } // namespace bb

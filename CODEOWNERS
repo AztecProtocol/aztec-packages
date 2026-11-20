@@ -19,7 +19,6 @@
 #
 # on changes to AVM C++ code
 /barretenberg/cpp/src/barretenberg/vm2 @IlyasRidhuan @fcarreiro
-/barretenberg/cpp/src/barretenberg/vm2_stub @IlyasRidhuan @fcarreiro
 /barretenberg/cpp/src/barretenberg/vm2_wsdb @IlyasRidhuan @fcarreiro
 /barretenberg/cpp/src/barretenberg/avm @IlyasRidhuan @fcarreiro
 /barretenberg/cpp/src/barretenberg/avm_fuzzer @IlyasRidhuan @fcarreiro

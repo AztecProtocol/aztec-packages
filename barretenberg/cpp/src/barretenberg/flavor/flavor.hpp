@@ -38,7 +38,6 @@ class UltraKeccakFlavor;
 class UltraKeccakZKFlavor;
 class MegaFlavor;
 class MegaZKFlavor;
-class MegaAvmFlavor;
 class TranslatorFlavor;
 class TranslatorShortMonomialFlavor;
 class ECCVMShortMonomialFlavor;
@@ -69,10 +68,10 @@ template <typename Polynomial, size_t NUM_PRECOMPUTED_ENTITIES> struct Precomput
     MetaData metadata;                                          // execution trace metadata
 };
 
-// ===== Fixed verification keys (ECCVM, Translator, AVM) =====
+// ===== Fixed verification keys (ECCVM, Translator) =====
 
 /**
- * @brief Simple verification key class for fixed-size circuits (ECCVM, Translator, AVM).
+ * @brief Simple verification key class for fixed-size circuits (ECCVM, Translator).
  * @details Stores only the commitments and a precomputed hash. Circuit size and public inputs
  * count are known constants for these fixed circuits and don't need to be stored.
  *
@@ -304,10 +303,10 @@ class NativeVerificationKey_ : public PrecomputedCommitments {
     }
 };
 
-// ===== Fixed stdlib verification key (ECCVM, Translator, AVM) =====
+// ===== Fixed stdlib verification key (ECCVM, Translator) =====
 
 /**
- * @brief Simple stdlib verification key class for fixed-size circuits (ECCVM, Translator, AVM).
+ * @brief Simple stdlib verification key class for fixed-size circuits (ECCVM, Translator).
  * @details Stores only the commitments and precomputed VK hash as witnesses. Circuit size and public inputs
  * are known constants for these fixed circuits and don't need to be stored.
  *

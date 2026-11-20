@@ -1,6 +1,5 @@
 #include "barretenberg/dsl/acir_format/recursion_constraint.hpp"
 #include "barretenberg/common/throw_or_abort.hpp"
-#include "barretenberg/dsl/acir_format/avm2_recursion_constraint.hpp"
 #include "barretenberg/dsl/acir_format/chonk_recursion_constraints.hpp"
 #include "barretenberg/dsl/acir_format/honk_recursion_constraint.hpp"
 #include "barretenberg/dsl/acir_format/hypernova_recursion_constraint.hpp"
@@ -17,22 +16,17 @@ HonkRecursionConstraintsOutput<Builder> create_recursion_constraints(
     std::vector<size_t>& gates_per_opcode,
     [[maybe_unused]] const std::shared_ptr<Chonk>& ivc_base,
     const RecursionConstraintData& honk_recursion_data,
-    const RecursionConstraintData& avm_recursion_data,
     const RecursionConstraintData& hn_recursion_data,
     const RecursionConstraintData& chonk_recursion_data)
 {
     static_assert(IsMegaBuilder<Builder>, "the Ultra arithmetization has its own specialization");
     bool has_honk_recursion_constraints = !honk_recursion_data.first.empty();
-    bool has_avm_recursion_constraints = !avm_recursion_data.first.empty();
     bool has_hn_recursion_constraints = !hn_recursion_data.first.empty();
     bool has_chonk_recursion_constraints = !chonk_recursion_data.first.empty();
 
     // Schema invariants: validate constraint type combinations for a Mega builder
     BB_ASSERT(!(has_honk_recursion_constraints && has_hn_recursion_constraints),
               "create_recursion_constraints: invalid circuit - both honk and HN recursion constraints present");
-    BB_ASSERT(
-        !has_avm_recursion_constraints,
-        "create_recursion_constraints: invalid circuit - AVM recursion constraints not supported with a Mega builder");
     BB_ASSERT(!has_chonk_recursion_constraints,
               "create_recursion_constraints: invalid circuit - Chonk recursion constraints not supported with "
               "a Mega builder");
@@ -88,12 +82,10 @@ HonkRecursionConstraintsOutput<UltraCircuitBuilder> create_recursion_constraints
     std::vector<size_t>& gates_per_opcode,
     [[maybe_unused]] const std::shared_ptr<Chonk>& ivc_base,
     const RecursionConstraintData& honk_recursion_data,
-    const RecursionConstraintData& avm_recursion_data,
     const RecursionConstraintData& hn_recursion_data,
     const RecursionConstraintData& chonk_recursion_data)
 {
     bool has_honk_recursion_constraints = !honk_recursion_data.first.empty();
-    bool has_avm_recursion_constraints = !avm_recursion_data.first.empty();
     bool has_hn_recursion_constraints = !hn_recursion_data.first.empty();
     bool has_chonk_recursion_constraints = !chonk_recursion_data.first.empty();
 
@@ -103,10 +95,6 @@ HonkRecursionConstraintsOutput<UltraCircuitBuilder> create_recursion_constraints
         "create_recursion_constraints: invalid circuit - HN recursion constraints not supported with UltraBuilder");
     BB_ASSERT(!(has_chonk_recursion_constraints && has_honk_recursion_constraints),
               "create_recursion_constraints: invalid circuit - both honk and chonk recursion constraints present");
-    if (has_chonk_recursion_constraints && has_avm_recursion_constraints) {
-        vinfo("WARNING: both chonk and avm recursion constraints are present. While we support this combination, we "
-              "expect to see it only in a mock circuit.");
-    }
 
     HonkRecursionConstraintsOutput<UltraCircuitBuilder> output;
 
@@ -148,14 +136,6 @@ HonkRecursionConstraintsOutput<UltraCircuitBuilder> create_recursion_constraints
         ChonkRecursionConstraintOutput chonk_output = create_chonk_recursion_constraints(builder, constraint);
 
         output.update_triple_ipa_opening(chonk_output.points_accumulator, std::move(chonk_output.triple_ipa_opening));
-
-        gate_counter.track_diff(gates_per_opcode, opcode_idx);
-    }
-
-    for (const auto& [constraint, opcode_idx] : zip_view(avm_recursion_data.first, avm_recursion_data.second)) {
-        AvmRecursionConstraintOutput avm_output = create_avm2_recursion_constraints_goblin(builder, constraint);
-
-        output.update_triple_ipa_opening(avm_output.points_accumulator, std::move(avm_output.triple_ipa_opening));
 
         gate_counter.track_diff(gates_per_opcode, opcode_idx);
     }
@@ -290,14 +270,12 @@ template HonkRecursionConstraintsOutput<MegaCircuitBuilder> create_recursion_con
     const std::shared_ptr<Chonk>&,
     const RecursionConstraintData&,
     const RecursionConstraintData&,
-    const RecursionConstraintData&,
     const RecursionConstraintData&);
 template HonkRecursionConstraintsOutput<MegaAppCircuitBuilder> create_recursion_constraints(
     MegaAppCircuitBuilder&,
     GateCounter<MegaAppCircuitBuilder>&,
     std::vector<size_t>&,
     const std::shared_ptr<Chonk>&,
-    const RecursionConstraintData&,
     const RecursionConstraintData&,
     const RecursionConstraintData&,
     const RecursionConstraintData&);
@@ -308,14 +286,12 @@ template HonkRecursionConstraintsOutput<MegaKernelCircuitBuilder> create_recursi
     const std::shared_ptr<Chonk>&,
     const RecursionConstraintData&,
     const RecursionConstraintData&,
-    const RecursionConstraintData&,
     const RecursionConstraintData&);
 template HonkRecursionConstraintsOutput<MegaHidingKernelCircuitBuilder> create_recursion_constraints(
     MegaHidingKernelCircuitBuilder&,
     GateCounter<MegaHidingKernelCircuitBuilder>&,
     std::vector<size_t>&,
     const std::shared_ptr<Chonk>&,
-    const RecursionConstraintData&,
     const RecursionConstraintData&,
     const RecursionConstraintData&,
     const RecursionConstraintData&);

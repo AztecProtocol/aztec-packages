@@ -145,21 +145,6 @@ Each op occupies `NUM_ROWS_PER_OP = 2` rows, with the split `(op, x_lo, x_hi, y_
 
 Critically, **the Translator does not commit to its op queue wires**. Instead, the commitment comes from the merge protocol's output $[M_j]$, so $[M_j]$ must commit to a polynomial with exactly `RANDOMNESS_START` leading zeros followed by the op-queue data.
 
-### MegaAvmFlavor
-
-The AVM recursive verifier uses `MegaAvmFlavor` which overrides the Mega preamble:
-
-- `TRACE_OFFSET = 1` (no masking — `MegaAvmFlavor` inherits `HasZK = false` from `MegaFlavor`).
-- Block offsets start at `TRACE_OFFSET + NUM_ZERO_ROWS = 2`.
-
-```
-Row 0:    zero (shiftability)
-Row 1:    first active Sumcheck row (no masking)
-Row 2+:   ecc_op block data
-```
-
-By construction this yields exactly 2 leading zeros in the ecc_op_wire commitments, matching the Translator's `RANDOMNESS_START = 2` without any merge-protocol shift adjustment.
-
 ### The merge protocol shift
 
 The latest merge appends the hiding kernel's subtable at a **fixed offset**. The single shift size is

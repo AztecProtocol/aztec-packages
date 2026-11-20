@@ -68,7 +68,7 @@ function defaultBuilderName(family: string): string {
 
 // Snake_case → TitleCase; tokens in `ACRONYMS` stay uppercase. Override `generatedClassName`
 // for anything outside the allowlist.
-const ACRONYMS = new Set(["zk", "vm", "avm", "kzg", "ipa", "fft"]);
+const ACRONYMS = new Set(["zk", "vm", "kzg", "ipa", "fft"]);
 function defaultGeneratedClassName(family: string): string {
     const segments = family.split("_").map((seg) => {
         if (ACRONYMS.has(seg.toLowerCase())) return seg.toUpperCase();

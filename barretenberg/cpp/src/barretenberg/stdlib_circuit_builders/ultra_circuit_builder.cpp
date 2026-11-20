@@ -9,7 +9,6 @@
 #include "barretenberg/common/ref_vector.hpp"
 #include "barretenberg/crypto/poseidon2/poseidon2_params.hpp"
 #include "barretenberg/honk/execution_trace/generated/mega_app_execution_trace_generated.hpp"
-#include "barretenberg/honk/execution_trace/generated/mega_avm_execution_trace_generated.hpp"
 #include "barretenberg/honk/execution_trace/generated/mega_execution_trace_generated.hpp"
 #include "barretenberg/honk/execution_trace/generated/mega_kernel_execution_trace_generated.hpp"
 #include "barretenberg/honk/execution_trace/generated/mega_zk_execution_trace_generated.hpp"
@@ -2071,6 +2070,5 @@ template class UltraCircuitBuilder_<MegaExecutionTraceBlocks>;
 template class UltraCircuitBuilder_<MegaKernelExecutionTraceBlocks>;
 template class UltraCircuitBuilder_<MegaAppExecutionTraceBlocks>;
 template class UltraCircuitBuilder_<MegaZkExecutionTraceBlocks>;
-template class UltraCircuitBuilder_<MegaAvmExecutionTraceBlocks>;
 
 } // namespace bb

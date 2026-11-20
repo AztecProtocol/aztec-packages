@@ -34,8 +34,6 @@ template <typename Builder> class OpcodeGateCountTests : public ::testing::Test 
     // - Chonk recursion: chonk_recursion_constraints.test.cpp::GateCountChonkRecursion
     //
     // - Hypernova recursion: hypernova_recursion_constraint.test.cpp
-    //
-    // - AVM recursion: Not tested (AVM is not compiled in standard bb builds)
 };
 
 using BuilderTypes = testing::Types<UltraCircuitBuilder, MegaCircuitBuilder>;

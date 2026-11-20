@@ -4,7 +4,6 @@
 
 #include "barretenberg/crypto/sha256/sha256.hpp"
 #include "barretenberg/honk/execution_trace/generated/mega_app_execution_trace_generated.hpp"
-#include "barretenberg/honk/execution_trace/generated/mega_avm_execution_trace_generated.hpp"
 #include "barretenberg/honk/execution_trace/generated/mega_execution_trace_generated.hpp"
 #include "barretenberg/honk/execution_trace/generated/mega_kernel_execution_trace_generated.hpp"
 #include "barretenberg/honk/execution_trace/generated/mega_zk_execution_trace_generated.hpp"

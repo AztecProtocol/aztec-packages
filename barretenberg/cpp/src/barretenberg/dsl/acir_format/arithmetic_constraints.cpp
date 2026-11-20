@@ -222,11 +222,10 @@ template void create_big_quad_constraint<UltraCircuitBuilder>(UltraCircuitBuilde
 INSTANTIATE_FOR_EACH_MEGA_BUILDER(INSTANTIATE_CREATE_BIG_QUAD_CONSTRAINT)
 #undef INSTANTIATE_CREATE_BIG_QUAD_CONSTRAINT
 
-// Only the arithmetizations whose arithmetic block owns the bilinear/batched-eq gate.
 #define INSTANTIATE_BILINEAR_AND_BATCHED_EQ(Builder)                                                                   \
     template void create_bilinear_constraint<Builder>(Builder&, const BilinearConstraint&);                            \
     template void create_batched_eq_check_constraint<Builder>(Builder&, const BatchedEqCheckConstraint&);
-INSTANTIATE_FOR_EACH_MEGA_BUILDER_WITH_BILINEAR_BATCHED_EQ(INSTANTIATE_BILINEAR_AND_BATCHED_EQ)
+INSTANTIATE_FOR_EACH_MEGA_BUILDER(INSTANTIATE_BILINEAR_AND_BATCHED_EQ)
 #undef INSTANTIATE_BILINEAR_AND_BATCHED_EQ
 
 } // namespace acir_format

@@ -27,7 +27,6 @@ template <typename Builder> struct UltraRecursiveVerifierOutput {
     stdlib::Proof<Builder> ipa_proof;
     G1 kernel_return_data;
     std::array<G1, Builder::NUM_WIRES> ecc_op_tables; // Ecc op tables' commitments (HidingKernel/Chonk only)
-    FF transcript_hash; // The final state of the transcript of the AVM recursive verifier (GoblinAvm only)
 
     UltraRecursiveVerifierOutput() = default;
 
@@ -38,8 +37,6 @@ template <typename Builder> struct UltraRecursiveVerifierOutput {
         } else if constexpr (std::is_same_v<IO, HidingKernelIO<Builder>>) {
             kernel_return_data = inputs.kernel_return_data;
             ecc_op_tables = inputs.ecc_op_tables;
-        } else if constexpr (std::is_same_v<IO, GoblinAvmIO<Builder>>) {
-            transcript_hash = inputs.transcript_hash;
         } else if constexpr (!std::is_same_v<IO, DefaultIO<Builder>>) {
             throw_or_abort("Invalid public input type.");
         }

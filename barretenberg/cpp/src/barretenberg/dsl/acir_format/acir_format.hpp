@@ -1,6 +1,5 @@
 #pragma once
 #include "aes128_constraint.hpp"
-#include "avm2_recursion_constraint.hpp"
 #include "barretenberg/circuit_checker/circuit_checker.hpp"
 
 #include "arithmetic_constraints.hpp"
@@ -49,7 +48,6 @@ struct AcirFormatOriginalOpcodeIndices {
     std::vector<size_t> multi_scalar_mul_constraints;
     std::vector<size_t> ec_add_constraints;
     std::vector<size_t> honk_recursion_constraints;
-    std::vector<size_t> avm_recursion_constraints;
     std::vector<size_t> hn_recursion_constraints;
     std::vector<size_t> chonk_recursion_constraints;
     std::vector<size_t> quad_constraints;
@@ -95,7 +93,6 @@ struct AcirFormat {
     std::vector<MultiScalarMul> multi_scalar_mul_constraints;
     std::vector<EcAdd> ec_add_constraints;
     std::vector<RecursionConstraint> honk_recursion_constraints;
-    std::vector<RecursionConstraint> avm_recursion_constraints;
     std::vector<RecursionConstraint> hn_recursion_constraints;
     std::vector<RecursionConstraint> chonk_recursion_constraints;
     std::vector<QuadConstraint> quad_constraints;

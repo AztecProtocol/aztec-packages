@@ -1,7 +1,4 @@
 # acir_components_check: ACIR vs Ultra circuit connected-component consistency tool + unit tests.
-# vm2_stub is linked on consumers (not only the static lib) so dsl's AVM2 recursion stubs resolve
-# at final link, matching dsl_tests.
-
 add_library(
     acir_components_check_lib
     STATIC
@@ -14,7 +11,6 @@ target_link_libraries(
     dsl
     boomerang_value_detection
     common
-    vm2_stub
     libdeflate::libdeflate_static
 )
 if(NOT CMAKE_SYSTEM_PROCESSOR MATCHES "wasm32" AND NOT BB_LITE)
@@ -31,7 +27,6 @@ if(NOT FUZZING)
         acir_components_check
         PRIVATE
         acir_components_check_lib
-        vm2_stub
     )
 endif()
 
@@ -41,7 +36,6 @@ if(NOT WASM AND NOT FUZZING)
         acir_components_check_tests
         PRIVATE
         acir_components_check_lib
-        vm2_stub
         GTest::gtest
         GTest::gtest_main
         ${TRACY_LIBS}

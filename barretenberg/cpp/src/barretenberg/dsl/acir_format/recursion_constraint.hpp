@@ -107,17 +107,13 @@ using RecursionConstraintData = std::pair<std::vector<RecursionConstraint>, std:
  *
  * @details This functions processes the recursion constraints that have to be added to the builder. It has two
  * specializations:
- *   - MegaCircuitBuilder: only Honk and HyperNova recursion constraints are processed. AVM and Chonk are not handled
+ *   - MegaCircuitBuilder: only Honk and HyperNova recursion constraints are processed. Chonk is not handled
  *     and a WARNING is output in case they are encountered. We fail if both Honk and HyperNova recursion constraints
  *     are present.
- *   - UltraCircuitBuilder: Honk, AVM and Chonk recursion constraints are processed. HyperNova recursion constraints are
+ *   - UltraCircuitBuilder: Honk and Chonk recursion constraints are processed. HyperNova recursion constraints are
  *     not handled and we fail if we encounter them. We handle:
  *       - Chonk recursion constraints (Private Base Rollup)
- *       - Honk + AVM recursion constraints (Public Base Rollup)
  *       - Honk recursion constraints
- *       - AVM recursion constraints
- *     However, as mock protocol circuits use Chonk + AVM (mock Public Base Rollup), instead of throwing an assert we
- *     return a vinfo for the case of Chonk + AVM
  *
  * @tparam Builder
  * @param builder
@@ -125,7 +121,6 @@ using RecursionConstraintData = std::pair<std::vector<RecursionConstraint>, std:
  * @param gates_per_opcode
  * @param ivc_base
  * @param honk_recursion_data pair of (HonkRecursionConstraints, HonkRecursionConstraintsOriginalOpcodeIndices)
- * @param avm_recursion_data pair of (AvmRecursionConstraints, AvmRecursionConstraintsOriginalOpcodeIndices)
  * @param hn_recursion_data pair of (HypernovaRecursionConstraints, HypernovaRecursionConstraintsOriginalOpcodeIndices)
  * @param chonk_recursion_data pair of (ChonkRecursionConstraints, ChonkRecursionConstraintsOriginalOpcodeIndices)
  */
@@ -136,7 +131,6 @@ create_recursion_constraints(Builder& builder,
                              std::vector<size_t>& gates_per_opcode,
                              [[maybe_unused]] const std::shared_ptr<Chonk>& ivc_base,
                              const RecursionConstraintData& honk_recursion_data,
-                             const RecursionConstraintData& avm_recursion_data,
                              const RecursionConstraintData& hn_recursion_data,
                              const RecursionConstraintData& chonk_recursion_data);
 

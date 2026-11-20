@@ -3,7 +3,6 @@
 #include "barretenberg/common/thread.hpp"
 #include "barretenberg/constants.hpp"
 #include "barretenberg/flavor/mega_app_flavor.hpp"
-#include "barretenberg/flavor/mega_avm_flavor.hpp"
 #include "barretenberg/flavor/mega_flavor.hpp"
 #include "barretenberg/flavor/mega_kernel_flavor.hpp"
 #include "barretenberg/flavor/mega_zk_flavor.hpp"
@@ -196,7 +195,6 @@ template class TraceToPolynomials<UltraKeccakFlavor>;
 template class TraceToPolynomials<UltraKeccakZKFlavor>;
 template class TraceToPolynomials<MegaFlavor>;
 template class TraceToPolynomials<MegaZKFlavor>;
-template class TraceToPolynomials<MegaAvmFlavor>;
 template class TraceToPolynomials<MegaAppFlavor>;
 template class TraceToPolynomials<MegaKernelFlavor>;
 

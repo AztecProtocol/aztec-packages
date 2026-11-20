@@ -199,15 +199,10 @@ void process_return_data_operations(Builder& builder,
 }
 
 // A block constraint is representable by an arithmetization with the memory gate (ROM/RAM) or the
-// databus (CallData/ReturnData); the switch above rejects the types it cannot express. Listed
-// explicitly because "has either" is not one of the generated gate-kind subsets -- only MegaAvm,
-// which has neither, is absent.
+// databus (CallData/ReturnData); the switch above rejects the types it cannot express.
 #define INSTANTIATE_CREATE_BLOCK_CONSTRAINTS(Builder)                                                                  \
     template void create_block_constraints<Builder>(Builder&, const BlockConstraint&);
-INSTANTIATE_CREATE_BLOCK_CONSTRAINTS(MegaCircuitBuilder)
-INSTANTIATE_CREATE_BLOCK_CONSTRAINTS(MegaAppCircuitBuilder)
-INSTANTIATE_CREATE_BLOCK_CONSTRAINTS(MegaKernelCircuitBuilder)
-INSTANTIATE_CREATE_BLOCK_CONSTRAINTS(MegaHidingKernelCircuitBuilder)
+INSTANTIATE_FOR_EACH_MEGA_BUILDER(INSTANTIATE_CREATE_BLOCK_CONSTRAINTS)
 #undef INSTANTIATE_CREATE_BLOCK_CONSTRAINTS
 
 } // namespace acir_format

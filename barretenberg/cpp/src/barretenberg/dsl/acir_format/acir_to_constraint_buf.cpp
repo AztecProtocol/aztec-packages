@@ -539,7 +539,6 @@ void shrink_constraint_vectors(auto& constraints)
            constraints.multi_scalar_mul_constraints,
            constraints.ec_add_constraints,
            constraints.honk_recursion_constraints,
-           constraints.avm_recursion_constraints,
            constraints.hn_recursion_constraints,
            constraints.chonk_recursion_constraints,
            constraints.quad_constraints,
@@ -1399,9 +1398,8 @@ void add_blackbox_func_call_to_acir_format(Acir::Opcode::BlackBoxFuncCall const&
                             af.original_opcode_indices.hn_recursion_constraints.push_back(opcode_index);
                             break;
                         case AVM:
-                            af.avm_recursion_constraints.push_back(c);
-                            af.original_opcode_indices.avm_recursion_constraints.push_back(opcode_index);
-                            break;
+                            throw_or_abort("acir_format::handle_black_box_fun_call: verifying an AVM proof inside a "
+                                           "circuit is not supported.");
                         case CHONK:
                             af.chonk_recursion_constraints.push_back(c);
                             af.original_opcode_indices.chonk_recursion_constraints.push_back(opcode_index);

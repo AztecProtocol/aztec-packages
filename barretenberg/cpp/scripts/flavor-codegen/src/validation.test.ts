@@ -3,7 +3,6 @@ import test from "node:test";
 import { flavor } from "./flavor.js";
 import { Mega } from "./flavors/mega.js";
 import { MegaApp } from "./flavors/mega_app.js";
-import { MegaAvm } from "./flavors/mega_avm.js";
 import { MegaKernel } from "./flavors/mega_kernel.js";
 import { MegaZK } from "./flavors/mega_zk.js";
 import { Ultra } from "./flavors/ultra.js";
@@ -16,7 +15,6 @@ test("shipped flavors retain their builder bus mappings", () => {
         [MegaApp, [6]],
         [MegaKernel, [0, 1, 2, 3, 4, 5, 6]],
         [MegaZK, [0]],
-        [MegaAvm, []],
         [Ultra, []],
         [UltraZK, []],
     ] as const) {

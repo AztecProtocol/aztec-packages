@@ -105,7 +105,7 @@ Possible refactors (deferred):
    `operator[](EntityId)` API. Eliminates `PrecomputedEntities` entirely
    from the codegen path (~900 LOC). Requires `NativeVerificationKey_` /
    `FixedVKAndHash_` rework — both currently `public PrecomputedCommitments`.
-   Non-codegen flavors (ECCVM, Translator, AVM, `sumcheck_test_flavor`)
+   Non-codegen flavors (ECCVM, Translator, `sumcheck_test_flavor`)
    keep their hand-written precomputed classes; the VK template must
    stay flavor-parameterized so they're not forced to migrate.
 3. **Full `AllEntities<Commitment>` VK storage**: simplest API, but
@@ -115,4 +115,4 @@ Possible refactors (deferred):
 
 Cross-flavor reuse constraint: any change must keep
 `NativeVerificationKey_` / `FixedVKAndHash_` usable by hand-written
-flavors (ECCVM, Translator, AVM) that won't migrate to codegen.
+flavors (ECCVM, Translator) that won't migrate to codegen.

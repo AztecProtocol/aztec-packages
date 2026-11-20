@@ -19,10 +19,6 @@ struct MegaAppTraceBlockData;
 using MegaAppExecutionTraceBlocks = MegaExecutionTraceBlocks_<MegaAppTraceBlockData>;
 using MegaAppCircuitBuilder = MegaCircuitBuilder_<field<Bn254FrParams>, MegaAppExecutionTraceBlocks>;
 
-struct MegaAvmTraceBlockData;
-using MegaAvmExecutionTraceBlocks = MegaExecutionTraceBlocks_<MegaAvmTraceBlockData>;
-using MegaAvmCircuitBuilder = MegaCircuitBuilder_<field<Bn254FrParams>, MegaAvmExecutionTraceBlocks>;
-
 struct MegaKernelTraceBlockData;
 using MegaKernelExecutionTraceBlocks = MegaExecutionTraceBlocks_<MegaKernelTraceBlockData>;
 using MegaKernelCircuitBuilder = MegaCircuitBuilder_<field<Bn254FrParams>, MegaKernelExecutionTraceBlocks>;
@@ -46,7 +42,6 @@ using UltraCircuitBuilder = UltraCircuitBuilder_<UltraExecutionTraceBlocks>;
 #define INSTANTIATE_FOR_EACH_MEGA_BUILDER(MACRO)                                                                       \
     MACRO(bb::MegaCircuitBuilder)                                                                                      \
     MACRO(bb::MegaAppCircuitBuilder)                                                                                   \
-    MACRO(bb::MegaAvmCircuitBuilder)                                                                                   \
     MACRO(bb::MegaKernelCircuitBuilder)                                                                                \
     MACRO(bb::MegaHidingKernelCircuitBuilder)
 
@@ -58,7 +53,6 @@ using UltraCircuitBuilder = UltraCircuitBuilder_<UltraExecutionTraceBlocks>;
 #define INSTANTIATE_CLASS_FOR_EACH_MEGA_BUILDER(Template)                                                              \
     template class Template<bb::MegaCircuitBuilder>;                                                                   \
     template class Template<bb::MegaAppCircuitBuilder>;                                                                \
-    template class Template<bb::MegaAvmCircuitBuilder>;                                                                \
     template class Template<bb::MegaKernelCircuitBuilder>;                                                             \
     template class Template<bb::MegaHidingKernelCircuitBuilder>;
 
@@ -72,18 +66,6 @@ using UltraCircuitBuilder = UltraCircuitBuilder_<UltraExecutionTraceBlocks>;
 #define INSTANTIATE_CLASS_FOR_EACH_MEGA_BUILDER_WITH_LOOKUP(Template)                                                  \
     template class Template<bb::MegaCircuitBuilder>;                                                                   \
     template class Template<bb::MegaAppCircuitBuilder>;
-
-#define INSTANTIATE_FOR_EACH_MEGA_BUILDER_WITH_BILINEAR_BATCHED_EQ(MACRO)                                              \
-    MACRO(bb::MegaCircuitBuilder)                                                                                      \
-    MACRO(bb::MegaAppCircuitBuilder)                                                                                   \
-    MACRO(bb::MegaKernelCircuitBuilder)                                                                                \
-    MACRO(bb::MegaHidingKernelCircuitBuilder)
-
-#define INSTANTIATE_CLASS_FOR_EACH_MEGA_BUILDER_WITH_BILINEAR_BATCHED_EQ(Template)                                     \
-    template class Template<bb::MegaCircuitBuilder>;                                                                   \
-    template class Template<bb::MegaAppCircuitBuilder>;                                                                \
-    template class Template<bb::MegaKernelCircuitBuilder>;                                                             \
-    template class Template<bb::MegaHidingKernelCircuitBuilder>;
 
 #define INSTANTIATE_FOR_EACH_MEGA_BUILDER_WITH_ELLIPTIC(MACRO)                                                         \
     MACRO(bb::MegaCircuitBuilder)                                                                                      \
@@ -112,15 +94,3 @@ using UltraCircuitBuilder = UltraCircuitBuilder_<UltraExecutionTraceBlocks>;
 #define INSTANTIATE_CLASS_FOR_EACH_MEGA_BUILDER_WITH_NNF(Template)                                                     \
     template class Template<bb::MegaCircuitBuilder>;                                                                   \
     template class Template<bb::MegaAppCircuitBuilder>;
-
-#define INSTANTIATE_FOR_EACH_MEGA_BUILDER_WITH_BUS_READ(MACRO)                                                         \
-    MACRO(bb::MegaCircuitBuilder)                                                                                      \
-    MACRO(bb::MegaAppCircuitBuilder)                                                                                   \
-    MACRO(bb::MegaKernelCircuitBuilder)                                                                                \
-    MACRO(bb::MegaHidingKernelCircuitBuilder)
-
-#define INSTANTIATE_CLASS_FOR_EACH_MEGA_BUILDER_WITH_BUS_READ(Template)                                                \
-    template class Template<bb::MegaCircuitBuilder>;                                                                   \
-    template class Template<bb::MegaAppCircuitBuilder>;                                                                \
-    template class Template<bb::MegaKernelCircuitBuilder>;                                                             \
-    template class Template<bb::MegaHidingKernelCircuitBuilder>;

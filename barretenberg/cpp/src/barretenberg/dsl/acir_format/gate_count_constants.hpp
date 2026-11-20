@@ -186,11 +186,4 @@ inline constexpr char ECCVM_RECURSIVE_VERIFIER_VK_HASH[] =
 inline constexpr char TRANSLATOR_RECURSIVE_VERIFIER_VK_HASH[] =
     "0x305887d6ef788134b3472fb93ff7783d6c8c4f3ed4ce73c4b1cc0dc1a44a0f0a";
 
-// ========================================
-// Goblin AVM Recursive Verifier Constants
-// ========================================
-
-inline constexpr size_t GOBLIN_AVM_GATE_COUNT = 2950641;
-inline constexpr size_t FINALIZED_GOBLIN_AVM_GATE_COUNT = 2950844;
-
 } // namespace acir_format

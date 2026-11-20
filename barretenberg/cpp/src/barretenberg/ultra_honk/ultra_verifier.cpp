@@ -3,7 +3,6 @@
 #include "barretenberg/commitment_schemes/pairing_points.hpp"
 #include "barretenberg/commitment_schemes/shplonk/shplemini.hpp"
 #include "barretenberg/common/bb_bench.hpp"
-#include "barretenberg/flavor/mega_avm_recursive_flavor.hpp"
 #include "barretenberg/flavor/mega_flavor.hpp"
 #include "barretenberg/flavor/mega_recursive_flavor.hpp"
 #include "barretenberg/flavor/mega_zk_recursive_flavor.hpp"
@@ -321,9 +320,5 @@ template class UltraVerifier_<MegaZKRecursiveFlavor_<MegaCircuitBuilder>,
     template class UltraVerifier_<UltraZKRecursiveFlavor_<Builder>, stdlib::recursion::honk::DefaultIO<Builder>>;
 INSTANTIATE_FOR_EACH_MEGA_BUILDER_WITH_NNF(INSTANTIATE_MEGA_ULTRA_VERIFIER)
 #undef INSTANTIATE_MEGA_ULTRA_VERIFIER
-
-// MegaRecursiveFlavor with GoblinAvmIO
-template class UltraVerifier_<MegaAvmRecursiveFlavor_<UltraCircuitBuilder>,
-                              stdlib::recursion::honk::GoblinAvmIO<UltraCircuitBuilder>>;
 
 } // namespace bb

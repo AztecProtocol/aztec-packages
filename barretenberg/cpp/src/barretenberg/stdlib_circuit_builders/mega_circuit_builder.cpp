@@ -356,5 +356,4 @@ template class MegaCircuitBuilder_<bb::fr, MegaExecutionTraceBlocks>;
 template class MegaCircuitBuilder_<bb::fr, MegaKernelExecutionTraceBlocks>;
 template class MegaCircuitBuilder_<bb::fr, MegaAppExecutionTraceBlocks>;
 template class MegaCircuitBuilder_<bb::fr, MegaZkExecutionTraceBlocks>;
-template class MegaCircuitBuilder_<bb::fr, MegaAvmExecutionTraceBlocks>;
 } // namespace bb

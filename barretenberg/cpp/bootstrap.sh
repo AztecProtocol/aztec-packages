@@ -162,7 +162,7 @@ function build_cross_objects {
   set -eu
   target=$1
   if ! cache_exists barretenberg-$target-$hash.zst; then
-    cmake_build $target --target barretenberg vm2_stub vm2_sim circuit_checker honk
+    cmake_build $target --target barretenberg vm2_sim circuit_checker honk
   fi
 }
 
@@ -299,7 +299,7 @@ function build {
 # ~6.35M gates cost 261s per merge for the pinned vk/gate-count case alone — the longest bb test in the merge
 # queue for a circuit that already had its full checks deferred. Constructing it at all is the cost, so there
 # is no cheap per-merge detector to keep behind: that circuit is covered nightly only.
-nightly_only_tests='^(HonkRecursionConstraintTest|ChonkRecursionConstraintTest|AvmRecursionInnerCircuitTests|AvmRecursionConstraintTest|AvmRecursiveTests\.TwoLayer|PaddingVariants/AvmRecursiveTestsParameterized\.TwoLayer|BoomerangTwoLayerAvmRecursiveVerifierTests|ECCVMRecursiveTests|GoblinRecursiveVerifierTests|GoblinAvmRecursiveVerifierTests|BoomerangGoblinRecursiveVerifierTests|BoomerangGoblinAvmRecursiveVerifierTests|ChonkKernelCapacity\.MaxCapacityPassing)'
+nightly_only_tests='^(HonkRecursionConstraintTest|ChonkRecursionConstraintTest|ECCVMRecursiveTests|GoblinRecursiveVerifierTests|BoomerangGoblinRecursiveVerifierTests|ChonkKernelCapacity\.MaxCapacityPassing)'
 
 # Whether a test is left to the nightly run rather than emitted per merge.
 function runs_nightly_only {
@@ -352,7 +352,7 @@ function test_cmds_native {
         local prefix=$hash
         # Heavy provers get more cores/memory so they finish within the default per-test timeout;
         # these circuits parallelize, so more cores lowers wall-time.
-        if [[ "$test" =~ ^(AcirAvmRecursionConstraint|AvmRecursiveTests|IPARecursiveTests|HonkRecursionConstraintTest|ChonkRecursionConstraintTest) ]]; then
+        if [[ "$test" =~ ^(IPARecursiveTests|HonkRecursionConstraintTest|ChonkRecursionConstraintTest) ]]; then
           # IPARecursiveTests fails with 2 threads.
           prefix="$prefix:CPUS=4:MEM=8g"
         fi
