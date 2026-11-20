@@ -70,10 +70,6 @@ contract RollupWithPreheating is Rollup {
         checkpointLog.headerHash = bytes32(uint256(0x1));
       }
 
-      if (checkpointLog.blobCommitmentsHash == bytes32(0)) {
-        checkpointLog.blobCommitmentsHash = bytes32(uint256(0x1));
-      }
-
       if (checkpointLog.attestationsHash == bytes32(0)) {
         checkpointLog.attestationsHash = bytes32(uint256(0x1));
       }

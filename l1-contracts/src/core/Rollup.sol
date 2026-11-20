@@ -383,7 +383,6 @@ contract Rollup is IStaking, IValidatorSelection, IRollup, RollupCore {
     return CheckpointLog({
       archive: STFLib.getStorage().archives[_checkpointNumber],
       headerHash: tempCheckpointLog.headerHash,
-      blobCommitmentsHash: tempCheckpointLog.blobCommitmentsHash,
       outHash: tempCheckpointLog.outHash,
       attestationsHash: tempCheckpointLog.attestationsHash,
       payloadDigest: tempCheckpointLog.payloadDigest,
@@ -394,14 +393,6 @@ contract Rollup is IStaking, IValidatorSelection, IRollup, RollupCore {
 
   function getFeeHeader(uint256 _checkpointNumber) external view override(IRollup) returns (FeeHeader memory) {
     return FeeHeaderLib.decompress(STFLib.getFeeHeader(_checkpointNumber));
-  }
-
-  function getBlobCommitmentsHash(uint256 _checkpointNumber) external view override(IRollup) returns (bytes32) {
-    return STFLib.getBlobCommitmentsHash(_checkpointNumber);
-  }
-
-  function getCurrentBlobCommitmentsHash() external view override(IRollup) returns (bytes32) {
-    return STFLib.getBlobCommitmentsHash(STFLib.getStorage().tips.getPending());
   }
 
   function getConfig(address _attester) external view override(IStaking) returns (AttesterConfig memory) {

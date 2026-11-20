@@ -15,7 +15,6 @@ import {Errors} from "@aztec/core/libraries/Errors.sol";
  *      - Blob hash retrieval and validation against EIP-4844 specifications
  *      - Blob commitment verification and validation of an epoch's blob opening
  *      - Blob base fee retrieval for transaction cost calculations
- *      - Accumulated blob commitments hash calculation for epoch proofs
  *
  *      VM_ADDRESS:
  *      The VM_ADDRESS (0x7109709ECfa91a80626fF3989D68f67F5b1DD12D) is a special address used to detect
@@ -29,9 +28,8 @@ import {Errors} from "@aztec/core/libraries/Errors.sol";
  *
  *      Blob Validation Flow:
  *      1. validateBlobs() processes checkpoint blob data, extracting commitments and validating against real blobs
- *      2. calculateBlobCommitmentsHash() accumulates commitments across an epoch for rollup circuit validation
- *      3. validateBlobOpening() verifies the opening of an epoch's blobs using the EIP-4844 point evaluation precompile
- *      4. calculateBlobHash() computes versioned hashes from commitments following EIP-4844 specification
+ *      2. validateBlobOpening() verifies the opening of an epoch's blobs using the EIP-4844 point evaluation precompile
+ *      3. calculateBlobHash() computes versioned hashes from commitments following EIP-4844 specification
  */
 library BlobLib {
   uint256 internal constant VERSIONED_HASH_VERSION_KZG =
@@ -74,16 +72,14 @@ library BlobLib {
    * @return blobHashes - All of the blob hashes included in this checkpoint, to be emitted in CheckpointProposed event.
    * @return blobsHashesCommitment - A hash of all blob hashes in this checkpoint, to be included in the checkpoint
    * header. See comment at the end of this fn for more info.
-   * @return blobCommitments - All of the blob commitments included in this checkpoint, to be stored then validated
-   * against those used in the rollup in epoch proof verification.
+   * @return blobCommitments - All of the blob commitments included in this checkpoint.
    */
   function validateBlobs(bytes calldata _blobsInput, bool _checkBlob)
     internal
     view
     returns (bytes32[] memory blobHashes, bytes32 blobsHashesCommitment, bytes[] memory blobCommitments)
   {
-    // We cannot input the incorrect number of blobs below, as the blobsHash
-    // and epoch proof verification will fail.
+    // We cannot input the incorrect number of blobs below, as the blobsHash check will fail.
     uint8 numBlobs = uint8(_blobsInput[0]);
     require(numBlobs > 0, Errors.Rollup__NoBlobsInCheckpoint());
     blobHashes = new bytes32[](numBlobs);
@@ -101,7 +97,7 @@ library BlobLib {
       if (_checkBlob) {
         blobHash = getBlobHash(i);
         // The below check ensures that our injected blobCommitments indeed match the real
-        // blobs submitted with this checkpoint. They are then used in the blobCommitmentsHash (see below).
+        // blobs submitted with this checkpoint.
         require(blobHash == blobHashCheck, Errors.Rollup__InvalidBlobHash(blobHash, blobHashCheck));
       } else {
         blobHash = blobHashCheck;
@@ -109,17 +105,10 @@ library BlobLib {
       blobHashes[i] = blobHash;
     }
     // Hash the EVM blob hashes for the checkpoint header
-    // TODO(#13430): The below blobsHashesCommitment known as blobsHash elsewhere in the code. The name
-    // blobsHashesCommitment is confusingly similar to blobCommitmentsHash
-    // which are different values:
-    // - blobsHash := sha256([blobhash_0, ..., blobhash_m]) = a hash of all blob hashes in a checkpoint with m+1 blobs
-    // inserted into the header, exists so a user can cross check blobs.
-    // - blobCommitmentsHash := sha256( ...sha256(sha256(s_0, C_0), s_1, C_1) ... s_n, C_n) = iteratively calculated
-    // hash of all blob commitments in an epoch with n+1 blobs, where s_i is the byte 0x01 for each checkpoint's first
-    // blob and 0x00 otherwise (see calculateBlobCommitmentsHash()),
-    //   exists so we can validate injected commitments to the rollup circuits correspond to the correct real blobs.
-    // We may be able to combine these values e.g. blobCommitmentsHash := sha256( ...sha256(sha256(blobshash_0),
-    // blobshash_1) ... blobshash_l) for an epoch with l+1 checkpoints.
+    // TODO(#13430): The below blobsHashesCommitment known as blobsHash elsewhere in the code.
+    // blobsHash := sha256([blobhash_0, ..., blobhash_m]) = a hash of all blob hashes in a checkpoint with m+1 blobs
+    // inserted into the header. Through the header hash it binds the checkpoint's blobs to the epoch program, which
+    // computes it from the commitments it opens.
     blobsHashesCommitment = Hash.sha256ToField(abi.encodePacked(blobHashes));
   }
 
@@ -150,57 +139,6 @@ library BlobLib {
     // versioned_hash(D) || z || y || D || E.
     (bool success,) = address(0x0a).staticcall(abi.encodePacked(versionedHash, bytes32(0), bytes32(0), _blobInputs));
     require(success, Errors.Rollup__InvalidBlobProof(versionedHash));
-  }
-
-  /**
-   * @notice  Calculate the current state of the blobCommitmentsHash. Called for each new proposed checkpoint.
-   * @param _previousBlobCommitmentsHash - The previous checkpoint's blobCommitmentsHash.
-   * @param _blobCommitments - The commitments corresponding to this checkpoint's blobs.
-   * @param _isFirstCheckpointOfEpoch - Whether this checkpoint is the first of an epoch (see below).
-   *
-   * The blobCommitmentsHash is an accumulated value calculated in the rollup circuits as:
-   *    blobCommitmentsHash_i := sha256(blobCommitmentsHash_(i - 1), s_i, C_i)
-   * for each blob commitment C_i in an epoch. For the first blob in the epoch (i = 0):
-   *    blobCommitmentsHash_i := sha256(0x01, C_0)
-   * which is why we require _isFirstCheckpointOfEpoch here.
-   *
-   * s_i is one byte (abi.encodePacked encodes a bool as one byte): 0x01 for the first blob of each checkpoint, i.e. the
-   * first commitment passed to each call here, and 0x00 otherwise. The circuits derive it from each checkpoint's own
-   * data, so the final hash binds which checkpoint each blob was proposed with, not only the order of the epoch's
-   * blobs.
-   *
-   * Each blob commitment is injected into the rollup circuits and we rely on the L1 contracts to validate
-   * these commitments correspond to real blobs. The input _blobCommitments below come from validateBlobs()
-   * so we know they are valid commitments here.
-   *
-   * We recalculate the same blobCommitmentsHash (which encompasses all claimed blobs in the epoch)
-   * as in the rollup circuits, then use the final value as a public input to the root rollup proof
-   * verification in EpochProofLib.sol.
-   *
-   * If the proof verifies, we know that the injected commitments used in the rollup circuits match
-   * the real commitments to L1 blobs.
-   *
-   */
-  function calculateBlobCommitmentsHash(
-    bytes32 _previousBlobCommitmentsHash,
-    bytes[] memory _blobCommitments,
-    bool _isFirstCheckpointOfEpoch
-  ) internal pure returns (bytes32 currentBlobCommitmentsHash) {
-    uint256 i = 0;
-    currentBlobCommitmentsHash = _previousBlobCommitmentsHash;
-    // If we are at the first checkpoint of an epoch, we reinitialize the blobCommitmentsHash.
-    // Blob commitments are collected and proven per root rollup proof => per epoch.
-    if (_isFirstCheckpointOfEpoch) {
-      // Initialize the blobCommitmentsHash
-      // true, packed as the byte 0x01: the checkpoint-start flag. The epoch's first blob always starts a checkpoint.
-      currentBlobCommitmentsHash = Hash.sha256ToField(abi.encodePacked(true, _blobCommitments[i++]));
-    }
-    for (i; i < _blobCommitments.length; i++) {
-      // i == 0 flags this proposal's first blob (packed as the byte 0x01, otherwise 0x00), so the hash binds where each
-      // checkpoint's blobs start. The circuits set the same flag on the first blob of each checkpoint they prove.
-      currentBlobCommitmentsHash =
-        Hash.sha256ToField(abi.encodePacked(currentBlobCommitmentsHash, i == 0, _blobCommitments[i]));
-    }
   }
 
   /**

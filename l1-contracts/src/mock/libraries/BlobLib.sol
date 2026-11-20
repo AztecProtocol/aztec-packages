@@ -13,7 +13,6 @@ import {BlobLib as CoreBlobLib} from "@aztec/core/libraries/rollup/BlobLib.sol";
  *      - Blob hash retrieval and validation against EIP-4844 specifications
  *      - Blob commitment verification and validation of an epoch's blob opening
  *      - Blob base fee retrieval for transaction cost calculations
- *      - Accumulated blob commitments hash calculation for epoch proofs
  *
  *      VM_ADDRESS:
  *      The VM_ADDRESS (0x7109709ECfa91a80626fF3989D68f67F5b1DD12D) is a special address used to detect
@@ -26,9 +25,8 @@ import {BlobLib as CoreBlobLib} from "@aztec/core/libraries/rollup/BlobLib.sol";
  *
  *      Blob Validation Flow:
  *      1. validateBlobs() processes checkpoint blob data, extracting commitments and validating against real blobs
- *      2. calculateBlobCommitmentsHash() accumulates commitments across an epoch for rollup circuit validation
- *      3. validateBlobOpening() verifies the opening of an epoch's blobs using the EIP-4844 point evaluation precompile
- *      4. calculateBlobHash() computes versioned hashes from commitments following EIP-4844 specification
+ *      2. validateBlobOpening() verifies the opening of an epoch's blobs using the EIP-4844 point evaluation precompile
+ *      3. calculateBlobHash() computes versioned hashes from commitments following EIP-4844 specification
  */
 library BlobLib {
   address public constant VM_ADDRESS = address(uint160(uint256(keccak256("hevm cheat code"))));
@@ -101,16 +99,6 @@ library BlobLib {
 
   function validateBlobOpening(bytes calldata _blobInputs) internal view {
     CoreBlobLib.validateBlobOpening(_blobInputs);
-  }
-
-  function calculateBlobCommitmentsHash(
-    bytes32 _previousBlobCommitmentsHash,
-    bytes[] memory _blobCommitments,
-    bool _isFirstCheckpointOfEpoch
-  ) internal pure returns (bytes32 currentBlobCommitmentsHash) {
-    return CoreBlobLib.calculateBlobCommitmentsHash(
-      _previousBlobCommitmentsHash, _blobCommitments, _isFirstCheckpointOfEpoch
-    );
   }
 
   function calculateBlobHash(bytes memory _blobCommitment) internal pure returns (bytes32) {

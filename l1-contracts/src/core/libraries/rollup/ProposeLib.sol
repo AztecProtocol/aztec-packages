@@ -54,15 +54,12 @@ struct InterimProposeValues {
   ProposedHeader header;
   bytes32[] blobHashes;
   bytes32 blobsHashesCommitment;
-  bytes[] blobCommitments;
-  bytes32 blobCommitmentsHash;
   FeeHeader feeHeader;
   uint256 consumedInboxMsgTotal;
   bytes32 headerHash;
   bytes32 attestationsHash;
   bytes32 payloadDigest;
   Epoch currentEpoch;
-  bool isFirstCheckpointOfEpoch;
   bool isEscapeHatch;
   address escapeHatchProposer;
   IEscapeHatch escapeHatch;
@@ -200,9 +197,9 @@ library ProposeLib {
     FeeLib.updateL1GasFeeOracle();
 
     // Validate blob commitments against actual blob data and extract hashes
-    // TODO(#13430): The below blobsHashesCommitment known as blobsHash elsewhere in the code. The name is confusingly
-    // similar to blobCommitmentsHash, see comment in BlobLib.sol -> validateBlobs().
-    (v.blobHashes, v.blobsHashesCommitment, v.blobCommitments) = BlobLib.validateBlobs(_blobsInput, _config.checkBlob);
+    // TODO(#13430): The below blobsHashesCommitment known as blobsHash elsewhere in the code.
+    // forge-lint: disable-next-item(unused-return)
+    (v.blobHashes, v.blobsHashesCommitment,) = BlobLib.validateBlobs(_blobsInput, _config.checkBlob);
 
     v.header = _args.header;
 
@@ -286,15 +283,6 @@ library ProposeLib {
       STFLib.getInboxMsgTotal(checkpointNumber - 1)
     );
 
-    // Calculate accumulated blob commitments hash for this checkpoint
-    // Blob commitments are collected and proven per root rollup proof (per epoch),
-    // so we need to know whether we are at the epoch start:
-    v.isFirstCheckpointOfEpoch =
-      v.currentEpoch > STFLib.getEpochForCheckpoint(checkpointNumber - 1) || checkpointNumber == 1;
-    v.blobCommitmentsHash = BlobLib.calculateBlobCommitmentsHash(
-      STFLib.getBlobCommitmentsHash(checkpointNumber - 1), v.blobCommitments, v.isFirstCheckpointOfEpoch
-    );
-
     // Compute fee header for checkpoint metadata
     v.feeHeader = FeeLib.computeFeeHeader(
       checkpointNumber,
@@ -314,7 +302,6 @@ library ProposeLib {
     STFLib.addTempCheckpointLog(
       TempCheckpointLog({
         headerHash: v.headerHash,
-        blobCommitmentsHash: v.blobCommitmentsHash,
         outHash: v.header.outHash,
         attestationsHash: v.attestationsHash,
         payloadDigest: v.payloadDigest,

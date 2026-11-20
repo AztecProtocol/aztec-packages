@@ -123,7 +123,6 @@ contract MinimalFeeModel {
     STFLib.addTempCheckpointLog(
       TempCheckpointLog({
         headerHash: bytes32(0),
-        blobCommitmentsHash: bytes32(0),
         outHash: bytes32(0),
         attestationsHash: bytes32(0),
         payloadDigest: bytes32(0),

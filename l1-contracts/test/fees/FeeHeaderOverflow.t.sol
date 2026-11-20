@@ -120,7 +120,7 @@ contract FeeHeaderOverflowTest is DecoderBase {
   /**
    * @notice Compute the storage slot for a checkpoint's fee header in the circular buffer.
    *         Layout: STF namespaced storage -> tempCheckpointLogs mapping (offset 2) ->
-   *         CompressedTempCheckpointLog struct -> feeHeader field (offset 6).
+   *         CompressedTempCheckpointLog struct -> feeHeader field (slot offset 5).
    */
   function _getFeeHeaderStorageSlot(uint256 _circularIndex) internal pure returns (bytes32) {
     bytes32 stfBase = keccak256("aztec.stf.storage");
@@ -128,8 +128,8 @@ contract FeeHeaderOverflowTest is DecoderBase {
     uint256 mappingSlot = uint256(stfBase) + 2;
     // Mapping key -> struct base slot
     bytes32 structBase = keccak256(abi.encode(_circularIndex, mappingSlot));
-    // feeHeader is the 7th field (offset +6) of CompressedTempCheckpointLog
-    return bytes32(uint256(structBase) + 6);
+    // feeHeader is at slot offset +5 of CompressedTempCheckpointLog
+    return bytes32(uint256(structBase) + 5);
   }
 
   // -----------------------------------------------------------------------

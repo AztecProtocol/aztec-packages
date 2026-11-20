@@ -66,7 +66,6 @@ import {CompressedSlot, CompressedTimeMath} from "@aztec/shared/libraries/Compre
  *
  *      Fields:
  *      - headerHash: Hash of the complete checkpoint header containing all checkpoint metadata
- *      - blobCommitmentsHash: Hash of all blob commitments used for data availability verification
  *      - attestationsHash: Hash of committee member attestations validating the checkpoint
  *      - payloadDigest: Digest of the proposal payload that committee members attested to
  *      - slotNumber: The specific slot when this checkpoint was proposed (determines epoch assignment)
@@ -121,7 +120,6 @@ library STFLib {
     // Write to checkpoint 0's slot in the circular buffer
     rollupStore.tempCheckpointLogs[0] = TempCheckpointLog({
       headerHash: bytes32(0),
-      blobCommitmentsHash: bytes32(0),
       outHash: bytes32(0),
       attestationsHash: bytes32(0),
       payloadDigest: bytes32(0),
@@ -318,17 +316,6 @@ library STFLib {
    */
   function getFeeHeader(uint256 _checkpointNumber) internal view returns (CompressedFeeHeader) {
     return getStorageTempCheckpointLog(_checkpointNumber).feeHeader;
-  }
-
-  /**
-   * @notice Retrieves the blob commitments hash for a specific checkpoint number
-   * @dev Returns the hash of all blob commitments for the checkpoint, used for data availability
-   *      verification. Reverts if the checkpoint number is stale.
-   * @param _checkpointNumber The checkpoint number to get the blob commitments hash for
-   * @return The hash of blob commitments for the specified checkpoint
-   */
-  function getBlobCommitmentsHash(uint256 _checkpointNumber) internal view returns (bytes32) {
-    return getStorageTempCheckpointLog(_checkpointNumber).blobCommitmentsHash;
   }
 
   /**

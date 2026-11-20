@@ -10,8 +10,6 @@ import {Slot} from "@aztec/shared/libraries/TimeMath.sol";
  * @notice Struct for storing checkpoint data, set in proposal.
  * @param archive - Archive tree root of the checkpoint
  * @param headerHash - Hash of the proposed checkpoint header
- * @param blobCommitmentsHash - H(...H(H(commitment_0), commitment_1).... commitment_n) - used to validate we are using
- * the same blob commitments on L1 and in the rollup circuit
  * @param attestationsHash - Hash of the attestations for this checkpoint
  * @param payloadDigest - Digest of the proposal payload that was attested to
  * @param slotNumber - This checkpoint's slot
@@ -19,7 +17,6 @@ import {Slot} from "@aztec/shared/libraries/TimeMath.sol";
 struct CheckpointLog {
   bytes32 archive;
   bytes32 headerHash;
-  bytes32 blobCommitmentsHash;
   bytes32 outHash;
   bytes32 attestationsHash;
   bytes32 payloadDigest;
@@ -29,7 +26,6 @@ struct CheckpointLog {
 
 struct TempCheckpointLog {
   bytes32 headerHash;
-  bytes32 blobCommitmentsHash;
   bytes32 outHash;
   bytes32 attestationsHash;
   bytes32 payloadDigest;
@@ -49,7 +45,6 @@ struct TempCheckpointLog {
 
 struct CompressedTempCheckpointLog {
   bytes32 headerHash;
-  bytes32 blobCommitmentsHash;
   bytes32 outHash;
   bytes32 attestationsHash;
   bytes32 payloadDigest;
@@ -69,7 +64,6 @@ library CompressedTempCheckpointLogLib {
   function compress(TempCheckpointLog memory _checkpoint) internal pure returns (CompressedTempCheckpointLog memory) {
     return CompressedTempCheckpointLog({
       headerHash: _checkpoint.headerHash,
-      blobCommitmentsHash: _checkpoint.blobCommitmentsHash,
       outHash: _checkpoint.outHash,
       attestationsHash: _checkpoint.attestationsHash,
       payloadDigest: _checkpoint.payloadDigest,
@@ -88,7 +82,6 @@ library CompressedTempCheckpointLogLib {
   {
     return TempCheckpointLog({
       headerHash: _compressedCheckpoint.headerHash,
-      blobCommitmentsHash: _compressedCheckpoint.blobCommitmentsHash,
       outHash: _compressedCheckpoint.outHash,
       attestationsHash: _compressedCheckpoint.attestationsHash,
       payloadDigest: _compressedCheckpoint.payloadDigest,

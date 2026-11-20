@@ -263,8 +263,6 @@ interface IRollup is IRollupCore, IHaveVersion {
   function getPendingCheckpointNumber() external view returns (uint256);
   function getCheckpoint(uint256 _checkpointNumber) external view returns (CheckpointLog memory);
   function getFeeHeader(uint256 _checkpointNumber) external view returns (FeeHeader memory);
-  function getBlobCommitmentsHash(uint256 _checkpointNumber) external view returns (bytes32);
-  function getCurrentBlobCommitmentsHash() external view returns (bytes32);
 
   function getSharesFor(address _prover) external view returns (uint256);
   function getSequencerRewards(address _sequencer) external view returns (uint256);
