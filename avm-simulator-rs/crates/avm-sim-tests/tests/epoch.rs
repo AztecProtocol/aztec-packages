@@ -29,7 +29,7 @@ use avm_sim_crypto::{Fr, poseidon2};
 use avm_sim_epoch::blobs::{MAX_BLOB_FIELDS, versioned_hash};
 use avm_sim_epoch::input::BlsPoint;
 use avm_sim_epoch::input::{EpochInput, Frame, FrameReader, Header};
-use avm_sim_epoch::kernel::{Kernel, TxKind};
+use avm_sim_epoch::kernel::{Half, Kernel, TxKind};
 use avm_sim_epoch::out_hash::{EpochTree, block_out_hash, checkpoint_out_hash, tx_out_hash};
 use avm_sim_epoch::{EpochError, Outcome};
 use avm_sim_guest::{GuestError, GuestInput, codec};
@@ -986,4 +986,33 @@ fn the_public_consumption_of_an_epoch_message_runs_as_the_node_ran_it() {
     }
     assert!(!load_inputs(&input).public_inputs.reverted);
     run(&fixture()).expect("the fixture runs");
+}
+
+/// A private-only transaction's L2-to-L1 messages are its kernel's, which its tx base proof
+/// commits to: one message's content changed in the public inputs breaks the proof.
+#[test]
+fn a_changed_l2_to_l1_message_in_a_kernel_breaks_its_proof() {
+    let mut frames = fixture();
+    let mut at = PUBLIC_VK + 1;
+    let mut changed = false;
+    for (_, kind) in header(&frames).txs() {
+        let Frame::Bytes(bytes) = &frames[at] else { panic!("public inputs are bytes") };
+        let fields: Vec<Fr> = bytes
+            .chunks(32)
+            .map(|c| Fr::from_be_bytes_canonical(c.try_into().expect("32")).expect("a field"))
+            .collect();
+        let kernel = Kernel::new(kind, &fields).expect("a kernel");
+        if kind == TxKind::Private
+            && let Some(message) = kernel.l2_to_l1_msgs(Half::NonRevertible).next()
+        {
+            let i = fields.iter().position(|f| *f == message.message.content).expect("its content");
+            let Frame::Bytes(bytes) = &mut frames[at] else { panic!("public inputs are bytes") };
+            bytes[32 * i + 31] ^= 1;
+            changed = true;
+            break;
+        }
+        at += if kind == TxKind::Public { 3 } else { 2 };
+    }
+    assert!(changed, "a private-only transaction sends a message");
+    assert!(matches!(run(&frames), Err(EpochError::Proof(_))));
 }
