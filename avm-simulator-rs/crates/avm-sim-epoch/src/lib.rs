@@ -23,8 +23,8 @@
 //!      every contract instance and class the contract DB gives checked: each instance derives its
 //!      address and has the class its updates give, each class's id derives from its published
 //!      payload. Every read is checked against the trees' start roots;
-//!    - builds and hashes each block's header, with its tx effects tree ([`tx_effects`]), and
-//!      appends it to the archive;
+//!    - builds and hashes each block's header, with its tx effects tree ([`tx_effects`]) and a
+//!      zero blob sponge hash, and appends it to the archive;
 //!    - builds each checkpoint's blob data from its transactions' effects, each contract class
 //!      log's fields checked against the log's hash in its kernel, and its out hash from the
 //!      L2-to-L1 message hashes the effects hold ([`out_hash`]);
@@ -33,10 +33,9 @@
 //!    precompile checks, and computes the checkpoint header's `blobs_hash` from the commitments;
 //! 7. builds each checkpoint's header ([`checkpoint`]), whose epoch out hash is the root of the
 //!    epoch's tree of the checkpoints' out hashes up to it, and the output, and returns its
-//!    Keccak-256 digest ([`output`]). The checkpoint headers hold no hint.
+//!    Keccak-256 digest ([`output`]). The block and checkpoint headers hold no hint.
 //!
-//! **What it does not do yet.** It does not compute the blob sponge: the block headers'
-//! `sponge_blob_hash` is a hint. The IPA claims of the tx base proofs are not checked.
+//! **What it does not do yet.** The IPA claims of the tx base proofs are not checked.
 //!
 //! **What it assumes**, and L1 must check (see [`output`]): the epoch starts at the first
 //! checkpoint of an L1 epoch, since the out hash's tree starts empty, and its

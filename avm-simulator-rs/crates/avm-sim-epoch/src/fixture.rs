@@ -182,7 +182,6 @@ pub fn load_with_report(dir: &Path) -> Result<Loaded, String> {
             blocks.push(Block {
                 global_variables: node_header.global_variables.clone(),
                 l1_to_l2_messages: fields(&b["l1ToL2Messages"])?,
-                sponge_blob_hash: node_header.sponge_blob_hash,
                 txs,
                 contract_class_logs,
             });

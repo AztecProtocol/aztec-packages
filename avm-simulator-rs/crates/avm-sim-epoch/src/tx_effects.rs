@@ -4,7 +4,7 @@
 //!
 //! | Value | Hash |
 //! | --- | --- |
-//! | category hash | zero for an empty category, else [`category_hash`] of its fields |
+//! | category hash | zero for an empty category, else `sha256_to_field` of `DOM_SEP__TX_EFFECT_CATEGORY_HASH`'s 4 big-endian bytes and its fields' 32 each |
 //! | categories hash | Poseidon2 of `DOM_SEP__TX_EFFECT_CATEGORIES_HASH`, the tx start marker, the fee and the seven category hashes |
 //! | leaf | Poseidon2 of `DOM_SEP__TX_EFFECTS_TREE_LEAF`, the tx hash and the categories hash |
 //! | node | Poseidon2 of `DOM_SEP__TX_EFFECTS_TREE` and its children |
@@ -16,10 +16,13 @@
 //! class log's contract address and hash as the kernel outputs it. [`crate::blob_data::TxEffect`]
 //! hashes the slices it writes.
 
+use alloc::vec::Vec;
 use avm_sim_core::constants::generated::{
     DOM_SEP__TX_EFFECT_CATEGORIES_HASH, DOM_SEP__TX_EFFECT_CATEGORY_HASH, DOM_SEP__TX_EFFECTS_TREE,
     DOM_SEP__TX_EFFECTS_TREE_LEAF,
 };
+
+use avm_sim_core::hashing::sha256_to_field;
 use avm_sim_crypto::{Fr, poseidon2};
 
 use crate::unbalanced;
@@ -37,13 +40,18 @@ fn hash_with_separator(separator: u128, fields: &[Fr]) -> Fr {
     sponge.squeeze()
 }
 
-/// The hash of a category of a transaction's effects: zero if it is empty, else Poseidon2 of
-/// `DOM_SEP__TX_EFFECT_CATEGORY_HASH` and its fields.
+/// The hash of a category of a transaction's effects: zero if it is empty, else `sha256_to_field`
+/// of `DOM_SEP__TX_EFFECT_CATEGORY_HASH`'s 4 big-endian bytes, then its fields' 32 each.
 pub fn category_hash(fields: &[Fr]) -> Fr {
     if fields.is_empty() {
         return Fr::ZERO;
     }
-    hash_with_separator(DOM_SEP__TX_EFFECT_CATEGORY_HASH, fields)
+    let mut bytes = Vec::with_capacity(4 + 32 * fields.len());
+    bytes.extend_from_slice(&(DOM_SEP__TX_EFFECT_CATEGORY_HASH as u32).to_be_bytes());
+    for f in fields {
+        bytes.extend_from_slice(&f.to_be_bytes());
+    }
+    sha256_to_field(&bytes)
 }
 
 /// The hash of a transaction's effects, from its tx start marker, its fee and its category hashes.
@@ -95,5 +103,14 @@ mod tests {
     fn an_empty_category_hashes_to_zero() {
         assert_eq!(category_hash(&[]), Fr::ZERO);
         assert_ne!(category_hash(&[Fr::ZERO]), Fr::ZERO);
+    }
+
+    #[test]
+    fn a_category_hash_is_the_sha256_of_the_separator_and_its_fields() {
+        let mut bytes = alloc::vec![0u8; 4 + 64];
+        bytes[..4].copy_from_slice(&1030022731u32.to_be_bytes());
+        bytes[35] = 7;
+        bytes[67] = 9;
+        assert_eq!(category_hash(&[f(7), f(9)]), sha256_to_field(&bytes));
     }
 }

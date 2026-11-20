@@ -33,7 +33,7 @@ pub const TOO_MANY_CHECKPOINTS: EpochError =
     EpochError::Input("more checkpoints than an epoch holds");
 
 /// The version of the [`Header`] encoding this program accepts.
-pub const FORMAT_VERSION: u32 = 8;
+pub const FORMAT_VERSION: u32 = 9;
 
 /// The epoch's constants. Every transaction is checked against them.
 #[derive(Clone, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
@@ -82,8 +82,6 @@ pub struct Block {
     /// The L1-to-L2 messages the block appends before its transactions, in the order the Inbox
     /// received them: the checkpoint header's inbox rolling hash is their chain.
     pub l1_to_l2_messages: Vec<Fr>,
-    /// Hint: the header's blob sponge hash.
-    pub sponge_blob_hash: Fr,
     /// The kinds of the block's transactions, in order.
     pub txs: Vec<TxKind>,
     /// Hint: the fields of each contract class log of the block's transactions, with the

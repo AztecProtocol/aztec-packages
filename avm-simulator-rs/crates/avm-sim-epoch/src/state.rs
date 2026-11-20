@@ -11,8 +11,8 @@
 //!      hashes, both padded to the per-transaction maximum, and pays its fee from its fee payer's
 //!      balance, which must cover it.
 //!    - A public transaction is simulated on the trees.
-//! 3. **Each block's end** computes the four roots, builds the header (its blob sponge hash is a
-//!    hint), hashes it and appends the hash to the archive.
+//! 3. **Each block's end** computes the four roots, builds the header (its blob sponge hash is
+//!    zero), hashes it and appends the hash to the archive.
 //!
 //! Each checkpoint's blob data is made as its transactions run ([`crate::blob_data`]): each
 //! transaction's effects, from its kernel output and, for a public one, its simulation, then each
@@ -202,7 +202,7 @@ pub fn run<E: Env>(
             let header = BlockHeader {
                 last_archive,
                 state: trees.snapshots()?,
-                sponge_blob_hash: block.sponge_blob_hash,
+                sponge_blob_hash: Fr::ZERO,
                 tx_effects_tree_root: tx_effects::root(&tx_leaves),
                 global_variables: gv.clone(),
                 total_fees: fees,

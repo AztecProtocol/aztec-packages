@@ -377,7 +377,7 @@ mod tests {
         let mut out = Vec::new();
         let leaf = effect.write(&mut out).expect("fits");
         assert_eq!(out.len(), 25);
-        assert_eq!(hex(leaf), "2071a53043c57e3ee54b311db07125d0c7f1f8f8d724ccd09fd4c60d544b94a9");
+        assert_eq!(hex(leaf), "06dfd15b72f9f1dbd75f4a1810b03bbd15d9bc1acde19dc6f8958abdcd51ca2a");
     }
 
     /// `cross_language_fixture_commitments` in `tx_effect.nr`: the effects of nothing, whose

@@ -27,11 +27,11 @@ use avm_sim_core::types::{
     Tx,
 };
 use avm_sim_core::{BatchCache, SimulationError};
+use avm_sim_crypto::Fr;
 use avm_sim_crypto::advice::InPlace;
 use avm_sim_crypto::bls12_381::G1;
-use avm_sim_crypto::{Fr, poseidon2};
 use avm_sim_epoch::blob_data::{BLOCK_END_FIELDS, ClassLog, TxEffect};
-use avm_sim_epoch::blobs::{MAX_BLOB_FIELDS, versioned_hash};
+use avm_sim_epoch::blobs::versioned_hash;
 use avm_sim_epoch::input::BlsPoint;
 use avm_sim_epoch::input::{EpochInput, Frame, FrameReader, Header};
 use avm_sim_epoch::kernel::{Half, Kernel, TxKind};
@@ -41,7 +41,7 @@ use avm_sim_guest::{GuestError, GuestInput, codec};
 use avm_sim_tests::{check_parity, load_inputs, public_tx_fixtures, testdata_dir};
 
 /// The digest of the committed fixture's output.
-const DIGEST: &str = "eca9e95b5db0e125e30c7ede5eca73463f64d516b5786d25ef7af17ec606da6f";
+const DIGEST: &str = "3a233c1936875b889a3325560f138c43d364fc7f4ab0f70f4c2834b08e0b89c5";
 
 fn fixture_dir() -> PathBuf {
     testdata_dir().join("epoch")
@@ -160,29 +160,6 @@ fn the_computed_blocks_are_the_nodes() {
         hex(&outcome.output.new_archive_root.to_be_bytes()),
         field(&fixture["newArchiveRoot"])
     );
-}
-
-/// The blob fields the program computes are the node's: each block header's blob sponge hash, a
-/// Poseidon2 sponge over its checkpoint's blob fields up to the block's end, is that of the
-/// computed fields.
-#[test]
-fn the_blob_fields_hash_to_the_nodes_sponge_blob_hashes() {
-    let outcome = run(&node_fixture()).expect("the fixture runs");
-    let mut headers = outcome.transition.headers.iter();
-    for data in &outcome.transition.blobs {
-        for end in &data.block_ends {
-            let header = headers.next().expect("a header per block");
-            let mut sponge = poseidon2::Sponge::new(MAX_BLOB_FIELDS);
-            data.fields[..*end].iter().for_each(|f| sponge.absorb(*f));
-            assert_eq!(
-                sponge.squeeze(),
-                header.sponge_blob_hash,
-                "block {}",
-                header.global_variables.block_number
-            );
-        }
-    }
-    assert!(headers.next().is_none());
 }
 
 /// The blob fields the program computes are the node's (`Checkpoint.toBlobFields()`), field for
@@ -580,26 +557,6 @@ fn a_wrong_witness_is_rejected() {
         run(&frames).err(),
         Some(EpochError::Input("the trees' witness has items left over"))
     );
-}
-
-/// A block header's hinted fields go into its hash, and so into the archive: tampering with the
-/// last block's changes the output; with an earlier block's, the anchor check of a later
-/// transaction anchored to it rejects the epoch.
-#[test]
-fn a_tampered_header_hint_changes_the_archive() {
-    let original = run(&fixture()).expect("the fixture runs");
-    let mut frames = fixture();
-    with_header(&mut frames, |h| {
-        let block = h.checkpoints.last_mut().and_then(|c| c.blocks.last_mut()).expect("a block");
-        block.sponge_blob_hash += Fr::ONE;
-    });
-    let outcome = run(&frames).expect("the epoch runs");
-    assert_ne!(outcome.output.new_archive_root, original.output.new_archive_root);
-    assert_ne!(outcome.digest, original.digest);
-
-    let mut frames = fixture();
-    with_header(&mut frames, |h| h.checkpoints[0].blocks[0].sponge_blob_hash += Fr::ONE);
-    assert_eq!(run(&frames).err(), Some(EpochError::Mismatch("a transaction's anchor block")));
 }
 
 /// The fixture with `change` made to the contract class log hints of the block that publishes a
@@ -1149,15 +1106,16 @@ fn effects_root(txs: &[Effects]) -> Fr {
 }
 
 /// Each block header's tx effects tree root is the tree of its transactions' effects as the blob
-/// fields hold them.
+/// fields hold them, and its sponge blob hash is zero.
 #[test]
-fn the_tx_effects_roots_are_of_the_blob_fields() {
+fn the_tx_effects_roots_are_of_the_blob_fields_and_the_sponge_blob_hashes_zero() {
     let outcome = run(&node_fixture()).expect("the fixture runs");
     let blocks = blocks_effects(&outcome);
     assert_eq!(blocks.len(), outcome.transition.headers.len());
     for (txs, header) in blocks.iter().zip(&outcome.transition.headers) {
         assert_eq!(effects_root(txs), header.tx_effects_tree_root);
         assert_eq!(txs.is_empty(), header.tx_effects_tree_root.is_zero());
+        assert_eq!(header.sponge_blob_hash, Fr::ZERO);
     }
 }
 
@@ -1169,7 +1127,8 @@ fn the_tx_effects_root_depends_on_every_category_the_fee_the_revert_code_and_the
     fn bump(f: &mut Fr) {
         *f += Fr::ONE;
     }
-    let changes: [(&str, fn(&Effects) -> bool, fn(&mut Effects)); 9] = [
+    type Change = (&'static str, fn(&Effects) -> bool, fn(&mut Effects));
+    let changes: [Change; 9] = [
         ("note hashes", |e| !e.note_hashes.is_empty(), |e| bump(&mut e.note_hashes[0])),
         ("nullifiers", |e| !e.nullifiers.is_empty(), |e| bump(&mut e.nullifiers[0])),
         ("L2-to-L1 messages", |e| !e.messages.is_empty(), |e| bump(&mut e.messages[0])),

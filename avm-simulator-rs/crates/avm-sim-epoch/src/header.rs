@@ -15,7 +15,9 @@ pub struct BlockHeader {
     pub last_archive: AppendOnlyTreeSnapshot,
     /// The trees after the block: its state reference.
     pub state: TreeSnapshots,
+    /// Unused: zero in every block the epoch program builds.
     pub sponge_blob_hash: Fr,
+    /// The root of the tree of the block's transactions' effects ([`crate::tx_effects`]).
     pub tx_effects_tree_root: Fr,
     pub global_variables: GlobalVariables,
     pub total_fees: Fr,
