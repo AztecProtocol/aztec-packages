@@ -3,15 +3,19 @@
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
-use avm_sim_crypto::{Fr, FrKey, poseidon2, sha256};
+use avm_sim_crypto::advice::Advisor;
+use avm_sim_crypto::msm::{MsmPoint, msm_unmerged};
+use avm_sim_crypto::{Fq, Fr, FrKey, Point, poseidon2, sha256};
 
 use crate::constants::{
-    CONTRACT_CLASS_LOG_HEADER_LENGTH, DOM_SEP__CONTRACT_CLASS_ID, DOM_SEP__NOTE_HASH_NONCE,
-    DOM_SEP__PUBLIC_BYTECODE, DOM_SEP__PUBLIC_LEAF_SLOT, DOM_SEP__PUBLIC_STORAGE_MAP_SLOT,
-    DOM_SEP__SILOED_NOTE_HASH, DOM_SEP__SILOED_NULLIFIER, DOM_SEP__UNIQUE_NOTE_HASH,
-    FEE_JUICE_ADDRESS, FEE_JUICE_BALANCES_SLOT,
+    CONTRACT_CLASS_LOG_HEADER_LENGTH, DOM_SEP__CONTRACT_ADDRESS_V3, DOM_SEP__CONTRACT_CLASS_ID,
+    DOM_SEP__NOTE_HASH_NONCE, DOM_SEP__PARTIAL_ADDRESS, DOM_SEP__PUBLIC_BYTECODE,
+    DOM_SEP__PUBLIC_KEYS_HASH, DOM_SEP__PUBLIC_LEAF_SLOT, DOM_SEP__PUBLIC_STORAGE_MAP_SLOT,
+    DOM_SEP__SALTED_INITIALIZATION_HASH, DOM_SEP__SILOED_NOTE_HASH, DOM_SEP__SILOED_NULLIFIER,
+    DOM_SEP__SINGLE_PUBLIC_KEY_HASH, DOM_SEP__UNIQUE_NOTE_HASH, FEE_JUICE_ADDRESS,
+    FEE_JUICE_BALANCES_SLOT,
 };
-use crate::types::AztecAddress;
+use crate::types::{AztecAddress, ContractInstance};
 
 /// The bytes of bytecode in each field of its commitment's preimage.
 const BYTECODE_BYTES_PER_FIELD: usize = 31;
@@ -87,6 +91,48 @@ pub fn compute_contract_class_id(
         *private_functions_root,
         *public_bytecode_commitment,
     ])
+}
+
+/// The address of a contract instance: the x-coordinate of `h * G + ivpk` on Grumpkin, where `h`
+/// hashes the instance's public keys and its partial address (its original class id and its salted
+/// initialization hash), and `ivpk` is its incoming viewing key. `None` if `ivpk` is not on the
+/// curve.
+pub fn compute_contract_address(
+    instance: &ContractInstance,
+    advisor: &dyn Advisor,
+) -> Option<AztecAddress> {
+    let ivpk = instance.public_keys.incoming_viewing_key;
+    if !ivpk.is_on_curve() {
+        return None;
+    }
+    let salted_initialization_hash = poseidon2::hash(&[
+        DOM_SEP__SALTED_INITIALIZATION_HASH,
+        instance.salt,
+        instance.initialization_hash,
+        instance.deployer,
+        instance.immutables_hash,
+    ]);
+    let partial_address = poseidon2::hash(&[
+        DOM_SEP__PARTIAL_ADDRESS,
+        instance.original_contract_class_id,
+        salted_initialization_hash,
+    ]);
+    let keys = &instance.public_keys;
+    let ivpk_hash = poseidon2::hash(&[DOM_SEP__SINGLE_PUBLIC_KEY_HASH, ivpk.x, ivpk.y]);
+    let public_keys_hash = poseidon2::hash(&[
+        DOM_SEP__PUBLIC_KEYS_HASH,
+        keys.nullifier_key_hash,
+        ivpk_hash,
+        keys.outgoing_viewing_key_hash,
+        keys.tagging_key_hash,
+        keys.message_signing_key_hash,
+        keys.fallback_key_hash,
+    ]);
+    let h = poseidon2::hash(&[DOM_SEP__CONTRACT_ADDRESS_V3, public_keys_hash, partial_address]);
+    // The BN254 scalar field is smaller than the base field, Grumpkin's scalar field: no reduction.
+    let scalar = Fq::from_canonical_limbs(h.to_canonical_limbs())?;
+    let h_g = msm_unmerged(&[Point::GENERATOR], &[scalar], advisor);
+    Some(MsmPoint::add(&h_g, &ivpk, advisor).x)
 }
 
 /// The public data tree key of a contract's storage slot.

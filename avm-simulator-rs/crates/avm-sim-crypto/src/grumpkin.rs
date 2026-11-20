@@ -21,6 +21,16 @@ pub struct Point {
 
 impl Point {
     pub const INFINITY: Point = Point { x: Fr::ZERO, y: Fr::ZERO };
+    /// The generator, `(1, sqrt(-16))`.
+    pub const GENERATOR: Point = Point {
+        x: Fr::ONE,
+        y: Fr::from_canonical_limbs_const([
+            0x833f_c48d_823f_272c,
+            0x2d27_0d45_f118_1294,
+            0xcf13_5e75_06a4_5d63,
+            0x0000_0000_0000_0002,
+        ]),
+    };
 
     pub fn new(x: Fr, y: Fr) -> Point {
         Point { x, y }
@@ -128,6 +138,7 @@ mod tests {
     #[test]
     fn generator_is_on_curve_and_has_x_one() {
         let g = generator();
+        assert_eq!(Point::GENERATOR, g);
         assert!(g.is_on_curve());
         assert_eq!(g.x, Fr::ONE);
         assert!(!g.is_infinity());
