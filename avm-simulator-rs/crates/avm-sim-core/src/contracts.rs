@@ -3,6 +3,7 @@
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
 
+use avm_sim_crypto::advice::Advisor;
 use avm_sim_crypto::{Fr, FrKey, poseidon2};
 
 use crate::constants::{
@@ -12,7 +13,10 @@ use crate::constants::{
 };
 use crate::db::{ContractDb, MerkleDb};
 use crate::errors::{BytecodeRetrievalError, FetchError, SimulationError, StepError};
-use crate::hashing::{compute_contract_class_id, compute_public_bytecode_sha256, sha256_to_field};
+use crate::hashing::{
+    compute_contract_address, compute_contract_class_id, compute_public_bytecode_sha256,
+    contract_update_hash_leaf_slot, sha256_to_field,
+};
 use crate::instruction_cache::{CachedInstruction, InstructionCache};
 use crate::types::{AztecAddress, ContractClassId, ContractInstance, ProtocolContracts};
 use crate::world_state::WorldState;
@@ -23,15 +27,21 @@ fn protocol_contract_index(address: &AztecAddress) -> Option<usize> {
     (index < MAX_PROTOCOL_CONTRACTS).then_some(index)
 }
 
-/// The deployed instance at `address`, if any.
+/// The deployed instance at `address`, if any, checked.
 ///
 /// Protocol contracts are deployed when the protocol contracts list has a derived address for
-/// them. Any other contract is deployed when its deployment nullifier exists.
+/// them; their instance must derive that address and keep its original class. Any other contract
+/// is deployed when its deployment nullifier exists; its instance must derive its address, and its
+/// current class id must be the one its class updates give at `timestamp`
+/// ([`check_current_class_id`]). Each address is derived once per batch, in `instances`.
 pub fn get_contract_instance<C: ContractDb, M: MerkleDb>(
     contract_db: &C,
     world: &mut WorldState<M>,
     protocol_contracts: &ProtocolContracts,
+    instances: &mut DerivedInstances,
     address: &AztecAddress,
+    timestamp: u64,
+    advisor: &dyn Advisor,
 ) -> Result<Option<ContractInstance>, SimulationError> {
     let instance = contract_db.get_contract_instance(address)?;
     if let Some(index) = protocol_contract_index(address) {
@@ -41,17 +51,65 @@ pub fn get_contract_instance<C: ContractDb, M: MerkleDb>(
                 "protocol contract instance does not match its derived address",
             ));
         }
-        if let Some(i) = &instance
-            && i.current_contract_class_id != i.original_contract_class_id
-        {
-            return Err(SimulationError::Assertion("protocol contract class was updated"));
+        if let Some(i) = &instance {
+            if i.current_contract_class_id != i.original_contract_class_id {
+                return Err(SimulationError::Assertion("protocol contract class was updated"));
+            }
+            instances.check(address, i, &derived, advisor)?;
         }
         return Ok(instance);
     }
     if !world.contract_deployment_nullifier_exists(address)? {
         return Ok(None);
     }
-    instance.map(Some).ok_or(SimulationError::Assertion("deployed contract instance not found"))
+    let instance =
+        instance.ok_or(SimulationError::Assertion("deployed contract instance not found"))?;
+    let update_hash_leaf_slot = instances.check(address, &instance, address, advisor)?;
+    check_current_class_id(
+        contract_db,
+        world,
+        address,
+        &update_hash_leaf_slot,
+        &instance,
+        timestamp,
+    )?;
+    Ok(Some(instance))
+}
+
+/// The contract instances whose addresses a batch of transactions has derived, by the address
+/// they were retrieved at, with the leaf slot of their class updates' hash.
+#[derive(Default)]
+pub struct DerivedInstances {
+    by_address: BTreeMap<FrKey, (ContractInstance, Fr)>,
+}
+
+impl DerivedInstances {
+    /// Checks that `instance`, retrieved at `address`, derives `derived`, and returns the leaf
+    /// slot of its class updates' hash ([`contract_update_hash_leaf_slot`]). An instance this batch
+    /// derived before, at the same address, is not derived again: its fields are compared, all but
+    /// the current class id, which is not part of the address.
+    fn check(
+        &mut self,
+        address: &AztecAddress,
+        instance: &ContractInstance,
+        derived: &AztecAddress,
+        advisor: &dyn Advisor,
+    ) -> Result<Fr, SimulationError> {
+        let key = ContractInstance { current_contract_class_id: Fr::ZERO, ..*instance };
+        if let Some((known, leaf_slot)) = self.by_address.get(&address.key())
+            && *known == key
+        {
+            return Ok(*leaf_slot);
+        }
+        if compute_contract_address(instance, advisor) != Some(*derived) {
+            return Err(SimulationError::InvalidContractInstance(
+                "the instance does not derive its address",
+            ));
+        }
+        let leaf_slot = contract_update_hash_leaf_slot(address);
+        self.by_address.insert(address.key(), (key, leaf_slot));
+        Ok(leaf_slot)
+    }
 }
 
 /// Checks that `instance`'s current class id is the one that the class updates of the contract at
@@ -192,6 +250,7 @@ pub fn check_contract_class(
 pub struct BatchBytecodes {
     index_by_class: BTreeMap<FrKey, usize>,
     code: Vec<(Vec<u8>, InstructionCache)>,
+    instances: DerivedInstances,
 }
 
 impl BatchBytecodes {
@@ -212,6 +271,27 @@ impl<'b> Bytecodes<'b> {
         Bytecodes { retrieved_classes: BTreeSet::new(), batch }
     }
 
+    /// [`get_contract_instance`], with the instances this batch has derived.
+    pub fn contract_instance<C: ContractDb, M: MerkleDb>(
+        &mut self,
+        contract_db: &C,
+        world: &mut WorldState<M>,
+        protocol_contracts: &ProtocolContracts,
+        address: &AztecAddress,
+        timestamp: u64,
+        advisor: &dyn Advisor,
+    ) -> Result<Option<ContractInstance>, SimulationError> {
+        get_contract_instance(
+            contract_db,
+            world,
+            protocol_contracts,
+            &mut self.batch.instances,
+            address,
+            timestamp,
+            advisor,
+        )
+    }
+
     /// Retrieves the bytecode of the contract at `address` and returns its index.
     pub fn retrieve<C: ContractDb, M: MerkleDb>(
         &mut self,
@@ -219,8 +299,11 @@ impl<'b> Bytecodes<'b> {
         world: &mut WorldState<M>,
         protocol_contracts: &ProtocolContracts,
         address: &AztecAddress,
+        timestamp: u64,
+        advisor: &dyn Advisor,
     ) -> Result<usize, StepError> {
-        let instance = get_contract_instance(contract_db, world, protocol_contracts, address)?
+        let instance = self
+            .contract_instance(contract_db, world, protocol_contracts, address, timestamp, advisor)?
             .ok_or(StepError::Halt(crate::errors::OpcodeError::BytecodeRetrieval(
                 BytecodeRetrievalError::ContractNotDeployed,
             )))?;
@@ -348,7 +431,7 @@ mod tests {
             ..Default::default()
         };
         let mut world = WorldState::new(&mut trees, Fr::ONE);
-        check_current_class_id(&mut contracts, &mut world, &address, &leaf_slot, &instance, 100)
+        check_current_class_id(&contracts, &mut world, &address, &leaf_slot, &instance, 100)
     }
 
     fn update(timestamp_of_change: u64, pre: u64, post: u64) -> Option<[Fr; 3]> {

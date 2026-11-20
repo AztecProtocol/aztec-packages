@@ -17,7 +17,7 @@ use crate::constants::{
     MAX_PUBLIC_DATA_UPDATE_REQUESTS_PER_TX, NOTE_HASH_TREE_LEAF_COUNT, PUBLIC_LOG_HEADER_LENGTH,
 };
 use crate::context::{CallResult, Calldata, Frame};
-use crate::contracts::{Bytecodes, get_contract_instance};
+use crate::contracts::Bytecodes;
 use crate::db::{ContractDb, MerkleDb};
 use crate::errors::{ExecutionError, OpcodeError, SimulationError, StepError};
 use crate::gas;
@@ -260,6 +260,8 @@ impl<'tx, C: ContractDb, M: MerkleDb> Machine<'tx, C, M> {
                     &mut self.world,
                     self.protocol_contracts,
                     &frame.address,
+                    self.globals.timestamp,
+                    self.advisor,
                 )?;
                 frame.bytecode = Some(index);
                 if self.bytecodes.is_empty(index) {
@@ -555,11 +557,13 @@ impl<'tx, C: ContractDb, M: MerkleDb> Machine<'tx, C, M> {
                 if member > 3 {
                     return halt(ExecutionError::InvalidContractInstanceMember);
                 }
-                let instance = get_contract_instance(
+                let instance = self.bytecodes.contract_instance(
                     &self.contract_db,
                     &mut self.world,
                     self.protocol_contracts,
                     &address.to_fr(),
+                    self.globals.timestamp,
+                    self.advisor,
                 )?;
                 let value = instance.map_or(Fr::ZERO, |i| match member {
                     0 => i.deployer,
@@ -844,9 +848,8 @@ mod tests {
     /// Deploys a caller of a callee with `callee_code`, and runs the caller.
     fn call_through(callee_code: Vec<u8>) -> (CallResult, u64) {
         let (mut contracts, mut trees) = (Contracts::default(), Trees::default());
-        let (caller, callee) = (Fr::from_u64(0xca11e4), Fr::from_u64(0xca11ee));
-        contracts.deploy(&mut trees, callee, callee_code);
-        contracts.deploy(&mut trees, caller, caller_of(&callee));
+        let callee = contracts.deploy(&mut trees, callee_code);
+        let caller = contracts.deploy(&mut trees, caller_of(&callee));
         run(&mut contracts, &mut trees, &caller)
     }
 
@@ -874,8 +877,7 @@ mod tests {
     #[test]
     fn an_enqueued_call_to_empty_bytecode_succeeds() {
         let (mut contracts, mut trees) = (Contracts::default(), Trees::default());
-        let address = Fr::from_u64(0xe3);
-        contracts.deploy(&mut trees, address, alloc::vec![]);
+        let address = contracts.deploy(&mut trees, alloc::vec![]);
         let (result, instructions) = run(&mut contracts, &mut trees, &address);
         assert_eq!(
             result,

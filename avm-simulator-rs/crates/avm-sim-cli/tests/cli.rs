@@ -1,11 +1,15 @@
-//! Runs the `avm-sim` binary on the committed fixture.
+//! Runs the `avm-sim` binary on the committed epoch fixture's first public transaction.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn fixture() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../barretenberg/cpp/src/barretenberg/vm2/testing/minimal_tx.testdata.bin")
+    let txs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/epoch/txs");
+    (0..)
+        .map(|n| txs.join(n.to_string()).join("avm_inputs.bin"))
+        .take(64)
+        .find(|p| p.exists())
+        .expect("the epoch fixture has a public transaction")
 }
 
 fn avm_sim(args: &[&str]) -> std::process::Output {

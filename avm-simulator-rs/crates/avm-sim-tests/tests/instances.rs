@@ -4,10 +4,14 @@ use std::path::{Path, PathBuf};
 
 use avm_sim_core::constants::MAX_PROTOCOL_CONTRACTS;
 use avm_sim_core::crypto::advice::InPlace;
-use avm_sim_core::hashing::compute_contract_address;
-use avm_sim_core::types::{AztecAddress, ContractInstance, ExecutionHints};
+use avm_sim_core::hashing::{compute_contract_address, contract_update_hash_leaf_slot};
+use avm_sim_core::types::{AztecAddress, ContractInstance, ExecutionHints, SimulationConfig};
 use avm_sim_core::{Fr, Point};
-use avm_sim_tests::{CORPUS_DIR_VAR, corpus_inputs, load_inputs, testdata_dir};
+use avm_sim_core::{SimulationError, simulate_fast_with_hinted_dbs};
+use avm_sim_tests::{
+    CORPUS_DIR_VAR, corpus_inputs, epoch_fixture_public_txs, load_inputs, public_tx_fixtures,
+    testdata_dir,
+};
 
 /// The address `address` must derive to: a protocol contract's canonical address stands for its
 /// entry in the protocol contracts' derived addresses.
@@ -43,17 +47,6 @@ fn check_instances(path: &Path) -> (usize, usize) {
     counts
 }
 
-/// The AVM inputs of an epoch fixture's public transactions.
-fn epoch_fixture_inputs(dir: &Path) -> Vec<PathBuf> {
-    let mut inputs: Vec<PathBuf> = std::fs::read_dir(dir.join("txs"))
-        .unwrap_or_else(|e| panic!("cannot read {}: {e}", dir.display()))
-        .filter_map(|entry| entry.ok().map(|e| e.path().join("avm_inputs.bin")))
-        .filter(|p| p.exists())
-        .collect();
-    inputs.sort();
-    inputs
-}
-
 /// Checks every input's instances, and returns how many protocol and other contracts they hold.
 fn check_all(inputs: &[PathBuf]) -> (usize, usize) {
     let (protocol, other) =
@@ -64,9 +57,9 @@ fn check_all(inputs: &[PathBuf]) -> (usize, usize) {
 
 #[test]
 fn the_fixtures_instances_derive_their_addresses() {
-    let mut inputs = epoch_fixture_inputs(&testdata_dir().join("epoch"));
+    let mut inputs = epoch_fixture_public_txs(&testdata_dir().join("epoch"));
     if let Some(dir) = std::env::var_os("AVM_SIM_EPOCH_FIXTURE") {
-        inputs.extend(epoch_fixture_inputs(&PathBuf::from(dir)));
+        inputs.extend(epoch_fixture_public_txs(&PathBuf::from(dir)));
     }
     // The fixtures' public transfers call no protocol contract; the corpus has some.
     assert!(check_all(&inputs).1 > 0);
@@ -84,7 +77,7 @@ fn the_corpus_instances_derive_their_addresses() {
 
 /// A contract instance of the committed fixture that is not a protocol contract.
 fn fixture_instance() -> (AztecAddress, ContractInstance) {
-    let path = epoch_fixture_inputs(&testdata_dir().join("epoch")).remove(0);
+    let path = public_tx_fixtures().remove(0);
     let hints = load_inputs(&path).hints;
     hints
         .contract_instances
@@ -132,4 +125,62 @@ fn an_incoming_viewing_key_off_the_curve_has_no_address() {
     let (_, mut instance) = fixture_instance();
     instance.public_keys.incoming_viewing_key.y += Fr::ONE;
     assert_eq!(compute_contract_address(&instance, &InPlace), None);
+}
+
+/// The corpus has contracts whose class was updated: their instances carry a current class id
+/// other than the original one, which the corpus test's simulations accept through the update
+/// check, with the updates' preimage the hints hold.
+#[test]
+fn the_corpus_has_updated_contracts() {
+    let Some(dir) = std::env::var_os(CORPUS_DIR_VAR) else {
+        eprintln!("{CORPUS_DIR_VAR} is not set: skipping the corpus update test");
+        return;
+    };
+    let mut updated = 0;
+    for path in corpus_inputs(&PathBuf::from(dir)) {
+        let hints = load_inputs(&path).hints;
+        for hint in &hints.contract_instances {
+            let leaf_slot = contract_update_hash_leaf_slot(&hint.address);
+            let stored = hints.get_leaf_preimage_hints_public_data_tree.iter().any(|h| {
+                h.leaf_preimage.leaf.slot == leaf_slot && !h.leaf_preimage.leaf.value.is_zero()
+            });
+            if stored
+                && hint.instance.current_contract_class_id
+                    != hint.instance.original_contract_class_id
+            {
+                updated += 1;
+            }
+        }
+    }
+    eprintln!("{updated} updated contract instances in the corpus");
+    assert!(updated > 0);
+}
+
+/// Simulates the fixture's first public transaction with each contract instance hint changed by
+/// `change`.
+fn simulate_with_changed_instances(
+    change: fn(&mut ContractInstance),
+) -> Result<avm_sim_core::types::TxSimulationResult, SimulationError> {
+    let mut inputs = load_inputs(&public_tx_fixtures().remove(0));
+    for hint in &mut inputs.hints.contract_instances {
+        change(&mut hint.instance);
+    }
+    let config =
+        SimulationConfig { prover_id: inputs.public_inputs.prover_id, ..Default::default() };
+    simulate_fast_with_hinted_dbs(&inputs.hints, &config)
+}
+
+#[test]
+fn a_call_to_an_instance_with_another_current_class_is_rejected() {
+    assert!(simulate_with_changed_instances(|_| {}).is_ok());
+    assert_eq!(
+        simulate_with_changed_instances(|i| i.current_contract_class_id += Fr::ONE).err(),
+        Some(SimulationError::InvalidContractInstance(
+            "the current class id is not the one the class updates give"
+        ))
+    );
+    assert_eq!(
+        simulate_with_changed_instances(|i| i.salt += Fr::ONE).err(),
+        Some(SimulationError::InvalidContractInstance("the instance does not derive its address"))
+    );
 }

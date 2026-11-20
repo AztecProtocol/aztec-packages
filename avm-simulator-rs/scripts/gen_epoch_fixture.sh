@@ -20,13 +20,15 @@
 #    gen_honk_vectors.sh proves the Chonk wrappers.
 # 3. Writes the fixture to <dir> (default testdata/epoch): fixture.json (from the test, with each
 #    transaction's directory), vks/{private,public} (the tx base VKs), and for each transaction
-#    txs/<n>/{proof,public_inputs} and, for a public one, avm_inputs.bin. manifest.tsv records each
+#    txs/<n>/{proof,public_inputs} and, for a public one, avm_inputs.bin with the C++ simulator's
+#    result next to it (gen_cpp_results.mjs). manifest.tsv records each
 #    tx base circuit's gate count, log_n, proving time and peak memory, the commit and the date.
 # 4. Makes each checkpoint's blob commitments and KZG proof (`avm-sim epoch blobs`), from the node's
 #    blob fields and the epoch program's challenges, into <dir>/blobs.json.
 #
 # Requires what gen_corpus.sh's end-to-end tests need (the labs TypeScript project built, anvil), bb
-# (barretenberg/cpp/build/bin/bb, or $BB) and nargo (noir/noir-repo/target/release/nargo, or $NARGO).
+# (barretenberg/cpp/build/bin/bb, or $BB), bb-avm-sim (see gen_cpp_results.mjs) and nargo
+# (noir/noir-repo/target/release/nargo, or $NARGO).
 # The test and bb run under systemd-run with at most 32 CPUs and 50 GB of memory.
 set -euo pipefail
 
@@ -170,6 +172,7 @@ for line in "${txs[@]}"; do
   fi
   if [ "$kind" = public ]; then
     cp "$raw/avm/avm-circuit-inputs-tx-$hash.bin" "$dir/avm_inputs.bin"
+    node "$here/scripts/gen_cpp_results.mjs" "$dir/avm_inputs.bin" > /dev/null
   fi
   n=$((n + 1))
 done

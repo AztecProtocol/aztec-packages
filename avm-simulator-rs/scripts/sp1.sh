@@ -211,9 +211,9 @@ function check {
   fi
 
   build
-  "$tool" execute --avm-inputs \
-    "$sp1_dir/../../barretenberg/cpp/src/barretenberg/vm2/testing/minimal_tx.testdata.bin" \
-    || failed=1
+  local public_tx
+  public_tx=$(ls "$sp1_dir"/../testdata/epoch/txs/*/avm_inputs.bin | sort -V | head -n 1)
+  "$tool" execute --avm-inputs "$public_tx" || failed=1
   return "$failed"
 }
 

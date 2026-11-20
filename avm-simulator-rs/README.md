@@ -85,7 +85,8 @@ AVM_SIM_CORPUS_DIR=$PWD/corpus cargo test --release -p avm-sim-tests -- --nocapt
 `gen_cpp_results.mjs` uses `@aztec-foundation/bb-avm-sim` (`barretenberg/ts/bb-avm-sim`) with the
 `bb-avm-sim` binary from `BB_AVM_SIM_PATH`, by default `barretenberg/cpp/build/bin/bb-avm-sim`.
 Regenerate the corpus when contracts, the transpiler or protocol constants change. Without
-`AVM_SIM_CORPUS_DIR`, the parity tests run on the committed `minimal_tx` fixture only.
+`AVM_SIM_CORPUS_DIR`, the parity tests run on the public transactions of the committed epoch
+fixture (`testdata/epoch`) only.
 
 ## 32-bit confirmation
 

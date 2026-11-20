@@ -9,13 +9,15 @@ use avm_sim_guest::{
     simulate_transaction_in_batch, summarize_batch, summarize_output,
 };
 use avm_sim_tests::{
-    CORPUS_DIR_VAR, check_guest_equivalence, corpus_inputs, load_inputs, minimal_tx_fixture,
+    CORPUS_DIR_VAR, check_guest_equivalence, corpus_inputs, load_inputs, public_tx_fixtures,
 };
 
 #[test]
 fn guest_matches_direct_simulation_on_the_fixture() {
-    if let Err(differences) = check_guest_equivalence(&minimal_tx_fixture()) {
-        panic!("{differences:#?}");
+    for tx in public_tx_fixtures() {
+        if let Err(differences) = check_guest_equivalence(&tx) {
+            panic!("{}: {differences:#?}", tx.display());
+        }
     }
 }
 
@@ -49,7 +51,7 @@ fn summary_alone(path: &PathBuf) -> [u8; avm_sim_guest::SUMMARY_BYTES] {
 
 #[test]
 fn a_batch_summarizes_as_its_first_transaction() {
-    let fixture = minimal_tx_fixture();
+    let fixture = public_tx_fixtures().remove(0);
     let copies = batch_words(&[fixture.clone(), fixture.clone(), fixture.clone()]);
     assert_eq!(summarize(&copies), Ok(summary_alone(&fixture)));
     assert_eq!(summarize(&[]), Err(GuestError::InvalidInput));

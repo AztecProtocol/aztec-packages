@@ -291,9 +291,9 @@ function check {
   fi
 
   build
-  "$tool" execute --elf "$elf" --work-dir "$work_dir" --avm-inputs \
-    "$root/../barretenberg/cpp/src/barretenberg/vm2/testing/minimal_tx.testdata.bin" \
-    || failed=1
+  local public_tx
+  public_tx=$(ls "$root"/testdata/epoch/txs/*/avm_inputs.bin | sort -V | head -n 1)
+  "$tool" execute --elf "$elf" --work-dir "$work_dir" --avm-inputs "$public_tx" || failed=1
   return "$failed"
 }
 

@@ -3,12 +3,13 @@
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
 
-use avm_sim_crypto::{Fr, FrKey};
+use avm_sim_crypto::advice::InPlace;
+use avm_sim_crypto::{Fr, FrKey, Point};
 
 use crate::constants::CONTRACT_INSTANCE_REGISTRY_CONTRACT_ADDRESS;
 use crate::db::{ContractDb, MerkleDb};
 use crate::errors::DbError;
-use crate::hashing::silo_nullifier;
+use crate::hashing::{compute_contract_address, silo_nullifier};
 use crate::types::{
     AztecAddress, ContractClass, ContractClassId, ContractDeploymentData, ContractInstance,
     MerkleTreeId, TreeSnapshots,
@@ -23,21 +24,25 @@ pub struct Contracts {
 }
 
 impl Contracts {
-    /// Deploys `bytecode` at `address` in a class of its own, and its deployment nullifier in
-    /// `trees`.
-    pub fn deploy(&mut self, trees: &mut Trees, address: AztecAddress, bytecode: Vec<u8>) {
+    /// Deploys `bytecode` in a class of its own, with its deployment nullifier in `trees`, and
+    /// returns the instance's address.
+    pub fn deploy(&mut self, trees: &mut Trees, bytecode: Vec<u8>) -> AztecAddress {
         let id = Fr::from_u64(0xc1a55 + self.classes.len() as u64);
-        let instance = ContractInstance {
+        let mut instance = ContractInstance {
+            salt: Fr::from_u64(self.instances.len() as u64),
             current_contract_class_id: id,
             original_contract_class_id: id,
             ..Default::default()
         };
+        instance.public_keys.incoming_viewing_key = Point::GENERATOR;
+        let address = compute_contract_address(&instance, &InPlace).unwrap_or_default();
         self.instances.insert(address.key(), instance);
         self.classes.insert(
             id.key(),
             ContractClass { id, packed_bytecode: bytecode, ..Default::default() },
         );
         trees.deploy(&address);
+        address
     }
 }
 
