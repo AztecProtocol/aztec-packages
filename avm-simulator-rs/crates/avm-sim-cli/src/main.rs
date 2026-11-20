@@ -451,6 +451,25 @@ fn epoch_run(args: &EpochRunArgs) -> Result<bool> {
     }
     let total: u64 = transition.permutations.iter().map(|p| p.total()).sum();
     println!("  total: {total}; nodes held: {}", transition.nodes);
+    for (kind, name) in [
+        (avm_sim_epoch::kernel::TxKind::Private, "private-only"),
+        (avm_sim_epoch::kernel::TxKind::Public, "public"),
+    ] {
+        let touches: Vec<u64> = input
+            .header
+            .txs()
+            .zip(&transition.tx_first_touch)
+            .filter(|((_, k), _)| *k == kind)
+            .map(|(_, p)| *p)
+            .collect();
+        if !touches.is_empty() {
+            println!(
+                "  first touch per {name} transaction: {:.0} on average ({:?})",
+                touches.iter().sum::<u64>() as f64 / touches.len() as f64,
+                touches
+            );
+        }
+    }
     println!(
         "  witness: {} words; items the public transactions' hints lacked: {}",
         input.witness.len(),

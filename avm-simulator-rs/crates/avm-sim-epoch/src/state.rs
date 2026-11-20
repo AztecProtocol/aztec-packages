@@ -80,6 +80,14 @@ pub struct Transition {
     pub permutations: [Permutations; 5],
     /// The nodes the trees and the archive hold at the end.
     pub nodes: usize,
+    /// The first-touch permutations of each transaction, its anchor check's included, in order.
+    /// Root computations are per block.
+    pub tx_first_touch: Vec<u64>,
+}
+
+fn first_touch(trees: &WorldTrees, archive: &PartialTree<Fr>) -> u64 {
+    trees.permutations().iter().map(|p| p.first_touch).sum::<u64>()
+        + archive.permutations().first_touch
 }
 
 /// Runs the transition of `header`'s blocks, whose transactions are `txs`.
@@ -122,6 +130,7 @@ pub fn run<E: Env>(
         for _ in &block.txs {
             let (index, tx) =
                 txs.next().ok_or(EpochError::Input("fewer transactions than blocks hold"))?;
+            let before = first_touch(&trees, &archive);
             let anchor = u64::from(tx.kernel.anchor_block_number()?);
             if anchor >= archive.next_index()
                 || archive.read(anchor, &mut env.witness())? != tx.kernel.anchor_block_header_hash()
@@ -138,6 +147,7 @@ pub fn run<E: Env>(
             };
             fees += fee;
             mana += u64::from(l2_gas);
+            transition.tx_first_touch.push(first_touch(&trees, &archive) - before);
         }
 
         let header = BlockHeader {
