@@ -64,9 +64,6 @@ pub struct ChonkArgs {
     /// `scripts/gen_chonk_vectors.sh` writes them), verified as one batch.
     #[arg(long = "chonk", num_args = 1.., required = true)]
     dirs: Vec<PathBuf>,
-    /// Verify the proofs this many times over in one run.
-    #[arg(long = "repeat", default_value_t = 1, value_parser = clap::value_parser!(u64).range(1..))]
-    times: u64,
 }
 
 #[derive(Args)]
@@ -75,17 +72,14 @@ pub struct HonkArgs {
     /// (as `scripts/gen_honk_vectors.sh` writes them), verified as one batch.
     #[arg(long = "honk", num_args = 1.., required = true)]
     dirs: Vec<PathBuf>,
-    /// Verify the proofs this many times over in one run.
-    #[arg(long = "repeat", default_value_t = 1, value_parser = clap::value_parser!(u64).range(1..))]
-    times: u64,
 }
 
 pub fn execute_chonk(args: &ChonkArgs) -> Result<bool> {
-    execute(Verifier::Chonk, &args.dirs, args.times)
+    execute(Verifier::Chonk, &args.dirs)
 }
 
 pub fn execute_honk(args: &HonkArgs) -> Result<bool> {
-    execute(Verifier::Honk, &args.dirs, args.times)
+    execute(Verifier::Honk, &args.dirs)
 }
 
 #[derive(Args)]
@@ -141,19 +135,17 @@ pub fn execute_epoch(args: &EpochArgs) -> Result<bool> {
     Ok(matched)
 }
 
-/// Executes the verifier's program on the batch of `dirs` (`times` times over) in SP1's executor
-/// and compares its public values with the native digest. A batch the native verifier rejects must
-/// make the program fail; that is the expected outcome then.
-fn execute(verifier: Verifier, dirs: &[PathBuf], times: u64) -> Result<bool> {
+/// Executes the verifier's program on the batch of `dirs` in SP1's executor and compares its public
+/// values with the native digest. A batch the native verifier rejects must make the program fail;
+/// that is the expected outcome then.
+fn execute(verifier: Verifier, dirs: &[PathBuf]) -> Result<bool> {
     let mut proofs = Vec::new();
-    for _ in 0..times {
-        for dir in dirs {
-            let read = |name: &&str| {
-                let path = dir.join(name);
-                std::fs::read(&path).with_context(|| format!("cannot read {}", path.display()))
-            };
-            proofs.push(verifier.files().iter().map(read).collect::<Result<Vec<_>>>()?);
-        }
+    for dir in dirs {
+        let read = |name: &&str| {
+            let path = dir.join(name);
+            std::fs::read(&path).with_context(|| format!("cannot read {}", path.display()))
+        };
+        proofs.push(verifier.files().iter().map(read).collect::<Result<Vec<_>>>()?);
     }
     let given: Vec<String> = dirs.iter().map(|d| d.display().to_string()).collect();
     println!("input: {} ({} proofs)", given.join(" "), proofs.len());

@@ -108,17 +108,14 @@ ZisK gives the guest 512 MB of memory.
 scripts/zisk.sh execute --avm-inputs ../barretenberg/cpp/src/barretenberg/vm2/testing/minimal_tx.testdata.bin
 scripts/zisk.sh corpus corpus -o zisk.csv
 scripts/zisk.sh prove --avm-inputs corpus/avm_msm_scalar_modulus.002.bin --cpus 32 --max-memory-gb 50
-scripts/zisk.sh prove --avm-inputs corpus/avm_check_circuit_token.003.bin --repeat 72 --cpu-quota 32
 scripts/zisk.sh prove --avm-inputs corpus --cpu-quota 32
-scripts/zisk.sh profile --no-dma --avm-inputs corpus/avm_check_circuit_token.003.bin --repeat 72
+scripts/zisk.sh profile --no-dma --avm-inputs corpus/avm_check_circuit_token.003.bin
 ```
 
 `execute` and `prove` take several `--avm-inputs`, and a directory stands for its inputs, as
 `corpus` finds them: the guest simulates all their transactions in one run, in order, as one batch
 such as a checkpoint, and the steps and costs are those of the whole batch. Its public outputs are
-the summary of the first transaction. `--repeat n` makes the batch n copies of the given
-transactions: with one input, a stand-in for a checkpoint of n transactions like it, which share its
-bytecodes as different transactions of the same contracts would.
+the summary of the first transaction.
 
 `execute` and `corpus` run the guest in ZisK's emulator twice: once with its statistics (`-X`),
 for the step count, the precompile calls and ZisK's cost estimate, and once without, for the time.
@@ -175,8 +172,8 @@ seven of them main segments, and proves in 546 s, 8.5 s per transaction, with th
 memory. Times vary with the host's load: the same 32 segments once took 640 s. Before the
 transactions shared bytecodes, the corpus was 134 M steps in 40 segments and proved in 571 s.
 
-72 copies of `avm_check_circuit_token.003` (`--repeat 72`; a `transfer_in_public` of 0.63 M steps
-alone) are 22.5 M steps, 0.31 M per transaction: the batch retrieves, hashes and decodes the Token
+72 copies of `avm_check_circuit_token.003` (the same input given 72 times; a `transfer_in_public`
+of 0.63 M steps alone) are 22.5 M steps, 0.31 M per transaction: the batch retrieves, hashes and decodes the Token
 bytecode (15 KB) once, and only the first transaction builds its public inputs. Before both, they
 were 45.5 M steps in 21 segments, three of them main segments, and proved in 286 s, 4.0 s per
 transaction; hashing the bytecode with SHA-256 took about 5 k steps and 236 precompile calls per

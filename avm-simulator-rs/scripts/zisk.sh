@@ -3,31 +3,29 @@
 #
 #   zisk.sh build [--bump] [--no-dma] [--thin-lto]
 #   zisk.sh check
-#   zisk.sh execute (--avm-inputs <file|dir>... | --guest-input <file>) [--repeat <n>] [--bump]
-#                   [--no-dma]
+#   zisk.sh execute (--avm-inputs <file|dir>... | --guest-input <file>) [--bump] [--no-dma]
 #   zisk.sh corpus <dir> [-o results.csv] [--bump] [--no-dma]
-#   zisk.sh prove (--avm-inputs <file|dir>... | --guest-input <file>) [--repeat <n>] [--aggregate]
-#                 [--bump] [--no-dma] [--minimal-memory] [--max-witness-stored <bytes>]
+#   zisk.sh prove (--avm-inputs <file|dir>... | --guest-input <file>) [--aggregate] [--bump]
+#                 [--no-dma] [--minimal-memory] [--max-witness-stored <bytes>]
 #                 [--number-threads-witness <n>] [-v...]
 #                 [--cpus 32|64 | --cpu-list <list> | --cpu-quota <n>] [--max-memory-gb <n>]
-#   zisk.sh profile (--avm-inputs <file|dir>... | --guest-input <file>) [--repeat <n>] [--bump]
-#                   [--no-dma] [--top <n>]
-#   zisk.sh build|execute|prove|profile --program chonk ... --chonk <dir>... [--repeat <n>]
-#   zisk.sh build|execute|prove|profile --program honk ... --honk <dir>... [--repeat <n>]
+#   zisk.sh profile (--avm-inputs <file|dir>... | --guest-input <file>) [--bump] [--no-dma]
+#                   [--top <n>]
+#   zisk.sh build|execute|prove|profile --program chonk ... --chonk <dir>...
+#   zisk.sh build|execute|prove|profile --program honk ... --honk <dir>...
 #   zisk.sh build|execute|prove|profile --program epoch ... --epoch <dir>
 #
 # Every command takes the CPU options, which apply to builds too, and --thin-lto.
 #
 # --program chonk builds and runs the Chonk verifier's program (zisk/program/src/bin/chonk.rs)
 # instead of the AVM simulator's, on the Chonk proofs of --chonk: directories with a `proof` and a
-# `vk`, as gen_chonk_vectors.sh writes them, verified as one batch (--repeat n times over). The
-# program commits a digest of the proofs' results, which execute and prove compare with a native
-# run. --program honk does the same with the Keccak UltraHonk verifier's program (honk.rs) on the
-# rollup proofs of --honk: directories with a `proof`, `public_inputs` and `vk`, as
-# gen_honk_vectors.sh writes them. --program epoch runs the epoch program (epoch.rs) on the fixture
-# directory of --epoch, as gen_epoch_fixture.sh writes it, and compares the digest of its output
-# with a native run's. Each program builds alone
-# (`cargo-zisk build --bin`).
+# `vk`, as gen_chonk_vectors.sh writes them, verified as one batch. The program commits a digest of
+# the proofs' results, which execute and prove compare with a native run. --program honk does the
+# same with the Keccak UltraHonk verifier's program (honk.rs) on the rollup proofs of --honk:
+# directories with a `proof`, `public_inputs` and `vk`, as gen_honk_vectors.sh writes them.
+# --program epoch runs the epoch program (epoch.rs) on the fixture directory of --epoch, as
+# gen_epoch_fixture.sh writes it, and compares the digest of its output with a native run's. Each
+# program builds alone (`cargo-zisk build --bin`).
 #
 # The guest (zisk/program) builds with ZisK's toolchain through `cargo-zisk build`; the host tool
 # (zisk/script, crate avm-sim-zisk) is a member of the main workspace and drives ZisK's
@@ -39,8 +37,7 @@
 # memory copies, fills and comparisons as ordinary instructions, as in SP1, instead of ZisK's DMA
 # precompiles, each kind of which adds fixed-size segments to every proof. Several --avm-inputs, or
 # a directory of them, make one batch: the guest simulates their transactions in order, sharing the
-# bytecodes they retrieve, and commits the summary of the first. --repeat n makes the batch n copies
-# of them.
+# bytecodes they retrieve, and commits the summary of the first.
 #
 # --thin-lto builds the guest with thin link-time optimization and 16 codegen units per crate
 # (cargo's lto = "thin" and codegen-units = 16, instead of the program's "fat" and 1), to an ELF of

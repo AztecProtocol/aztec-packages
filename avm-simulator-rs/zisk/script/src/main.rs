@@ -68,7 +68,7 @@ struct InputArgs {
     #[arg(long = "honk", num_args = 1..)]
     honk: Vec<PathBuf>,
     /// For the epoch program: an epoch fixture directory, as `scripts/gen_epoch_fixture.sh`
-    /// writes it; with `--repeat`, its checkpoints that many times over.
+    /// writes it.
     #[arg(long = "epoch")]
     epoch: Option<PathBuf>,
 }
@@ -84,21 +84,11 @@ struct GuestArgs {
 }
 
 #[derive(Args)]
-struct RepeatArgs {
-    /// Simulate the inputs' transactions this many times over in one run of the guest, as a batch
-    /// of as many copies of them would: the copies share the bytecodes of the batch.
-    #[arg(long = "repeat", default_value_t = 1, value_parser = clap::value_parser!(u64).range(1..))]
-    times: u64,
-}
-
-#[derive(Args)]
 struct ExecuteArgs {
     #[command(flatten)]
     input: InputArgs,
     #[command(flatten)]
     guest: GuestArgs,
-    #[command(flatten)]
-    repeat: RepeatArgs,
 }
 
 #[derive(Args)]
@@ -118,8 +108,6 @@ struct ProveArgs {
     input: InputArgs,
     #[command(flatten)]
     guest: GuestArgs,
-    #[command(flatten)]
-    repeat: RepeatArgs,
     /// Aggregate the proofs of the execution's segments into one final proof
     /// (`cargo-zisk prove`), as SP1's compressed mode does. By default each segment is proven and
     /// verified on its own (`cargo-zisk-dev prove --no-aggregation`), as in SP1's core mode.
@@ -146,8 +134,6 @@ struct ProfileArgs {
     input: InputArgs,
     #[command(flatten)]
     guest: GuestArgs,
-    #[command(flatten)]
-    repeat: RepeatArgs,
     /// LLVM's symbolizer, which maps each executed address to its function, line and inlined calls.
     #[arg(long, default_value = "llvm-symbolizer")]
     symbolizer: PathBuf,
@@ -176,16 +162,10 @@ fn load_avm_inputs(path: &Path) -> Result<GuestInput<'static>> {
         .map_err(|e| anyhow!("cannot build the guest input of {}: {e:?}", path.display()))
 }
 
-/// The guest inputs of the arguments' transactions, `times` times over, in order, made for one
-/// batch, and a name for them.
-fn load_batch(args: &InputArgs, times: u64) -> Result<(String, Vec<GuestInput<'static>>)> {
+/// The guest inputs of the arguments' transactions, in order, made for one batch, and a name for
+/// them.
+fn load_batch(args: &InputArgs) -> Result<(String, Vec<GuestInput<'static>>)> {
     if let Some(path) = &args.guest_input {
-        if times > 1 {
-            bail!(
-                "--repeat needs --avm-inputs: the copies of an encoded input would ask for the \
-                 classes that the first one retrieved for the batch"
-            );
-        }
         let words = avm_sim_guest::codec::from_bytes(&read(path)?)
             .map_err(|e| anyhow!("cannot decode {}: {e:?}", path.display()))?;
         let input = avm_sim_guest::decode_input(&words)
@@ -208,19 +188,14 @@ fn load_batch(args: &InputArgs, times: u64) -> Result<(String, Vec<GuestInput<'s
     };
     let decoded = paths.iter().map(|path| decode_avm_inputs(path)).collect::<Result<Vec<_>>>()?;
     let mut batch = BatchCache::default();
-    let mut inputs = Vec::new();
-    for _ in 0..times {
-        for (path, avm_inputs) in paths.iter().zip(&decoded) {
-            let input = GuestInput::from_proving_inputs_in_batch(
-                avm_inputs.clone(),
-                None,
-                false,
-                &mut batch,
-            )
-            .map_err(|e| anyhow!("cannot build the guest input of {}: {e:?}", path.display()))?;
-            inputs.push(input);
-        }
-    }
+    let inputs = paths
+        .iter()
+        .zip(decoded)
+        .map(|(path, avm_inputs)| {
+            GuestInput::from_proving_inputs_in_batch(avm_inputs, None, false, &mut batch)
+                .map_err(|e| anyhow!("cannot build the guest input of {}: {e:?}", path.display()))
+        })
+        .collect::<Result<Vec<_>>>()?;
     Ok((name, inputs))
 }
 
@@ -333,8 +308,6 @@ fn run(command: &mut Command) -> Result<String> {
 struct Execution {
     /// The bytes of all the encoded guest inputs.
     guest_input_bytes: usize,
-    /// How many copies of the given transactions the batch holds.
-    repetitions: u64,
     public_values_bytes: usize,
     /// The simulation results of a native run of the batch, one per transaction, for the
     /// instruction counts and the gas used.
@@ -373,11 +346,7 @@ fn prepare_input(inputs: &[GuestInput<'_>], work_dir: &Path) -> Result<(PathBuf,
     Ok((path, encoded))
 }
 
-fn execute_input(
-    inputs: &[GuestInput<'_>],
-    repetitions: u64,
-    guest: &GuestArgs,
-) -> Result<Execution> {
+fn execute_input(inputs: &[GuestInput<'_>], guest: &GuestArgs) -> Result<Execution> {
     let (input_file, encoded) = prepare_input(inputs, &guest.work_dir)?;
 
     let start = Instant::now();
@@ -422,7 +391,6 @@ fn execute_input(
 
     Ok(Execution {
         guest_input_bytes: encoded.iter().map(Vec::len).sum(),
-        repetitions,
         public_values_bytes: summary.len(),
         native,
         native_ms,
@@ -478,11 +446,9 @@ fn print_execution(name: &str, e: &Execution) {
     );
     if e.simulations() > 1 {
         println!(
-            "the guest simulated a batch of {} transactions ({} times each of {}): the counts and \
-             times above and below are for all of them",
-            e.simulations(),
-            e.repetitions,
-            e.simulations() / e.repetitions
+            "the guest simulated a batch of {} transactions: the counts and times above and below \
+             are for all of them",
+            e.simulations()
         );
     }
     println!("steps: {steps} ({:.0} per transaction)", ratio(steps, e.simulations()));
@@ -548,7 +514,7 @@ fn corpus(args: &CorpusArgs) -> Result<bool> {
     for (i, path) in inputs.iter().enumerate() {
         let name = path.file_stem().and_then(|n| n.to_str()).unwrap_or("").to_string();
         let outcome = load_avm_inputs(path)
-            .and_then(|input| execute_input(std::slice::from_ref(&input), 1, &args.guest));
+            .and_then(|input| execute_input(std::slice::from_ref(&input), &args.guest));
         match outcome {
             Ok(e) => {
                 eprintln!(
@@ -602,11 +568,11 @@ fn corpus(args: &CorpusArgs) -> Result<bool> {
 }
 
 fn execute(args: &ExecuteArgs) -> Result<bool> {
-    if let Some(batch) = proofs::from_args(&args.input, args.repeat.times)? {
+    if let Some(batch) = proofs::from_args(&args.input)? {
         return Ok(proofs::execute(&batch, &args.guest)?.1);
     }
-    let (name, inputs) = load_batch(&args.input, args.repeat.times)?;
-    let execution = execute_input(&inputs, args.repeat.times, &args.guest)?;
+    let (name, inputs) = load_batch(&args.input)?;
+    let execution = execute_input(&inputs, &args.guest)?;
     print_execution(&name, &execution);
     Ok(execution.public_values_match)
 }
@@ -648,20 +614,15 @@ fn proving_seconds(lines: &[String]) -> Option<f64> {
 }
 
 fn prove(args: &ProveArgs) -> Result<bool> {
-    let public_values_match = if let Some(batch) =
-        proofs::from_args(&args.input, args.repeat.times)?
-    {
+    let public_values_match = if let Some(batch) = proofs::from_args(&args.input)? {
         proofs::execute(&batch, &args.guest)?.1
     } else {
-        let (name, inputs) = load_batch(&args.input, args.repeat.times)?;
-        let execution = execute_input(&inputs, args.repeat.times, &args.guest)?;
+        let (name, inputs) = load_batch(&args.input)?;
+        let execution = execute_input(&inputs, &args.guest)?;
         println!(
-            "input: {name} ({} bytes as guest inputs), a batch of {} transactions ({} times each \
-             of {}), {} steps",
+            "input: {name} ({} bytes as guest inputs), a batch of {} transactions, {} steps",
             execution.guest_input_bytes,
             execution.simulations(),
-            execution.repetitions,
-            execution.simulations() / execution.repetitions,
             execution.report.steps
         );
         execution.public_values_match
@@ -713,12 +674,11 @@ fn prove(args: &ProveArgs) -> Result<bool> {
 }
 
 fn profile(args: &ProfileArgs) -> Result<bool> {
-    let (name, input_file) = if let Some(batch) = proofs::from_args(&args.input, args.repeat.times)?
-    {
+    let (name, input_file) = if let Some(batch) = proofs::from_args(&args.input)? {
         let input_file = proofs::write_input(&batch, &args.guest.work_dir)?;
         (batch.name, input_file)
     } else {
-        let (name, inputs) = load_batch(&args.input, args.repeat.times)?;
+        let (name, inputs) = load_batch(&args.input)?;
         let (input_file, _) = prepare_input(&inputs, &args.guest.work_dir)?;
         (format!("{name}, a batch of {} transactions", inputs.len()), input_file)
     };
