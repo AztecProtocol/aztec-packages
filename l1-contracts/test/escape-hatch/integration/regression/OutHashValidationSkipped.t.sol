@@ -79,7 +79,7 @@ contract OutHashValidationSkippedTest is EscapeHatchIntegrationBase {
         provenCheckpointFees: new ProvenCheckpointFees[](0),
         headers: headers,
         attestations: CommitteeAttestations({signatureIndices: "", signaturesOrAddresses: ""}),
-        blobInputs: full.checkpoint.batchedBlobInputs,
+        blobInputs: full.checkpoint.blobInputs,
         proof: ""
       })
     );

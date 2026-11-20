@@ -23,8 +23,8 @@ abstract contract InboxCallbackScenarioBase is PartialEpochProofGasReportBase {
   }
 
   function _bindPublicInputs(SubmitEpochRootProofArgs memory _args) internal {
-    bytes32[] memory inputs =
-      rollup.getEpochProofPublicInputs(_args.start, _args.end, _args.args, _args.headers, _args.blobInputs);
+    bytes32[] memory inputs = new bytes32[](1);
+    inputs[0] = rollup.getEpochOutputDigest(_args.start, _args.end, _args.args, _args.headers, _args.blobInputs);
     ExpectedEpochPublicInputsVerifier verifier = new ExpectedEpochPublicInputsVerifier(inputs);
     vm.etch(address(rollup.getEpochProofVerifier()), address(verifier).code);
   }

@@ -812,7 +812,7 @@ contract ValidatorSelectionTest is ValidatorSelectionTestBase {
         provenCheckpointFees: new ProvenCheckpointFees[](0),
         headers: headers,
         attestations: _attestations,
-        blobInputs: endFull.checkpoint.batchedBlobInputs,
+        blobInputs: endFull.checkpoint.blobInputs,
         proof: ""
       })
     );

@@ -66,9 +66,9 @@ struct EpochOutput {
  * @dev This library implements epoch proof verification, which advances the proven chain tip.
  *      - Epoch boundary validation and proof deadline enforcement
  *      - Attestation verification for the last checkpoint in the proven range (which may be a partial epoch)
+ *      - The epoch program's output, rebuilt and hashed into the digest the proof is verified against
+ *      - The blobs' opening, checked with the point evaluation precompile
  *      - Validity proof verification using the configured verifier
- *      - Blob commitment validation and batched blob proof verification
- *      - Public input assembly and validation for the root rollup circuit
  *      - Proven chain tip advancement and reward distribution
  *
  *      Integration with RollupCore:
@@ -91,10 +91,20 @@ struct EpochOutput {
  *      This prevents indefinite delays in proof submission while allowing reasonable time for proof generation.
  *      If no proof is submitted within the deadline, checkpoints are pruned to maintain chain liveness.
  *
+ *      Epoch Program Output:
+ *      An epoch proof is a proof of the epoch program, which commits one value: the Keccak-256 of its output's
+ *      encoding (encodeEpochOutput). The library rebuilds that output and gives its digest to the verifier as the
+ *      only public input. It takes the chain id from the block; the version, vkTreeRoot and protocolContractsHash
+ *      from the configuration; the checkpoint header hashes from storage; each checkpoint's coinbase and fees from
+ *      headers that hash to them, or from compact fee data for a prefix already proven and accounted for; the
+ *      archives, the previous inbox rolling hash and the out hash from the submission, each compared with storage;
+ *      and the prover id, the end inbox rolling hash and the blobs' opening from the submission.
+ *
  *      Blob Integration:
- *      The library validates batched blob proofs using EIP-4844's point evaluation precompile and ensures
- *      blob commitments match the claimed rollup data. This provides data availability guarantees while
- *      leveraging Ethereum's native blob storage for cost efficiency.
+ *      The epoch program folds the openings of every checkpoint's blobs into two points, D and E, which the library
+ *      checks with EIP-4844's point evaluation precompile (BlobLib.validateBlobOpening) and includes in the digest.
+ *      Each checkpoint's blob commitments reach the program through its header hash, whose blobsHash the propose
+ *      path checks against the blobs of the propose transaction.
  */
 library EpochProofLib {
   using TimeLib for Slot;
@@ -123,6 +133,7 @@ library EpochProofLib {
    *      - Rollup__InvalidProof: validity proof verification failed
    *      - Rollup__InvalidPreviousArchive: Previous archive root mismatch
    *      - Rollup__InvalidArchive: End archive root mismatch
+   *      - Rollup__InvalidPreviousInboxRollingHash: Previous inbox rolling hash mismatch
    *      - Rollup__InvalidAttestations: Attestation verification failed for last checkpoint
    *      - Rollup__StartAndEndNotSameEpoch: Proof spans multiple epochs
    *      - Rollup__PastDeadline: Proof submitted after deadline
@@ -130,17 +141,19 @@ library EpochProofLib {
    *      - Rollup__StartIsNotFirstCheckpointOfEpoch: Start checkpoint is not epoch boundary
    *      - Rollup__StartIsNotBuildingOnProven: Start checkpoint doesn't build on proven chain
    *      - Rollup__TooManyCheckpointsInEpoch: Epoch exceeds maximum checkpoint count
-   *      - Rollup__InvalidBlobProof: Batched blob proof verification failed
+   *      - Rollup__InvalidBlobInputsLength: The blobs' opening is not 96 bytes
+   *      - Rollup__InvalidBlobProof: The point evaluation precompile rejects the blobs' opening
    *
    * @param _args The epoch proof submission arguments containing:
    *              - start: First checkpoint number in the epoch (inclusive)
    *              - end: Last checkpoint number in the epoch (inclusive)
-   *              - args: Public inputs (previousArchive, endArchive, endTimestamp, proverId)
+   *              - args: Values of the epoch program's output (previousArchive, endArchive, outHash,
+   *                previousInboxRollingHash, endInboxRollingHash, proverId)
    *              - provenCheckpointFees: Fee recipient and value for an already proven and accounted prefix
    *              - headers: Proposed headers for the remaining checkpoints
    *              - attestations: Committee attestations for the last checkpoint in the epoch
-   *              - blobInputs: Batched blob data for EIP-4844 point evaluation precompile
-   *              - proof: The validity proof bytes for the root rollup circuit
+   *              - blobInputs: The opening of the range's blobs, `D || E`, two compressed BLS12-381 G1 points
+   *              - proof: The proof of the epoch program, passed to the verifier as it is
    * @param _config The rollup's deployment-time configuration
    */
   function submitEpochRootProof(SubmitEpochRootProofArgs calldata _args, RollupConfig memory _config) internal {
@@ -219,34 +232,39 @@ library EpochProofLib {
   }
 
   /**
-   * @notice Returns the computed public inputs for the given epoch proof.
+   * @notice Returns the digest of the epoch program's output for the given range, the epoch proof's only public input
    *
-   * @dev Useful for debugging and testing. Allows submitter to compare their
-   * own public inputs used for generating the proof vs the ones assembled
-   * by this contract when verifying it.
+   * @dev Useful for debugging and testing: a submitter can compare the digest its proof commits with the one this
+   *      contract rebuilds.
    *
-   * @dev The fee recipient/value public inputs are sourced from the supplied headers, so this entry point rehashes
-   * them against storage before assembling: an off-chain caller must not walk away with public inputs built from
-   * unverified fee fields and only discover the mismatch when the on-chain proof reverts. The submit path separately
-   * validates headers that have not already been proven and accounted for.
+   * @dev Runs the checks of proof submission that do not involve the proof, the attestations or the out hash: the
+   *      headers hash to the stored header hashes, the archives and the previous inbox rolling hash match storage, and
+   *      the point evaluation precompile accepts the blobs' opening. Each checkpoint's coinbase and fees come from
+   *      `_headers`, so the headers are rehashed here: a caller must not get a digest built from unverified fee
+   *      fields.
    *
-   * @param  _start - The start of the epoch (inclusive)
-   * @param  _end - The end of the epoch (inclusive)
-   * @param  _args - Array of public inputs to the proof (previousArchive, endArchive, endTimestamp, outHash, proverId)
-   * @param  _headers - The proposed checkpoint headers supplying the fee recipient and value for each checkpoint
-   * @param _blobPublicInputs- The blob public inputs for the proof
-   * @param _config - The rollup's deployment-time configuration
+   * @param  _start - The first checkpoint of the range (inclusive)
+   * @param  _end - The last checkpoint of the range (inclusive)
+   * @param  _args - The values the submission supplies (previousArchive, endArchive, outHash, previousInboxRollingHash,
+   *                 endInboxRollingHash, proverId)
+   * @param  _headers - The proposed headers of every checkpoint of the range
+   * @param  _blobInputs - The opening of the range's blobs, `D || E`
+   * @param  _config - The rollup's deployment-time configuration
+   * @return The digest
    */
-  function getEpochProofPublicInputs(
+  function getEpochOutputDigest(
     uint256 _start,
     uint256 _end,
     PublicInputArgs calldata _args,
     ProposedHeader[] calldata _headers,
-    bytes calldata _blobPublicInputs,
+    bytes calldata _blobInputs,
     RollupConfig memory _config
-  ) internal view returns (bytes32[] memory) {
+  ) internal view returns (bytes32) {
     bytes32[] memory headerHashes = verifyHeaders(_start, _end, _headers, 0, 0);
-    return computeEpochProofPublicInputs(_start, _end, _args, _headers, _blobPublicInputs, _config, headerHashes);
+    return
+      epochOutputDigest(
+        _start, _end, _args, new ProvenCheckpointFees[](0), _headers, _blobInputs, _config, headerHashes
+      );
   }
 
   /**
@@ -356,164 +374,121 @@ library EpochProofLib {
   }
 
   /**
-   * @notice Assembles the root rollup public inputs from supplied headers and canonical stored header hashes
+   * @notice Checks the submission's values against storage and the blobs' opening, then rebuilds the epoch program's
+   *         output and returns its digest
    *
    * @dev Callers must ensure the supplied fee fields are either rehashed against `_headerHashes` or bound to those
-   * canonical hashes by proof verification.
+   *      canonical hashes by proof verification.
    *
-   * @param  _start - The start of the epoch (inclusive)
-   * @param  _end - The end of the epoch (inclusive)
-   * @param  _args - Array of public inputs to the proof (previousArchive, endArchive, endTimestamp, outHash, proverId)
-   * @param  _headers - The proposed checkpoint headers supplying fee data for the remaining suffix
-   * @param  _blobPublicInputs - The blob public inputs for the proof
+   * @dev Errors Thrown:
+   *      - Rollup__InvalidPreviousArchive: Previous archive root mismatch
+   *      - Rollup__InvalidArchive: End archive root mismatch
+   *      - Rollup__InvalidPreviousInboxRollingHash: Previous inbox rolling hash mismatch
+   *      - Rollup__InvalidBlobInputsLength: The blobs' opening is not 96 bytes
+   *      - Rollup__InvalidBlobProof: The point evaluation precompile rejects the blobs' opening
+   *
+   * @param  _start - The first checkpoint of the range (inclusive)
+   * @param  _end - The last checkpoint of the range (inclusive)
+   * @param  _args - The values the submission supplies
+   * @param  _provenCheckpointFees - Coinbase and fees of the compact prefix
+   * @param  _headers - The proposed headers of the checkpoints after the prefix
+   * @param  _blobInputs - The opening of the range's blobs, `D || E`
    * @param  _config - The rollup's deployment-time configuration
    * @param  _headerHashes - The canonical stored header hashes returned by verifyHeaders
+   * @return The digest
    */
-  function computeEpochProofPublicInputs(
+  function epochOutputDigest(
     uint256 _start,
     uint256 _end,
     PublicInputArgs calldata _args,
+    ProvenCheckpointFees[] memory _provenCheckpointFees,
     ProposedHeader[] calldata _headers,
-    bytes calldata _blobPublicInputs,
+    bytes calldata _blobInputs,
     RollupConfig memory _config,
     bytes32[] memory _headerHashes
-  ) private view returns (bytes32[] memory) {
+  ) private view returns (bytes32) {
+    verifyArchivesAndPreviousInboxRollingHash(_start, _end, _args);
+    BlobLib.validateBlobOpening(_blobInputs);
+    return computeEpochOutputDigest(
+      assembleEpochOutput(_args, checkpointFees(_provenCheckpointFees, _headers), _blobInputs, _config, _headerHashes)
+    );
+  }
+
+  /**
+   * @notice Compares the range's previous archive, end archive and previous inbox rolling hash with storage
+   *
+   * @param  _start - The first checkpoint of the range (inclusive)
+   * @param  _end - The last checkpoint of the range (inclusive)
+   * @param  _args - The values the submission supplies
+   */
+  function verifyArchivesAndPreviousInboxRollingHash(uint256 _start, uint256 _end, PublicInputArgs calldata _args)
+    private
+    view
+  {
     RollupStore storage rollupStore = STFLib.getStorage();
 
+    // We do it this way to provide better error messages than passing along the storage values
     {
-      // We do it this way to provide better error messages than passing along the storage values
-      {
-        bytes32 expectedPreviousArchive = rollupStore.archives[_start - 1];
-        require(
-          expectedPreviousArchive == _args.previousArchive,
-          Errors.Rollup__InvalidPreviousArchive(expectedPreviousArchive, _args.previousArchive)
-        );
-      }
-
-      {
-        bytes32 expectedEndArchive = rollupStore.archives[_end];
-        require(
-          expectedEndArchive == _args.endArchive, Errors.Rollup__InvalidArchive(expectedEndArchive, _args.endArchive)
-        );
-      }
-
-      // Start anchoring for the Inbox rolling-hash chain, mirroring previousArchive: the start of the claimed
-      // chain segment must match the rolling hash recorded at propose for checkpoint _start - 1. This check is
-      // required for soundness - the previous checkpoint's header is not among this proof's public inputs, so
-      // nothing else pins where the segment begins. The end boundary needs no storage check: the checkpoint root
-      // binds end_inbox_rolling_hash to the last checkpoint header, whose hash verifyHeaders ties to storage, so a
-      // wrong end value simply fails proof verification (a storage comparison here would only buy a nicer error at
-      // the cost of one cold SLOAD per submission).
-      {
-        bytes32 expectedPreviousInboxRollingHash = STFLib.getInboxRollingHash(_start - 1);
-        require(
-          expectedPreviousInboxRollingHash == _args.previousInboxRollingHash,
-          Errors.Rollup__InvalidPreviousInboxRollingHash(
-            expectedPreviousInboxRollingHash, _args.previousInboxRollingHash
-          )
-        );
-      }
+      bytes32 expectedPreviousArchive = rollupStore.archives[_start - 1];
+      require(
+        expectedPreviousArchive == _args.previousArchive,
+        Errors.Rollup__InvalidPreviousArchive(expectedPreviousArchive, _args.previousArchive)
+      );
     }
 
-    bytes32[] memory publicInputs = new bytes32[](Constants.ROOT_ROLLUP_PUBLIC_INPUTS_LENGTH);
-
-    // Structure of the root rollup public inputs we need to reassemble:
-    //
-    // struct RootRollupPublicInputs {
-    //   previous_archive_root: Field,
-    //   end_archive_root: Field,
-    //   out_hash: Field,
-    //   previous_inbox_rolling_hash: Field,
-    //   end_inbox_rolling_hash: Field,
-    //   checkpointHeaderHashes: [Field; Constants.MAX_CHECKPOINTS_PER_EPOCH],
-    //   fees: [FeeRecipient; Constants.MAX_CHECKPOINTS_PER_EPOCH],
-    //   chain_id: Field,
-    //   version: Field,
-    //   vk_tree_root: Field,
-    //   protocol_contracts_hash: Field,
-    //   prover_id: Field,
-    //   blob_public_inputs: FinalBlobAccumulator,
-    // }
     {
-      // previous_archive.root: the previous archive tree root
-      publicInputs[0] = _args.previousArchive;
-
-      // end_archive.root: the new archive tree root
-      publicInputs[1] = _args.endArchive;
-
-      publicInputs[2] = _args.outHash;
-
-      // Inbox rolling-hash chain segment consumed across the epoch. The start is validated above
-      // against the record written at propose for checkpoint _start - 1; the end is pinned transitively through the
-      // stored checkpoint header hashes (see the anchoring block in assertAcceptable).
-      publicInputs[3] = _args.previousInboxRollingHash;
-      publicInputs[4] = _args.endInboxRollingHash;
+      bytes32 expectedEndArchive = rollupStore.archives[_end];
+      require(
+        expectedEndArchive == _args.endArchive, Errors.Rollup__InvalidArchive(expectedEndArchive, _args.endArchive)
+      );
     }
 
-    uint256 numCheckpoints = _end - _start + 1;
-
-    for (uint256 i = 0; i < numCheckpoints; i++) {
-      publicInputs[5 + i] = _headerHashes[i];
+    // Start anchoring for the Inbox rolling-hash chain, mirroring previousArchive: the start of the claimed chain
+    // segment must match the rolling hash recorded at propose for checkpoint _start - 1. This check is required for
+    // soundness - the previous checkpoint's header is not in the epoch program's output, so nothing else pins where
+    // the segment begins. The end boundary needs no storage check: the program outputs the last checkpoint header's
+    // inbox rolling hash, and that header's hash, which verifyHeaders ties to storage, so a wrong end value gives a
+    // digest the proof does not commit to (a storage comparison here would only buy a nicer error at the cost of one
+    // cold SLOAD per submission).
+    {
+      bytes32 expectedPreviousInboxRollingHash = STFLib.getInboxRollingHash(_start - 1);
+      require(
+        expectedPreviousInboxRollingHash == _args.previousInboxRollingHash,
+        Errors.Rollup__InvalidPreviousInboxRollingHash(expectedPreviousInboxRollingHash, _args.previousInboxRollingHash)
+      );
     }
+  }
 
-    uint256 offset = 5 + Constants.MAX_CHECKPOINTS_PER_EPOCH;
-
-    // The submit path fills the compact prefix directly from calldata before verifying the proof.
-    uint256 suffixOffset = offset + 2 * (numCheckpoints - _headers.length);
-    for (uint256 i = 0; i < _headers.length; i++) {
-      publicInputs[suffixOffset + 2 * i] = addressToField(_headers[i].coinbase);
-      publicInputs[suffixOffset + 2 * i + 1] = bytes32(_headers[i].accumulatedFees);
-    }
-    offset += Constants.MAX_CHECKPOINTS_PER_EPOCH * 2;
-
-    publicInputs[offset] = bytes32(block.chainid);
-    offset += 1;
-
-    publicInputs[offset] = bytes32(uint256(_config.version));
-    offset += 1;
-
-    // vk_tree_root
-    publicInputs[offset] = _config.vkTreeRoot;
-    offset += 1;
-
-    // protocol_contracts_hash
-    publicInputs[offset] = _config.protocolContractsHash;
-    offset += 1;
-
-    // prover_id: id of current epoch's prover
-    publicInputs[offset] = addressToField(_args.proverId);
-    offset += 1;
-
-    // FinalBlobAccumulatorPublicInputs:
-    // The blob public inputs do not require the versioned hash of the batched commitment, which is stored in
-    // _blobPublicInputs[0:32]
-    // or the KZG opening 'proof' (commitment Q) stored in _blobPublicInputs[144:]. They are used in
-    // validateBatchedBlob().
-    // See BlobLib.sol -> validateBatchedBlob() and calculateBlobCommitmentsHash() for documentation on the below blob
-    // related inputs.
-
-    // blobCommitmentsHash
-    publicInputs[offset] = STFLib.getBlobCommitmentsHash(_end);
-    offset += 1;
-
-    // z
-    publicInputs[offset] = bytes32(_blobPublicInputs[32:64]);
-    offset += 1;
-
-    // y
-    (publicInputs[offset], publicInputs[offset + 1], publicInputs[offset + 2]) =
-      bytes32ToBigNum(bytes32(_blobPublicInputs[64:96]));
-    offset += 3;
-
-    // To fit into 2 fields, the commitment is split into 31 and 17 byte numbers
-    // See yarn-project/foundation/src/blob/index.ts -> commitmentToFields()
-    // TODO: The below left pads, possibly inefficiently
-    // c[0]
-    publicInputs[offset] = bytes32(uint256(uint248(bytes31((_blobPublicInputs[96:127])))));
-    // c[1]
-    publicInputs[offset + 1] = bytes32(uint256(uint136(bytes17((_blobPublicInputs[127:144])))));
-
-    return publicInputs;
+  /**
+   * @notice Rebuilds the epoch program's output from the configuration, storage and the submission
+   *
+   * @param  _args - The values the submission supplies
+   * @param  _fees - Each checkpoint's coinbase and accumulated fees
+   * @param  _blobInputs - The opening of the range's blobs, `D || E`
+   * @param  _config - The rollup's deployment-time configuration
+   * @param  _headerHashes - The canonical stored header hashes
+   * @return output - The epoch program's output
+   */
+  function assembleEpochOutput(
+    PublicInputArgs calldata _args,
+    ProvenCheckpointFees[] memory _fees,
+    bytes calldata _blobInputs,
+    RollupConfig memory _config,
+    bytes32[] memory _headerHashes
+  ) private view returns (EpochOutput memory output) {
+    output.chainId = block.chainid;
+    output.version = _config.version;
+    output.vkTreeRoot = _config.vkTreeRoot;
+    output.protocolContractsHash = _config.protocolContractsHash;
+    output.proverId = _args.proverId;
+    output.previousArchive = _args.previousArchive;
+    output.endArchive = _args.endArchive;
+    output.checkpointHeaderHashes = _headerHashes;
+    output.fees = _fees;
+    output.outHash = _args.outHash;
+    output.previousInboxRollingHash = _args.previousInboxRollingHash;
+    output.endInboxRollingHash = _args.endInboxRollingHash;
+    output.blobInputs = _blobInputs;
   }
 
   /**
@@ -647,44 +622,46 @@ library EpochProofLib {
   }
 
   /**
-   * @notice Verifies the validity proof and batched blob proof for an epoch
+   * @notice Verifies the validity proof of an epoch against the digest of the epoch program's output
    *
    * @dev Performs the core cryptographic verification by:
-   *      1. Validating the batched blob proof using EIP-4844 point evaluation precompile
-   *      2. Assembling the public inputs for the root rollup circuit
-   *      3. Verifying the validity proof against the assembled public inputs using the configured verifier
+   *      1. Comparing the previous archive, the end archive and the previous inbox rolling hash with storage
+   *      2. Checking the blobs' opening with the EIP-4844 point evaluation precompile
+   *      3. Rebuilding the epoch program's output and computing its digest
+   *      4. Verifying the validity proof against the digest, its only public input, with the configured verifier
    *
    * @dev Assumes the caller has completed the submit path's required header checks, so assembly does not rehash
    *      headers.
    *
    * @dev Errors Thrown:
-   *      - Rollup__InvalidBlobProof: Batched blob proof verification failed
+   *      - Rollup__InvalidPreviousArchive: Previous archive root mismatch
+   *      - Rollup__InvalidArchive: End archive root mismatch
+   *      - Rollup__InvalidPreviousInboxRollingHash: Previous inbox rolling hash mismatch
+   *      - Rollup__InvalidBlobInputsLength: The blobs' opening is not 96 bytes
+   *      - Rollup__InvalidBlobProof: The point evaluation precompile rejects the blobs' opening
    *      - Rollup__InvalidProof: validity proof verification failed
-   *      - Rollup__InvalidPreviousArchive: Previous archive root mismatch in public inputs
-   *      - Rollup__InvalidArchive: End archive root mismatch in public inputs
    *
    * @param _args The epoch proof submission arguments containing proof data and public inputs
    * @param _config The rollup's deployment-time configuration
    * @param _headerHashes The canonical stored header hashes returned by verifyHeaders
-   * @return True if both blob proof and validity proof verification succeed
+   * @return True if the proof verifies
    */
   function verifyEpochRootProof(
     SubmitEpochRootProofArgs calldata _args,
     RollupConfig memory _config,
     bytes32[] memory _headerHashes
   ) private view returns (bool) {
-    BlobLib.validateBatchedBlob(_args.blobInputs);
-
-    bytes32[] memory publicInputs = computeEpochProofPublicInputs(
-      _args.start, _args.end, _args.args, _args.headers, _args.blobInputs, _config, _headerHashes
+    bytes32[] memory publicInputs = new bytes32[](1);
+    publicInputs[0] = epochOutputDigest(
+      _args.start,
+      _args.end,
+      _args.args,
+      _args.provenCheckpointFees,
+      _args.headers,
+      _args.blobInputs,
+      _config,
+      _headerHashes
     );
-
-    uint256 offset = 5 + Constants.MAX_CHECKPOINTS_PER_EPOCH;
-    ProvenCheckpointFees[] calldata provenFees = _args.provenCheckpointFees;
-    for (uint256 i = 0; i < provenFees.length; i++) {
-      publicInputs[offset + 2 * i] = addressToField(provenFees[i].coinbase);
-      publicInputs[offset + 2 * i + 1] = bytes32(provenFees[i].accumulatedFees);
-    }
 
     require(_config.epochProofVerifier.verify(_args.proof, publicInputs), Errors.Rollup__InvalidProof());
 
@@ -692,39 +669,37 @@ library EpochProofLib {
   }
 
   /**
-   * @notice Converts a BLS12 field element from bytes32 to a nr BigNum type
+   * @notice Converts an Ethereum address to a 32-byte word, as the epoch program encodes addresses
    *
-   * @dev The nr bignum type for BLS12 fields is encoded as 3 nr fields - see blob_public_inputs.ts:
-   *      firstLimb = last 15 bytes;
-   *      secondLimb = bytes 2 -> 17;
-   *      thirdLimb = first 2 bytes;
-   *      Used when verifying epoch proofs to gather blob specific public inputs.
-   * @param _input - The field in bytes32
-   */
-  function bytes32ToBigNum(bytes32 _input)
-    private
-    pure
-    returns (bytes32 firstLimb, bytes32 secondLimb, bytes32 thirdLimb)
-  {
-    // Splits the 32-byte input into 120/120/16-bit limbs; every cast keeps exactly the bits it selects.
-    // forge-lint: disable-start(unsafe-typecast)
-    firstLimb = bytes32(uint256(uint120(bytes15(_input << 136))));
-    secondLimb = bytes32(uint256(uint120(bytes15(_input << 16))));
-    thirdLimb = bytes32(uint256(uint16(bytes2(_input))));
-    // forge-lint: disable-end(unsafe-typecast)
-  }
-
-  /**
-   * @notice Converts an Ethereum address to a field element for circuit public inputs
-   *
-   * @dev Addresses are 20 bytes (160 bits) and need to be converted to 32-byte field elements
-   *      for use as public inputs in the rollup circuits. The conversion zero-pads the address
-   *      to fit the field element format.
+   * @dev Addresses are 20 bytes (160 bits); the conversion left-pads them with zeros.
    *
    * @param _a The Ethereum address to convert
-   * @return The address as a bytes32 field element
+   * @return The address as a bytes32 word
    */
   function addressToField(address _a) private pure returns (bytes32) {
     return bytes32(uint256(uint160(_a)));
+  }
+
+  /**
+   * @notice Each checkpoint's coinbase and accumulated fees: the compact fee data of the prefix, then the headers'
+   *
+   * @param  _provenCheckpointFees - Coinbase and fees of the compact prefix
+   * @param  _headers - The proposed headers of the checkpoints after the prefix
+   * @return fees - Coinbase and fees of every checkpoint of the range
+   */
+  function checkpointFees(ProvenCheckpointFees[] memory _provenCheckpointFees, ProposedHeader[] calldata _headers)
+    private
+    pure
+    returns (ProvenCheckpointFees[] memory fees)
+  {
+    uint256 prefixLength = _provenCheckpointFees.length;
+    fees = new ProvenCheckpointFees[](prefixLength + _headers.length);
+    for (uint256 i = 0; i < prefixLength; i++) {
+      fees[i] = _provenCheckpointFees[i];
+    }
+    for (uint256 i = 0; i < _headers.length; i++) {
+      fees[prefixLength + i] =
+        ProvenCheckpointFees({coinbase: _headers[i].coinbase, accumulatedFees: _headers[i].accumulatedFees});
+    }
   }
 }

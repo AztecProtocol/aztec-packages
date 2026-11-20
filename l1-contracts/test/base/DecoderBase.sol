@@ -56,13 +56,11 @@ contract DecoderBase is TestBase {
 
   struct Data {
     bytes32 archive;
-    // Note: batchedBlobInputs is usually per epoch, rather than per checkpoint. For testing, these batchedBlobInputs
-    // assume that an epoch contains blobs including and up to the 'current' checkpoint.
-    // e.g. mixed_checkpoint_2's batchedBlobInputs assumes that the epoch consists of 2 checkpoints, mixed_checkpoint_1
-    // and mixed_checkpoint_2, and their blobs.
-    // e.g. mixed_checkpoint_1's batchedBlobInputs assumes the epoch contains only mixed_checkpoint_1 and its blob(s).
-    bytes batchedBlobInputs; // EVM point evaluation precompile inputs for verifying an epoch's batch of blobs
     bytes blobCommitments; // [numBlobs, ...blobCommitments], used in proposing checkpoints
+    // The opening `D || E` of the blobs of a range that starts at the epoch's first checkpoint and ends at this one.
+    // e.g. mixed_checkpoint_2's blobInputs open the blobs of mixed_checkpoint_1 and mixed_checkpoint_2, and
+    // mixed_checkpoint_1's open only its own.
+    bytes blobInputs;
     uint256 checkpointNumber;
     bytes body;
     ProposedHeader header;
@@ -72,8 +70,8 @@ contract DecoderBase is TestBase {
 
   struct AlphabeticalData {
     bytes32 archive;
-    bytes batchedBlobInputs;
     bytes blobCommitments;
+    bytes blobInputs;
     bytes body;
     uint256 checkpointNumber;
     AlphabeticalHeader header;
@@ -96,7 +94,7 @@ contract DecoderBase is TestBase {
       checkpoint: Data({
         archive: full.checkpoint.archive,
         blobCommitments: full.checkpoint.blobCommitments,
-        batchedBlobInputs: full.checkpoint.batchedBlobInputs,
+        blobInputs: full.checkpoint.blobInputs,
         checkpointNumber: full.checkpoint.checkpointNumber,
         body: full.checkpoint.body,
         header: fromAlphabeticalHeader(full.checkpoint.header),

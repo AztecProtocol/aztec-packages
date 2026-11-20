@@ -117,7 +117,7 @@ contract SequencerRewardCalculatorEscapeHatchTest is EscapeHatchIntegrationBase 
         provenCheckpointFees: new ProvenCheckpointFees[](0),
         headers: headers,
         attestations: AttestationLibHelper.packAttestations(_attestations),
-        blobInputs: full.checkpoint.batchedBlobInputs,
+        blobInputs: full.checkpoint.blobInputs,
         proof: ""
       })
     );

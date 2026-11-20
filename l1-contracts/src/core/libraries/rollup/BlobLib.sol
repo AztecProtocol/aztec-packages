@@ -13,7 +13,7 @@ import {Errors} from "@aztec/core/libraries/Errors.sol";
  *
  * @dev This library provides functionality for managing blobs:
  *      - Blob hash retrieval and validation against EIP-4844 specifications
- *      - Blob commitment verification and batched blob proof validation
+ *      - Blob commitment verification and validation of an epoch's blob opening
  *      - Blob base fee retrieval for transaction cost calculations
  *      - Accumulated blob commitments hash calculation for epoch proofs
  *
@@ -30,7 +30,7 @@ import {Errors} from "@aztec/core/libraries/Errors.sol";
  *      Blob Validation Flow:
  *      1. validateBlobs() processes checkpoint blob data, extracting commitments and validating against real blobs
  *      2. calculateBlobCommitmentsHash() accumulates commitments across an epoch for rollup circuit validation
- *      3. validateBatchedBlob() verifies batched blob proofs using the EIP-4844 point evaluation precompile
+ *      3. validateBlobOpening() verifies the opening of an epoch's blobs using the EIP-4844 point evaluation precompile
  *      4. calculateBlobHash() computes versioned hashes from commitments following EIP-4844 specification
  */
 library BlobLib {
@@ -121,34 +121,6 @@ library BlobLib {
     // We may be able to combine these values e.g. blobCommitmentsHash := sha256( ...sha256(sha256(blobshash_0),
     // blobshash_1) ... blobshash_l) for an epoch with l+1 checkpoints.
     blobsHashesCommitment = Hash.sha256ToField(abi.encodePacked(blobHashes));
-  }
-
-  /**
-   * @notice  Validate a batched blob.
-   * Input bytes:
-   * input[:32]     - versioned_hash - NB for a batched blob, this is simply the versioned hash of the batched
-   * commitment
-   * input[32:64]   - z = poseidon2( ...poseidon2(poseidon2(z_0, z_1), z_2) ... z_n)
-   * input[64:96]   - y = y_0 + gamma * y_1 + gamma^2 * y_2 + ... + gamma^n * y_n
-   * input[96:144]  - commitment C = C_0 + gamma * C_1 + gamma^2 * C_2 + ... + gamma^n * C_n
-   * input[144:192] - proof (a commitment to the quotient polynomial q(X)) = Q_0 + gamma * Q_1 + gamma^2 * Q_2 + ... +
-   * gamma^n * Q_n
-   * @param _blobInput - The above bytes to verify a batched blob
-   *
-   * If this function passes where the values of z, y, and C are valid public inputs to the final epoch root proof, then
-   * we know that the data in each blob of the epoch corresponds to the tx effects of all our proven txs in the epoch.
-   *
-   * The rollup circuits calculate each z_i and y_i as above, so if this function passes but they do not match the
-   * values from the circuit, then proof verification will fail.
-   *
-   * Each commitment C_i is injected into the circuits and their correctness is validated using the blobCommitmentsHash,
-   * as explained below in calculateBlobCommitmentsHash().
-   *
-   */
-  function validateBatchedBlob(bytes calldata _blobInput) internal view returns (bool success) {
-    // Staticcall the point eval precompile https://eips.ethereum.org/EIPS/eip-4844#point-evaluation-precompile :
-    (success,) = address(0x0a).staticcall(_blobInput);
-    require(success, Errors.Rollup__InvalidBlobProof(bytes32(_blobInput[0:32])));
   }
 
   /**

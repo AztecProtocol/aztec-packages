@@ -589,7 +589,7 @@ abstract contract BenchmarkRollupBase is FeeModelTestPoints, DecoderBase {
             provenCheckpointFees: new ProvenCheckpointFees[](0),
             headers: headers,
             attestations: checkpointAttestations[start + epochSize - 1],
-            blobInputs: full.checkpoint.batchedBlobInputs,
+            blobInputs: full.checkpoint.blobInputs,
             proof: ""
           });
 
@@ -751,7 +751,7 @@ abstract contract PartialEpochProofGasReportBase is BenchmarkRollupBase {
       provenCheckpointFees: new ProvenCheckpointFees[](0),
       headers: headers,
       attestations: checkpointAttestations[_length],
-      blobInputs: full.checkpoint.batchedBlobInputs,
+      blobInputs: full.checkpoint.blobInputs,
       proof: proof
     });
   }

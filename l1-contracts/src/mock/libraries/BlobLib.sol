@@ -11,7 +11,7 @@ import {BlobLib as CoreBlobLib} from "@aztec/core/libraries/rollup/BlobLib.sol";
  *
  * @dev This library provides functionality for managing blobs:
  *      - Blob hash retrieval and validation against EIP-4844 specifications
- *      - Blob commitment verification and batched blob proof validation
+ *      - Blob commitment verification and validation of an epoch's blob opening
  *      - Blob base fee retrieval for transaction cost calculations
  *      - Accumulated blob commitments hash calculation for epoch proofs
  *
@@ -27,7 +27,7 @@ import {BlobLib as CoreBlobLib} from "@aztec/core/libraries/rollup/BlobLib.sol";
  *      Blob Validation Flow:
  *      1. validateBlobs() processes checkpoint blob data, extracting commitments and validating against real blobs
  *      2. calculateBlobCommitmentsHash() accumulates commitments across an epoch for rollup circuit validation
- *      3. validateBatchedBlob() verifies batched blob proofs using the EIP-4844 point evaluation precompile
+ *      3. validateBlobOpening() verifies the opening of an epoch's blobs using the EIP-4844 point evaluation precompile
  *      4. calculateBlobHash() computes versioned hashes from commitments following EIP-4844 specification
  */
 library BlobLib {
@@ -97,10 +97,6 @@ library BlobLib {
     returns (bytes32[] memory blobHashes, bytes32 blobsHashesCommitment, bytes[] memory blobCommitments)
   {
     return CoreBlobLib.validateBlobs(_blobsInput, _checkBlob);
-  }
-
-  function validateBatchedBlob(bytes calldata _blobInput) internal view returns (bool success) {
-    return CoreBlobLib.validateBatchedBlob(_blobInput);
   }
 
   function validateBlobOpening(bytes calldata _blobInputs) internal view {

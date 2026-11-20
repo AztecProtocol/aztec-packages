@@ -16,6 +16,9 @@ import {Inbox, INBOX_BUCKET_RING_SIZE} from "@aztec/core/messagebridge/Inbox.sol
 import {Outbox} from "@aztec/core/messagebridge/Outbox.sol";
 import {Errors} from "@aztec/core/libraries/Errors.sol";
 import {ProposedHeader, ProposedHeaderLib} from "@aztec/core/libraries/rollup/ProposedHeaderLib.sol";
+import {EpochOutput, EpochProofLib} from "@aztec/core/libraries/rollup/EpochProofLib.sol";
+import {BlobLib} from "@aztec/core/libraries/rollup/BlobLib.sol";
+import {IVerifier} from "@aztec/core/interfaces/IVerifier.sol";
 
 import {
   IRollupCore,
@@ -481,7 +484,7 @@ contract RollupTest is RollupBase {
           interim.feeAmount
         )
       );
-      _submitEpochProof(1, 1, checkpoint.archive, data.archive, data.batchedBlobInputs, data.header.outHash, prover);
+      _submitEpochProof(1, 1, checkpoint.archive, data.archive, data.blobInputs, data.header.outHash, prover);
     }
     assertEq(testERC20.balanceOf(header.coinbase), 0, "invalid coinbase balance");
     assertEq(rollup.getSequencerRewards(header.coinbase), 0, "invalid sequencer rewards");
@@ -493,9 +496,7 @@ contract RollupTest is RollupBase {
       testERC20.mint(address(feeJuicePortal), interim.feeAmount - interim.portalBalance);
 
       // When the checkpoint is proven we should have received the funds
-      _submitEpochProof(
-        1, 1, checkpoint.archive, data.archive, data.batchedBlobInputs, data.header.outHash, address(42)
-      );
+      _submitEpochProof(1, 1, checkpoint.archive, data.archive, data.blobInputs, data.header.outHash, address(42));
 
       {
         EthPerFeeAssetE12 price = rollup.getEthPerFeeAsset();
@@ -581,7 +582,7 @@ contract RollupTest is RollupBase {
       abi.encodeWithSelector(Errors.Rollup__StartAndEndNotSameEpoch.selector, Epoch.wrap(0), Epoch.wrap(1))
     );
 
-    _submitEpochProof(1, 2, checkpoint.archive, data.archive, data.batchedBlobInputs, data.header.outHash);
+    _submitEpochProof(1, 2, checkpoint.archive, data.archive, data.blobInputs, data.header.outHash);
 
     assertEq(rollup.getPendingCheckpointNumber(), 2, "Invalid pending checkpoint number");
     assertEq(rollup.getProvenCheckpointNumber(), 0, "Invalid proven checkpoint number");
@@ -595,7 +596,7 @@ contract RollupTest is RollupBase {
 
     assertEq(rollup.getProvenCheckpointNumber(), 0, "Invalid initial proven checkpoint number");
     CheckpointLog memory checkpoint = rollup.getCheckpoint(0);
-    _submitEpochProof(1, 2, checkpoint.archive, data.archive, data.batchedBlobInputs, data.header.outHash);
+    _submitEpochProof(1, 2, checkpoint.archive, data.archive, data.blobInputs, data.header.outHash);
 
     assertEq(rollup.getPendingCheckpointNumber(), 2, "Invalid pending checkpoint number");
     assertEq(rollup.getProvenCheckpointNumber(), 2, "Invalid proven checkpoint number");
@@ -703,7 +704,7 @@ contract RollupTest is RollupBase {
     CheckpointLog memory checkpoint = rollup.getCheckpoint(0);
     bytes32 wrong = bytes32(uint256(0xdeadbeef));
     vm.expectRevert(abi.encodeWithSelector(Errors.Rollup__InvalidPreviousArchive.selector, checkpoint.archive, wrong));
-    _submitEpochProof(1, 1, wrong, data.archive, data.batchedBlobInputs, data.header.outHash);
+    _submitEpochProof(1, 1, wrong, data.archive, data.blobInputs, data.header.outHash);
   }
 
   function testSubmitProofInvalidArchive() public setUpFor("empty_checkpoint_1") {
@@ -714,7 +715,7 @@ contract RollupTest is RollupBase {
 
     CheckpointLog memory checkpoint = rollup.getCheckpoint(0);
     vm.expectRevert(abi.encodeWithSelector(Errors.Rollup__InvalidArchive.selector, data.archive, 0xdeadbeef));
-    _submitEpochProof(1, 1, checkpoint.archive, wrongArchive, data.batchedBlobInputs, data.header.outHash);
+    _submitEpochProof(1, 1, checkpoint.archive, wrongArchive, data.blobInputs, data.header.outHash);
   }
 
   function testSubmitProofInvalidOutHash() public setUpFor("empty_checkpoint_1") {
@@ -728,26 +729,115 @@ contract RollupTest is RollupBase {
     CheckpointLog memory previousCheckpoint = rollup.getCheckpoint(0);
     CheckpointLog memory endCheckpoint = rollup.getCheckpoint(1);
     vm.expectRevert(abi.encodeWithSelector(Errors.Rollup__InvalidOutHash.selector, endCheckpoint.outHash, wrongOutHash));
-    _submitEpochProof(1, 1, previousCheckpoint.archive, data.archive, data.batchedBlobInputs, wrongOutHash);
+    _submitEpochProof(1, 1, previousCheckpoint.archive, data.archive, data.blobInputs, wrongOutHash);
   }
 
+  // The precompile accepts any valid opening, of whatever blobs, so an opening it rejects pairs one range's D with
+  // another range's E.
   function testInvalidBlobProof() public setUpFor("mixed_checkpoint_1") {
     _proposeCheckpoint({_name: "mixed_checkpoint_1", _slotNumber: 0});
 
     DecoderBase.Data memory data = load("mixed_checkpoint_1").checkpoint;
-    bytes memory blobProofInputs = data.batchedBlobInputs;
-    // mess with the data
-    blobProofInputs[100] = 0x01;
-    // The below is the "blob hash" == bytes [0:32] of batchedBlobInputs = VERSIONED_HASH_VERSION_KZG +
-    // sha256(batchedBlobCommitment)[1:]
-    bytes32 blobHash;
-    assembly {
-      blobHash := mload(add(blobProofInputs, 0x20))
-    }
+    bytes memory otherOpening = load("empty_checkpoint_1").checkpoint.blobInputs;
+    bytes memory d = _slice(data.blobInputs, 0, Constants.BLS12_POINT_COMPRESSED_BYTES);
+    bytes memory e =
+      _slice(otherOpening, Constants.BLS12_POINT_COMPRESSED_BYTES, Constants.BLS12_POINT_COMPRESSED_BYTES);
 
     CheckpointLog memory checkpoint = rollup.getCheckpoint(0);
-    vm.expectRevert(abi.encodeWithSelector(Errors.Rollup__InvalidBlobProof.selector, blobHash));
-    _submitEpochProof(1, 1, checkpoint.archive, data.archive, blobProofInputs, data.header.outHash);
+    vm.expectRevert(abi.encodeWithSelector(Errors.Rollup__InvalidBlobProof.selector, BlobLib.calculateBlobHash(d)));
+    _submitEpochProof(1, 1, checkpoint.archive, data.archive, bytes.concat(d, e), data.header.outHash);
+  }
+
+  function testRevertBlobInputsOfAnotherLength(uint256 _length) public setUpFor("mixed_checkpoint_1") {
+    _proposeCheckpoint("mixed_checkpoint_1", 1);
+    DecoderBase.Data memory data = load("mixed_checkpoint_1").checkpoint;
+
+    uint256 length = bound(_length, 0, 400);
+    vm.assume(length != 2 * Constants.BLS12_POINT_COMPRESSED_BYTES);
+
+    CheckpointLog memory checkpoint = rollup.getCheckpoint(0);
+    vm.expectRevert(
+      abi.encodeWithSelector(
+        Errors.Rollup__InvalidBlobInputsLength.selector, 2 * Constants.BLS12_POINT_COMPRESSED_BYTES, length
+      )
+    );
+    _submitEpochProof(1, 1, checkpoint.archive, data.archive, new bytes(length), data.header.outHash);
+  }
+
+  function testRevertWhenVerifierRejectsTheProof() public setUpFor("mixed_checkpoint_1") {
+    _proposeCheckpoint("mixed_checkpoint_1", 1);
+    DecoderBase.Data memory data = load("mixed_checkpoint_1").checkpoint;
+
+    vm.mockCall(
+      address(rollup.getEpochProofVerifier()), abi.encodeWithSelector(IVerifier.verify.selector), abi.encode(false)
+    );
+
+    CheckpointLog memory checkpoint = rollup.getCheckpoint(0);
+    vm.expectRevert(abi.encodeWithSelector(Errors.Rollup__InvalidProof.selector));
+    _submitEpochProof(1, 1, checkpoint.archive, data.archive, data.blobInputs, data.header.outHash);
+  }
+
+  // The verifier's only public input is the digest of the epoch program's output, and the proof reaches it unchanged.
+  function testVerifierReceivesTheEpochOutputDigest() public setUpFor("mixed_checkpoint_1") {
+    _proposeCheckpoint("mixed_checkpoint_1", 1);
+    _proposeCheckpoint("mixed_checkpoint_2", 2);
+    DecoderBase.Data memory data = load("mixed_checkpoint_2").checkpoint;
+
+    PublicInputArgs memory args = PublicInputArgs({
+      previousArchive: rollup.getCheckpoint(0).archive,
+      endArchive: data.archive,
+      outHash: data.header.outHash,
+      previousInboxRollingHash: 0,
+      endInboxRollingHash: proposedHeaders[2].inboxRollingHash,
+      proverId: address(0x1234)
+    });
+    ProposedHeader[] memory headers = new ProposedHeader[](2);
+    headers[0] = proposedHeaders[1];
+    headers[1] = proposedHeaders[2];
+    bytes memory proof = hex"0123456789";
+
+    bytes32[] memory publicInputs = new bytes32[](1);
+    publicInputs[0] = rollup.getEpochOutputDigest(1, 2, args, headers, data.blobInputs);
+    assertEq(publicInputs[0], _expectedDigest(1, args, headers, data.blobInputs), "digest");
+
+    vm.expectCall(address(rollup.getEpochProofVerifier()), abi.encodeCall(IVerifier.verify, (proof, publicInputs)), 1);
+    rollup.submitEpochRootProof(
+      SubmitEpochRootProofArgs({
+        start: 1,
+        end: 2,
+        args: args,
+        provenCheckpointFees: new ProvenCheckpointFees[](0),
+        headers: headers,
+        attestations: CommitteeAttestations({signatureIndices: "", signaturesOrAddresses: ""}),
+        blobInputs: data.blobInputs,
+        proof: proof
+      })
+    );
+    assertEq(rollup.getProvenCheckpointNumber(), 2, "Invalid proven checkpoint number");
+  }
+
+  // Any valid opening passes the precompile; it is the digest, and so the proof, that ties the opening to the range.
+  function testOpeningOfAnotherRangeChangesTheDigest() public setUpFor("mixed_checkpoint_1") {
+    _proposeCheckpoint("mixed_checkpoint_1", 1);
+    DecoderBase.Data memory data = load("mixed_checkpoint_1").checkpoint;
+    bytes memory otherOpening = load("mixed_checkpoint_2").checkpoint.blobInputs;
+    assertNotEq(keccak256(otherOpening), keccak256(data.blobInputs), "the openings are the same");
+
+    PublicInputArgs memory args = PublicInputArgs({
+      previousArchive: rollup.getCheckpoint(0).archive,
+      endArchive: data.archive,
+      outHash: data.header.outHash,
+      previousInboxRollingHash: 0,
+      endInboxRollingHash: proposedHeaders[1].inboxRollingHash,
+      proverId: address(0)
+    });
+    ProposedHeader[] memory headers = new ProposedHeader[](1);
+    headers[0] = proposedHeaders[1];
+
+    bytes32 digest = rollup.getEpochOutputDigest(1, 1, args, headers, data.blobInputs);
+    bytes32 otherDigest = rollup.getEpochOutputDigest(1, 1, args, headers, otherOpening);
+    assertNotEq(otherDigest, digest, "the digest does not depend on the opening");
+    assertEq(otherDigest, _expectedDigest(1, args, headers, otherOpening), "digest");
   }
 
   function testNoBlob() public setUpFor("empty_checkpoint_1") {
@@ -793,12 +883,7 @@ contract RollupTest is RollupBase {
       )
     );
     _submitEpochProof(
-      1,
-      Constants.MAX_CHECKPOINTS_PER_EPOCH + 2,
-      checkpoint.archive,
-      data.archive,
-      data.batchedBlobInputs,
-      data.header.outHash
+      1, Constants.MAX_CHECKPOINTS_PER_EPOCH + 2, checkpoint.archive, data.archive, data.blobInputs, data.header.outHash
     );
   }
 
@@ -817,7 +902,7 @@ contract RollupTest is RollupBase {
     bytes32 outHash2 = checkpoint2Data.header.outHash;
 
     // Submit proof for checkpoints 1-2 with outHash2
-    _submitEpochProof(1, 2, checkpoint.archive, checkpoint2Data.archive, checkpoint2Data.batchedBlobInputs, outHash2);
+    _submitEpochProof(1, 2, checkpoint.archive, checkpoint2Data.archive, checkpoint2Data.blobInputs, outHash2);
 
     // Verify the state after the first proof (covered 2 checkpoints → K=2).
     assertEq(rollup.getProvenCheckpointNumber(), 2, "Proven checkpoint number should be 2");
@@ -826,7 +911,7 @@ contract RollupTest is RollupBase {
 
     // Attempt to submit proof for checkpoints 1-1 with outHash1 (shorter proof)
     // This should not revert, but should not update anything
-    _submitEpochProof(1, 1, checkpoint.archive, checkpoint1Data.archive, checkpoint1Data.batchedBlobInputs, outHash1);
+    _submitEpochProof(1, 1, checkpoint.archive, checkpoint1Data.archive, checkpoint1Data.blobInputs, outHash1);
 
     // Verify that the proven checkpoint number did NOT regress
     assertEq(rollup.getProvenCheckpointNumber(), 2, "Proven checkpoint number should still be 2");
@@ -851,7 +936,7 @@ contract RollupTest is RollupBase {
     bytes32 outHash2 = checkpoint2Data.header.outHash;
 
     // Submit proof for checkpoints 1-1 with outHash1 (shorter proof first)
-    _submitEpochProof(1, 1, checkpoint.archive, checkpoint1Data.archive, checkpoint1Data.batchedBlobInputs, outHash1);
+    _submitEpochProof(1, 1, checkpoint.archive, checkpoint1Data.archive, checkpoint1Data.blobInputs, outHash1);
 
     // Verify the state after the first proof (covered 1 checkpoint → K=1).
     assertEq(rollup.getProvenCheckpointNumber(), 1, "Proven checkpoint number should be 1");
@@ -859,7 +944,7 @@ contract RollupTest is RollupBase {
 
     // Submit proof for checkpoints 1-2 with outHash2 (longer proof)
     // This SHOULD update the proven checkpoint number and insert a new root at K=2.
-    _submitEpochProof(1, 2, checkpoint.archive, checkpoint2Data.archive, checkpoint2Data.batchedBlobInputs, outHash2);
+    _submitEpochProof(1, 2, checkpoint.archive, checkpoint2Data.archive, checkpoint2Data.blobInputs, outHash2);
 
     // Verify that the proven checkpoint number progressed to 2
     assertEq(rollup.getProvenCheckpointNumber(), 2, "Proven checkpoint number should be 2");
@@ -878,12 +963,7 @@ contract RollupTest is RollupBase {
     CheckpointLog memory checkpoint = rollup.getCheckpoint(0);
 
     _submitEpochProof(
-      1,
-      1,
-      checkpoint.archive,
-      checkpoint1Data.archive,
-      checkpoint1Data.batchedBlobInputs,
-      checkpoint1Data.header.outHash
+      1, 1, checkpoint.archive, checkpoint1Data.archive, checkpoint1Data.blobInputs, checkpoint1Data.header.outHash
     );
 
     address modifiedCoinbase = makeAddr("modifiedCoinbase");
@@ -895,12 +975,7 @@ contract RollupTest is RollupBase {
     proposedHeaders[1].coinbase = modifiedCoinbase;
 
     _submitEpochProof(
-      1,
-      2,
-      checkpoint.archive,
-      checkpoint2Data.archive,
-      checkpoint2Data.batchedBlobInputs,
-      checkpoint2Data.header.outHash
+      1, 2, checkpoint.archive, checkpoint2Data.archive, checkpoint2Data.blobInputs, checkpoint2Data.header.outHash
     );
 
     assertEq(rollup.getProvenCheckpointNumber(), 2);
@@ -916,12 +991,7 @@ contract RollupTest is RollupBase {
     CheckpointLog memory checkpoint = rollup.getCheckpoint(0);
 
     _submitEpochProof(
-      1,
-      1,
-      checkpoint.archive,
-      checkpoint1Data.archive,
-      checkpoint1Data.batchedBlobInputs,
-      checkpoint1Data.header.outHash
+      1, 1, checkpoint.archive, checkpoint1Data.archive, checkpoint1Data.blobInputs, checkpoint1Data.header.outHash
     );
 
     bytes32 expectedHeaderHash = ProposedHeaderLib.hash(proposedHeaders[2]);
@@ -933,23 +1003,24 @@ contract RollupTest is RollupBase {
       abi.encodeWithSelector(Errors.Rollup__InvalidCheckpointHeader.selector, expectedHeaderHash, providedHeaderHash)
     );
     _submitEpochProof(
-      1,
-      2,
-      checkpoint.archive,
-      checkpoint2Data.archive,
-      checkpoint2Data.batchedBlobInputs,
-      checkpoint2Data.header.outHash
+      1, 2, checkpoint.archive, checkpoint2Data.archive, checkpoint2Data.blobInputs, checkpoint2Data.header.outHash
     );
   }
 
-  function testEpochProofPublicInputsBindPublishedBlobCommitment() public setUpFor("empty_checkpoint_1") {
+  // The blob commitments reach the epoch program through the checkpoint header hash, whose blobsHash propose checks
+  // against the published blobs; the digest commits to that stored header hash.
+  function testEpochOutputDigestBindsPublishedBlobCommitment() public setUpFor("empty_checkpoint_1") {
     _proposeCheckpoint("empty_checkpoint_1", 1);
     DecoderBase.Data memory data = load("empty_checkpoint_1").checkpoint;
     assertEq(uint8(data.blobCommitments[0]), 1);
-    bytes memory commitment = new bytes(Constants.BLS12_POINT_COMPRESSED_BYTES);
-    for (uint256 i = 0; i < commitment.length; i++) {
-      commitment[i] = data.blobCommitments[i + 1];
-    }
+    bytes memory commitment = _slice(data.blobCommitments, 1, Constants.BLS12_POINT_COMPRESSED_BYTES);
+
+    assertEq(
+      proposedHeaders[1].blobsHash,
+      Hash.sha256ToField(abi.encodePacked(BlobLib.calculateBlobHash(commitment))),
+      "blobsHash is not the hash of the published blob's versioned hash"
+    );
+    assertEq(rollup.getCheckpoint(1).headerHash, ProposedHeaderLib.hash(proposedHeaders[1]), "stored header hash");
 
     PublicInputArgs memory args = PublicInputArgs({
       previousArchive: rollup.getCheckpoint(0).archive,
@@ -961,18 +1032,17 @@ contract RollupTest is RollupBase {
     });
     ProposedHeader[] memory headers = new ProposedHeader[](1);
     headers[0] = proposedHeaders[1];
-    bytes32[] memory publicInputs = rollup.getEpochProofPublicInputs(1, 1, args, headers, data.batchedBlobInputs);
-    // FinalBlobAccumulator occupies the final seven fields: commitment hash, z, three y limbs, two c limbs.
-    uint256 hashIndex = publicInputs.length - 7;
-    // The epoch's first blob is hashed with the checkpoint-start flag (0x01), see BlobLib.calculateBlobCommitmentsHash.
-    assertEq(publicInputs[hashIndex], Hash.sha256ToField(abi.encodePacked(true, commitment)));
+    assertEq(
+      rollup.getEpochOutputDigest(1, 1, args, headers, data.blobInputs),
+      _expectedDigest(1, args, headers, data.blobInputs)
+    );
   }
 
-  // getEpochProofPublicInputs is the view that the prover-publisher calls off-chain to validate its inputs before
-  // submitting. Because the fee recipient/value public inputs are taken from the supplied headers, the header check
+  // getEpochOutputDigest is the view that the prover-publisher can call off-chain to validate its inputs before
+  // submitting. Because each checkpoint's coinbase and fees are taken from the supplied headers, the header check
   // must run here too - not only on the submit path - so a mismatch is caught before publishing rather than reverting
   // on-chain.
-  function testGetEpochProofPublicInputsVerifiesHeaders() public setUpFor("empty_checkpoint_1") {
+  function testGetEpochOutputDigestVerifiesHeaders() public setUpFor("empty_checkpoint_1") {
     _proposeCheckpoint("empty_checkpoint_1", 1);
 
     DecoderBase.Data memory data = load("empty_checkpoint_1").checkpoint;
@@ -990,17 +1060,11 @@ contract RollupTest is RollupBase {
     ProposedHeader[] memory headers = new ProposedHeader[](1);
     headers[0] = proposedHeaders[1];
 
-    // With the canonical header, the getter assembles the public inputs, sourcing the fee recipient/value from the
-    // header.
-    bytes32[] memory publicInputs = rollup.getEpochProofPublicInputs(1, 1, args, headers, data.batchedBlobInputs);
-    assertEq(publicInputs.length, Constants.ROOT_ROLLUP_PUBLIC_INPUTS_LENGTH, "Unexpected public inputs length");
-
-    uint256 feesOffset = 5 + Constants.MAX_CHECKPOINTS_PER_EPOCH;
+    // With the canonical header, the getter rebuilds the output, sourcing the coinbase and fees from the header.
     assertEq(
-      publicInputs[feesOffset], bytes32(uint256(uint160(headers[0].coinbase))), "Coinbase not sourced from header"
-    );
-    assertEq(
-      publicInputs[feesOffset + 1], bytes32(headers[0].accumulatedFees), "Accumulated fees not sourced from header"
+      rollup.getEpochOutputDigest(1, 1, args, headers, data.blobInputs),
+      _expectedDigest(1, args, headers, data.blobInputs),
+      "Unexpected digest"
     );
 
     // Tamper a fee field so the header no longer hashes to the stored value; the getter must reject it.
@@ -1011,10 +1075,10 @@ contract RollupTest is RollupBase {
     vm.expectRevert(
       abi.encodeWithSelector(Errors.Rollup__InvalidCheckpointHeader.selector, expectedHeaderHash, providedHeaderHash)
     );
-    rollup.getEpochProofPublicInputs(1, 1, args, headers, data.batchedBlobInputs);
+    rollup.getEpochOutputDigest(1, 1, args, headers, data.blobInputs);
   }
 
-  function testGetEpochProofPublicInputsReturnsCanonicalHeaderHashes() public setUpFor("mixed_checkpoint_1") {
+  function testGetEpochOutputDigestUsesCanonicalHeaderHashes() public setUpFor("mixed_checkpoint_1") {
     _proposeCheckpoint("mixed_checkpoint_1", 1);
     _proposeCheckpoint("mixed_checkpoint_2", 2);
 
@@ -1034,15 +1098,18 @@ contract RollupTest is RollupBase {
     headers[0] = proposedHeaders[1];
     headers[1] = proposedHeaders[2];
 
-    bytes32[] memory publicInputs = rollup.getEpochProofPublicInputs(1, 2, args, headers, data.batchedBlobInputs);
-
-    assertEq(publicInputs[5], ProposedHeaderLib.hash(headers[0]), "Unexpected first header hash");
-    assertEq(publicInputs[6], ProposedHeaderLib.hash(headers[1]), "Unexpected second header hash");
+    assertEq(rollup.getCheckpoint(1).headerHash, ProposedHeaderLib.hash(headers[0]), "Unexpected first header hash");
+    assertEq(rollup.getCheckpoint(2).headerHash, ProposedHeaderLib.hash(headers[1]), "Unexpected second header hash");
+    assertEq(
+      rollup.getEpochOutputDigest(1, 2, args, headers, data.blobInputs),
+      _expectedDigest(1, args, headers, data.blobInputs),
+      "Unexpected digest"
+    );
   }
 
   // The epoch-proof anchoring pins the rolling-hash chain start to the record written at propose for checkpoint
   // start - 1, mirroring previousArchive. A wrong previousInboxRollingHash must be rejected.
-  function testGetEpochProofPublicInputsRejectsWrongPreviousInboxRollingHash() public setUpFor("empty_checkpoint_1") {
+  function testGetEpochOutputDigestRejectsWrongPreviousInboxRollingHash() public setUpFor("empty_checkpoint_1") {
     _proposeCheckpoint("empty_checkpoint_1", 1);
 
     DecoderBase.Data memory data = load("empty_checkpoint_1").checkpoint;
@@ -1065,15 +1132,14 @@ contract RollupTest is RollupBase {
     vm.expectRevert(
       abi.encodeWithSelector(Errors.Rollup__InvalidPreviousInboxRollingHash.selector, bytes32(0), wrongPrevious)
     );
-    rollup.getEpochProofPublicInputs(1, 1, args, headers, data.batchedBlobInputs);
+    rollup.getEpochOutputDigest(1, 1, args, headers, data.blobInputs);
   }
 
-  // The end of the rolling-hash chain segment needs no storage comparison: the supplied value is passed through to
-  // the root rollup public inputs verbatim, where the circuit binds end_inbox_rolling_hash to the last checkpoint
-  // header — whose hash verifyHeaders ties to storage — so a wrong end value fails proof verification. This test
-  // pins that pass-through: the wrong value must land in the public inputs (making the proof unsatisfiable), not be
-  // silently replaced by the stored one.
-  function testGetEpochProofPublicInputsPassesEndInboxRollingHashThrough() public setUpFor("empty_checkpoint_1") {
+  // The end of the rolling-hash chain segment needs no storage comparison: the supplied value goes into the digest
+  // verbatim, and the epoch program outputs the last checkpoint header's value, whose hash verifyHeaders ties to
+  // storage, so a wrong end value fails proof verification. This test pins that pass-through: the wrong value must
+  // land in the digest (making the proof unsatisfiable), not be silently replaced by the stored one.
+  function testGetEpochOutputDigestPassesEndInboxRollingHashThrough() public setUpFor("empty_checkpoint_1") {
     _proposeCheckpoint("empty_checkpoint_1", 1);
 
     DecoderBase.Data memory data = load("empty_checkpoint_1").checkpoint;
@@ -1093,10 +1159,12 @@ contract RollupTest is RollupBase {
       proverId: address(0)
     });
 
-    bytes32[] memory publicInputs = rollup.getEpochProofPublicInputs(1, 1, args, headers, data.batchedBlobInputs);
-    // Public-input layout: [previousArchive, endArchive, outHash, previousInboxRollingHash, endInboxRollingHash, ...]
-    assertEq(publicInputs[4], wrongEnd, "supplied end rolling hash must pass through to the public inputs");
-    assertNotEq(publicInputs[4], storedEnd, "wrong end must not be replaced by the stored value");
+    bytes32 digest = rollup.getEpochOutputDigest(1, 1, args, headers, data.blobInputs);
+    assertEq(digest, _expectedDigest(1, args, headers, data.blobInputs), "supplied end rolling hash must pass through");
+    args.endInboxRollingHash = storedEnd;
+    assertNotEq(
+      digest, rollup.getEpochOutputDigest(1, 1, args, headers, data.blobInputs), "wrong end must not be replaced"
+    );
   }
 
   // Ring eviction is gated on proven consumption, not pending consumption: proposing records the consumed bucket
@@ -1233,5 +1301,47 @@ contract RollupTest is RollupBase {
         proof: ""
       })
     );
+  }
+
+  /**
+   * @dev The digest of the epoch program's output for a range whose headers are all supplied, assembled from the
+   *      rollup's getters and storage rather than by the rollup.
+   */
+  function _expectedDigest(
+    uint256 _start,
+    PublicInputArgs memory _args,
+    ProposedHeader[] memory _headers,
+    bytes memory _blobInputs
+  ) internal view returns (bytes32) {
+    bytes32[] memory headerHashes = new bytes32[](_headers.length);
+    ProvenCheckpointFees[] memory fees = new ProvenCheckpointFees[](_headers.length);
+    for (uint256 i = 0; i < _headers.length; i++) {
+      headerHashes[i] = rollup.getCheckpoint(_start + i).headerHash;
+      fees[i] = ProvenCheckpointFees({coinbase: _headers[i].coinbase, accumulatedFees: _headers[i].accumulatedFees});
+    }
+    return EpochProofLib.computeEpochOutputDigest(
+      EpochOutput({
+        chainId: block.chainid,
+        version: rollup.getVersion(),
+        vkTreeRoot: rollup.getVkTreeRoot(),
+        protocolContractsHash: rollup.getProtocolContractsHash(),
+        proverId: _args.proverId,
+        previousArchive: _args.previousArchive,
+        endArchive: _args.endArchive,
+        checkpointHeaderHashes: headerHashes,
+        fees: fees,
+        outHash: _args.outHash,
+        previousInboxRollingHash: _args.previousInboxRollingHash,
+        endInboxRollingHash: _args.endInboxRollingHash,
+        blobInputs: _blobInputs
+      })
+    );
+  }
+
+  function _slice(bytes memory _data, uint256 _start, uint256 _length) internal pure returns (bytes memory slice) {
+    slice = new bytes(_length);
+    for (uint256 i = 0; i < _length; i++) {
+      slice[i] = _data[_start + i];
+    }
   }
 }

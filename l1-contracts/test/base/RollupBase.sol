@@ -107,7 +107,7 @@ contract RollupBase is DecoderBase {
         provenCheckpointFees: new ProvenCheckpointFees[](0),
         headers: headers,
         attestations: CommitteeAttestations({signatureIndices: "", signaturesOrAddresses: ""}),
-        blobInputs: endFull.checkpoint.batchedBlobInputs,
+        blobInputs: endFull.checkpoint.blobInputs,
         proof: ""
       })
     );

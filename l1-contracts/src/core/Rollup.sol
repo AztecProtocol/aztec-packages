@@ -310,26 +310,28 @@ contract Rollup is IStaking, IValidatorSelection, IRollup, RollupCore {
   }
 
   /**
-   * @notice Returns the computed public inputs for the given epoch proof.
+   * @notice Returns the digest of the epoch program's output for the given range, the epoch proof's only public input
    *
-   * @dev Useful for debugging and testing. Allows submitter to compare their
-   * own public inputs used for generating the proof vs the ones assembled
-   * by this contract when verifying it.
+   * @dev Useful for debugging and testing. Allows a submitter to compare the digest its proof commits with the one
+   *      this contract rebuilds when verifying it. Checks the headers against storage, the archives and the previous
+   *      inbox rolling hash against storage, and the blobs' opening with the point evaluation precompile.
    *
    * @param  _start - The start of the epoch (inclusive)
    * @param  _end - The end of the epoch (inclusive)
-   * @param  _args - Array of public inputs to the proof (previousArchive, endArchive, endTimestamp, outHash, proverId)
+   * @param  _args - The values the submission supplies (previousArchive, endArchive, outHash, previousInboxRollingHash,
+   *                 endInboxRollingHash, proverId)
+   * @param  _headers - The proposed headers of every checkpoint of the range
+   * @param  _blobInputs - The opening of the range's blobs, `D || E`
+   * @return The digest
    */
-  function getEpochProofPublicInputs(
+  function getEpochOutputDigest(
     uint256 _start,
     uint256 _end,
     PublicInputArgs calldata _args,
     ProposedHeader[] calldata _headers,
-    bytes calldata _blobPublicInputs
-  ) external view override(IRollup) returns (bytes32[] memory) {
-    return EpochProofExtLib.getEpochProofPublicInputs(
-      _start, _end, _args, _headers, _blobPublicInputs, _getRollupConfig()
-    );
+    bytes calldata _blobInputs
+  ) external view override(IRollup) returns (bytes32) {
+    return EpochProofExtLib.getEpochOutputDigest(_start, _end, _args, _headers, _blobInputs, _getRollupConfig());
   }
 
   /**

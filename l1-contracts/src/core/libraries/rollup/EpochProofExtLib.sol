@@ -13,25 +13,25 @@ import {EpochProofLib} from "./EpochProofLib.sol";
  * contract size.
  *
  * @dev This library serves as an external library for the Rollup contract, splitting off the epoch proof
- *      submission and public-input computation from RollupOperationsExtLib, which the streaming inbox
+ *      submission and the epoch output digest from RollupOperationsExtLib, which the streaming inbox
  *      validation pushed over the deployable size limit. The library contains external functions primarily
  *      focused on:
  *      - Epoch proof submission and verification
- *      - Epoch proof public input computation
+ *      - The digest of the epoch program's output
  */
 library EpochProofExtLib {
   function submitEpochRootProof(SubmitEpochRootProofArgs calldata _args, RollupConfig memory _config) external {
     EpochProofLib.submitEpochRootProof(_args, _config);
   }
 
-  function getEpochProofPublicInputs(
+  function getEpochOutputDigest(
     uint256 _start,
     uint256 _end,
     PublicInputArgs calldata _args,
     ProposedHeader[] calldata _headers,
-    bytes calldata _blobPublicInputs,
+    bytes calldata _blobInputs,
     RollupConfig memory _config
-  ) external view returns (bytes32[] memory) {
-    return EpochProofLib.getEpochProofPublicInputs(_start, _end, _args, _headers, _blobPublicInputs, _config);
+  ) external view returns (bytes32) {
+    return EpochProofLib.getEpochOutputDigest(_start, _end, _args, _headers, _blobInputs, _config);
   }
 }

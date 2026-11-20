@@ -235,13 +235,13 @@ interface IRollup is IRollupCore, IHaveVersion {
       Epoch provenEpochNumber
     );
 
-  function getEpochProofPublicInputs(
+  function getEpochOutputDigest(
     uint256 _start,
     uint256 _end,
     PublicInputArgs calldata _args,
     ProposedHeader[] calldata _headers,
-    bytes calldata _blobPublicInputs
-  ) external view returns (bytes32[] memory);
+    bytes calldata _blobInputs
+  ) external view returns (bytes32);
 
   function validateBlobs(bytes calldata _blobsInputs) external view returns (bytes32[] memory, bytes32, bytes[] memory);
 

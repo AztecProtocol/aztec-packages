@@ -243,7 +243,7 @@ contract Tmnt207Test is RollupBase {
         provenCheckpointFees: new ProvenCheckpointFees[](0),
         headers: headers,
         attestations: AttestationLibHelper.packAttestations(l2CheckpointReal.attestations),
-        blobInputs: full.checkpoint.batchedBlobInputs,
+        blobInputs: full.checkpoint.blobInputs,
         proof: ""
       })
     );
