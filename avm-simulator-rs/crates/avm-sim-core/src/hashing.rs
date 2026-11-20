@@ -10,44 +10,13 @@ use avm_sim_crypto::{Fq, Fr, FrKey, Point, poseidon2, sha256};
 use crate::constants::{
     CONTRACT_CLASS_LOG_HEADER_LENGTH, CONTRACT_INSTANCE_REGISTRY_CONTRACT_ADDRESS,
     DOM_SEP__CONTRACT_ADDRESS_V3, DOM_SEP__CONTRACT_CLASS_ID, DOM_SEP__NOTE_HASH_NONCE,
-    DOM_SEP__PARTIAL_ADDRESS, DOM_SEP__PUBLIC_BYTECODE, DOM_SEP__PUBLIC_KEYS_HASH,
-    DOM_SEP__PUBLIC_LEAF_SLOT, DOM_SEP__PUBLIC_STORAGE_MAP_SLOT,
-    DOM_SEP__SALTED_INITIALIZATION_HASH, DOM_SEP__SILOED_NOTE_HASH, DOM_SEP__SILOED_NULLIFIER,
-    DOM_SEP__SINGLE_PUBLIC_KEY_HASH, DOM_SEP__UNIQUE_NOTE_HASH, FEE_JUICE_ADDRESS,
-    FEE_JUICE_BALANCES_SLOT, UPDATED_CLASS_IDS_SLOT, UPDATES_DELAYED_PUBLIC_MUTABLE_VALUES_LEN,
+    DOM_SEP__PARTIAL_ADDRESS, DOM_SEP__PUBLIC_KEYS_HASH, DOM_SEP__PUBLIC_LEAF_SLOT,
+    DOM_SEP__PUBLIC_STORAGE_MAP_SLOT, DOM_SEP__SALTED_INITIALIZATION_HASH,
+    DOM_SEP__SILOED_NOTE_HASH, DOM_SEP__SILOED_NULLIFIER, DOM_SEP__SINGLE_PUBLIC_KEY_HASH,
+    DOM_SEP__UNIQUE_NOTE_HASH, FEE_JUICE_ADDRESS, FEE_JUICE_BALANCES_SLOT, UPDATED_CLASS_IDS_SLOT,
+    UPDATES_DELAYED_PUBLIC_MUTABLE_VALUES_LEN,
 };
 use crate::types::{AztecAddress, ContractInstance};
-
-/// The bytes of bytecode in each field of its commitment's preimage.
-const BYTECODE_BYTES_PER_FIELD: usize = 31;
-
-/// The public bytecode commitment of `bytecode`, from which its contract class id derives: the
-/// Poseidon2 hash of the domain separator plus the bytecode's length in bytes shifted left by 32,
-/// then of the bytecode as big-endian fields of 31 bytes, the last one padded with zeros.
-pub fn compute_public_bytecode_commitment(bytecode: &[u8]) -> Fr {
-    let (chunks, last) = bytecode.as_chunks::<BYTECODE_BYTES_PER_FIELD>();
-    let fields = chunks.len() + usize::from(!last.is_empty());
-    let mut sponge = poseidon2::Sponge::new(1 + fields);
-    sponge.absorb(DOM_SEP__PUBLIC_BYTECODE + Fr::from_u128((bytecode.len() as u128) << 32));
-    for chunk in chunks {
-        sponge.absorb(Fr::from_be_bytes_31(chunk));
-    }
-    if !last.is_empty() {
-        let mut padded = [0u8; BYTECODE_BYTES_PER_FIELD];
-        for (to, from) in padded.iter_mut().zip(last) {
-            *to = *from;
-        }
-        sponge.absorb(Fr::from_be_bytes_31(&padded));
-    }
-    sponge.squeeze()
-}
-
-/// The SHA-256 of `bytecode`: a bytecode commitment that zkVMs compute with their SHA-256
-/// precompiles, far more cheaply than [`compute_public_bytecode_commitment`]. Contract class ids
-/// do not derive from it, so it matches no commitment of the protocol.
-pub fn compute_public_bytecode_sha256(bytecode: &[u8]) -> [u8; 32] {
-    sha256(bytecode)
-}
 
 /// The SHA-256 of `bytes` with its last byte dropped, as a field: L1's `sha256ToField`.
 pub fn sha256_to_field(bytes: &[u8]) -> Fr {

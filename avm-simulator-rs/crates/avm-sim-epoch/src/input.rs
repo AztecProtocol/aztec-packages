@@ -27,7 +27,7 @@ use crate::header::BlockHeader;
 use crate::kernel::TxKind;
 
 /// The version of the [`Header`] encoding this program accepts.
-pub const FORMAT_VERSION: u32 = 4;
+pub const FORMAT_VERSION: u32 = 5;
 
 /// The epoch's constants. Every transaction is checked against them.
 #[derive(Clone, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]

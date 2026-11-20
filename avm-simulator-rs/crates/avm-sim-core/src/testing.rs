@@ -7,19 +7,22 @@ use avm_sim_crypto::advice::InPlace;
 use avm_sim_crypto::{Fr, FrKey, Point};
 
 use crate::constants::CONTRACT_INSTANCE_REGISTRY_CONTRACT_ADDRESS;
+use crate::contracts::canonical_bytecode_payload;
 use crate::db::{ContractDb, MerkleDb};
 use crate::errors::DbError;
-use crate::hashing::{compute_contract_address, silo_nullifier};
+use crate::hashing::{
+    compute_contract_address, compute_contract_class_id, sha256_to_field, silo_nullifier,
+};
 use crate::types::{
-    AztecAddress, ContractClass, ContractClassId, ContractDeploymentData, ContractInstance,
-    MerkleTreeId, TreeSnapshots,
+    AztecAddress, ContractClassId, ContractDeploymentData, ContractInstance, MerkleTreeId,
+    PublishedContractClass, TreeSnapshots,
 };
 
 /// Contract instances and classes by address and class id.
 #[derive(Default)]
 pub struct Contracts {
     pub instances: BTreeMap<FrKey, ContractInstance>,
-    pub classes: BTreeMap<FrKey, ContractClass>,
+    pub classes: BTreeMap<FrKey, PublishedContractClass>,
     pub updates: BTreeMap<FrKey, [Fr; 3]>,
 }
 
@@ -27,7 +30,16 @@ impl Contracts {
     /// Deploys `bytecode` in a class of its own, with its deployment nullifier in `trees`, and
     /// returns the instance's address.
     pub fn deploy(&mut self, trees: &mut Trees, bytecode: Vec<u8>) -> AztecAddress {
-        let id = Fr::from_u64(0xc1a55 + self.classes.len() as u64);
+        let class = PublishedContractClass {
+            artifact_hash: Fr::from_u64(self.classes.len() as u64),
+            private_functions_root: Fr::ZERO,
+            payload: canonical_bytecode_payload(&bytecode),
+        };
+        let id = compute_contract_class_id(
+            &class.artifact_hash,
+            &class.private_functions_root,
+            &sha256_to_field(&class.payload),
+        );
         let mut instance = ContractInstance {
             salt: Fr::from_u64(self.instances.len() as u64),
             current_contract_class_id: id,
@@ -37,10 +49,7 @@ impl Contracts {
         instance.public_keys.incoming_viewing_key = Point::GENERATOR;
         let address = compute_contract_address(&instance, &InPlace).unwrap_or_default();
         self.instances.insert(address.key(), instance);
-        self.classes.insert(
-            id.key(),
-            ContractClass { id, packed_bytecode: bytecode, ..Default::default() },
-        );
+        self.classes.insert(id.key(), class);
         trees.deploy(&address);
         address
     }
@@ -56,11 +65,8 @@ impl ContractDb for Contracts {
     fn get_contract_class(
         &self,
         class_id: &ContractClassId,
-    ) -> Result<Option<ContractClass>, DbError> {
+    ) -> Result<Option<PublishedContractClass>, DbError> {
         Ok(self.classes.get(&class_id.key()).cloned())
-    }
-    fn get_bytecode_commitment(&self, _: &ContractClassId) -> Result<Option<Fr>, DbError> {
-        Ok(None)
     }
     fn get_contract_update_preimage(
         &self,

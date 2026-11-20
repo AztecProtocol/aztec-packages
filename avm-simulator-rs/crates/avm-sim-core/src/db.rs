@@ -9,8 +9,8 @@ use avm_sim_crypto::Fr;
 
 use crate::errors::DbError;
 use crate::types::{
-    AztecAddress, ContractClass, ContractClassId, ContractDeploymentData, ContractInstance,
-    MerkleTreeId, TreeSnapshots,
+    AztecAddress, ContractClassId, ContractDeploymentData, ContractInstance, MerkleTreeId,
+    PublishedContractClass, TreeSnapshots,
 };
 
 /// Contract instances and classes, as of the current contract-DB checkpoint.
@@ -22,8 +22,7 @@ pub trait ContractDb {
     fn get_contract_class(
         &self,
         class_id: &ContractClassId,
-    ) -> Result<Option<ContractClass>, DbError>;
-    fn get_bytecode_commitment(&self, class_id: &ContractClassId) -> Result<Option<Fr>, DbError>;
+    ) -> Result<Option<PublishedContractClass>, DbError>;
     /// The preimage `(metadata, pre class id, post class id)` of the class updates of the contract
     /// at `address`, which the instance registry stores beside their hash.
     fn get_contract_update_preimage(
@@ -71,11 +70,8 @@ impl<T: ContractDb + ?Sized> ContractDb for &mut T {
     fn get_contract_class(
         &self,
         class_id: &ContractClassId,
-    ) -> Result<Option<ContractClass>, DbError> {
+    ) -> Result<Option<PublishedContractClass>, DbError> {
         (**self).get_contract_class(class_id)
-    }
-    fn get_bytecode_commitment(&self, class_id: &ContractClassId) -> Result<Option<Fr>, DbError> {
-        (**self).get_bytecode_commitment(class_id)
     }
     fn get_contract_update_preimage(
         &self,

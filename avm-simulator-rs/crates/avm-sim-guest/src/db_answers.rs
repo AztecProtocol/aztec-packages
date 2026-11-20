@@ -20,8 +20,8 @@ use avm_sim_core::db::{ContractDb, MerkleDb};
 use avm_sim_core::errors::{DbError, DbQuery};
 use avm_sim_core::hinted_db::{HintedContractDb, HintedMerkleDb};
 use avm_sim_core::types::{
-    AztecAddress, ContractClass, ContractClassId, ContractDeploymentData, ContractInstance,
-    ExecutionHints, MerkleTreeId, SimulationConfig, TreeSnapshots,
+    AztecAddress, ContractClassId, ContractDeploymentData, ContractInstance, ExecutionHints,
+    MerkleTreeId, PublishedContractClass, SimulationConfig, TreeSnapshots,
 };
 use avm_sim_core::{BatchCache, simulate_fast_in_batch};
 use serde::Serialize;
@@ -110,11 +110,8 @@ impl<D: ContractDb> ContractDb for Recorder<D> {
     fn get_contract_class(
         &self,
         class_id: &ContractClassId,
-    ) -> Result<Option<ContractClass>, DbError> {
+    ) -> Result<Option<PublishedContractClass>, DbError> {
         self.record(self.db.get_contract_class(class_id))
-    }
-    fn get_bytecode_commitment(&self, class_id: &ContractClassId) -> Result<Option<Fr>, DbError> {
-        self.record(self.db.get_bytecode_commitment(class_id))
     }
     fn get_contract_update_preimage(
         &self,
@@ -234,11 +231,11 @@ impl ContractDb for Replay<'_> {
     fn get_contract_instance(&self, _: &AztecAddress) -> Result<Option<ContractInstance>, DbError> {
         self.answer(DbQuery::ContractInstance)
     }
-    fn get_contract_class(&self, _: &ContractClassId) -> Result<Option<ContractClass>, DbError> {
+    fn get_contract_class(
+        &self,
+        _: &ContractClassId,
+    ) -> Result<Option<PublishedContractClass>, DbError> {
         self.answer(DbQuery::ContractClass)
-    }
-    fn get_bytecode_commitment(&self, _: &ContractClassId) -> Result<Option<Fr>, DbError> {
-        self.answer(DbQuery::BytecodeCommitment)
     }
     fn get_contract_update_preimage(&self, _: &AztecAddress) -> Result<Option<[Fr; 3]>, DbError> {
         self.answer(DbQuery::ContractUpdatePreimage)
@@ -300,7 +297,7 @@ impl MerkleDb for Replay<'_> {
 mod tests {
     use super::*;
 
-    fn answers(values: &[Result<Option<Fr>, DbError>]) -> Vec<u64> {
+    fn answers(values: &[Result<Option<[Fr; 3]>, DbError>]) -> Vec<u64> {
         let mut out = Vec::new();
         for v in values {
             codec::encode_into(&mut out, v).unwrap();
@@ -310,25 +307,25 @@ mod tests {
 
     #[test]
     fn replays_answers_in_order() {
-        let recorded =
-            answers(&[Ok(Some(Fr::from_u64(5))), Ok(None), Err(DbError::CheckpointMismatch)]);
+        let preimage = [Fr::from_u64(5), Fr::from_u64(6), Fr::from_u64(7)];
+        let recorded = answers(&[Ok(Some(preimage)), Ok(None), Err(DbError::CheckpointMismatch)]);
         let replay = Replay::new(&recorded);
-        let class_id = Fr::ZERO;
-        assert_eq!(replay.get_bytecode_commitment(&class_id), Ok(Some(Fr::from_u64(5))));
+        let address = Fr::ZERO;
+        assert_eq!(replay.get_contract_update_preimage(&address), Ok(Some(preimage)));
         assert!(!replay.complete());
-        assert_eq!(replay.get_bytecode_commitment(&class_id), Ok(None));
-        assert_eq!(replay.get_bytecode_commitment(&class_id), Err(DbError::CheckpointMismatch));
+        assert_eq!(replay.get_contract_update_preimage(&address), Ok(None));
+        assert_eq!(replay.get_contract_update_preimage(&address), Err(DbError::CheckpointMismatch));
         assert!(replay.complete());
         assert_eq!(
-            replay.get_bytecode_commitment(&class_id),
-            Err(DbError::MissingHint(DbQuery::BytecodeCommitment))
+            replay.get_contract_update_preimage(&address),
+            Err(DbError::MissingHint(DbQuery::ContractUpdatePreimage))
         );
         assert!(!replay.complete());
     }
 
     #[test]
     fn an_answer_to_another_query_fails_the_replay() {
-        let recorded = answers(&[Ok(Some(Fr::from_u64(5)))]);
+        let recorded = answers(&[Ok(Some([Fr::from_u64(5); 3]))]);
         let mut replay = Replay::new(&recorded);
         assert_eq!(replay.tree_roots(), Err(DbError::MissingHint(DbQuery::TreeRoots)));
         assert_eq!(replay.checkpoint_id(), 0);

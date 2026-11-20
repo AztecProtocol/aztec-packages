@@ -12,6 +12,7 @@ use alloc::vec::Vec;
 use avm_sim_crypto::{Fr, FrKey};
 
 use crate::constants::CONTRACT_INSTANCE_REGISTRY_CONTRACT_ADDRESS;
+use crate::contracts::canonical_bytecode_payload;
 use crate::db::{ContractDb, MerkleDb};
 use crate::errors::{DbError, DbQuery};
 use crate::hashing::{compute_leaf_slot, contract_update_slot};
@@ -20,8 +21,9 @@ use crate::trees::{
     WorldTrees,
 };
 use crate::types::{
-    AppendOnlyTreeSnapshot, AztecAddress, ContractClass, ContractClassId, ContractDeploymentData,
-    ContractInstance, ExecutionHints, GetLowIndexedLeafResponse, MerkleTreeId, TreeSnapshots,
+    AppendOnlyTreeSnapshot, AztecAddress, ContractClassId, ContractDeploymentData,
+    ContractInstance, ExecutionHints, GetLowIndexedLeafResponse, MerkleTreeId,
+    PublishedContractClass, TreeSnapshots,
 };
 
 type SnapshotKey = (FrKey, u64);
@@ -79,7 +81,6 @@ pub struct HintedContractDb<'a> {
     hints: &'a ExecutionHints,
     instances: BTreeMap<(u32, FrKey), usize>,
     classes: BTreeMap<(u32, FrKey), usize>,
-    commitments: BTreeMap<(u32, FrKey), usize>,
     create_checkpoints: BTreeMap<u32, usize>,
     commit_checkpoints: BTreeMap<u32, usize>,
     revert_checkpoints: BTreeMap<u32, usize>,
@@ -92,7 +93,6 @@ impl<'a> HintedContractDb<'a> {
             hints,
             instances: index(&hints.contract_instances, |h| (h.hint_key, h.address.key())),
             classes: index(&hints.contract_classes, |h| (h.hint_key, h.class.id.key())),
-            commitments: index(&hints.bytecode_commitments, |h| (h.hint_key, h.class_id.key())),
             create_checkpoints: index(&hints.contract_db_create_checkpoint_hints, |h| {
                 h.action_counter
             }),
@@ -133,25 +133,21 @@ impl ContractDb for HintedContractDb<'_> {
             .map(|h| h.instance))
     }
 
+    /// The hinted class, with the payload a correct wallet published for its bytecode
+    /// ([`canonical_bytecode_payload`]). The hints hold the bytecode that the node decoded from the
+    /// class's log, which gives back that payload when the log was correct.
     fn get_contract_class(
         &self,
         class_id: &ContractClassId,
-    ) -> Result<Option<ContractClass>, DbError> {
+    ) -> Result<Option<PublishedContractClass>, DbError> {
         let key = (self.checkpoints.action_counter, class_id.key());
-        Ok(self
-            .classes
-            .get(&key)
-            .and_then(|&i| self.hints.contract_classes.get(i))
-            .map(|h| h.class.clone()))
-    }
-
-    fn get_bytecode_commitment(&self, class_id: &ContractClassId) -> Result<Option<Fr>, DbError> {
-        let key = (self.checkpoints.action_counter, class_id.key());
-        Ok(self
-            .commitments
-            .get(&key)
-            .and_then(|&i| self.hints.bytecode_commitments.get(i))
-            .map(|h| h.commitment))
+        Ok(self.classes.get(&key).and_then(|&i| self.hints.contract_classes.get(i)).map(|h| {
+            PublishedContractClass {
+                artifact_hash: h.class.artifact_hash,
+                private_functions_root: h.class.private_functions_root,
+                payload: canonical_bytecode_payload(&h.class.packed_bytecode),
+            }
+        }))
     }
 
     /// The values that the hints' public data leaves hold at the preimage's slots, the last one for

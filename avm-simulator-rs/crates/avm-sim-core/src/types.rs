@@ -312,6 +312,18 @@ pub struct ContractClass {
     pub packed_bytecode: Vec<u8>,
 }
 
+/// A contract class as the contract DB gives it to the simulator: its artifact hash, its private
+/// functions root, and the payload of the contract class log that published its bytecode, as
+/// published, 32 big-endian bytes per field. The simulator checks them against the class id and
+/// decodes the bytecode from the payload ([`crate::contracts::check_contract_class`]).
+#[derive(Clone, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
+pub struct PublishedContractClass {
+    pub artifact_hash: Fr,
+    pub private_functions_root: Fr,
+    #[serde(with = "byte_string")]
+    pub payload: Vec<u8>,
+}
+
 /// Serializes a byte vector as one byte string rather than as a sequence of single bytes, so that a
 /// format can copy it in one piece.
 /// Serde helpers for a `Vec<u8>` field encoded as a byte string, which binary formats copy in one

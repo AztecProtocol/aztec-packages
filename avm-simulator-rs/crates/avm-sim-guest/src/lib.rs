@@ -36,7 +36,7 @@ use serde::{Deserialize, Serialize};
 pub use avm_sim_core::crypto::advice;
 
 /// The version of the [`GuestInput`] encoding this guest accepts.
-pub const FORMAT_VERSION: u32 = 5;
+pub const FORMAT_VERSION: u32 = 6;
 
 /// The guest's input, encoded by [`encode_input`].
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]

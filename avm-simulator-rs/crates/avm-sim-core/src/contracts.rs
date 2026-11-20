@@ -14,8 +14,8 @@ use crate::constants::{
 use crate::db::{ContractDb, MerkleDb};
 use crate::errors::{BytecodeRetrievalError, FetchError, SimulationError, StepError};
 use crate::hashing::{
-    compute_contract_address, compute_contract_class_id, compute_public_bytecode_sha256,
-    contract_update_hash_leaf_slot, sha256_to_field,
+    compute_contract_address, compute_contract_class_id, contract_update_hash_leaf_slot,
+    sha256_to_field,
 };
 use crate::instruction_cache::{CachedInstruction, InstructionCache};
 use crate::types::{AztecAddress, ContractClassId, ContractInstance, ProtocolContracts};
@@ -244,8 +244,8 @@ pub fn check_contract_class(
 /// with their decoded instructions. A transaction alone is a batch of one.
 ///
 /// The class id identifies the bytecode, so a class that one transaction retrieved serves the
-/// later ones: the contract DB is asked for it, and its bytecode hashed with SHA-256
-/// ([`compute_public_bytecode_sha256`]) and decoded, once per batch. The digest is not checked.
+/// later ones: the contract DB is asked for it, and its payload checked against the class id and
+/// decoded into bytecode ([`check_contract_class`]), once per batch.
 #[derive(Default)]
 pub struct BatchBytecodes {
     index_by_class: BTreeMap<FrKey, usize>,
@@ -324,11 +324,15 @@ impl<'b> Bytecodes<'b> {
         let class = contract_db
             .get_contract_class(&class_id)?
             .ok_or(SimulationError::ContractClassNotFound)?;
-        // Nothing reads the digest, so without `black_box` the compiler could drop the hash.
-        core::hint::black_box(compute_public_bytecode_sha256(&class.packed_bytecode));
+        let bytecode = check_contract_class(
+            &class_id,
+            &class.artifact_hash,
+            &class.private_functions_root,
+            &class.payload,
+        )?;
         let index = batch.code.len();
-        let cache = InstructionCache::new(class.packed_bytecode.len());
-        batch.code.push((class.packed_bytecode, cache));
+        let cache = InstructionCache::new(bytecode.len());
+        batch.code.push((bytecode, cache));
         batch.index_by_class.insert(key, index);
         Ok(index)
     }

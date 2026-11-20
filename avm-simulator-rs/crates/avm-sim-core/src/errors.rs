@@ -128,7 +128,6 @@ pub enum DbQuery {
     NullifierExists,
     ContractInstance,
     ContractClass,
-    BytecodeCommitment,
     ContractUpdatePreimage,
     AddContracts,
     SiblingPath,
