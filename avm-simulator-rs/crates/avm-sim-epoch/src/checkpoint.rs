@@ -142,3 +142,52 @@ pub fn block_headers_hash(leaves: &[Fr]) -> Fr {
     }
     root.unwrap_or(Fr::ZERO)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `computeBlockHeadersHash`'s tree (`computeUnbalancedMerkleTreeRootAsync` with the block
+    /// headers separator) over the leaves `1..=n`, from a TypeScript run.
+    #[test]
+    fn the_block_headers_hash_is_the_unbalanced_trees_root() {
+        let cases = [
+            (1, "0000000000000000000000000000000000000000000000000000000000000001"),
+            (2, "16cd539a532144807a6a52857407f45c733764cbcb3114dcd44fbf4a9dd65533"),
+            (3, "0bc34e464ac1a1e01385387f18c33c32ac5818eca148dd6378268d206e6c7e14"),
+            (5, "231208fba5903a54d29112dc4927a1b2f13a94d24a06c5a6a945975f2a5aa378"),
+            (7, "2e01cea8cd34cdf5bf64f51b18dcbb2d27cd31ad0021d724641ec51410ca2b63"),
+        ];
+        for (n, expected) in cases {
+            let leaves: Vec<Fr> = (1..=n).map(Fr::from_u64).collect();
+            let root = block_headers_hash(&leaves).to_be_bytes();
+            let hex: alloc::string::String =
+                root.iter().map(|b| alloc::format!("{b:02x}")).collect();
+            assert_eq!(hex, expected, "{n} blocks");
+        }
+    }
+
+    /// `empty_checkpoint_header_hash_matches_ts` in `checkpoint_header.nr`.
+    #[test]
+    fn the_empty_header_hashes_as_the_protocol_does() {
+        let header = CheckpointHeader {
+            last_archive_root: Fr::ZERO,
+            block_headers_hash: Fr::ZERO,
+            blobs_hash: Fr::ZERO,
+            inbox_rolling_hash: Fr::ZERO,
+            epoch_out_hash: Fr::ZERO,
+            slot_number: Fr::ZERO,
+            timestamp: 0,
+            coinbase: Fr::ZERO,
+            fee_recipient: Fr::ZERO,
+            gas_fees: GasFees::default(),
+            total_mana_used: Fr::ZERO,
+            accumulated_fees: Fr::ZERO,
+        };
+        assert_eq!(header.to_be_bytes().len(), CHECKPOINT_HEADER_BYTES);
+        let expected = "002e384af86a480f952aa16443fd29646a9063865e62d7c403fc7ed697bb7712";
+        let hex: alloc::string::String =
+            header.hash().to_be_bytes().iter().map(|b| alloc::format!("{b:02x}")).collect();
+        assert_eq!(hex, expected);
+    }
+}
