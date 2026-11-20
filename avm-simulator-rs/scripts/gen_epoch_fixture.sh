@@ -7,9 +7,11 @@
 # 1. Runs the end-to-end test scripts/epoch_fixture.test.ts (copied into labs' end-to-end/src/automine
 #    for the run, and removed afterwards) with DUMP_AVM_INPUTS_TO_DIR set. It proves private and
 #    public transfers for real with the PXE, in the blocks of <schedule>: a comma-separated list of
-#    transaction counts, one per block (default 2,2), the transfers private and public alternating
+#    transaction counts, one per block (default 2,2,0), the transfers private and public alternating
 #    in each block. The blocks are the slots of one complete epoch, each block its own checkpoint, so
-#    there are at most as many as the epoch has slots (32); a 0 is an empty block. The test writes
+#    there are at most as many as the epoch has slots (32); a 0 is an empty block. There must be
+#    three blocks or more, two with transactions: the test also sends and consumes L1-to-L2 and
+#    L2-to-L1 messages, as its header comment says. The test writes
 #    the transactions' kernel public inputs, Chonk proofs, the hiding kernels' VKs and VK tree
 #    paths, the blocks' and checkpoints' data, and witnesses of the world state the epoch starts
 #    from to <raw dir> (default corpus/epoch-raw). -R <raw dir> sets <raw dir> and, like the default,
@@ -39,7 +41,7 @@ nargo=${NARGO:-$root/noir/noir-repo/target/release/nargo}
 out="$here/testdata/epoch"
 raw="$here/corpus/epoch-raw"
 reuse_raw=0
-schedule=2,2
+schedule=2,2,0
 
 while getopts "o:r:R:s:" opt; do
   case $opt in

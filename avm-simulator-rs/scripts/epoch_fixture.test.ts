@@ -4,24 +4,36 @@
 // end-to-end/src/automine/ and runs it with DUMP_AVM_INPUTS_TO_DIR set, so that the node also dumps
 // the AVM inputs of the public transfers.
 //
-// $EPOCH_FIXTURE_SCHEDULE (default "2,2") is a comma-separated list of transaction counts, one per
+// $EPOCH_FIXTURE_SCHEDULE (default "2,2,0") is a comma-separated list of transaction counts, one per
 // block. The automine sequencer makes each block its own checkpoint in the next slot, so the epoch
-// has one checkpoint per entry. After the setup (token deploy and mints) the test mines empty
-// blocks until the chain tip is in the last slot before an epoch, marks the chain proven, and
-// builds the scheduled blocks from that epoch's first slot on. A block with 0 transactions is empty.
-// A block with k transactions holds k transfers, private and public alternating, starting with a
-// private one in even blocks and a public one in odd blocks. The j-th private transfer of a block
-// is sent from account j, and likewise the public ones, since private transfers in one block from
-// one sender would spend the same notes. The first block with transactions also holds one more: it
-// publishes the Child contract's class and deploys an instance of it; the next block with
-// transactions holds a call of that instance's public function as well.
+// has one checkpoint per entry. After the setup (token and Test contract deploys, mints, and an
+// L1-to-L2 message that a block before the epoch consumes) the test mines empty blocks until the
+// chain tip is in the last slot before an epoch, marks the chain proven, and builds the scheduled
+// blocks from that epoch's first slot on. A block with 0 transactions is empty. A block with k
+// transactions holds k transfers, private and public alternating, starting with a private one in
+// even blocks and a public one in odd blocks. The j-th private transfer of a block is sent from
+// account j, and likewise the public ones, since private transfers in one block from one sender
+// would spend the same notes. The other transactions are sent from account 0:
+// - the first block with transactions publishes the Child contract's class and deploys an instance
+//   of it, and holds a private-only transaction that sends three L2-to-L1 messages;
+// - the next block with transactions calls that instance's public function, consumes in public an
+//   L1-to-L2 message that the epoch's first block appended, and sends one L2-to-L1 message from a
+//   public function and one from a private-only transaction;
+// - the last block, if it has transactions and comes at least two blocks after that one, sends one
+//   more L2-to-L1 message from a private-only transaction.
+// Two L1-to-L2 messages are sent before the epoch's first block and one before its third, each
+// consumed by the block it is sent before: so two checkpoints consume messages, one of them two,
+// and the second checkpoint consumes none. The test asserts that the epoch it records holds all of
+// these, since their timing depends on L1.
 //
 // It writes to $EPOCH_FIXTURE_OUT:
 // - fixture.json: the epoch's constants, the hinted root rollup outputs, the full header of the
 //   block before the epoch, the checkpoints (full header, the node's blob fields, the versioned
 //   hashes of its blobs from the CheckpointProposed event on L1) with their blocks (full header,
-//   L1-to-L2 messages, and their txs in order: hash, kind, and the fields of the tx's contract
-//   class log if it has one, as many as the log's emitted length), and `start`: witnesses from
+//   L1-to-L2 messages, and their txs in order: hash, kind, the hashes of its L2-to-L1 messages as
+//   its effect holds them, the fields of the tx's contract class log if it has one, as many as the
+//   log's emitted length, and for the transaction that consumes an L1-to-L2 message, the message's
+//   leaf and index), and `start`: witnesses from
 //   the world state at the block before the epoch, for each tree, of the leaves the epoch's
 //   transactions touch and of the next free leaf (`paths`: index, preimage fields, sibling path),
 //   and the low leaf of each nullifier and public data slot they write (`lowLeaves`);
@@ -29,10 +41,14 @@
 //   proof as bb writes it (the public inputs, then the proof), 32 big-endian bytes per field;
 // - vks/<circuit>.vk: the hiding kernel's VK as bb writes it, and vks/<circuit>.json its fields,
 //   hash, VK tree index and sibling path.
+import { EthAddress } from '@aztec-labs/aztec.js/addresses';
+import { BatchCall } from '@aztec-labs/aztec.js/contracts';
+import { computePrivateContentHash } from '@aztec-labs/aztec.js/crypto';
 import { RollupContract } from '@aztec-labs/ethereum/contracts';
 import { Fr } from '@aztec-labs/foundation/curves/bn254';
 import { TokenContract } from '@aztec-labs/noir-contracts.js/Token';
 import { ChildContract } from '@aztec-labs/noir-test-contracts.js/Child';
+import { TestContract } from '@aztec-labs/noir-test-contracts.js/Test';
 import { getVKTreeRoot } from '@aztec-labs/noir-protocol-circuits-types/vk-tree';
 import { getVkData } from '@aztec-labs/noir-protocol-circuits-types/server/vks';
 import { BlockNumber, CheckpointNumber, SlotNumber } from '@aztec-labs/foundation/branded-types';
@@ -47,13 +63,14 @@ import { jest } from '@jest/globals';
 import { mkdir, writeFile } from 'fs/promises';
 import { join } from 'path';
 
+import { type SentL1ToL2Message, sendL1ToL2Message } from '../fixtures/l1_to_l2_messaging.js';
 import { mintTokensToPrivate } from '../fixtures/token_utils.js';
 import { type ProvenTx, proveInteraction } from '../test-wallet/utils.js';
 import { AutomineTestContext } from './automine_test_context.js';
 
 type Kind = 'private' | 'public';
 
-const SCHEDULE = (process.env.EPOCH_FIXTURE_SCHEDULE ?? '2,2')
+const SCHEDULE = (process.env.EPOCH_FIXTURE_SCHEDULE ?? '2,2,0')
   .split(',')
   .map(n => (/^\d+$/.test(n.trim()) ? Number(n) : NaN));
 
@@ -65,6 +82,61 @@ const ACCOUNTS = Math.max(2, ...SCHEDULE.map((count, i) => kindsOf(i, count).fil
 
 const hex = (value: { toString(): string }) => value.toString();
 const fieldBytes = (fields: Fr[]) => Buffer.concat(fields.map(f => f.toBuffer()));
+
+/** What the fixture records of a checkpoint, as far as its messages go. */
+type RecordedCheckpoint = {
+  blocks: {
+    l1ToL2Messages: string[];
+    txs: {
+      hash: string;
+      kind: Kind;
+      l2ToL1Msgs: string[];
+      consumesL1ToL2Message?: { msgHash: string; index: string };
+    }[];
+  }[];
+};
+
+/**
+ * Asserts that the recorded epoch holds the messages the fixture is for: L1-to-L2 messages consumed in two
+ * checkpoints, two or more in one, and none in a checkpoint after the first that consumes any; an L1-to-L2 message
+ * appended in the epoch and consumed in public in a later block; and the L2-to-L1 messages of the transactions sent
+ * for them, as many as each sent.
+ */
+function checkMessages(
+  checkpoints: RecordedCheckpoint[],
+  expected: { startCount: bigint; sendsMessages: Map<string, number>; consumer?: string; lateMessage: boolean },
+) {
+  expect(expected.startCount).toBeGreaterThan(0n);
+  const consumed = checkpoints.map(c => c.blocks.reduce((n, b) => n + b.l1ToL2Messages.length, 0));
+  const first = consumed.findIndex(n => n > 0);
+  expect(consumed.filter(n => n > 0).length).toBeGreaterThanOrEqual(2);
+  expect(Math.max(...consumed)).toBeGreaterThanOrEqual(2);
+  expect(consumed.slice(first + 1)).toContain(0);
+
+  const blocks = checkpoints.flatMap(c => c.blocks);
+  let count = expected.startCount;
+  let consumption: { appendedBefore: bigint; index: bigint } | undefined;
+  for (const block of blocks) {
+    for (const tx of block.txs) {
+      if (tx.hash === expected.consumer) {
+        const index = BigInt(tx.consumesL1ToL2Message!.index);
+        consumption = { appendedBefore: count, index };
+      }
+      expect(tx.l2ToL1Msgs.length).toBe(expected.sendsMessages.get(tx.hash) ?? 0);
+    }
+    count += BigInt(block.l1ToL2Messages.length);
+  }
+  expect(consumption).toBeDefined();
+  expect(consumption!.index).toBeGreaterThanOrEqual(expected.startCount);
+  expect(consumption!.index).toBeLessThan(consumption!.appendedBefore);
+
+  const withMessages = blocks
+    .map(b => b.txs.filter(tx => tx.l2ToL1Msgs.length > 0))
+    .filter(txs => txs.length > 0)
+    .map(txs => txs.map(tx => `${tx.kind} ${tx.l2ToL1Msgs.length}`).sort());
+  const late = expected.lateMessage ? [['private 1']] : [];
+  expect(withMessages).toEqual([['private 3'], ['private 1', 'public 1'], ...late]);
+}
 
 /** A witness of a leaf in the world state the epoch starts from. */
 type Path = { index: string; leaf: string[]; siblingPath: string[] };
@@ -83,8 +155,8 @@ describe('avm-sim epoch fixture', () => {
     if (SCHEDULE.some(n => !Number.isInteger(n) || n < 0)) {
       throw new Error('EPOCH_FIXTURE_SCHEDULE must be a comma-separated list of non-negative integers');
     }
-    if (SCHEDULE.reduce((a, b) => a + b, 0) < 1) {
-      throw new Error('EPOCH_FIXTURE_SCHEDULE must hold at least one transaction');
+    if (SCHEDULE.length < 3 || SCHEDULE.filter(n => n > 0).length < 2) {
+      throw new Error('EPOCH_FIXTURE_SCHEDULE must have three blocks or more, two of them with transactions');
     }
     t = await AutomineTestContext.setup({ numberOfAccounts: ACCOUNTS, pxeOpts: { proverEnabled: true } });
   });
@@ -94,6 +166,34 @@ describe('avm-sim epoch fixture', () => {
   it('records real proofs of private and public transfers and the world state they start from', async () => {
     const { wallet, aztecNode, aztecNodeAdmin, logger, accounts } = t;
     const admin = accounts[0];
+    const { l1Client, l1ContractAddresses } = t.context.deployL1ContractsValues;
+    const l1Sender = EthAddress.fromString(l1Client.account.address);
+
+    const { contract: testContract } = await TestContract.deploy(wallet).send({ from: admin });
+    // An L1-to-L2 message to the Test contract, consumable with its secret by
+    // consume_message_from_arbitrary_sender_*.
+    const sendMessage = async () => {
+      const secret = Fr.random();
+      const publicContentHash = Fr.random();
+      const privateContentHash = await computePrivateContentHash([secret]);
+      const sent = await sendL1ToL2Message(
+        { recipient: testContract.address, publicContentHash, privateContentHash },
+        { l1Client, l1ContractAddresses },
+      );
+      return { ...sent, secret, publicContentHash };
+    };
+    // Waits until the node's archiver holds the messages, so that the next block consumes them.
+    const waitIndexed = (sent: SentL1ToL2Message[]) =>
+      retryUntil(
+        async () => {
+          const indices = await Promise.all(sent.map(m => aztecNode.getL1ToL2MessageIndex(m.msgHash)));
+          return indices.every(i => i !== undefined);
+        },
+        'L1-to-L2 messages indexed',
+        120,
+        0.2,
+      );
+    const setupMessage = await sendMessage();
 
     const { contract: token } = await TokenContract.deploy(wallet, admin, 'USDC', 'USD', 18n).send({ from: admin });
     for (const account of accounts) {
@@ -123,6 +223,15 @@ describe('avm-sim epoch fixture', () => {
       return tip();
     };
 
+    await waitIndexed([setupMessage]);
+    const consumedAt = async () => {
+      const block = (await aztecNode.getBlock(await aztecNode.getBlockNumber()))!;
+      return block.header.state.l1ToL2MessageTree.nextAvailableLeafIndex;
+    };
+    while (BigInt(await consumedAt()) <= setupMessage.globalLeafIndex.toBigInt()) {
+      await mine();
+    }
+
     // The epoch to record is the one after the setup's, and the checkpoint before it is the setup's last.
     const setupTip = await tip();
     const firstSlot = (Math.floor(slotOf(setupTip.checkpoint) / epochDuration) + 1) * epochDuration;
@@ -140,24 +249,74 @@ describe('avm-sim epoch fixture', () => {
     let amount = 10n;
     const kindOf = (tx: ProvenTx): Kind => (tx.data.forPublic === undefined ? 'private' : 'public');
     let child: ChildContract | undefined;
-    let childCalled = false;
+    // The index in the schedule of the block that calls the Child instance.
+    let childCalledAt: number | undefined;
+    // The transactions that send L2-to-L1 messages, with how many each sends.
+    const sendsMessages = new Map<string, number>();
+    const l2ToL1 = (n: number) =>
+      n === 1
+        ? testContract.methods.create_l2_to_l1_message_arbitrary_recipient_private(Fr.random(), l1Sender)
+        : new BatchCall(
+            wallet,
+            Array.from({ length: n }, () =>
+              testContract.methods.create_l2_to_l1_message_arbitrary_recipient_private(Fr.random(), l1Sender),
+            ),
+          );
+    const epochMessages: Awaited<ReturnType<typeof sendMessage>>[] = [];
+    let consumer: { hash: string; message: (typeof epochMessages)[number] } | undefined;
     for (const [index, count] of SCHEDULE.entries()) {
+      if (index === 0 || index === 2) {
+        const sent = [];
+        for (let i = 0; i < (index === 0 ? 2 : 1); i++) {
+          sent.push(await sendMessage());
+        }
+        await waitIndexed(sent);
+        epochMessages.push(...sent);
+      }
       let landed: { block: BlockNumber; checkpoint: typeof current.checkpoint };
       if (count === 0) {
         landed = await mine();
       } else {
         const proven: { tx: ProvenTx; kind: Kind }[] = [];
-        if (!child) {
-          const deployment = ChildContract.deploy(wallet, { deployer: accounts[0] });
+        const prove = async (
+          what: string,
+          interaction: Parameters<typeof proveInteraction>[1],
+          messages = 0,
+        ): Promise<ProvenTx> => {
           const timer = new Timer();
-          const tx = await proveInteraction(wallet, deployment, { from: accounts[0] });
-          logger.info(`Proved the Child deployment, its class publication included, in ${timer.ms()} ms`);
+          const tx = await proveInteraction(wallet, interaction, { from: admin });
+          logger.info(`Proved ${what} in ${timer.ms()} ms`);
           proven.push({ tx, kind: kindOf(tx) });
+          if (messages > 0) {
+            sendsMessages.set(tx.getTxHash().toString(), messages);
+          }
+          return tx;
+        };
+        if (!child) {
+          const deployment = ChildContract.deploy(wallet, { deployer: admin });
+          await prove('the Child deployment, its class publication included', deployment);
           child = await deployment.register();
-        } else if (!childCalled) {
-          const tx = await proveInteraction(wallet, child.methods.pub_inc_value(1), { from: accounts[0] });
-          proven.push({ tx, kind: kindOf(tx) });
-          childCalled = true;
+          await prove('three L2-to-L1 messages', l2ToL1(3), 3);
+        } else if (childCalledAt === undefined) {
+          await prove('a Child call', child.methods.pub_inc_value(1));
+          childCalledAt = index;
+          const message = epochMessages[0];
+          const consume = testContract.methods.consume_message_from_arbitrary_sender_public(
+            message.publicContentHash,
+            message.secret,
+            l1Sender,
+            message.globalLeafIndex,
+          );
+          const consumption = await prove('an L1-to-L2 message consumption', consume);
+          consumer = { hash: consumption.getTxHash().toString(), message };
+          await prove(
+            'an L2-to-L1 message from public',
+            testContract.methods.create_l2_to_l1_message_arbitrary_recipient_public(Fr.random(), l1Sender),
+            1,
+          );
+          await prove('an L2-to-L1 message from private', l2ToL1(1), 1);
+        } else if (index === SCHEDULE.length - 1 && index >= childCalledAt + 2) {
+          await prove('a late L2-to-L1 message', l2ToL1(1), 1);
         }
         await aztecNodeAdmin.setConfig({ minTxsPerBlock: count + proven.length });
         const used = { private: 0, public: 0 };
@@ -327,7 +486,6 @@ describe('avm-sim epoch fixture', () => {
       checkpoints: [] as unknown[],
       start,
     };
-    const { l1Client, l1ContractAddresses } = t.context.deployL1ContractsValues;
     const rollup = new RollupContract(l1Client, l1ContractAddresses.rollupAddress.toString());
     const proposed = await rollup.getCheckpointProposedEvents(0n, await l1Client.getBlockNumber({ cacheTime: 0 }));
     const blockSource = t.context.aztecNodeService['blockSource'];
@@ -346,7 +504,20 @@ describe('avm-sim epoch fixture', () => {
             const { tx, kind } = txs.find(({ tx }) => tx.getTxHash().toString() === hash)!;
             const classLog = tx.getContractClassLogs()[0];
             const classLogFields = classLog?.fields.fields.slice(0, classLog.emittedLength).map(hex);
-            return { hash, kind, ...(classLogFields ? { contractClassLogFields: classLogFields } : {}) };
+            const consumed =
+              consumer?.hash === hash
+                ? {
+                    msgHash: hex(consumer.message.msgHash),
+                    index: consumer.message.globalLeafIndex.toBigInt().toString(),
+                  }
+                : undefined;
+            return {
+              hash,
+              kind,
+              l2ToL1Msgs: e.l2ToL1Msgs.map(hex),
+              ...(classLogFields ? { contractClassLogFields: classLogFields } : {}),
+              ...(consumed ? { consumesL1ToL2Message: consumed } : {}),
+            };
           }),
         });
         messageCount = next;
@@ -379,6 +550,16 @@ describe('avm-sim epoch fixture', () => {
         blocks: checkpointBlocks,
       });
     }
+    for (const effect of blocks.flatMap(b => b.body.txEffects)) {
+      expect(effect.revertCode.isOK()).toBe(true);
+    }
+    checkMessages(fixture.checkpoints as RecordedCheckpoint[], {
+      startCount: BigInt(startState.l1ToL2MessageTree.nextAvailableLeafIndex),
+      sendsMessages,
+      consumer: consumer?.hash,
+      lateMessage: SCHEDULE.length - 1 >= (childCalledAt ?? Infinity) + 2 && SCHEDULE[SCHEDULE.length - 1] > 0,
+    });
+    expect(previousCheckpoint.header.inboxRollingHash.isZero()).toBe(false);
     await writeFile(join(out!, 'fixture.json'), JSON.stringify(fixture, null, 2));
     logger.info(`Wrote the epoch fixture to ${out}`, { blocks: blockNumbers, checkpoints: checkpointNumbers });
   });
