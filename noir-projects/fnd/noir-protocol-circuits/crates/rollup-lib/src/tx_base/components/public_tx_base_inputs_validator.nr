@@ -7,7 +7,7 @@ use types::{
     },
     constants::{ARCHIVE_HEIGHT, PUBLIC_CHONK_VERIFIER_VK_INDEX},
     messaging::l2_to_l1_message::L2ToL1Message,
-    proof::proof_data::{RollupHonkProofData, UnverifiedProofData},
+    proof::proof_data::RollupHonkProofData,
     side_effect::Scoped,
     traits::Empty,
     utils::arrays::{array_length, array_padded_with},
@@ -30,7 +30,7 @@ where
 
 pub struct PublicTxBaseInputsValidator {
     public_chonk_verifier_proof_data: RollupHonkProofData<PublicChonkVerifierPublicInputs>,
-    avm_proof_data: UnverifiedProofData<AvmCircuitPublicInputs>,
+    avm_public_inputs: AvmCircuitPublicInputs,
     constants: BlockConstantData,
     anchor_block_archive_sibling_path: [Field; ARCHIVE_HEIGHT],
 }
@@ -38,13 +38,13 @@ pub struct PublicTxBaseInputsValidator {
 impl PublicTxBaseInputsValidator {
     pub fn new(
         public_chonk_verifier_proof_data: RollupHonkProofData<PublicChonkVerifierPublicInputs>,
-        avm_proof_data: UnverifiedProofData<AvmCircuitPublicInputs>,
+        avm_public_inputs: AvmCircuitPublicInputs,
         constants: BlockConstantData,
         anchor_block_archive_sibling_path: [Field; ARCHIVE_HEIGHT],
     ) -> Self {
         PublicTxBaseInputsValidator {
             public_chonk_verifier_proof_data,
-            avm_proof_data,
+            avm_public_inputs,
             constants,
             anchor_block_archive_sibling_path,
         }
@@ -101,7 +101,7 @@ impl PublicTxBaseInputsValidator {
     }
 
     fn validate_public_chonk_verifier_against_avm(self) {
-        let avm = self.avm_proof_data.public_inputs;
+        let avm = self.avm_public_inputs;
         let public_chonk_verifier = self.public_chonk_verifier_proof_data.public_inputs;
 
         // --- Prover id ---
@@ -249,8 +249,8 @@ impl PublicTxBaseInputsValidator {
     // is zero-padded anyway to make that invariant structural rather than rely on every current and future
     // consumer honoring it.
     fn validate_avm_accumulated_data_padding(self) {
-        let avm_acc = self.avm_proof_data.public_inputs.accumulated_data;
-        let avm_lens = self.avm_proof_data.public_inputs.accumulated_data_array_lengths;
+        let avm_acc = self.avm_public_inputs.accumulated_data;
+        let avm_lens = self.avm_public_inputs.accumulated_data_array_lengths;
 
         assert(
             array_padded_with(avm_acc.note_hashes, avm_lens.note_hashes, 0),

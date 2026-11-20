@@ -144,11 +144,9 @@ impl TestBuilder {
             self.public_chonk_verifier_vk_index,
         );
 
-        let avm_proof_data = RollupFixtureBuilder::make_avm_proof_data(self.avm);
-
         let inputs = PublicTxBaseRollupPrivateInputs {
             public_chonk_verifier_proof_data,
-            avm_proof_data,
+            avm_public_inputs: self.avm,
             start_sponge_blob: self.start_sponge_blob,
             last_archive: self.last_archive,
             anchor_block_archive_sibling_path: self.anchor_block_archive_sibling_path,

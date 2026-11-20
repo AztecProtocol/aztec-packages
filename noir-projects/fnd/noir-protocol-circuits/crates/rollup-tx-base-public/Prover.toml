@@ -7537,772 +7537,770 @@ inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 ]
       hash = "0x1343e11fc283c658d5d0c677fb13bf284db2f1ce7d50d6b8dd13daa11218fc65"
 
-  [inputs.avm_proof_data]
-
-    [inputs.avm_proof_data.public_inputs]
+  [inputs.avm_public_inputs]
     prover_id = "0x0000000000000000000000003c44cdddb6a900fa2b585dd299e03d12fa4293bc"
     transaction_fee = "0x0000000000000000000000000000000000000000000000000000082a99992840"
     reverted = false
 
-      [inputs.avm_proof_data.public_inputs.global_variables]
+      [inputs.avm_public_inputs.global_variables]
       chain_id = "0x0000000000000000000000000000000000000000000000000000000000007a69"
       version = "0x0000000000000000000000000000000000000000000000000000000061845107"
       block_number = "0x000000000000000000000000000000000000000000000000000000000000000d"
       slot_number = "0x000000000000000000000000000000000000000000000000000000000000004c"
       timestamp = "0x000000000000000000000000000000000000000000000000000000006ac6c264"
 
-        [inputs.avm_proof_data.public_inputs.global_variables.coinbase]
+        [inputs.avm_public_inputs.global_variables.coinbase]
         inner = "0x000000000000000000000000e89bc2fa956089aa00b0a610e69324650f8d3d5d"
 
-        [inputs.avm_proof_data.public_inputs.global_variables.fee_recipient]
+        [inputs.avm_public_inputs.global_variables.fee_recipient]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.global_variables.gas_fees]
+        [inputs.avm_public_inputs.global_variables.gas_fees]
         fee_per_da_gas = "0x0000000000000000000000000000000000000000000000000000000000000000"
         fee_per_l2_gas = "0x0000000000000000000000000000000000000000000000000000000000cc77c0"
 
-[[inputs.avm_proof_data.public_inputs.protocol_contracts.derived_addresses]]
+[[inputs.avm_public_inputs.protocol_contracts.derived_addresses]]
 inner = "0x2b95cb98fbd2723c66350f27310e670ff9faeaa8ca100ce83a3195e4d8235e17"
 
-[[inputs.avm_proof_data.public_inputs.protocol_contracts.derived_addresses]]
+[[inputs.avm_public_inputs.protocol_contracts.derived_addresses]]
 inner = "0x2b937086a6b367070f03fd007b932f64fcce36501ffcad6ff7c73f1d116e1c77"
 
-[[inputs.avm_proof_data.public_inputs.protocol_contracts.derived_addresses]]
+[[inputs.avm_public_inputs.protocol_contracts.derived_addresses]]
 inner = "0x064e81954bc70f4c8e060d4fa2ba0427eff0fe10f1f5aa57bf8f93c8745fac79"
 
-[[inputs.avm_proof_data.public_inputs.protocol_contracts.derived_addresses]]
+[[inputs.avm_public_inputs.protocol_contracts.derived_addresses]]
 inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-[[inputs.avm_proof_data.public_inputs.protocol_contracts.derived_addresses]]
+[[inputs.avm_public_inputs.protocol_contracts.derived_addresses]]
 inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-[[inputs.avm_proof_data.public_inputs.protocol_contracts.derived_addresses]]
+[[inputs.avm_public_inputs.protocol_contracts.derived_addresses]]
 inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-[[inputs.avm_proof_data.public_inputs.protocol_contracts.derived_addresses]]
+[[inputs.avm_public_inputs.protocol_contracts.derived_addresses]]
 inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-[[inputs.avm_proof_data.public_inputs.protocol_contracts.derived_addresses]]
+[[inputs.avm_public_inputs.protocol_contracts.derived_addresses]]
 inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-[[inputs.avm_proof_data.public_inputs.protocol_contracts.derived_addresses]]
+[[inputs.avm_public_inputs.protocol_contracts.derived_addresses]]
 inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-[[inputs.avm_proof_data.public_inputs.protocol_contracts.derived_addresses]]
+[[inputs.avm_public_inputs.protocol_contracts.derived_addresses]]
 inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-[[inputs.avm_proof_data.public_inputs.protocol_contracts.derived_addresses]]
+[[inputs.avm_public_inputs.protocol_contracts.derived_addresses]]
 inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-[inputs.avm_proof_data.public_inputs.start_tree_snapshots.l1_to_l2_message_tree]
+[inputs.avm_public_inputs.start_tree_snapshots.l1_to_l2_message_tree]
 root = "0x0fef6d80d31109ddb56d6b3f607cbc9c0af0bff3ea0d43e8f278983c64c11f7a"
 next_available_leaf_index = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-[inputs.avm_proof_data.public_inputs.start_tree_snapshots.note_hash_tree]
+[inputs.avm_public_inputs.start_tree_snapshots.note_hash_tree]
 root = "0x0d25a4f321cd177147d47d57fa324943098415ef68ecdb848419f8dbc47d9485"
 next_available_leaf_index = "0x0000000000000000000000000000000000000000000000000000000000000280"
 
-[inputs.avm_proof_data.public_inputs.start_tree_snapshots.nullifier_tree]
+[inputs.avm_public_inputs.start_tree_snapshots.nullifier_tree]
 root = "0x056377e03bc1b36a8141f5ed52b66b160420e4db0ba6af93e4f1dc36ae6bd634"
 next_available_leaf_index = "0x0000000000000000000000000000000000000000000000000000000000000300"
 
-[inputs.avm_proof_data.public_inputs.start_tree_snapshots.public_data_tree]
+[inputs.avm_public_inputs.start_tree_snapshots.public_data_tree]
 root = "0x28b4188732e415e1191e32dbb98257bd18a991d7d9a2e7a0be044a8f17245e85"
 next_available_leaf_index = "0x000000000000000000000000000000000000000000000000000000000000008b"
 
-      [inputs.avm_proof_data.public_inputs.start_gas_used]
+      [inputs.avm_public_inputs.start_gas_used]
       da_gas = "0x0000000000000000000000000000000000000000000000000000000000000080"
       l2_gas = "0x00000000000000000000000000000000000000000000000000000000000903d0"
 
-[inputs.avm_proof_data.public_inputs.gas_settings.gas_limits]
+[inputs.avm_public_inputs.gas_settings.gas_limits]
 da_gas = "0x0000000000000000000000000000000000000000000000000000000000042360"
 l2_gas = "0x000000000000000000000000000000000000000000000000000000000063cae0"
 
-[inputs.avm_proof_data.public_inputs.gas_settings.teardown_gas_limits]
+[inputs.avm_public_inputs.gas_settings.teardown_gas_limits]
 da_gas = "0x00000000000000000000000000000000000000000000000000000000000211b0"
 l2_gas = "0x00000000000000000000000000000000000000000000000000000000000c795c"
 
-[inputs.avm_proof_data.public_inputs.gas_settings.max_fees_per_gas]
+[inputs.avm_public_inputs.gas_settings.max_fees_per_gas]
 fee_per_da_gas = "0x0000000000000000000000000000000000000000000000000000000000000000"
 fee_per_l2_gas = "0x0000000000000000000000000000000000000000000000000000000010aa5b80"
 
-[inputs.avm_proof_data.public_inputs.gas_settings.max_priority_fees_per_gas]
+[inputs.avm_public_inputs.gas_settings.max_priority_fees_per_gas]
 fee_per_da_gas = "0x0000000000000000000000000000000000000000000000000000000000000000"
 fee_per_l2_gas = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [inputs.avm_proof_data.public_inputs.effective_gas_fees]
+      [inputs.avm_public_inputs.effective_gas_fees]
       fee_per_da_gas = "0x0000000000000000000000000000000000000000000000000000000000000000"
       fee_per_l2_gas = "0x0000000000000000000000000000000000000000000000000000000000cc77c0"
 
-      [inputs.avm_proof_data.public_inputs.fee_payer]
+      [inputs.avm_public_inputs.fee_payer]
       inner = "0x300675b391a4fbd30ffbacd181ffe674c321ca3be828e58d2a7f086d0bea8625"
 
-      [inputs.avm_proof_data.public_inputs.public_call_request_array_lengths]
+      [inputs.avm_public_inputs.public_call_request_array_lengths]
       setup_calls = "0x0000000000000000000000000000000000000000000000000000000000000000"
       app_logic_calls = "0x0000000000000000000000000000000000000000000000000000000000000001"
       teardown_call = false
 
-      [[inputs.avm_proof_data.public_inputs.public_setup_call_requests]]
+      [[inputs.avm_public_inputs.public_setup_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_setup_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_setup_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_setup_call_requests]]
+      [[inputs.avm_public_inputs.public_setup_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_setup_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_setup_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_setup_call_requests]]
+      [[inputs.avm_public_inputs.public_setup_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_setup_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_setup_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_setup_call_requests]]
+      [[inputs.avm_public_inputs.public_setup_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_setup_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_setup_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_setup_call_requests]]
+      [[inputs.avm_public_inputs.public_setup_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_setup_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_setup_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_setup_call_requests]]
+      [[inputs.avm_public_inputs.public_setup_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_setup_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_setup_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_setup_call_requests]]
+      [[inputs.avm_public_inputs.public_setup_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_setup_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_setup_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_setup_call_requests]]
+      [[inputs.avm_public_inputs.public_setup_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_setup_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_setup_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_setup_call_requests]]
+      [[inputs.avm_public_inputs.public_setup_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_setup_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_setup_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_setup_call_requests]]
+      [[inputs.avm_public_inputs.public_setup_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_setup_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_setup_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_setup_call_requests]]
+      [[inputs.avm_public_inputs.public_setup_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_setup_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_setup_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_setup_call_requests]]
+      [[inputs.avm_public_inputs.public_setup_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_setup_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_setup_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_setup_call_requests]]
+      [[inputs.avm_public_inputs.public_setup_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_setup_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_setup_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_setup_call_requests]]
+      [[inputs.avm_public_inputs.public_setup_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_setup_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_setup_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_setup_call_requests]]
+      [[inputs.avm_public_inputs.public_setup_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_setup_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_setup_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_setup_call_requests]]
+      [[inputs.avm_public_inputs.public_setup_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_setup_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_setup_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_setup_call_requests]]
+      [[inputs.avm_public_inputs.public_setup_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_setup_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_setup_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_setup_call_requests]]
+      [[inputs.avm_public_inputs.public_setup_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_setup_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_setup_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_setup_call_requests]]
+      [[inputs.avm_public_inputs.public_setup_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_setup_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_setup_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_setup_call_requests]]
+      [[inputs.avm_public_inputs.public_setup_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_setup_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_setup_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_setup_call_requests]]
+      [[inputs.avm_public_inputs.public_setup_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_setup_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_setup_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_setup_call_requests]]
+      [[inputs.avm_public_inputs.public_setup_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_setup_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_setup_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_setup_call_requests]]
+      [[inputs.avm_public_inputs.public_setup_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_setup_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_setup_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_setup_call_requests]]
+      [[inputs.avm_public_inputs.public_setup_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_setup_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_setup_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_setup_call_requests]]
+      [[inputs.avm_public_inputs.public_setup_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_setup_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_setup_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_setup_call_requests]]
+      [[inputs.avm_public_inputs.public_setup_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_setup_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_setup_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_setup_call_requests]]
+      [[inputs.avm_public_inputs.public_setup_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_setup_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_setup_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_setup_call_requests]]
+      [[inputs.avm_public_inputs.public_setup_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_setup_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_setup_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_setup_call_requests]]
+      [[inputs.avm_public_inputs.public_setup_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_setup_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_setup_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_setup_call_requests]]
+      [[inputs.avm_public_inputs.public_setup_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_setup_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_setup_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_setup_call_requests]]
+      [[inputs.avm_public_inputs.public_setup_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_setup_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_setup_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_setup_call_requests]]
+      [[inputs.avm_public_inputs.public_setup_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_setup_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_setup_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_setup_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_app_logic_call_requests]]
+      [[inputs.avm_public_inputs.public_app_logic_call_requests]]
       is_static_call = false
       calldata_hash = "0x07258aace8af65442d3ce3030adbc5ac0246b7e28f91ddc272de62e43be830f4"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.msg_sender]
         inner = "0x300675b391a4fbd30ffbacd181ffe674c321ca3be828e58d2a7f086d0bea8625"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.contract_address]
         inner = "0x0530526e3cbbc949cd3961b5803d1fa501a3545c0e997b7b512f61b5e60f270b"
 
-      [[inputs.avm_proof_data.public_inputs.public_app_logic_call_requests]]
+      [[inputs.avm_public_inputs.public_app_logic_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_app_logic_call_requests]]
+      [[inputs.avm_public_inputs.public_app_logic_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_app_logic_call_requests]]
+      [[inputs.avm_public_inputs.public_app_logic_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_app_logic_call_requests]]
+      [[inputs.avm_public_inputs.public_app_logic_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_app_logic_call_requests]]
+      [[inputs.avm_public_inputs.public_app_logic_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_app_logic_call_requests]]
+      [[inputs.avm_public_inputs.public_app_logic_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_app_logic_call_requests]]
+      [[inputs.avm_public_inputs.public_app_logic_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_app_logic_call_requests]]
+      [[inputs.avm_public_inputs.public_app_logic_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_app_logic_call_requests]]
+      [[inputs.avm_public_inputs.public_app_logic_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_app_logic_call_requests]]
+      [[inputs.avm_public_inputs.public_app_logic_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_app_logic_call_requests]]
+      [[inputs.avm_public_inputs.public_app_logic_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_app_logic_call_requests]]
+      [[inputs.avm_public_inputs.public_app_logic_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_app_logic_call_requests]]
+      [[inputs.avm_public_inputs.public_app_logic_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_app_logic_call_requests]]
+      [[inputs.avm_public_inputs.public_app_logic_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_app_logic_call_requests]]
+      [[inputs.avm_public_inputs.public_app_logic_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_app_logic_call_requests]]
+      [[inputs.avm_public_inputs.public_app_logic_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_app_logic_call_requests]]
+      [[inputs.avm_public_inputs.public_app_logic_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_app_logic_call_requests]]
+      [[inputs.avm_public_inputs.public_app_logic_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_app_logic_call_requests]]
+      [[inputs.avm_public_inputs.public_app_logic_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_app_logic_call_requests]]
+      [[inputs.avm_public_inputs.public_app_logic_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_app_logic_call_requests]]
+      [[inputs.avm_public_inputs.public_app_logic_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_app_logic_call_requests]]
+      [[inputs.avm_public_inputs.public_app_logic_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_app_logic_call_requests]]
+      [[inputs.avm_public_inputs.public_app_logic_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_app_logic_call_requests]]
+      [[inputs.avm_public_inputs.public_app_logic_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_app_logic_call_requests]]
+      [[inputs.avm_public_inputs.public_app_logic_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_app_logic_call_requests]]
+      [[inputs.avm_public_inputs.public_app_logic_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_app_logic_call_requests]]
+      [[inputs.avm_public_inputs.public_app_logic_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_app_logic_call_requests]]
+      [[inputs.avm_public_inputs.public_app_logic_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_app_logic_call_requests]]
+      [[inputs.avm_public_inputs.public_app_logic_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_app_logic_call_requests]]
+      [[inputs.avm_public_inputs.public_app_logic_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [[inputs.avm_proof_data.public_inputs.public_app_logic_call_requests]]
+      [[inputs.avm_public_inputs.public_app_logic_call_requests]]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.msg_sender]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_app_logic_call_requests.contract_address]
+        [inputs.avm_public_inputs.public_app_logic_call_requests.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [inputs.avm_proof_data.public_inputs.public_teardown_call_request]
+      [inputs.avm_public_inputs.public_teardown_call_request]
       is_static_call = false
       calldata_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_teardown_call_request.msg_sender]
+        [inputs.avm_public_inputs.public_teardown_call_request.msg_sender]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.public_teardown_call_request.contract_address]
+        [inputs.avm_public_inputs.public_teardown_call_request.contract_address]
         inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [inputs.avm_proof_data.public_inputs.previous_non_revertible_accumulated_data_array_lengths]
+      [inputs.avm_public_inputs.previous_non_revertible_accumulated_data_array_lengths]
       note_hashes = "0x0000000000000000000000000000000000000000000000000000000000000000"
       nullifiers = "0x0000000000000000000000000000000000000000000000000000000000000001"
       l2_to_l1_msgs = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [inputs.avm_proof_data.public_inputs.previous_revertible_accumulated_data_array_lengths]
+      [inputs.avm_public_inputs.previous_revertible_accumulated_data_array_lengths]
       note_hashes = "0x0000000000000000000000000000000000000000000000000000000000000000"
       nullifiers = "0x0000000000000000000000000000000000000000000000000000000000000000"
       l2_to_l1_msgs = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [inputs.avm_proof_data.public_inputs.previous_non_revertible_accumulated_data]
+      [inputs.avm_public_inputs.previous_non_revertible_accumulated_data]
       note_hashes = [
   "0x0000000000000000000000000000000000000000000000000000000000000000",
   "0x0000000000000000000000000000000000000000000000000000000000000000",
@@ -8436,87 +8434,87 @@ fee_per_l2_gas = "0x000000000000000000000000000000000000000000000000000000000000
   "0x0000000000000000000000000000000000000000000000000000000000000000"
 ]
 
-        [[inputs.avm_proof_data.public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs]]
-[inputs.avm_proof_data.public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.inner]
+        [[inputs.avm_public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs]]
+[inputs.avm_public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.inner]
 content = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-  [inputs.avm_proof_data.public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.inner.recipient]
+  [inputs.avm_public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.inner.recipient]
   inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-[inputs.avm_proof_data.public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.contract_address]
+[inputs.avm_public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.contract_address]
 inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs]]
-[inputs.avm_proof_data.public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.inner]
+        [[inputs.avm_public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs]]
+[inputs.avm_public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.inner]
 content = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-  [inputs.avm_proof_data.public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.inner.recipient]
+  [inputs.avm_public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.inner.recipient]
   inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-[inputs.avm_proof_data.public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.contract_address]
+[inputs.avm_public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.contract_address]
 inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs]]
-[inputs.avm_proof_data.public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.inner]
+        [[inputs.avm_public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs]]
+[inputs.avm_public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.inner]
 content = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-  [inputs.avm_proof_data.public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.inner.recipient]
+  [inputs.avm_public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.inner.recipient]
   inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-[inputs.avm_proof_data.public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.contract_address]
+[inputs.avm_public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.contract_address]
 inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs]]
-[inputs.avm_proof_data.public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.inner]
+        [[inputs.avm_public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs]]
+[inputs.avm_public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.inner]
 content = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-  [inputs.avm_proof_data.public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.inner.recipient]
+  [inputs.avm_public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.inner.recipient]
   inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-[inputs.avm_proof_data.public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.contract_address]
+[inputs.avm_public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.contract_address]
 inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs]]
-[inputs.avm_proof_data.public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.inner]
+        [[inputs.avm_public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs]]
+[inputs.avm_public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.inner]
 content = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-  [inputs.avm_proof_data.public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.inner.recipient]
+  [inputs.avm_public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.inner.recipient]
   inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-[inputs.avm_proof_data.public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.contract_address]
+[inputs.avm_public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.contract_address]
 inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs]]
-[inputs.avm_proof_data.public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.inner]
+        [[inputs.avm_public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs]]
+[inputs.avm_public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.inner]
 content = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-  [inputs.avm_proof_data.public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.inner.recipient]
+  [inputs.avm_public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.inner.recipient]
   inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-[inputs.avm_proof_data.public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.contract_address]
+[inputs.avm_public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.contract_address]
 inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs]]
-[inputs.avm_proof_data.public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.inner]
+        [[inputs.avm_public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs]]
+[inputs.avm_public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.inner]
 content = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-  [inputs.avm_proof_data.public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.inner.recipient]
+  [inputs.avm_public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.inner.recipient]
   inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-[inputs.avm_proof_data.public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.contract_address]
+[inputs.avm_public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.contract_address]
 inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs]]
-[inputs.avm_proof_data.public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.inner]
+        [[inputs.avm_public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs]]
+[inputs.avm_public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.inner]
 content = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-  [inputs.avm_proof_data.public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.inner.recipient]
+  [inputs.avm_public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.inner.recipient]
   inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-[inputs.avm_proof_data.public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.contract_address]
+[inputs.avm_public_inputs.previous_non_revertible_accumulated_data.l2_to_l1_msgs.contract_address]
 inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-      [inputs.avm_proof_data.public_inputs.previous_revertible_accumulated_data]
+      [inputs.avm_public_inputs.previous_revertible_accumulated_data]
       note_hashes = [
   "0x0000000000000000000000000000000000000000000000000000000000000000",
   "0x0000000000000000000000000000000000000000000000000000000000000000",
@@ -8650,113 +8648,113 @@ inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
   "0x0000000000000000000000000000000000000000000000000000000000000000"
 ]
 
-        [[inputs.avm_proof_data.public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs]]
-[inputs.avm_proof_data.public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.inner]
+        [[inputs.avm_public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs]]
+[inputs.avm_public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.inner]
 content = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-  [inputs.avm_proof_data.public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.inner.recipient]
+  [inputs.avm_public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.inner.recipient]
   inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-[inputs.avm_proof_data.public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.contract_address]
+[inputs.avm_public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.contract_address]
 inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs]]
-[inputs.avm_proof_data.public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.inner]
+        [[inputs.avm_public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs]]
+[inputs.avm_public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.inner]
 content = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-  [inputs.avm_proof_data.public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.inner.recipient]
+  [inputs.avm_public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.inner.recipient]
   inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-[inputs.avm_proof_data.public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.contract_address]
+[inputs.avm_public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.contract_address]
 inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs]]
-[inputs.avm_proof_data.public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.inner]
+        [[inputs.avm_public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs]]
+[inputs.avm_public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.inner]
 content = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-  [inputs.avm_proof_data.public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.inner.recipient]
+  [inputs.avm_public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.inner.recipient]
   inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-[inputs.avm_proof_data.public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.contract_address]
+[inputs.avm_public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.contract_address]
 inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs]]
-[inputs.avm_proof_data.public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.inner]
+        [[inputs.avm_public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs]]
+[inputs.avm_public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.inner]
 content = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-  [inputs.avm_proof_data.public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.inner.recipient]
+  [inputs.avm_public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.inner.recipient]
   inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-[inputs.avm_proof_data.public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.contract_address]
+[inputs.avm_public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.contract_address]
 inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs]]
-[inputs.avm_proof_data.public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.inner]
+        [[inputs.avm_public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs]]
+[inputs.avm_public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.inner]
 content = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-  [inputs.avm_proof_data.public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.inner.recipient]
+  [inputs.avm_public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.inner.recipient]
   inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-[inputs.avm_proof_data.public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.contract_address]
+[inputs.avm_public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.contract_address]
 inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs]]
-[inputs.avm_proof_data.public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.inner]
+        [[inputs.avm_public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs]]
+[inputs.avm_public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.inner]
 content = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-  [inputs.avm_proof_data.public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.inner.recipient]
+  [inputs.avm_public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.inner.recipient]
   inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-[inputs.avm_proof_data.public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.contract_address]
+[inputs.avm_public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.contract_address]
 inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs]]
-[inputs.avm_proof_data.public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.inner]
+        [[inputs.avm_public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs]]
+[inputs.avm_public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.inner]
 content = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-  [inputs.avm_proof_data.public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.inner.recipient]
+  [inputs.avm_public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.inner.recipient]
   inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-[inputs.avm_proof_data.public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.contract_address]
+[inputs.avm_public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.contract_address]
 inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs]]
-[inputs.avm_proof_data.public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.inner]
+        [[inputs.avm_public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs]]
+[inputs.avm_public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.inner]
 content = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-  [inputs.avm_proof_data.public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.inner.recipient]
+  [inputs.avm_public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.inner.recipient]
   inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-[inputs.avm_proof_data.public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.contract_address]
+[inputs.avm_public_inputs.previous_revertible_accumulated_data.l2_to_l1_msgs.contract_address]
 inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-[inputs.avm_proof_data.public_inputs.end_tree_snapshots.l1_to_l2_message_tree]
+[inputs.avm_public_inputs.end_tree_snapshots.l1_to_l2_message_tree]
 root = "0x0fef6d80d31109ddb56d6b3f607cbc9c0af0bff3ea0d43e8f278983c64c11f7a"
 next_available_leaf_index = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-[inputs.avm_proof_data.public_inputs.end_tree_snapshots.note_hash_tree]
+[inputs.avm_public_inputs.end_tree_snapshots.note_hash_tree]
 root = "0x0d25a4f321cd177147d47d57fa324943098415ef68ecdb848419f8dbc47d9485"
 next_available_leaf_index = "0x00000000000000000000000000000000000000000000000000000000000002c0"
 
-[inputs.avm_proof_data.public_inputs.end_tree_snapshots.nullifier_tree]
+[inputs.avm_public_inputs.end_tree_snapshots.nullifier_tree]
 root = "0x2a6c8a82aa32f922dc4b580b1b7f6991a580af4123a91f9b4f04a064c0a005b8"
 next_available_leaf_index = "0x0000000000000000000000000000000000000000000000000000000000000340"
 
-[inputs.avm_proof_data.public_inputs.end_tree_snapshots.public_data_tree]
+[inputs.avm_public_inputs.end_tree_snapshots.public_data_tree]
 root = "0x29cfec2b4746fc95bfa3196af1040d320d8554898d0c5c442afd1d1b131ca6e4"
 next_available_leaf_index = "0x000000000000000000000000000000000000000000000000000000000000008b"
 
-      [inputs.avm_proof_data.public_inputs.end_gas_used]
+      [inputs.avm_public_inputs.end_gas_used]
       da_gas = "0x0000000000000000000000000000000000000000000000000000000000000100"
       l2_gas = "0x00000000000000000000000000000000000000000000000000000000000a397f"
 
-      [inputs.avm_proof_data.public_inputs.accumulated_data_array_lengths]
+      [inputs.avm_public_inputs.accumulated_data_array_lengths]
       note_hashes = "0x0000000000000000000000000000000000000000000000000000000000000000"
       nullifiers = "0x0000000000000000000000000000000000000000000000000000000000000001"
       l2_to_l1_msgs = "0x0000000000000000000000000000000000000000000000000000000000000000"
       public_data_writes = "0x0000000000000000000000000000000000000000000000000000000000000003"
 
-      [inputs.avm_proof_data.public_inputs.accumulated_data]
+      [inputs.avm_public_inputs.accumulated_data]
       note_hashes = [
   "0x0000000000000000000000000000000000000000000000000000000000000000",
   "0x0000000000000000000000000000000000000000000000000000000000000000",
@@ -8890,87 +8888,87 @@ next_available_leaf_index = "0x0000000000000000000000000000000000000000000000000
   "0x0000000000000000000000000000000000000000000000000000000000000000"
 ]
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.l2_to_l1_msgs]]
-[inputs.avm_proof_data.public_inputs.accumulated_data.l2_to_l1_msgs.inner]
+        [[inputs.avm_public_inputs.accumulated_data.l2_to_l1_msgs]]
+[inputs.avm_public_inputs.accumulated_data.l2_to_l1_msgs.inner]
 content = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-  [inputs.avm_proof_data.public_inputs.accumulated_data.l2_to_l1_msgs.inner.recipient]
+  [inputs.avm_public_inputs.accumulated_data.l2_to_l1_msgs.inner.recipient]
   inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-[inputs.avm_proof_data.public_inputs.accumulated_data.l2_to_l1_msgs.contract_address]
+[inputs.avm_public_inputs.accumulated_data.l2_to_l1_msgs.contract_address]
 inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.l2_to_l1_msgs]]
-[inputs.avm_proof_data.public_inputs.accumulated_data.l2_to_l1_msgs.inner]
+        [[inputs.avm_public_inputs.accumulated_data.l2_to_l1_msgs]]
+[inputs.avm_public_inputs.accumulated_data.l2_to_l1_msgs.inner]
 content = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-  [inputs.avm_proof_data.public_inputs.accumulated_data.l2_to_l1_msgs.inner.recipient]
+  [inputs.avm_public_inputs.accumulated_data.l2_to_l1_msgs.inner.recipient]
   inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-[inputs.avm_proof_data.public_inputs.accumulated_data.l2_to_l1_msgs.contract_address]
+[inputs.avm_public_inputs.accumulated_data.l2_to_l1_msgs.contract_address]
 inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.l2_to_l1_msgs]]
-[inputs.avm_proof_data.public_inputs.accumulated_data.l2_to_l1_msgs.inner]
+        [[inputs.avm_public_inputs.accumulated_data.l2_to_l1_msgs]]
+[inputs.avm_public_inputs.accumulated_data.l2_to_l1_msgs.inner]
 content = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-  [inputs.avm_proof_data.public_inputs.accumulated_data.l2_to_l1_msgs.inner.recipient]
+  [inputs.avm_public_inputs.accumulated_data.l2_to_l1_msgs.inner.recipient]
   inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-[inputs.avm_proof_data.public_inputs.accumulated_data.l2_to_l1_msgs.contract_address]
+[inputs.avm_public_inputs.accumulated_data.l2_to_l1_msgs.contract_address]
 inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.l2_to_l1_msgs]]
-[inputs.avm_proof_data.public_inputs.accumulated_data.l2_to_l1_msgs.inner]
+        [[inputs.avm_public_inputs.accumulated_data.l2_to_l1_msgs]]
+[inputs.avm_public_inputs.accumulated_data.l2_to_l1_msgs.inner]
 content = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-  [inputs.avm_proof_data.public_inputs.accumulated_data.l2_to_l1_msgs.inner.recipient]
+  [inputs.avm_public_inputs.accumulated_data.l2_to_l1_msgs.inner.recipient]
   inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-[inputs.avm_proof_data.public_inputs.accumulated_data.l2_to_l1_msgs.contract_address]
+[inputs.avm_public_inputs.accumulated_data.l2_to_l1_msgs.contract_address]
 inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.l2_to_l1_msgs]]
-[inputs.avm_proof_data.public_inputs.accumulated_data.l2_to_l1_msgs.inner]
+        [[inputs.avm_public_inputs.accumulated_data.l2_to_l1_msgs]]
+[inputs.avm_public_inputs.accumulated_data.l2_to_l1_msgs.inner]
 content = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-  [inputs.avm_proof_data.public_inputs.accumulated_data.l2_to_l1_msgs.inner.recipient]
+  [inputs.avm_public_inputs.accumulated_data.l2_to_l1_msgs.inner.recipient]
   inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-[inputs.avm_proof_data.public_inputs.accumulated_data.l2_to_l1_msgs.contract_address]
+[inputs.avm_public_inputs.accumulated_data.l2_to_l1_msgs.contract_address]
 inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.l2_to_l1_msgs]]
-[inputs.avm_proof_data.public_inputs.accumulated_data.l2_to_l1_msgs.inner]
+        [[inputs.avm_public_inputs.accumulated_data.l2_to_l1_msgs]]
+[inputs.avm_public_inputs.accumulated_data.l2_to_l1_msgs.inner]
 content = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-  [inputs.avm_proof_data.public_inputs.accumulated_data.l2_to_l1_msgs.inner.recipient]
+  [inputs.avm_public_inputs.accumulated_data.l2_to_l1_msgs.inner.recipient]
   inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-[inputs.avm_proof_data.public_inputs.accumulated_data.l2_to_l1_msgs.contract_address]
+[inputs.avm_public_inputs.accumulated_data.l2_to_l1_msgs.contract_address]
 inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.l2_to_l1_msgs]]
-[inputs.avm_proof_data.public_inputs.accumulated_data.l2_to_l1_msgs.inner]
+        [[inputs.avm_public_inputs.accumulated_data.l2_to_l1_msgs]]
+[inputs.avm_public_inputs.accumulated_data.l2_to_l1_msgs.inner]
 content = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-  [inputs.avm_proof_data.public_inputs.accumulated_data.l2_to_l1_msgs.inner.recipient]
+  [inputs.avm_public_inputs.accumulated_data.l2_to_l1_msgs.inner.recipient]
   inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-[inputs.avm_proof_data.public_inputs.accumulated_data.l2_to_l1_msgs.contract_address]
+[inputs.avm_public_inputs.accumulated_data.l2_to_l1_msgs.contract_address]
 inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.l2_to_l1_msgs]]
-[inputs.avm_proof_data.public_inputs.accumulated_data.l2_to_l1_msgs.inner]
+        [[inputs.avm_public_inputs.accumulated_data.l2_to_l1_msgs]]
+[inputs.avm_public_inputs.accumulated_data.l2_to_l1_msgs.inner]
 content = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-  [inputs.avm_proof_data.public_inputs.accumulated_data.l2_to_l1_msgs.inner.recipient]
+  [inputs.avm_public_inputs.accumulated_data.l2_to_l1_msgs.inner.recipient]
   inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-[inputs.avm_proof_data.public_inputs.accumulated_data.l2_to_l1_msgs.contract_address]
+[inputs.avm_public_inputs.accumulated_data.l2_to_l1_msgs.contract_address]
 inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [inputs.avm_proof_data.public_inputs.accumulated_data.public_logs]
+        [inputs.avm_public_inputs.accumulated_data.public_logs]
         length = "0x0000000000000000000000000000000000000000000000000000000000000000"
         payload = [
   "0x0000000000000000000000000000000000000000000000000000000000000000",
@@ -13071,259 +13069,259 @@ inner = "0x0000000000000000000000000000000000000000000000000000000000000000"
   "0x0000000000000000000000000000000000000000000000000000000000000000"
 ]
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x23ea89f59f1e51423cb3dbedac30266c6d73f8b86d30f32ac21028ba0c74bb71"
         value = "0x0000000000000000000000000000000000000000000000000000000000001fa4"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x2142bf4a49b2f793eab9f652e8631120a7c5a84dc606e3bf3151d31963936373"
         value = "0x000000000000000000000000000000000000000000000000000000000000076c"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x2bbfb46a9b4c611a816949d71caa4d6d0a427d57e381e121d175d4a9bb182fb8"
         value = "0x00000000000000000000000000000000000000000000021e18da3d583b2a1780"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 
-        [[inputs.avm_proof_data.public_inputs.accumulated_data.public_data_writes]]
+        [[inputs.avm_public_inputs.accumulated_data.public_data_writes]]
         leaf_slot = "0x0000000000000000000000000000000000000000000000000000000000000000"
         value = "0x0000000000000000000000000000000000000000000000000000000000000000"
 

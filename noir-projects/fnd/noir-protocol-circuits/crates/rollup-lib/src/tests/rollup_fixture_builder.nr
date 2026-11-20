@@ -31,7 +31,7 @@ use types::{
         append_only_tree::append_leaves_to_snapshot, MerkleTree,
         test_utils::SingleSubtreeMerkleTree,
     },
-    proof::proof_data::{ProofData, UnverifiedProofData},
+    proof::proof_data::ProofData,
     traits::{Deserialize, Empty, Hash},
 };
 
@@ -77,10 +77,6 @@ impl RollupFixtureBuilder {
         vk_index: u32,
     ) -> ProofData<T, ProofLen, VkLen> {
         make_proof_data(public_inputs, vk_index)
-    }
-
-    pub fn make_avm_proof_data<T>(public_inputs: T) -> UnverifiedProofData<T> {
-        UnverifiedProofData { public_inputs }
     }
 
     pub fn build_archive_tree(

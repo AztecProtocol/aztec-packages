@@ -66,11 +66,6 @@ where
     }
 }
 
-/// The public inputs of a proof that the circuit taking them does not verify. The proof is not an input.
-pub struct UnverifiedProofData<T> {
-    pub public_inputs: T,
-}
-
 // CHONK: "Client Honk" - An UltraHonk variant with incremental folding and delayed non-native arithmetic.
 pub type ChonkProofData<T> = ProofData<T, CHONK_PROOF_LENGTH, CHONK_VK_LENGTH_IN_FIELDS>;
 

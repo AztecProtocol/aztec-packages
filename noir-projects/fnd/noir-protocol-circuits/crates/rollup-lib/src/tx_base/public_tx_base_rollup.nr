@@ -9,7 +9,7 @@ use types::{
     },
     blob_data::SpongeBlob,
     constants::{ARCHIVE_HEIGHT, CONTRACT_CLASS_LOG_SIZE_IN_FIELDS, MAX_CONTRACT_CLASS_LOGS_PER_TX},
-    proof::proof_data::{RollupHonkProofData, UnverifiedProofData},
+    proof::proof_data::RollupHonkProofData,
 };
 
 pub struct PublicTxBaseRollupPrivateInputs {
@@ -19,7 +19,7 @@ pub struct PublicTxBaseRollupPrivateInputs {
 
     // The public inputs of the AVM, which contain the data from executing the public functions. They are not
     // authenticated by this circuit.
-    pub(crate) avm_proof_data: UnverifiedProofData<AvmCircuitPublicInputs>,
+    pub(crate) avm_public_inputs: AvmCircuitPublicInputs,
 
     // The sponge blob immediately before this tx.
     // This circuit absorbs the tx effect into the sponge blob. The resulting sponge blob becomes the
@@ -59,7 +59,7 @@ pub struct PublicTxBaseRollupPrivateInputs {
 pub fn execute(inputs: PublicTxBaseRollupPrivateInputs) -> TxRollupPublicInputs {
     let composer = TxBasePublicInputsComposer::new_from_public_chonk_verifier_and_avm(
         inputs.public_chonk_verifier_proof_data.public_inputs,
-        inputs.avm_proof_data.public_inputs,
+        inputs.avm_public_inputs,
         inputs.last_archive,
         inputs.contract_class_log_fields,
         inputs.start_sponge_blob,
@@ -67,7 +67,7 @@ pub fn execute(inputs: PublicTxBaseRollupPrivateInputs) -> TxRollupPublicInputs 
 
     PublicTxBaseInputsValidator::new(
         inputs.public_chonk_verifier_proof_data,
-        inputs.avm_proof_data,
+        inputs.avm_public_inputs,
         composer.constants, // where applicable, these constants have been copied-over from the avm's public inputs.
         inputs.anchor_block_archive_sibling_path,
     )
