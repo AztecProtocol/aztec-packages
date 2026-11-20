@@ -137,7 +137,7 @@ Composer `.finish()`:
 
 #### `tx-base-public`
 
-**Valid previous circuits:** both `avm` and `chonk-verifier-public` proofs are input.
+**Valid previous circuits:** a `chonk-verifier-public` proof is verified. The public inputs of the `avm` are also input, but their proof is not verified.
 **Valid next circuits:**
 - `tx-merge` (if there are multiple )
 - `block-root` <-- BUG?
@@ -170,8 +170,6 @@ Composer:
 Validator:
 - Verifies the `chonk-verifier-public` proof.
     - Validates that the vk used for verification exists at `PUBLIC_CHONK_VERIFIER_VK_INDEX` in the vk tree.
-- Verifies the `avm` proof.
-    - Validates that the vk used for verification exists at `AVM_VK_INDEX` in the vk tree.
 - Validates the public inputs of the `chonk-verifier-public` proof against arguments relating to the current state of the chain (some of which are copied-over from the avm's public inputs):
     - **Performs a membership check to ensure that the claimed anchor block header used during the tx's execution exists as a leaf of the latest archive tree.**
     - Asserts equality (between the tx and current chain) of the chain_id, version, vk_tree_root, protocol_contracts_hash.

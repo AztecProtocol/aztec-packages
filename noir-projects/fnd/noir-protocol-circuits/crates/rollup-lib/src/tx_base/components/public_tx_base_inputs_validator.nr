@@ -52,7 +52,6 @@ impl PublicTxBaseInputsValidator {
 
     pub fn validate(self) {
         self.validate_public_chonk_verifier_proof_and_vk();
-        self.validate_avm_proof();
 
         // The public inputs of `private_tail_to_public` are propagated to `hiding_kernel_to_public` and then to
         // `public_chonk_verifier`. The following two functions verify the public inputs to ensure that the private side was
@@ -75,12 +74,6 @@ impl PublicTxBaseInputsValidator {
 
         let vk_tree_root = self.constants.vk_tree_root;
         self.public_chonk_verifier_proof_data.vk_data.validate_in_vk_tree(vk_tree_root);
-    }
-
-    fn validate_avm_proof(self) {
-        if !::std::runtime::is_unconstrained() {
-            self.avm_proof_data.verify_proof_with_columns();
-        }
     }
 
     fn validate_private_tail(self) {

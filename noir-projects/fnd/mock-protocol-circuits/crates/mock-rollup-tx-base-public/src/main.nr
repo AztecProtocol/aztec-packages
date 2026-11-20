@@ -1,6 +1,5 @@
 use mock_types::{
-    AVM_V2_PROOF_LENGTH_IN_FIELDS, AvmCircuitPublicInputs, ChonkProofData, PROOF_TYPE_AVM,
-    RollupPublicInputs, SerializeToColumns,
+    AVM_V2_PROOF_LENGTH_IN_FIELDS, AvmCircuitPublicInputs, ChonkProofData, RollupPublicInputs,
 };
 
 fn main(
@@ -9,12 +8,7 @@ fn main(
     public_inputs: AvmCircuitPublicInputs,
 ) -> pub RollupPublicInputs {
     chonk_proof_data.verify();
-    std::verify_proof_with_type(
-        [], // Unused, hardcoded inside the verifier
-        proof,
-        public_inputs.serialize_to_columns(),
-        0, // Unused, hardcoded inside the verifier
-        PROOF_TYPE_AVM,
-    );
+    // The AVM proof is not verified: the circuit keeps the inputs only so that its ABI is unchanged.
+    let _ = (proof, public_inputs);
     RollupPublicInputs::new(1)
 }

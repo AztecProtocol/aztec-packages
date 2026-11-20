@@ -17,7 +17,8 @@ pub struct PublicTxBaseRollupPrivateInputs {
     // `public_chonk_verifier`, whose public inputs are identical to those inputs, and are validated in this circuit.
     pub(crate) public_chonk_verifier_proof_data: RollupHonkProofData<PublicChonkVerifierPublicInputs>,
 
-    // AVM proof data. The public inputs contains the data from executing the public functions.
+    // AVM proof data. The public inputs contains the data from executing the public functions. The proof is unused:
+    // the public inputs are not authenticated by this circuit.
     pub(crate) avm_proof_data: AvmV2ProofData<AvmCircuitPublicInputs>,
 
     // The sponge blob immediately before this tx.
@@ -43,7 +44,7 @@ pub struct PublicTxBaseRollupPrivateInputs {
 /// It validates and incorporates the transaction's state changes into the rollup's accumulated data.
 ///
 /// This circuit:
-/// - Verifies the proof from the AVM (public execution phase)
+/// - Takes the public inputs of the AVM (public execution phase), whose proof is not verified in this circuit
 /// - Verifies the public chonk verifier proof, which validates and propagates the output of the Private Kernel
 ///   Tail-to-Public circuit
 /// - Validates the consistency between the output of the AVM and the output of the Private Kernel Tail-to-Public

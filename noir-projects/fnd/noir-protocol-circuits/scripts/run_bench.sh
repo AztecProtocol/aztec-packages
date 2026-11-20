@@ -9,8 +9,7 @@ shift
 
 circuit_name=$(basename $artifact .json)
 
-# The same bb the build keys the circuits with: the AVM-enabled one by default, which the public
-# tx-base circuit needs because it verifies an AVM proof.
+# The same bb the build keys the circuits with.
 BB=${BB:-$(../../../barretenberg/cpp/scripts/find-bb)}
 
 mkdir -p ./bench-out

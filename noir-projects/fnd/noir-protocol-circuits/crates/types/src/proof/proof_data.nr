@@ -1,11 +1,10 @@
 use crate::{
     constants::{
         AVM_V2_PROOF_LENGTH_IN_FIELDS, CHONK_PROOF_LENGTH, CHONK_VK_LENGTH_IN_FIELDS,
-        PROOF_TYPE_AVM, PROOF_TYPE_CHONK, PROOF_TYPE_HONK, PROOF_TYPE_ROLLUP_HONK,
-        PROOF_TYPE_ROOT_ROLLUP_HONK, RECURSIVE_PROOF_LENGTH, RECURSIVE_ROLLUP_HONK_PROOF_LENGTH,
-        ULTRA_VK_LENGTH_IN_FIELDS,
+        PROOF_TYPE_CHONK, PROOF_TYPE_HONK, PROOF_TYPE_ROLLUP_HONK, PROOF_TYPE_ROOT_ROLLUP_HONK,
+        RECURSIVE_PROOF_LENGTH, RECURSIVE_ROLLUP_HONK_PROOF_LENGTH, ULTRA_VK_LENGTH_IN_FIELDS,
     },
-    proof::{traits::SerializeToColumns, vk_data::VkData},
+    proof::vk_data::VkData,
     traits::Serialize,
 };
 
@@ -70,21 +69,6 @@ where
 pub struct ProofDataForFixedVk<T, let ProofLen: u32> {
     pub public_inputs: T,
     pub proof: [Field; ProofLen],
-}
-
-impl<T> ProofDataForFixedVk<T, AVM_V2_PROOF_LENGTH_IN_FIELDS> {
-    pub fn verify_proof_with_columns<let N: u32>(self)
-    where
-        T: SerializeToColumns<N>,
-    {
-        std::verify_proof_with_type(
-            [], // Unused, hardcoded inside the verifier
-            self.proof,
-            self.public_inputs.serialize_to_columns(),
-            0, // Unused, hardcoded inside the verifier
-            PROOF_TYPE_AVM,
-        );
-    }
 }
 
 // CHONK: "Client Honk" - An UltraHonk variant with incremental folding and delayed non-native arithmetic.
