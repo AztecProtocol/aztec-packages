@@ -1,0 +1,19 @@
+[package]
+name = "avm-sim-kzg"
+description = "The host's side of the epoch program's blob opening: KZG commitments and proofs with c-kzg, and the check L1's point-evaluation precompile makes."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+avm-sim-crypto.workspace = true
+avm-sim-epoch.workspace = true
+ark-bls12-381.workspace = true
+ark-ec.workspace = true
+ark-ff.workspace = true
+ark-serialize = { version = "0.6.0", default-features = false }
+c-kzg = "2.1.8"
+
+[lints]
+workspace = true
