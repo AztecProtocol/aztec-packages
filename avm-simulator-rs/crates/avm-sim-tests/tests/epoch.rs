@@ -19,6 +19,7 @@ use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
 use avm_sim_chonk::host::ArkworksPairing;
+use avm_sim_core::constants::EMPTY_EPOCH_OUT_HASH;
 use avm_sim_core::trees::TreeError;
 use avm_sim_core::types::{AvmProvingInputs, L2ToL1Message, MerkleTreeId, ScopedL2ToL1Message, Tx};
 use avm_sim_core::{BatchCache, SimulationError};
@@ -29,6 +30,7 @@ use avm_sim_epoch::blobs::{MAX_BLOB_FIELDS, versioned_hash};
 use avm_sim_epoch::input::BlsPoint;
 use avm_sim_epoch::input::{EpochInput, Frame, FrameReader, Header};
 use avm_sim_epoch::kernel::{Kernel, TxKind};
+use avm_sim_epoch::out_hash::{EpochTree, block_out_hash, checkpoint_out_hash, tx_out_hash};
 use avm_sim_epoch::{EpochError, Outcome};
 use avm_sim_guest::{GuestError, GuestInput, codec};
 use avm_sim_tests::{check_parity, load_inputs, public_tx_fixtures, testdata_dir};
@@ -767,4 +769,221 @@ fn the_class_published_in_the_epoch_runs_as_the_node_ran_it() {
     }
     assert!(!load_inputs(&txs[at]).public_inputs.reverted);
     run(&frames).expect("the fixture runs");
+}
+
+fn fr(v: &serde_json::Value) -> Fr {
+    let text = v.as_str().expect("a field").trim_start_matches("0x");
+    let bytes: Vec<u8> = (0..text.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&text[i..i + 2], 16).expect("hex"))
+        .collect();
+    Fr::from_be_bytes_canonical(&bytes.try_into().expect("32 bytes")).expect("a field")
+}
+
+/// The hashes of each transaction's L2-to-L1 messages as the node's tx effects hold them, by
+/// checkpoint and block, from the fixture in `dir`.
+fn recorded_messages(dir: &Path) -> Vec<Vec<Vec<Vec<Fr>>>> {
+    let fixture = json(dir);
+    let list = |v: &serde_json::Value| v.as_array().expect("an array").clone();
+    list(&fixture["checkpoints"])
+        .iter()
+        .map(|c| {
+            list(&c["blocks"])
+                .iter()
+                .map(|b| {
+                    list(&b["txs"])
+                        .iter()
+                        .map(|t| list(&t["l2ToL1Msgs"]).iter().map(fr).collect())
+                        .collect()
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// The epoch tree's root after each checkpoint, from each transaction's message hashes.
+fn epoch_out_hashes(messages: &[Vec<Vec<Vec<Fr>>>]) -> Vec<Fr> {
+    let mut tree = EpochTree::default();
+    messages
+        .iter()
+        .map(|blocks| {
+            let blocks: Vec<Fr> = blocks
+                .iter()
+                .map(|txs| block_out_hash(&txs.iter().map(|m| tx_out_hash(m)).collect::<Vec<_>>()))
+                .collect();
+            tree.append(checkpoint_out_hash(&blocks)).expect("at most 32 checkpoints")
+        })
+        .collect()
+}
+
+/// The committed fixture holds messages in both directions: its out hash is not the empty epoch's
+/// and moves with its second checkpoint, and its inbox rolling hash starts from a message a block
+/// before the epoch appended and moves within it. These fail if a regeneration loses the messages.
+#[test]
+fn the_fixture_holds_messages_in_both_directions() {
+    let frames = fixture();
+    let outcome = run(&frames).expect("the fixture runs");
+    let out = &outcome.output;
+    let headers = &outcome.checkpoint_headers;
+    assert_ne!(out.out_hash, EMPTY_EPOCH_OUT_HASH);
+    assert_ne!(headers[0].epoch_out_hash, EMPTY_EPOCH_OUT_HASH);
+    assert_ne!(headers[0].epoch_out_hash, headers[1].epoch_out_hash);
+    assert_ne!(out.previous_inbox_rolling_hash, Fr::ZERO);
+    assert_ne!(out.end_inbox_rolling_hash, out.previous_inbox_rolling_hash);
+    let consumed: Vec<usize> = header(&frames)
+        .checkpoints
+        .iter()
+        .map(|c| c.blocks.iter().map(|b| b.l1_to_l2_messages.len()).sum())
+        .collect();
+    assert_eq!(consumed, [2, 0, 1]);
+}
+
+/// Each checkpoint header's out hash is the tree of the message hashes the node's tx effects hold,
+/// computed apart from the program.
+#[test]
+fn the_out_hash_is_the_tree_of_the_nodes_message_hashes() {
+    let outcome = run(&node_fixture()).expect("the fixture runs");
+    let roots = epoch_out_hashes(&recorded_messages(&node_fixture_dir()));
+    let headers: Vec<Fr> = outcome.checkpoint_headers.iter().map(|h| h.epoch_out_hash).collect();
+    assert_eq!(headers, roots);
+}
+
+/// From the fixture's message hashes: one changed hash, two swapped hashes, and the first message
+/// of three moved to the next transaction each give another out hash. (Not every move does: see
+/// `out_hash`'s `the_out_hash_does_not_commit_to_which_transaction_sent_a_message`.)
+#[test]
+fn the_out_hash_depends_on_every_message_and_its_order() {
+    let messages = recorded_messages(&fixture_dir());
+    let root = |m: &[Vec<Vec<Vec<Fr>>>]| *epoch_out_hashes(m).last().expect("a checkpoint");
+    let original = root(&messages);
+    let mut senders = Vec::new();
+    for (c, blocks) in messages.iter().enumerate() {
+        for (b, txs) in blocks.iter().enumerate() {
+            senders.extend((0..txs.len()).filter(|&t| !txs[t].is_empty()).map(|t| (c, b, t)));
+        }
+    }
+    let counts: Vec<usize> = senders.iter().map(|&(c, b, t)| messages[c][b][t].len()).collect();
+    assert_eq!(counts, [3, 1, 1]);
+
+    for &(c, b, t) in &senders {
+        for i in 0..messages[c][b][t].len() {
+            let mut changed = messages.clone();
+            changed[c][b][t][i] += Fr::ONE;
+            assert_ne!(root(&changed), original, "message {i} of {c}, {b}, {t}");
+        }
+    }
+    let (c, b, t) = senders[0];
+    let mut swapped = messages.clone();
+    swapped[c][b][t].swap(0, 1);
+    assert_ne!(root(&swapped), original);
+    let [(c1, b1, t1), (c2, b2, t2)] = [senders[1], senders[2]];
+    let mut swapped = messages.clone();
+    swapped[c1][b1][t1][0] = messages[c2][b2][t2][0];
+    swapped[c2][b2][t2][0] = messages[c1][b1][t1][0];
+    assert_ne!(root(&swapped), original);
+    let txs: Vec<(usize, usize, usize)> = messages
+        .iter()
+        .enumerate()
+        .flat_map(|(c, blocks)| {
+            blocks
+                .iter()
+                .enumerate()
+                .flat_map(move |(b, txs)| (0..txs.len()).map(move |t| (c, b, t)))
+        })
+        .collect();
+    let (nc, nb, nt) = txs[txs.iter().position(|p| *p == (c, b, t)).expect("the sender") + 1];
+    let mut moved = messages.clone();
+    let message = moved[c][b][t].remove(0);
+    moved[nc][nb][nt].insert(0, message);
+    assert_ne!(root(&moved), original);
+}
+
+fn l1_to_l2_messages(h: &mut Header, checkpoint: usize) -> &mut Vec<Fr> {
+    &mut h.checkpoints[checkpoint].blocks[0].l1_to_l2_messages
+}
+
+/// The input's L1-to-L2 messages go into the message tree, whose root each block header holds, and
+/// into their checkpoint header's inbox rolling hash. One changed, two swapped, one dropped, or one
+/// moved to the next checkpoint, in the first block: the second block's transactions are anchored
+/// to it, so their anchor check rejects the epoch. One changed or dropped in the last block, or
+/// moved to the checkpoint before it: the epoch runs to other checkpoint header hashes, which L1
+/// does not have. A move between checkpoints leaves the chain's end where it was.
+#[test]
+fn changed_l1_to_l2_messages_are_rejected_or_change_their_checkpoints_header() {
+    let original = run(&fixture()).expect("the fixture runs");
+    let changed = |change: &dyn Fn(&mut Header)| {
+        let mut frames = fixture();
+        with_header(&mut frames, change);
+        run(&frames)
+    };
+    let first: [&dyn Fn(&mut Header); 4] = [
+        &|h| l1_to_l2_messages(h, 0)[1] += Fr::ONE,
+        &|h| l1_to_l2_messages(h, 0).swap(0, 1),
+        &|h| {
+            l1_to_l2_messages(h, 0).remove(1);
+        },
+        &|h| {
+            let leaf = l1_to_l2_messages(h, 0).remove(1);
+            l1_to_l2_messages(h, 1).push(leaf);
+        },
+    ];
+    for (i, change) in first.into_iter().enumerate() {
+        let anchor = EpochError::Mismatch("a transaction's anchor block");
+        assert_eq!(changed(change).err(), Some(anchor), "change {i}");
+    }
+
+    let hashes = |o: &Outcome| o.output.checkpoint_header_hashes.clone();
+    let last: [&dyn Fn(&mut Header); 2] = [&|h| l1_to_l2_messages(h, 2)[0] += Fr::ONE, &|h| {
+        l1_to_l2_messages(h, 2).remove(0);
+    }];
+    for change in last {
+        let outcome = changed(change).expect("the epoch runs");
+        assert_eq!(hashes(&outcome)[..2], hashes(&original)[..2]);
+        assert_ne!(hashes(&outcome)[2], hashes(&original)[2]);
+        assert_ne!(outcome.output.end_inbox_rolling_hash, original.output.end_inbox_rolling_hash);
+    }
+    let moved = changed(&|h| {
+        let leaf = l1_to_l2_messages(h, 2).remove(0);
+        l1_to_l2_messages(h, 1).push(leaf);
+    })
+    .expect("the epoch runs");
+    assert_eq!(moved.output.end_inbox_rolling_hash, original.output.end_inbox_rolling_hash);
+    assert_ne!(hashes(&moved)[1], hashes(&original)[1]);
+    assert_ne!(hashes(&moved)[2], hashes(&original)[2]);
+}
+
+/// A public transaction consumes an L1-to-L2 message that an earlier block of the epoch appended:
+/// the simulator reads its leaf from the trees the program built, and the transaction runs as the
+/// node ran it.
+#[test]
+fn the_public_consumption_of_an_epoch_message_runs_as_the_node_ran_it() {
+    let fixture_json = json(&fixture_dir());
+    let start: u64 = fixture_json["start"]["l1ToL2"]["paths"][0]["index"]
+        .as_str()
+        .expect("an index")
+        .parse()
+        .expect("a number");
+    let mut appended = Vec::new();
+    let mut consumer = None;
+    for c in fixture_json["checkpoints"].as_array().expect("checkpoints") {
+        for b in c["blocks"].as_array().expect("blocks") {
+            for t in b["txs"].as_array().expect("txs") {
+                let message = &t["consumesL1ToL2Message"];
+                if message.is_object() {
+                    let index: u64 =
+                        message["index"].as_str().expect("an index").parse().expect("n");
+                    let in_epoch = usize::try_from(index - start).expect("appended in the epoch");
+                    assert_eq!(appended.get(in_epoch), Some(&fr(&message["msgHash"])));
+                    consumer = Some(t["dir"].as_str().expect("a directory").to_string());
+                }
+            }
+            appended.extend(b["l1ToL2Messages"].as_array().expect("messages").iter().map(fr));
+        }
+    }
+    let input = fixture_dir().join(consumer.expect("a consumer")).join("avm_inputs.bin");
+    if let Err(differences) = check_parity(&input) {
+        panic!("{}: {differences:#?}", input.display());
+    }
+    assert!(!load_inputs(&input).public_inputs.reverted);
+    run(&fixture()).expect("the fixture runs");
 }

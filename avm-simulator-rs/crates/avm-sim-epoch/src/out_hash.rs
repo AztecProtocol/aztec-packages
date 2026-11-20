@@ -192,6 +192,21 @@ mod tests {
         assert_eq!(checkpoint_out_hash(&[Fr::ZERO, block_out_hash(&[tx])]), tx);
     }
 
+    /// The trees have no domain separation between levels, and a block's tree skips the zero out
+    /// hashes of transactions without messages. So a message moved to a transaction that sent none
+    /// can leave the root as it was: a transaction's tree of `[a, b, c]` is `H(H(a, b), c)`, and so
+    /// is a block's tree of `[H(a, b), c]`.
+    #[test]
+    fn the_out_hash_does_not_commit_to_which_transaction_sent_a_message() {
+        let (a, b, c, d) = (f(1), f(2), f(3), f(4));
+        let three_then_none = [tx_out_hash(&[a, b, c]), tx_out_hash(&[])];
+        let two_then_one = [tx_out_hash(&[a, b]), tx_out_hash(&[c])];
+        assert_eq!(block_out_hash(&three_then_none), block_out_hash(&two_then_one));
+        let z = Fr::ZERO;
+        assert_eq!(block_out_hash(&[a, z, z, z, z, d]), block_out_hash(&[z, a, z, z, z, d]));
+        assert_ne!(block_out_hash(&[tx_out_hash(&[b, c]), a]), block_out_hash(&three_then_none));
+    }
+
     #[test]
     fn the_epoch_tree_is_the_balanced_tree_of_its_leaves_padded_with_zeros() {
         let balanced = |leaves: &[Fr]| {
