@@ -45,6 +45,7 @@ pub mod fixture;
 pub mod header;
 pub mod input;
 pub mod kernel;
+pub mod out_hash;
 pub mod output;
 #[cfg(feature = "host")]
 pub mod snapshot;
