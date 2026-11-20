@@ -1,0 +1,213 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Facundo <facundo@aztec-labs.com>
+Date: Fri, 20 Nov 2026 22:50:08 +0000
+Subject: [PATCH] refactor(ethereum)!: the rollup's checkpoint log without
+ blobCommitmentsHash
+
+The rollup no longer computes or stores the blob commitments hash, so the
+checkpoint log the node reads loses the field, and RollupContract loses
+getBlobCommitmentsHash and getCurrentBlobCommitmentsHash. Every field of
+a temp checkpoint log after headerHash moves up one storage slot:
+TempCheckpointLogField follows, and with it the pipelining state overrides
+and the cheat codes that write a checkpoint's slot number and fee header.
+
+The L1 publisher integration test no longer checks the hash after each
+proposal, and the blob batching test no longer writes test data for the
+removed L1 test. The old blob accumulator keeps its own commitments hash
+for the old rollup circuits.
+
+This works only with a rollup without blobCommitmentsHash.
+
+diff --git a/yarn-project/archiver/src/test/fake_l1_state.ts b/yarn-project/archiver/src/test/fake_l1_state.ts
+index 250b3c38c82e486cc3db5cc7c216f610bc3673fd..7304526e75fd5d409a196a10647a2537f450ad60 100644
+--- a/yarn-project/archiver/src/test/fake_l1_state.ts
++++ b/yarn-project/archiver/src/test/fake_l1_state.ts
+@@ -650,7 +650,6 @@ export class FakeL1State {
+       return Promise.resolve({
+         archive: cpData.checkpoint.archive.root,
+         headerHash: Buffer32.ZERO,
+-        blobCommitmentsHash: Buffer32.ZERO,
+         attestationsHash: cpData.attestationsHash,
+         payloadDigest: cpData.payloadDigest,
+         slotNumber: cpData.checkpoint.header.slotNumber,
+diff --git a/yarn-project/blob-lib/src/blob_batching.test.ts b/yarn-project/blob-lib/src/blob_batching.test.ts
+index 9377b6fa8044687c3057925db09fc27e21562b29..77b1736a31b24406f05937ef105ed066b2e61ef8 100644
+--- a/yarn-project/blob-lib/src/blob_batching.test.ts
++++ b/yarn-project/blob-lib/src/blob_batching.test.ts
+@@ -296,18 +296,13 @@ describe('Blob Batching', () => {
+     const shiftedBatch = await BatchedBlobAccumulator.batch(shifted);
+     expect(shiftedBatch.blobCommitmentsHash).not.toEqual(honestBatch.blobCommitmentsHash);
+ 
+-    // Run with AZTEC_GENERATE_TEST_DATA=1 to update the noir and L1 test data. The noir test takes its commitments from
+-    // the 3-blob case above.
++    // Run with AZTEC_GENERATE_TEST_DATA=1 to update the noir test data. The noir test takes its commitments from the
++    // 3-blob case above.
+     updateInlineFndTestData(
+       'noir-projects/fnd/noir-protocol-circuits/crates/blob/src/blob_batching.nr',
+       'blob_commitments_hash_two_checkpoints_from_ts',
+       honestBatch.blobCommitmentsHash.toString(),
+     );
+-    const l1TestPath = 'l1-contracts/test/rollup/libraries/bloblib/blobCommitmentsHash.t.sol';
+-    blobs.forEach((blob, i) =>
+-      updateInlineFndTestData(l1TestPath, `C_${i}`, `hex"${blob.commitment.toString('hex')}"`),
+-    );
+-    updateInlineFndTestData(l1TestPath, 'PROVEN_BLOB_COMMITMENTS_HASH', honestBatch.blobCommitmentsHash.toString());
+   });
+ });
+ 
+diff --git a/yarn-project/blob-lib/src/hash.ts b/yarn-project/blob-lib/src/hash.ts
+index c3ec5ddb53770850bfb36a8a5798421eda6430fc..68bbc4b274e49d742a69c0d2d51d3be968b6bd77 100644
+--- a/yarn-project/blob-lib/src/hash.ts
++++ b/yarn-project/blob-lib/src/hash.ts
+@@ -21,7 +21,7 @@ export function computeEthVersionedBlobHash(commitment: Buffer): Buffer {
+ 
+ // TODO(#13430): The blobsHash is confusingly similar to blobCommitmentsHash, calculated from below blobCommitments:
+ // - blobsHash := sha256([blobhash_0, ..., blobhash_m]) = a hash of all blob hashes in a block with m+1 blobs inserted into the header, exists so a user can cross check blobs.
+-// - blobCommitmentsHash := sha256( ...sha256(sha256(s_0, C_0), s_1, C_1) ... s_n, C_n) = iteratively calculated hash of all blob commitments in an epoch with n+1 blobs, where s_i is the byte 0x01 for each checkpoint's first blob and 0x00 otherwise (see calculateBlobCommitmentsHash()),
++// - blobCommitmentsHash := sha256( ...sha256(sha256(s_0, C_0), s_1, C_1) ... s_n, C_n) = iteratively calculated hash of all blob commitments in an epoch with n+1 blobs, where s_i is the byte 0x01 for each checkpoint's first blob and 0x00 otherwise (see BatchedBlobAccumulator.accumulateBlob()),
+ //   exists so we can validate injected commitments to the rollup circuits correspond to the correct real blobs.
+ // We may be able to combine these values e.g. blobCommitmentsHash := sha256( ...sha256(sha256(blobshash_0), blobshash_1) ... blobshash_l) for an epoch with l+1 blocks.
+ export function computeBlobsHash(evmVersionedBlobHashes: Buffer[]): Fr {
+diff --git a/yarn-project/ethereum/src/contracts/rollup.ts b/yarn-project/ethereum/src/contracts/rollup.ts
+index cf4f80508c9405066fa653db755b6a575f956982..a021483e617bf000b0f9138b028fc521e141c77d 100644
+--- a/yarn-project/ethereum/src/contracts/rollup.ts
++++ b/yarn-project/ethereum/src/contracts/rollup.ts
+@@ -181,7 +181,6 @@ export type FeeHeader = {
+ export type CheckpointLog = {
+   archive: Fr;
+   headerHash: Buffer32;
+-  blobCommitmentsHash: Buffer32;
+   attestationsHash: Buffer32;
+   payloadDigest: Buffer32;
+   slotNumber: SlotNumber;
+@@ -202,13 +201,12 @@ export type L1FeeData = {
+  */
+ export enum TempCheckpointLogField {
+   HeaderHash = 0,
+-  BlobCommitmentsHash = 1,
+-  OutHash = 2,
+-  AttestationsHash = 3,
+-  PayloadDigest = 4,
+-  SlotNumber = 5,
+-  FeeHeader = 6,
+-  InboxRollingHash = 7,
++  OutHash = 1,
++  AttestationsHash = 2,
++  PayloadDigest = 3,
++  SlotNumber = 4,
++  FeeHeader = 5,
++  InboxRollingHash = 6,
+ }
+ 
+ /**
+@@ -850,7 +848,6 @@ export class RollupContract {
+     return {
+       archive: Fr.fromString(result.archive),
+       headerHash: Buffer32.fromString(result.headerHash),
+-      blobCommitmentsHash: Buffer32.fromString(result.blobCommitmentsHash),
+       attestationsHash: Buffer32.fromString(result.attestationsHash),
+       payloadDigest: Buffer32.fromString(result.payloadDigest),
+       slotNumber: SlotNumber.fromBigInt(result.slotNumber),
+@@ -1135,8 +1132,8 @@ export class RollupContract {
+    * the L1 contract reads during `propose()` for the checkpoint that builds on top of it (proposer
+    * pipelining simulation). Mirrors the writes done by `ProposeLib.addTempCheckpointLog`.
+    *
+-   * `blobCommitmentsHash` and `attestationsHash` are intentionally not exposed here — the propose path
+-   * never asserts against them, so leaving them at storage zero is harmless.
++   * `attestationsHash` is intentionally not exposed here — the propose path never asserts against it, so leaving
++   * it at storage zero is harmless.
+    *
+    * One diff entry is emitted per storage word touched, so words left out keep their on-chain values.
+    * `slotNumber` and the two inbox consumption counts share a word: any of them rewrites all three.
+@@ -1487,14 +1484,6 @@ export class RollupContract {
+     return (await this.rollup.read.getStatus([address])) as AttesterStatus;
+   }
+ 
+-  async getBlobCommitmentsHash(checkpointNumber: CheckpointNumber): Promise<Buffer32> {
+-    return Buffer32.fromString(await this.rollup.read.getBlobCommitmentsHash([BigInt(checkpointNumber)]));
+-  }
+-
+-  async getCurrentBlobCommitmentsHash(): Promise<Buffer32> {
+-    return Buffer32.fromString(await this.rollup.read.getCurrentBlobCommitmentsHash());
+-  }
+-
+   public getAttesterExitWindow(): Promise<bigint> {
+     return this.rollup.read.getAttesterExitWindow();
+   }
+diff --git a/yarn-project/prover-node/src/prover-node-publisher.test.ts b/yarn-project/prover-node/src/prover-node-publisher.test.ts
+index 3db3e7be3f0b2200baee90ee9b07522cbca4e467..98777c86ca226ac7881289973145c3b5c3a1657d 100644
+--- a/yarn-project/prover-node/src/prover-node-publisher.test.ts
++++ b/yarn-project/prover-node/src/prover-node-publisher.test.ts
+@@ -106,7 +106,6 @@ describe('prover-node-publisher', () => {
+         attestationsHash: Buffer32.fromString(computeAttestationsHash(postedAttestations)),
+         payloadDigest: Buffer32.ZERO, // unused,
+         headerHash: Buffer32.ZERO, // unused,
+-        blobCommitmentsHash: Buffer32.ZERO, // unused,
+         outHash: '0x', // unused,
+         slotNumber: SlotNumber(0), // unused,
+         feeHeader: {
+@@ -502,7 +501,6 @@ describe('prover-node-publisher', () => {
+         attestationsHash: Buffer32.fromString(computeAttestationsHash(postedAttestations)),
+         payloadDigest: Buffer32.ZERO,
+         headerHash: Buffer32.ZERO,
+-        blobCommitmentsHash: Buffer32.ZERO,
+         outHash: '0x',
+         slotNumber: SlotNumber(0),
+         feeHeader: { excessMana: 0n, manaUsed: 0n, ethPerFeeAsset: 0n, protocolFee: 0n, proverCost: 0n },
+@@ -641,7 +639,6 @@ describe('prover-node-publisher', () => {
+         attestationsHash: Buffer32.fromString(computeAttestationsHash(postedAttestations)),
+         payloadDigest: Buffer32.ZERO, // unused,
+         headerHash: Buffer32.ZERO, // unused,
+-        blobCommitmentsHash: Buffer32.ZERO, // unused,
+         outHash: '0x', // unused,
+         slotNumber: SlotNumber(0), // unused,
+         feeHeader: {
+diff --git a/yarn-project/sequencer-client/src/publisher/l1_publisher.integration.test.ts b/yarn-project/sequencer-client/src/publisher/l1_publisher.integration.test.ts
+index ffd19790c7134a0dfc3a3b195d3d3904adb66818..44605ae8d830258b2c49a8ec10de014ce01027ce 100644
+--- a/yarn-project/sequencer-client/src/publisher/l1_publisher.integration.test.ts
++++ b/yarn-project/sequencer-client/src/publisher/l1_publisher.integration.test.ts
+@@ -50,7 +50,6 @@ import { Buffer32 } from '@aztec-labs/foundation/buffer';
+ import { times, timesParallel } from '@aztec-labs/foundation/collection';
+ import { SecretValue } from '@aztec-labs/foundation/config';
+ import { Secp256k1Signer, flipSignature } from '@aztec-labs/foundation/crypto/secp256k1-signer';
+-import { sha256ToField } from '@aztec-labs/foundation/crypto/sha256';
+ import { Fr } from '@aztec-labs/foundation/curves/bn254';
+ import { EthAddress } from '@aztec-labs/foundation/eth-address';
+ import { createLogger } from '@aztec-labs/foundation/log';
+@@ -686,8 +685,6 @@ describeAcrossL1Forks('L1Publisher integration', () => {
+         const checkpointBlobFields = checkpoint.toBlobFields();
+         const blockBlobs = await getBlobsPerL1Block(checkpointBlobFields);
+ 
+-        const prevBlobAccumulatorHash = (await rollup.getCurrentBlobCommitmentsHash()).toBuffer();
+-
+         blocks.push(block);
+         blockBlobFieldsPerCheckpoint.push(checkpoint.blocks.map(b => b.toBlobFields()));
+ 
+@@ -724,27 +721,6 @@ describeAcrossL1Forks('L1Publisher integration', () => {
+         });
+         expect(logs).toHaveLength(i + 1);
+         expect(logs[i].args.checkpointNumber).toEqual(BigInt(i + 1));
+-        const thisCheckpointNumber = checkpoint.number;
+-        const prevCheckpointNumber = CheckpointNumber(thisCheckpointNumber - 1);
+-        const isFirstCheckpointOfEpoch =
+-          thisCheckpointNumber == CheckpointNumber(1) ||
+-          (await rollup.getEpochNumberForCheckpoint(thisCheckpointNumber)) >
+-            (await rollup.getEpochNumberForCheckpoint(prevCheckpointNumber));
+-        const currentBlobAccumulatorHash = (await rollup.getCurrentBlobCommitmentsHash()).toBuffer();
+-        // The first blob of the epoch initializes the hash, and each step hashes a flag byte marking the first blob of
+-        // its checkpoint (true, i.e. 0x01, for the epoch's first blob; j === 0 afterwards, 0x01 or 0x00), which binds
+-        // how the blobs split into checkpoints.
+-        let expectedBlobAccumulatorHash = prevBlobAccumulatorHash;
+-        blockBlobs
+-          .map(b => b.commitment)
+-          .forEach((c, j) => {
+-            expectedBlobAccumulatorHash = (
+-              isFirstCheckpointOfEpoch && j === 0
+-                ? sha256ToField([true, c])
+-                : sha256ToField([expectedBlobAccumulatorHash, j === 0, c])
+-            ).toBuffer();
+-          });
+-        expect(currentBlobAccumulatorHash).toEqual(expectedBlobAccumulatorHash);
+ 
+         const ethTx = await l1Client.getTransaction({
+           hash: logs[i].transactionHash!,
