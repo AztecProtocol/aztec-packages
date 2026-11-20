@@ -5,12 +5,15 @@ use alloc::vec::Vec;
 
 use avm_sim_crypto::{Fr, FrKey};
 
-use crate::constants::{MAX_PROTOCOL_CONTRACTS, MAX_PUBLIC_CALLS_TO_UNIQUE_CONTRACT_CLASS_IDS};
+use crate::constants::{
+    CONTRACT_CLASS_LOG_HEADER_LENGTH, CONTRACT_CLASS_LOG_SIZE_IN_FIELDS, MAX_PROTOCOL_CONTRACTS,
+    MAX_PUBLIC_CALLS_TO_UNIQUE_CONTRACT_CLASS_IDS,
+};
 use crate::db::{ContractDb, MerkleDb};
 use crate::errors::{BytecodeRetrievalError, FetchError, SimulationError, StepError};
-use crate::hashing::compute_public_bytecode_sha256;
+use crate::hashing::{compute_contract_class_id, compute_public_bytecode_sha256, sha256_to_field};
 use crate::instruction_cache::{CachedInstruction, InstructionCache};
-use crate::types::{AztecAddress, ContractInstance, ProtocolContracts};
+use crate::types::{AztecAddress, ContractClassId, ContractInstance, ProtocolContracts};
 use crate::world_state::WorldState;
 
 /// The canonical address of a protocol contract is its 1-based index in the protocol contracts.
@@ -106,6 +109,38 @@ pub fn decode_bytecode_payload(payload: &[[u8; PAYLOAD_FIELD_BYTES]]) -> Vec<u8>
     bytecode
 }
 
+/// The most fields a contract class log's payload can have.
+const MAX_PAYLOAD_FIELDS: usize =
+    CONTRACT_CLASS_LOG_SIZE_IN_FIELDS - CONTRACT_CLASS_LOG_HEADER_LENGTH;
+
+/// The bytecode of the class `class_id`, from the class's artifact hash, private functions root and
+/// the payload of the log that published its bytecode, as published (32 bytes per field). The
+/// payload's digest is the class's public bytecode commitment, from which, with the other two, the
+/// class id must derive.
+pub fn check_contract_class(
+    class_id: &ContractClassId,
+    artifact_hash: &Fr,
+    private_functions_root: &Fr,
+    payload: &[u8],
+) -> Result<Vec<u8>, SimulationError> {
+    let (fields, rest) = payload.as_chunks::<PAYLOAD_FIELD_BYTES>();
+    if !rest.is_empty() {
+        return Err(SimulationError::InvalidContractClass(
+            "payload is not a whole number of fields",
+        ));
+    }
+    if fields.len() > MAX_PAYLOAD_FIELDS {
+        return Err(SimulationError::InvalidContractClass("payload is longer than a class log"));
+    }
+    let commitment = sha256_to_field(payload);
+    if compute_contract_class_id(artifact_hash, private_functions_root, &commitment) != *class_id {
+        return Err(SimulationError::InvalidContractClass(
+            "class id does not derive from the class",
+        ));
+    }
+    Ok(decode_bytecode_payload(fields))
+}
+
 /// The bytecodes a batch of transactions, such as a checkpoint, has retrieved, by contract class,
 /// with their decoded instructions. A transaction alone is a batch of one.
 ///
@@ -187,9 +222,7 @@ impl<'b> Bytecodes<'b> {
 mod tests {
     use super::*;
     use crate::constants::CONTRACT_CLASS_LOG_HEADER_LENGTH;
-    use crate::hashing::{
-        compute_contract_class_id, contract_class_log_hash, contract_class_log_payload_digest,
-    };
+    use crate::hashing::{contract_class_log_hash, contract_class_log_payload_digest};
 
     fn fr(hex: &str) -> Fr {
         let digits = hex.trim_start_matches("0x");
@@ -242,6 +275,56 @@ mod tests {
         assert_eq!(
             compute_contract_class_id(&Fr::from_u64(0xa11ce), &Fr::from_u64(0xb0b), &digest),
             fr("0x068a9ef81fff9fea058de0cd1dea0fef6c41d0452e78ed8ed301892db6921343")
+        );
+    }
+
+    fn class(code: &[u8]) -> (ContractClassId, Fr, Fr, Vec<u8>) {
+        let payload = canonical_bytecode_payload(code);
+        let (artifact_hash, private_functions_root) = (Fr::from_u64(0xa11ce), Fr::from_u64(0xb0b));
+        let class_id = compute_contract_class_id(
+            &artifact_hash,
+            &private_functions_root,
+            &sha256_to_field(&payload),
+        );
+        (class_id, artifact_hash, private_functions_root, payload)
+    }
+
+    #[test]
+    fn the_class_check_accepts_a_class_and_gives_its_bytecode() {
+        for len in [0, 300, (MAX_PAYLOAD_FIELDS - 1) * BYTECODE_BYTES_PER_FIELD] {
+            let (id, artifact, root, payload) = class(&bytecode(len));
+            assert_eq!(check_contract_class(&id, &artifact, &root, &payload), Ok(bytecode(len)));
+        }
+    }
+
+    #[test]
+    fn the_class_check_rejects_another_class() {
+        let (id, artifact, root, payload) = class(&bytecode(300));
+        let invalid = |reason| Err(SimulationError::InvalidContractClass(reason));
+        let other = invalid("class id does not derive from the class");
+        for byte in [0, 31, 32, 33, payload.len() - 1] {
+            let mut changed = payload.clone();
+            changed[byte] ^= 1;
+            assert_eq!(check_contract_class(&id, &artifact, &root, &changed), other, "{byte}");
+        }
+        let mut longer = payload.clone();
+        longer.extend_from_slice(&[0; PAYLOAD_FIELD_BYTES]);
+        assert_eq!(check_contract_class(&id, &artifact, &root, &longer), other);
+        assert_eq!(check_contract_class(&id, &(artifact + Fr::ONE), &root, &payload), other);
+        assert_eq!(check_contract_class(&id, &artifact, &(root + Fr::ONE), &payload), other);
+        assert_eq!(
+            check_contract_class(&id, &artifact, &root, &payload[..payload.len() - 1]),
+            invalid("payload is not a whole number of fields")
+        );
+    }
+
+    #[test]
+    fn the_class_check_rejects_a_payload_longer_than_a_class_log() {
+        let (id, artifact, root, payload) = class(&bytecode(MAX_PAYLOAD_FIELDS * 31));
+        assert_eq!(payload.len(), (MAX_PAYLOAD_FIELDS + 1) * PAYLOAD_FIELD_BYTES);
+        assert_eq!(
+            check_contract_class(&id, &artifact, &root, &payload),
+            Err(SimulationError::InvalidContractClass("payload is longer than a class log"))
         );
     }
 

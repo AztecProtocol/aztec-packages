@@ -162,6 +162,8 @@ pub enum SimulationError {
     InsufficientFeePayerBalance,
     /// A contract instance exists but its class is missing.
     ContractClassNotFound,
+    /// The contract DB's class does not derive the class id it was asked for.
+    InvalidContractClass(&'static str),
     /// An invariant the C++ simulator asserts does not hold.
     Assertion(&'static str),
 }
