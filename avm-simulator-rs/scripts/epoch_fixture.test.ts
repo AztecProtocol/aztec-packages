@@ -12,17 +12,19 @@
 // A block with k transactions holds k transfers, private and public alternating, starting with a
 // private one in even blocks and a public one in odd blocks. The j-th private transfer of a block
 // is sent from account j, and likewise the public ones, since private transfers in one block from
-// one sender would spend the same notes.
+// one sender would spend the same notes. The first block with transactions also holds one more: it
+// publishes the Child contract's class and deploys an instance of it; the next block with
+// transactions holds a call of that instance's public function as well.
 //
 // It writes to $EPOCH_FIXTURE_OUT:
 // - fixture.json: the epoch's constants, the hinted root rollup outputs, the full header of the
 //   block before the epoch, the checkpoints (full header, the node's blob fields, the versioned
 //   hashes of its blobs from the CheckpointProposed event on L1) with their blocks (full header,
 //   L1-to-L2 messages, and their txs in order: hash, kind, and the fields of the tx's contract
-//   class log if it has one), and `start`: witnesses from the world state at the block
-//   before the epoch, for each tree, of the leaves the epoch's transactions touch and of the next
-//   free leaf (`paths`: index, preimage fields, sibling path), and the low leaf of each nullifier and
-//   public data slot they write (`lowLeaves`);
+//   class log if it has one, as many as the log's emitted length), and `start`: witnesses from
+//   the world state at the block before the epoch, for each tree, of the leaves the epoch's
+//   transactions touch and of the next free leaf (`paths`: index, preimage fields, sibling path),
+//   and the low leaf of each nullifier and public data slot they write (`lowLeaves`);
 // - txs/<tx hash>/kernel_public_inputs and chonk_proof: the kernel's public inputs, and the Chonk
 //   proof as bb writes it (the public inputs, then the proof), 32 big-endian bytes per field;
 // - vks/<circuit>.vk: the hiding kernel's VK as bb writes it, and vks/<circuit>.json its fields,
@@ -30,10 +32,12 @@
 import { RollupContract } from '@aztec-labs/ethereum/contracts';
 import { Fr } from '@aztec-labs/foundation/curves/bn254';
 import { TokenContract } from '@aztec-labs/noir-contracts.js/Token';
+import { ChildContract } from '@aztec-labs/noir-test-contracts.js/Child';
 import { getVKTreeRoot } from '@aztec-labs/noir-protocol-circuits-types/vk-tree';
 import { getVkData } from '@aztec-labs/noir-protocol-circuits-types/server/vks';
 import { BlockNumber, CheckpointNumber, SlotNumber } from '@aztec-labs/foundation/branded-types';
 import { retryUntil } from '@aztec-labs/foundation/retry';
+import { Timer } from '@aztec-labs/foundation/timer';
 import { bufferToHex } from '@aztec-labs/foundation/string';
 import { NO_WAIT } from '@aztec-labs/aztec.js/contracts';
 import { waitForTx } from '@aztec-labs/aztec.js/node';
@@ -134,13 +138,28 @@ describe('avm-sim epoch fixture', () => {
     const txs: { tx: ProvenTx; kind: Kind }[] = [];
     const blockNumbers: BlockNumber[] = [];
     let amount = 10n;
+    const kindOf = (tx: ProvenTx): Kind => (tx.data.forPublic === undefined ? 'private' : 'public');
+    let child: ChildContract | undefined;
+    let childCalled = false;
     for (const [index, count] of SCHEDULE.entries()) {
       let landed: { block: BlockNumber; checkpoint: typeof current.checkpoint };
       if (count === 0) {
         landed = await mine();
       } else {
-        await aztecNodeAdmin.setConfig({ minTxsPerBlock: count });
         const proven: { tx: ProvenTx; kind: Kind }[] = [];
+        if (!child) {
+          const deployment = ChildContract.deploy(wallet);
+          const timer = new Timer();
+          const tx = await proveInteraction(wallet, deployment, { from: accounts[0] });
+          logger.info(`Proved the Child deployment, its class publication included, in ${timer.ms()} ms`);
+          proven.push({ tx, kind: kindOf(tx) });
+          child = await deployment.register();
+        } else if (!childCalled) {
+          const tx = await proveInteraction(wallet, child.methods.pub_inc_value(1), { from: accounts[0] });
+          proven.push({ tx, kind: kindOf(tx) });
+          childCalled = true;
+        }
+        await aztecNodeAdmin.setConfig({ minTxsPerBlock: count + proven.length });
         const used = { private: 0, public: 0 };
         for (const kind of kindsOf(index, count)) {
           const j = used[kind]++;
@@ -150,7 +169,9 @@ describe('avm-sim epoch fixture', () => {
             kind === 'private'
               ? token.methods.transfer(to, amount)
               : token.methods.transfer_in_public(from, to, 2n * amount, 0);
+          const timer = new Timer();
           proven.push({ tx: await proveInteraction(wallet, methods, { from }), kind });
+          logger.info(`Proved a ${kind} transfer in ${timer.ms()} ms`);
           amount++;
         }
         const hashes = await Promise.all(proven.map(p => p.tx.send({ wait: NO_WAIT })));
@@ -170,7 +191,7 @@ describe('avm-sim epoch fixture', () => {
       expect(landed.checkpoint.startBlock).toBe(landed.block);
       blockNumbers.push(landed.block);
       current = landed;
-      logger.info(`Block ${landed.block} (slot ${slotOf(landed.checkpoint)}) holds ${count} txs`);
+      logger.info(`Block ${landed.block} (slot ${slotOf(landed.checkpoint)}) holds ${txs.length} txs so far`);
     }
 
     for (const { tx, kind } of txs) {
@@ -323,8 +344,9 @@ describe('avm-sim epoch fixture', () => {
           txs: b.body.txEffects.map(e => {
             const hash = e.txHash.toString();
             const { tx, kind } = txs.find(({ tx }) => tx.getTxHash().toString() === hash)!;
-            const classLog = tx.contractClassLogFields[0];
-            return { hash, kind, ...(classLog ? { contractClassLogFields: classLog.fields.map(hex) } : {}) };
+            const classLog = tx.getContractClassLogs()[0];
+            const classLogFields = classLog?.fields.fields.slice(0, classLog.emittedLength).map(hex);
+            return { hash, kind, ...(classLogFields ? { contractClassLogFields: classLogFields } : {}) };
           }),
         });
         messageCount = next;
