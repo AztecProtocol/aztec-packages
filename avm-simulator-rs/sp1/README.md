@@ -3,11 +3,14 @@
 The AVM simulator's generic guest (`avm-sim-guest`) as an [SP1](https://github.com/succinctlabs/sp1)
 program, and a host tool that executes it in SP1, measures its cost and proves it.
 
-**The guest is unconstrained**, like the simulator it wraps: it trusts the DB answers it is given
-and performs no Merkle, hashing or derivation checks. It does hash each bytecode it runs, with
-SHA-256 rather than the Poseidon2 of the protocol's bytecode commitment, which costs far more in a
-zkVM, but checks nothing against the digest. A proof of its execution only shows that the outputs follow from whatever those answers claim, and
-cycle counts measured here are a lower bound for a sound guest.
+**The guest checks the contracts it runs, not the world state.** Like the simulator it wraps, it
+trusts the world-state answers it is given and performs no Merkle checks. It checks the contract
+DB's answers: each class's id must derive from the payload of the contract class log that
+published its bytecode, whose SHA-256 digest is the class's bytecode commitment, and each contract
+instance must derive its address and have the class its updates give. A proof of its execution
+only shows that the outputs follow from whatever the world-state answers claim, and cycle counts
+measured here are a lower bound for a sound guest. The epoch program (`epoch.rs`) also checks
+every world-state read against the trees' roots.
 
 ## Layout
 

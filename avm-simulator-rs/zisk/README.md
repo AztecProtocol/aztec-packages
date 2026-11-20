@@ -4,8 +4,7 @@ The AVM simulator's generic guest (`avm-sim-guest`) as a [ZisK](https://github.c
 program, and a host tool that executes it in ZisK, measures its cost and proves it. It mirrors the
 SP1 prototype in `../sp1`, and the two share everything but the few lines that talk to the zkVM.
 
-**The guest is unconstrained**, like the simulator it wraps: it trusts the DB answers it is given
-and performs no Merkle, hashing or derivation checks (see `../sp1/README.md`).
+**The guest checks the contracts it runs, not the world state** (see `../sp1/README.md`).
 
 ## Layout
 
@@ -66,7 +65,7 @@ with a non-zero code and no valid proof exists.
 (`a * b + c mod m`), as the `sp1` feature does with SP1's `UINT256_MUL` (`avm-sim-crypto/build.rs`
 picks the one of the target). Poseidon2 also computes its linear layers with the precompile's
 addition, so ZisK makes more of these calls than SP1, which adds in software. The SHA-256 of each
-bytecode compresses every block with ZisK's `SHA256F` precompile, in one call, as SP1 does with
+class's payload compresses every block with ZisK's `SHA256F` precompile, in one call, as SP1 does with
 `SHA_EXTEND` and `SHA_COMPRESS`, in two. All other cryptography, the AVM's SHA-256 compression
 opcode included, is plain Rust in both.
 
