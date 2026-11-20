@@ -40,8 +40,12 @@ enum Command {
 #[derive(Subcommand)]
 enum EpochCommand {
     /// Runs the epoch program natively on a fixture directory (scripts/gen_epoch_fixture.sh), and
-    /// prints its output, the digest, the transactions and the operations it took.
+    /// prints its output, the digest, the transactions, each checkpoint's blobs, the operations it
+    /// took, and whether L1's point-evaluation check accepts the blobs' opening.
     Run(EpochRunArgs),
+    /// Makes each checkpoint's blob commitments and KZG proof for a fixture directory, from the
+    /// node's blob fields and the program's challenges, and writes them to its blobs.json.
+    Blobs(EpochRunArgs),
 }
 
 #[derive(Args)]
@@ -429,8 +433,29 @@ fn epoch_run(args: &EpochRunArgs) -> Result<bool> {
     println!("  out_hash: {}", out.out_hash);
     println!("  previous_inbox_rolling_hash: {}", out.previous_inbox_rolling_hash);
     println!("  end_inbox_rolling_hash: {}", out.end_inbox_rolling_hash);
-    println!("  blob_commitments_hash: {}, z: {}", out.blob.blob_commitments_hash, out.blob.z);
+    println!("  D: 0x{}", hex::encode(out.blob_d.compress()));
+    println!("  E: 0x{}", hex::encode(out.blob_e.compress()));
     println!("digest: 0x{}", hex::encode(outcome.digest));
+    println!("blobs:");
+    for (i, (data, (challenges, _))) in
+        outcome.transition.blobs.iter().zip(&outcome.blob_challenges).enumerate()
+    {
+        println!(
+            "  checkpoint {i}: {} blob fields in {} blobs; z = {}",
+            data.fields.len(),
+            data.blob_count(),
+            challenges.z
+        );
+        for (hash, end) in data.block_hashes.iter().zip(&data.block_ends) {
+            println!("    block h_b = 0x{} after {end} fields", hex::encode(hash));
+        }
+    }
+    let accepted = avm_sim_kzg::verify(&out.blob_d, &out.blob_e)
+        .map_err(|e| anyhow::anyhow!("the KZG library: {e:?}"))?;
+    println!(
+        "  L1's check, the point-evaluation precompile on (D, 0, 0, E): {}",
+        if accepted { "passes" } else { "FAILS" }
+    );
     println!("how each output field is obtained:");
     for (field, how) in avm_sim_epoch::output::FIELDS {
         println!("  {field}: {how}");
@@ -478,6 +503,16 @@ fn epoch_run(args: &EpochRunArgs) -> Result<bool> {
     Ok(true)
 }
 
+fn epoch_blobs(args: &EpochRunArgs) -> Result<bool> {
+    let openings = avm_sim_kzg::fixture_openings(&args.fixture).map_err(anyhow::Error::msg)?;
+    for (i, o) in openings.iter().enumerate() {
+        println!("checkpoint {i}: {} blobs", o.commitments.len());
+    }
+    avm_sim_kzg::write_fixture_openings(&args.fixture, &openings).map_err(anyhow::Error::msg)?;
+    println!("wrote {}", args.fixture.join(avm_sim_epoch::fixture::BLOBS_FILE).display());
+    Ok(true)
+}
+
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let outcome = match &cli.command {
@@ -488,6 +523,7 @@ fn main() -> ExitCode {
         Command::Chonk(ChonkCommand::Verify(args)) => chonk_verify(args),
         Command::Honk(HonkCommand::Verify(args)) => honk_verify(args),
         Command::Epoch(EpochCommand::Run(args)) => epoch_run(args),
+        Command::Epoch(EpochCommand::Blobs(args)) => epoch_blobs(args),
     };
     match outcome {
         Ok(true) => ExitCode::SUCCESS,

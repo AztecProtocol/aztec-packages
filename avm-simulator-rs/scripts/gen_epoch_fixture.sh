@@ -18,6 +18,8 @@
 #    transaction's directory), vks/{private,public} (the tx base VKs), and for each transaction
 #    txs/<n>/{proof,public_inputs} and, for a public one, avm_inputs.bin. manifest.tsv records each
 #    tx base circuit's gate count, log_n, proving time and peak memory, the commit and the date.
+# 4. Makes each checkpoint's blob commitments and KZG proof (`avm-sim epoch blobs`), from the node's
+#    blob fields and the epoch program's challenges, into <dir>/blobs.json.
 #
 # Requires what gen_corpus.sh's end-to-end tests need (the labs TypeScript project built, anvil), bb
 # (barretenberg/cpp/build/bin/bb, or $BB) and nargo (noir/noir-repo/target/release/nargo, or $NARGO).
@@ -183,4 +185,5 @@ open(sys.argv[2], "a").write("\n")
 EOF
 rm -f "$noir"/crates/tx_base_*/Prover.toml
 rm -r "$logs"
+"$avm_sim" epoch blobs "$out"
 column -t -s $'\t' "$manifest"

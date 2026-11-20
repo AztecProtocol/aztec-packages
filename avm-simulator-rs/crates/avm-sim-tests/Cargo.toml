@@ -16,6 +16,7 @@ avm-sim-guest.workspace = true
 avm-sim-wire.workspace = true
 
 [dev-dependencies]
+avm-sim-kzg.workspace = true
 serde_json.workspace = true
 
 [lints]

@@ -15,24 +15,31 @@
 //! 5. runs the state transition ([`state`]): from the previous block's header, bound to the
 //!    archive the epoch starts from, it checks every transaction's anchor block, applies every
 //!    transaction's tree changes (simulating the public ones on the trees), checking every read
-//!    against the trees' start roots, and builds and hashes each block's header and appends it to
-//!    the archive;
-//! 6. builds the output and returns its Keccak-256 digest ([`output`]).
+//!    against the trees' start roots, builds and hashes each block's header and appends it to the
+//!    archive, and builds each checkpoint's blob data from its transactions' effects;
+//! 6. opens each checkpoint's blobs ([`blobs`]): from its blob data and the hinted commitments and
+//!    KZG proof, it folds the checkpoint into the two points `D` and `E` that L1's point-evaluation
+//!    precompile checks, and computes the checkpoint header's `blobs_hash` from the commitments;
+//! 7. builds each checkpoint's header ([`checkpoint`]) and the output, and returns its Keccak-256
+//!    digest ([`output`]).
 //!
 //! **What it does not do yet.** It checks no answer of the contract DB, nor the L1-to-L2 messages
 //! against the inbox, nor the transactions' validity against their blocks (expiration, gas
-//! limits); it computes no blob, tx effects, out hash, inbox or checkpoint value: those output and
-//! header fields are hints, passed through. The IPA claims of the tx base proofs are not checked.
+//! limits), nor the contract class logs' fields against their hashes; it computes no tx effects
+//! tree, out hash, inbox rolling hash or blob sponge: the block headers' `sponge_blob_hash` and
+//! `tx_effects_tree_root`, and the checkpoint headers' inbox and out hashes, are hints. The IPA
+//! claims of the tx base proofs are not checked.
 #![no_std]
 
 extern crate alloc;
 #[cfg(feature = "host")]
 extern crate std;
 
-#[cfg(feature = "host")]
-pub mod fixture;
 pub mod blob_data;
 pub mod blobs;
+pub mod checkpoint;
+#[cfg(feature = "host")]
+pub mod fixture;
 pub mod header;
 pub mod input;
 pub mod kernel;
@@ -49,11 +56,14 @@ use avm_sim_core::constants::generated::DOM_SEP__PROTOCOL_CONTRACTS;
 use avm_sim_core::trees::TreeError;
 use avm_sim_core::types::ProtocolContracts;
 use avm_sim_crypto::advice::Advisor;
+use avm_sim_crypto::bls12_381::G1;
 use avm_sim_crypto::{Fr, poseidon2};
 use avm_sim_guest::GuestError;
 use avm_sim_honk::{HonkVk, VerifyError};
 
-use input::{EpochInput, Header};
+use blobs::{Accumulator, Challenges, blobs_hash};
+use checkpoint::CheckpointHeader;
+use input::{BlsPoint, EpochInput};
 use kernel::{Kernel, TxKind};
 use output::{EpochOutput, Fee};
 use state::{Replayed, Transition, TxIn};
@@ -104,6 +114,10 @@ pub struct Outcome {
     /// Poseidon2 permutations of the calldata and protocol contracts hashes.
     pub poseidon2_permutations: usize,
     pub transition: Transition,
+    /// Each checkpoint's header.
+    pub checkpoint_headers: Vec<CheckpointHeader>,
+    /// Each checkpoint's blob challenges, and its `alpha`.
+    pub blob_challenges: Vec<(Challenges, avm_sim_crypto::bls12_381::Scalar)>,
 }
 
 /// Runs the epoch program on `input`.
@@ -182,7 +196,51 @@ pub fn run(
         return Err(EpochError::Input("the trees' witness has items left over"));
     }
 
-    let output = build_output(header, [vks[0].hash, vks[1].hash], transition.new_archive_root);
+    let mut opening = Accumulator::default();
+    let mut checkpoint_headers = Vec::with_capacity(header.checkpoints.len());
+    let mut blob_challenges = Vec::with_capacity(header.checkpoints.len());
+    let mut block_headers = transition.headers.iter();
+    for (checkpoint, data) in header.checkpoints.iter().zip(&transition.blobs) {
+        let commitments = checkpoint
+            .blob_commitments
+            .iter()
+            .map(BlsPoint::to_g1)
+            .collect::<Option<Vec<G1>>>()
+            .ok_or(EpochError::Input("a blob commitment is not a point of the curve"))?;
+        let proof = checkpoint
+            .blob_proof
+            .to_g1()
+            .ok_or(EpochError::Input("a blob proof is not a point of the curve"))?;
+        let challenges = Challenges::new(data, &commitments, advisor)?;
+        let alpha = opening.fold(&challenges, &commitments, &proof, advisor);
+        let blocks: Vec<_> = block_headers.by_ref().take(checkpoint.blocks.len()).collect();
+        checkpoint_headers.push(CheckpointHeader::new(
+            &blocks,
+            blobs_hash(&commitments),
+            checkpoint.inbox_rolling_hash,
+            checkpoint.epoch_out_hash,
+        )?);
+        blob_challenges.push((challenges, alpha));
+    }
+    let last =
+        checkpoint_headers.last().ok_or(EpochError::Input("an epoch without checkpoints"))?;
+
+    let output = EpochOutput {
+        constants: header.constants.clone(),
+        tx_base_vk_hashes: [vks[0].hash, vks[1].hash],
+        previous_archive_root: header.hints.previous_archive_root,
+        new_archive_root: transition.new_archive_root,
+        checkpoint_header_hashes: checkpoint_headers.iter().map(CheckpointHeader::hash).collect(),
+        fees: checkpoint_headers
+            .iter()
+            .map(|h| Fee { coinbase: h.coinbase, amount: h.accumulated_fees })
+            .collect(),
+        out_hash: last.epoch_out_hash,
+        previous_inbox_rolling_hash: header.hints.previous_inbox_rolling_hash,
+        end_inbox_rolling_hash: last.inbox_rolling_hash,
+        blob_d: opening.d,
+        blob_e: opening.e,
+    };
     Ok(Outcome {
         digest: output.digest(),
         output,
@@ -190,6 +248,8 @@ pub fn run(
         public_txs: counts.public,
         poseidon2_permutations: counts.poseidon2,
         transition,
+        checkpoint_headers,
+        blob_challenges,
     })
 }
 
@@ -211,26 +271,6 @@ fn check_protocol_contracts(contracts: &ProtocolContracts, hash: Fr) -> Result<u
         return Err(EpochError::Mismatch("a simulation's protocol contracts"));
     }
     Ok(tie::permutations(1 + addresses.len()))
-}
-
-fn build_output(header: &Header, tx_base_vk_hashes: [Fr; 2], new_archive_root: Fr) -> EpochOutput {
-    let hints = &header.hints;
-    EpochOutput {
-        constants: header.constants.clone(),
-        tx_base_vk_hashes,
-        previous_archive_root: hints.previous_archive_root,
-        new_archive_root,
-        checkpoint_header_hashes: header.checkpoints.iter().map(|c| c.header_hash).collect(),
-        fees: header
-            .checkpoints
-            .iter()
-            .map(|c| Fee { coinbase: c.coinbase, amount: c.fees })
-            .collect(),
-        out_hash: hints.out_hash,
-        previous_inbox_rolling_hash: hints.previous_inbox_rolling_hash,
-        end_inbox_rolling_hash: hints.end_inbox_rolling_hash,
-        blob: hints.blob.clone(),
-    }
 }
 
 /// [`run`] on an input read from `frames`, returning the digest.

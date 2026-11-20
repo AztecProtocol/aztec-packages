@@ -18,6 +18,7 @@ use alloc::vec::Vec;
 
 use avm_sim_core::types::GlobalVariables;
 use avm_sim_crypto::Fr;
+use avm_sim_crypto::bls12_381::{Fp, G1};
 use avm_sim_guest::codec;
 use serde::{Deserialize, Serialize};
 
@@ -26,7 +27,7 @@ use crate::header::BlockHeader;
 use crate::kernel::TxKind;
 
 /// The version of the [`Header`] encoding this program accepts.
-pub const FORMAT_VERSION: u32 = 3;
+pub const FORMAT_VERSION: u32 = 4;
 
 /// The epoch's constants. Every transaction is checked against them.
 #[derive(Clone, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
@@ -38,26 +39,33 @@ pub struct Constants {
     pub prover_id: Fr,
 }
 
-/// The root rollup's blob accumulator (`FinalBlobAccumulator`).
-#[derive(Clone, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
-pub struct BlobAccumulator {
-    pub blob_commitments_hash: Fr,
-    pub z: Fr,
-    /// A BLS12-381 scalar, as 32 big-endian bytes in four limbs, the most significant first.
-    pub y: [u64; 4],
-    /// The compressed commitment, in two fields of 31 and 17 bytes.
-    pub c: [Fr; 2],
+/// A point of BLS12-381's G1 curve, as its affine coordinates' little-endian limbs; `(0, 0)` is the
+/// point at infinity.
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
+pub struct BlsPoint {
+    pub x: [u64; 6],
+    pub y: [u64; 6],
 }
 
-/// The output fields the program does not compute yet. It passes them through.
+impl BlsPoint {
+    pub fn from_g1(p: &G1) -> BlsPoint {
+        BlsPoint { x: p.x.to_canonical_limbs(), y: p.y.to_canonical_limbs() }
+    }
+
+    /// The point; `None` if a coordinate is not canonical or the point is not on the curve.
+    pub fn to_g1(&self) -> Option<G1> {
+        let p = G1 { x: Fp::from_canonical_limbs(self.x)?, y: Fp::from_canonical_limbs(self.y)? };
+        p.is_on_curve().then_some(p)
+    }
+}
+
+/// The output fields the program does not compute. It passes them through.
 #[derive(Clone, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
 pub struct Hints {
     /// The archive the epoch starts from. The previous block's header must be its last leaf.
     pub previous_archive_root: Fr,
-    pub out_hash: Fr,
+    /// The inbox's rolling hash at the end of the checkpoint before the epoch.
     pub previous_inbox_rolling_hash: Fr,
-    pub end_inbox_rolling_hash: Fr,
-    pub blob: BlobAccumulator,
 }
 
 #[derive(Clone, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
@@ -79,12 +87,15 @@ pub struct Block {
 
 #[derive(Clone, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
 pub struct Checkpoint {
-    /// Hint: the hash of the checkpoint's header.
-    pub header_hash: Fr,
-    /// Hint: the checkpoint's coinbase, an Ethereum address.
-    pub coinbase: Fr,
-    /// Hint: the fees the checkpoint pays its coinbase.
-    pub fees: Fr,
+    /// Hint: the header's inbox rolling hash, after the checkpoint's L1-to-L2 messages.
+    pub inbox_rolling_hash: Fr,
+    /// Hint: the header's out hash, of the epoch's checkpoints up to this one.
+    pub epoch_out_hash: Fr,
+    /// Hint: the KZG commitments to the checkpoint's blobs, bound to L1 through the header's
+    /// `blobs_hash`.
+    pub blob_commitments: Vec<BlsPoint>,
+    /// Hint: the combined KZG proof of the checkpoint's blobs at its challenge.
+    pub blob_proof: BlsPoint,
     pub blocks: Vec<Block>,
 }
 

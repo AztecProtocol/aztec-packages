@@ -1,16 +1,19 @@
 //! The epoch program on the committed fixture of `testdata/epoch`, made by
-//! `scripts/gen_epoch_fixture.sh`: two blocks of a private-only and a public transaction each, with
-//! real tx base proofs, the node's block headers, and witnesses of the world state the epoch
-//! starts from.
+//! `scripts/gen_epoch_fixture.sh`: two checkpoints of one block of a private-only and a public
+//! transaction each, with real tx base proofs, the node's block and checkpoint headers and blob
+//! fields, the versioned hashes of the blobs L1 saw, witnesses of the world state the epoch starts
+//! from, and the blobs' commitments and KZG proofs.
 
 use std::path::{Path, PathBuf};
 
 use avm_sim_chonk::host::ArkworksPairing;
 use avm_sim_core::trees::TreeError;
 use avm_sim_core::types::{L2ToL1Message, MerkleTreeId, ScopedL2ToL1Message, Tx};
-use avm_sim_crypto::{Fr, poseidon2};
-use avm_sim_epoch::blobs::MAX_BLOB_FIELDS;
 use avm_sim_crypto::advice::InPlace;
+use avm_sim_crypto::bls12_381::G1;
+use avm_sim_crypto::{Fr, poseidon2};
+use avm_sim_epoch::blobs::{MAX_BLOB_FIELDS, versioned_hash};
+use avm_sim_epoch::input::BlsPoint;
 use avm_sim_epoch::input::{EpochInput, Frame, FrameReader, Header};
 use avm_sim_epoch::kernel::TxKind;
 use avm_sim_epoch::{EpochError, Outcome};
@@ -18,7 +21,7 @@ use avm_sim_guest::{GuestInput, codec};
 use avm_sim_tests::testdata_dir;
 
 /// The digest of the committed fixture's output.
-const DIGEST: &str = "df27343cc9ea63a2cbd93844ae921814aea73170d1bbfb4ad5e9cfbf1ca49ca7";
+const DIGEST: &str = "717997868464021d15d8c3777a8005017f3336e8374ac7208b3b6114f3fe9b80";
 
 fn fixture_dir() -> PathBuf {
     testdata_dir().join("epoch")
@@ -151,13 +154,154 @@ fn the_blob_fields_hash_to_the_nodes_sponge_blob_hashes() {
     assert!(headers.next().is_none());
 }
 
+/// The blob fields the program computes are the node's (`Checkpoint.toBlobFields()`), field for
+/// field.
+#[test]
+fn the_blob_fields_are_the_nodes() {
+    let loaded = avm_sim_epoch::fixture::load_with_report(&fixture_dir()).expect("loads");
+    assert!(loaded.mismatches.is_empty(), "{:?}", loaded.mismatches);
+    let node = avm_sim_epoch::fixture::node_blob_fields(&fixture_dir()).expect("blob fields");
+    let computed: Vec<_> = loaded.transition.blobs.iter().map(|d| d.fields.clone()).collect();
+    assert_eq!(computed, node);
+}
+
+/// Each checkpoint header the program builds is the node's, and so are the fees and the out and
+/// inbox hashes the output takes from the last one.
+#[test]
+fn the_checkpoint_headers_are_the_nodes() {
+    let outcome = run(&fixture()).expect("the fixture runs");
+    let fixture = json(&fixture_dir());
+    let checkpoints = fixture["checkpoints"].as_array().expect("checkpoints");
+    let out = &outcome.output;
+    assert_eq!(out.checkpoint_header_hashes.len(), checkpoints.len());
+    for (k, c) in checkpoints.iter().enumerate() {
+        let header = &outcome.checkpoint_headers[k];
+        assert_eq!(hex(&header.blobs_hash.to_be_bytes()), field(&c["header"]["blobsHash"]));
+        assert_eq!(
+            hex(&header.block_headers_hash.to_be_bytes()),
+            field(&c["header"]["blockHeadersHash"])
+        );
+        assert_eq!(hex(&out.checkpoint_header_hashes[k].to_be_bytes()), field(&c["headerHash"]));
+        assert_eq!(hex(&out.fees[k].amount.to_be_bytes()), field(&c["fees"]));
+        assert_eq!(hex(&out.fees[k].coinbase.to_be_bytes()), field(&c["coinbase"]));
+    }
+    assert_eq!(hex(&out.out_hash.to_be_bytes()), field(&fixture["outHash"]));
+    assert_eq!(
+        hex(&out.end_inbox_rolling_hash.to_be_bytes()),
+        field(&fixture["endInboxRollingHash"])
+    );
+}
+
+/// The commitments the program opens are those of the blobs L1 saw: their versioned hashes are
+/// the CheckpointProposed event's.
+#[test]
+fn the_versioned_blob_hashes_are_l1s() {
+    let frames = fixture();
+    let fixture = json(&fixture_dir());
+    for (c, json) in header(&frames)
+        .checkpoints
+        .iter()
+        .zip(fixture["checkpoints"].as_array().expect("checkpoints"))
+    {
+        let computed: Vec<String> = c
+            .blob_commitments
+            .iter()
+            .map(|p| hex(&versioned_hash(&p.to_g1().expect("on the curve"))))
+            .collect();
+        let l1: Vec<String> = json["versionedBlobHashes"]
+            .as_array()
+            .expect("versioned hashes")
+            .iter()
+            .map(field)
+            .collect();
+        assert!(!l1.is_empty());
+        assert_eq!(computed, l1);
+    }
+}
+
+fn l1_accepts(outcome: &Outcome) -> bool {
+    avm_sim_kzg::verify(&outcome.output.blob_d, &outcome.output.blob_e).expect("the library runs")
+}
+
+/// L1's point-evaluation precompile, on `(D, 0, 0, E)`, accepts the program's opening of the
+/// blobs whose commitments the node's blob fields make.
+#[test]
+fn l1s_check_of_the_blobs_passes() {
+    assert!(l1_accepts(&run(&fixture()).expect("the fixture runs")));
+}
+
+/// The data availability property on the real fixture: commitments and proofs made for blobs that
+/// differ in one field from the program's blob data give an opening L1 rejects. (Changing a
+/// transaction's effects instead would fail its tx base proof first.)
+#[test]
+fn blobs_that_differ_from_the_programs_data_fail_l1s_check() {
+    let loaded = avm_sim_epoch::fixture::load_with_report(&fixture_dir()).expect("loads");
+    for (k, i) in [(0, 1), (1, 40)] {
+        let data = &loaded.transition.blobs[k];
+        let mut published = data.fields.clone();
+        published[i] += Fr::ONE;
+        let opening = avm_sim_kzg::open(&published, data).expect("opens");
+        let mut frames = fixture();
+        with_header(&mut frames, |h| {
+            h.checkpoints[k].blob_commitments =
+                opening.commitments.iter().map(BlsPoint::from_g1).collect();
+            h.checkpoints[k].blob_proof = BlsPoint::from_g1(&opening.proof);
+        });
+        let outcome = run(&frames).expect("the program runs");
+        assert!(!l1_accepts(&outcome), "checkpoint {k}, field {i}");
+    }
+}
+
+#[test]
+fn blob_hints_off_the_curve_or_miscounted_are_rejected() {
+    let off = |p: &mut BlsPoint| p.y[0] ^= 1;
+    let mut frames = fixture();
+    with_header(&mut frames, |h| off(&mut h.checkpoints[0].blob_commitments[0]));
+    assert_eq!(
+        run(&frames).err(),
+        Some(EpochError::Input("a blob commitment is not a point of the curve"))
+    );
+    let mut frames = fixture();
+    with_header(&mut frames, |h| off(&mut h.checkpoints[1].blob_proof));
+    assert_eq!(
+        run(&frames).err(),
+        Some(EpochError::Input("a blob proof is not a point of the curve"))
+    );
+    let mut frames = fixture();
+    with_header(&mut frames, |h| {
+        h.checkpoints[0].blob_commitments.push(BlsPoint::from_g1(&G1::GENERATOR))
+    });
+    assert_eq!(
+        run(&frames).err(),
+        Some(EpochError::Input("a checkpoint's blob commitments are not one per blob"))
+    );
+}
+
+/// The checkpoint header's hinted inbox and out hashes go into its hash, which L1 must have stored
+/// for the proof to be accepted: a changed hint gives a header hash L1 does not have.
+#[test]
+fn a_hinted_checkpoint_header_field_changes_its_hash() {
+    let original = run(&fixture()).expect("the fixture runs");
+    let mut frames = fixture();
+    with_header(&mut frames, |h| h.checkpoints[0].inbox_rolling_hash += Fr::ONE);
+    let outcome = run(&frames).expect("the epoch runs");
+    let hashes = |o: &Outcome| o.output.checkpoint_header_hashes.clone();
+    assert_ne!(hashes(&outcome)[0], hashes(&original)[0]);
+    assert_eq!(hashes(&outcome)[1], hashes(&original)[1]);
+    let mut frames = fixture();
+    with_header(&mut frames, |h| h.checkpoints[1].epoch_out_hash += Fr::ONE);
+    let outcome = run(&frames).expect("the epoch runs");
+    assert_ne!(hashes(&outcome)[1], hashes(&original)[1]);
+    assert_ne!(outcome.output.out_hash, original.output.out_hash);
+}
+
 /// Without the last transaction the epoch still runs, to another archive and digest: the output
 /// depends on the transactions.
 #[test]
 fn the_output_depends_on_the_transactions() {
     let dir = std::env::temp_dir().join(format!("avm-sim-epoch-variant-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("creates");
-    for entry in ["vks", "txs"] {
+    for entry in ["vks", "txs", "blobs.json"] {
         let link = dir.join(entry);
         let _ = std::fs::remove_file(&link);
         std::os::unix::fs::symlink(fixture_dir().join(entry), &link).expect("links");

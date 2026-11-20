@@ -1,0 +1,28 @@
+{
+  "checkpoints": [
+    {
+      "commitments": [
+        {
+          "x": "0x0b5efbe5ef590f5cef60266883dcd127610abe8838e4b1bc3671e015453449e8bbf0b374f58c3d6ce3839d54025f572c",
+          "y": "0x13074f3ad9fbcb8b83fca19f458387a07e409c9c36a0dcc9c226527aa27d9a93ab037219607ee3d8a4db23a0554475a1"
+        }
+      ],
+      "proof": {
+        "x": "0x128dbc49695c7bb4a46f73cb4d751bbb471040d368913d84c97e485f68b4f79b2a6f0c09fac213ce0351f75f614c1ea6",
+        "y": "0x0a5e7a67c30b32eedb8418b37e121065d73b75a03fb4c3a1da29a8c0facb1d98b966a825dfd51b9ac049a85aa13cd3ec"
+      }
+    },
+    {
+      "commitments": [
+        {
+          "x": "0x0d2d3af2d836f2eff4aed1defd8af3ae0a7faaf334bc41a7d7c83a62cfb0351e83f9ac5ddefe86b527fee27eb754b9b7",
+          "y": "0x18b92f070aae80fbd0c9c28afc4dd7ee8cbe5eb7e9a95dfc4be885b9bd56ae337b53339ca644de088c50bf24e035b6ec"
+        }
+      ],
+      "proof": {
+        "x": "0x0a536b7fa0e66843b5de1ee8a02416ac5ec8ea0c79da61a7f58c1490997d612185f18acd0e240d6eb4ad9e4faea7e16a",
+        "y": "0x115858bc38b08ab0a971f58bf23708c45bc50207e7003c97786b909c8d2262d6cee27de9a2d09c64242d425b13d3325b"
+      }
+    }
+  ]
+}

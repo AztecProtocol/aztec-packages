@@ -1,17 +1,18 @@
 //! Loads an epoch fixture directory (`scripts/gen_epoch_fixture.sh`) as the frames of an input.
 //!
 //! The directory holds `fixture.json` (the epoch's constants, the hinted output fields, the header
-//! of the block before the epoch, the checkpoints with their blocks and transactions, and the
-//! witnesses of the world state the epoch starts from), `vks/{private,public}`, and for each
-//! transaction its directory with `public_inputs` and `proof`, and `avm_inputs.bin` for a public
-//! one.
+//! of the block before the epoch, the checkpoints with their headers, blob fields and blocks and
+//! transactions, and the witnesses of the world state the epoch starts from), `vks/{private,public}`,
+//! for each transaction its directory with `public_inputs` and `proof`, and `avm_inputs.bin` for a
+//! public one, and `blobs.json`: each checkpoint's blob commitments and KZG proof, which the host
+//! makes (`avm-sim epoch blobs`, crate `avm-sim-kzg`) from the transition this loader runs.
 //!
 //! Each public transaction's simulation input is made here from its AVM inputs, by simulating it
 //! natively to record its contract DB's answers. The trees' witness is recorded by running the
 //! state transition natively ([`crate::state::run`]): for a public transaction from its AVM hints,
 //! beside a DB that answers from them, and for the rest from the start state ([`SnapshotSource`]).
-//! Each public transaction must end in the snapshots its AVM inputs recorded, and each block's
-//! header must be the node's.
+//! Each public transaction must end in the snapshots its AVM inputs recorded, each block's header
+//! must be the node's, and each checkpoint's blob fields the node's.
 
 use std::borrow::Cow;
 use std::format;
@@ -31,8 +32,11 @@ use avm_sim_guest::GuestInput;
 use serde_json::Value;
 
 use crate::EpochError;
+use crate::blob_data::locate;
 use crate::header::{BLOCK_HEADER_LENGTH, BlockHeader};
-use crate::input::{self, Block, Checkpoint, Constants, FORMAT_VERSION, Frame, Header, Hints};
+use crate::input::{
+    self, Block, BlsPoint, Checkpoint, Constants, FORMAT_VERSION, Frame, Header, Hints,
+};
 use crate::kernel::{Kernel, TxKind};
 use crate::snapshot::{SnapshotSource, StartTree, leaf_from_fields};
 use crate::state::{self, Env, Transition, TxIn};
@@ -45,9 +49,15 @@ pub struct Loaded {
     /// The witness items of public transactions that their hints lacked, taken from the start
     /// state.
     pub fallbacks: u32,
-    /// Where the computed blocks differ from the node's: their headers, and the archive after them.
+    /// Where the computed blocks differ from the node's: their headers, the archive after them,
+    /// and the checkpoints' blob fields.
     pub mismatches: Vec<String>,
+    /// Whether the directory holds the blobs' commitments and proofs (`blobs.json`).
+    pub has_blobs: bool,
 }
+
+/// The name of the file of each checkpoint's blob commitments and proof.
+pub const BLOBS_FILE: &str = "blobs.json";
 
 /// The frames of the input of the fixture in `dir`, whose computed blocks must be the node's.
 pub fn load(dir: &Path) -> Result<Vec<Frame>, String> {
@@ -55,14 +65,82 @@ pub fn load(dir: &Path) -> Result<Vec<Frame>, String> {
     if !loaded.mismatches.is_empty() {
         return Err(loaded.mismatches.join("; "));
     }
+    if !loaded.has_blobs {
+        return Err(format!(
+            "{}: no {BLOBS_FILE}; make it with `avm-sim epoch blobs {}`",
+            dir.display(),
+            dir.display()
+        ));
+    }
     Ok(loaded.frames)
+}
+
+/// The node's blob fields of each checkpoint of the fixture in `dir`.
+pub fn node_blob_fields(dir: &Path) -> Result<Vec<Vec<Fr>>, String> {
+    let fixture = read_json(&dir.join("fixture.json"))?;
+    array(&fixture, "checkpoints")?.iter().map(|c| fields(&c["blobFields"])).collect()
+}
+
+fn read_json(path: &Path) -> Result<Value, String> {
+    let json = fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    serde_json::from_str(&json).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Each checkpoint's blob commitments and proof.
+type BlobHints = Vec<(Vec<BlsPoint>, BlsPoint)>;
+
+/// Each checkpoint's commitments and proof from `blobs.json`, or none if there is no such file.
+fn blob_hints(dir: &Path) -> Result<Option<BlobHints>, String> {
+    let path = dir.join(BLOBS_FILE);
+    if !path.exists() {
+        return Ok(None);
+    }
+    let blobs = read_json(&path)?;
+    let hints = array(&blobs, "checkpoints")?
+        .iter()
+        .map(|c| {
+            let commitments =
+                array(c, "commitments")?.iter().map(point).collect::<Result<_, _>>()?;
+            Ok((commitments, point(&c["proof"])?))
+        })
+        .collect::<Result<_, String>>()?;
+    Ok(Some(hints))
+}
+
+/// A point's affine coordinates, 48-byte big-endian hex strings each; not checked to be on the
+/// curve.
+fn point(v: &Value) -> Result<BlsPoint, String> {
+    let coordinate = |key: &str| -> Result<[u64; 6], String> {
+        let text = v[key].as_str().ok_or_else(|| format!("no coordinate `{key}`"))?;
+        let bytes: [u8; 48] = hex_bytes(text)?
+            .try_into()
+            .map_err(|_| format!("a coordinate of other than 48 bytes: {text}"))?;
+        let mut limbs = [0u64; 6];
+        for (limb, chunk) in limbs.iter_mut().rev().zip(bytes.chunks_exact(8)) {
+            *limb = u64::from_be_bytes(chunk.try_into().unwrap_or_default());
+        }
+        Ok(limbs)
+    };
+    Ok(BlsPoint { x: coordinate("x")?, y: coordinate("y")? })
+}
+
+fn hex_bytes(text: &str) -> Result<Vec<u8>, String> {
+    let digits = text.trim_start_matches("0x");
+    (0..digits.len())
+        .step_by(2)
+        .map(|i| {
+            digits
+                .get(i..i + 2)
+                .and_then(|pair| u8::from_str_radix(pair, 16).ok())
+                .ok_or_else(|| format!("not hex: {text}"))
+        })
+        .collect()
 }
 
 /// [`load`], with what recording the witness found, and the blocks computed whatever they are.
 pub fn load_with_report(dir: &Path) -> Result<Loaded, String> {
-    let json = fs::read_to_string(dir.join("fixture.json"))
-        .map_err(|e| format!("{}: {e}", dir.join("fixture.json").display()))?;
-    let fixture: Value = serde_json::from_str(&json).map_err(|e| format!("fixture.json: {e}"))?;
+    let fixture = read_json(&dir.join("fixture.json"))?;
+    let blobs = blob_hints(dir)?;
     let constants = Constants {
         chain_id: field(&fixture, "chainId")?,
         version: field(&fixture, "version")?,
@@ -72,17 +150,14 @@ pub fn load_with_report(dir: &Path) -> Result<Loaded, String> {
     };
     let hints = Hints {
         previous_archive_root: field(&fixture, "previousArchiveRoot")?,
-        out_hash: field(&fixture, "outHash")?,
         previous_inbox_rolling_hash: field(&fixture, "previousInboxRollingHash")?,
-        end_inbox_rolling_hash: field(&fixture, "endInboxRollingHash")?,
-        blob: Default::default(),
     };
     let previous_block = block_header(&fixture["previousBlockHeader"])?;
 
     let mut checkpoints = Vec::new();
     let mut node_headers = Vec::new();
     let mut tx_dirs = Vec::new();
-    for c in array(&fixture, "checkpoints")? {
+    for (k, c) in array(&fixture, "checkpoints")?.iter().enumerate() {
         let mut blocks = Vec::new();
         for b in array(c, "blocks")? {
             let node_header = block_header(&b["header"])?;
@@ -114,10 +189,13 @@ pub fn load_with_report(dir: &Path) -> Result<Loaded, String> {
             });
             node_headers.push(node_header);
         }
+        let (blob_commitments, blob_proof) =
+            blobs.as_ref().and_then(|b| b.get(k)).cloned().unwrap_or_default();
         checkpoints.push(Checkpoint {
-            header_hash: field(c, "headerHash")?,
-            coinbase: field(c, "coinbase")?,
-            fees: field(c, "fees")?,
+            inbox_rolling_hash: field(&c["header"], "inboxRollingHash")?,
+            epoch_out_hash: field(&c["header"], "epochOutHash")?,
+            blob_commitments,
+            blob_proof,
             blocks,
         });
     }
@@ -201,6 +279,22 @@ pub fn load_with_report(dir: &Path) -> Result<Loaded, String> {
     if transition.new_archive_root != field(&fixture, "newArchiveRoot")? {
         mismatches.push("the computed archive root differs from the node's".into());
     }
+    for (k, (data, c)) in transition.blobs.iter().zip(array(&fixture, "checkpoints")?).enumerate() {
+        let node = fields(&c["blobFields"])?;
+        let first = data.fields.iter().zip(&node).position(|(a, b)| a != b);
+        if let Some(i) =
+            first.or((data.fields.len() != node.len()).then_some(node.len().min(data.fields.len())))
+        {
+            mismatches.push(format!(
+                "checkpoint {k}: the computed blob fields ({}) differ from the node's ({}) first at \
+                 field {i}, {} (node: {})",
+                data.fields.len(),
+                node.len(),
+                locate(&data.fields, i),
+                locate(&node, i)
+            ));
+        }
+    }
 
     let encoded = simulations
         .iter()
@@ -220,7 +314,13 @@ pub fn load_with_report(dir: &Path) -> Result<Loaded, String> {
         recorder.stream,
     )
     .map_err(|e| format!("{e:?}"))?;
-    Ok(Loaded { frames, transition, fallbacks: recorder.fallbacks, mismatches })
+    Ok(Loaded {
+        frames,
+        transition,
+        fallbacks: recorder.fallbacks,
+        mismatches,
+        has_blobs: blobs.is_some(),
+    })
 }
 
 /// Records the trees' witness: from each public transaction's AVM hints, and the start state.

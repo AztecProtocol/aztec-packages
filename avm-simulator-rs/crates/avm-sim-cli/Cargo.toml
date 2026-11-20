@@ -18,6 +18,7 @@ avm-sim-core.workspace = true
 avm-sim-crypto.workspace = true
 avm-sim-guest.workspace = true
 avm-sim-wire.workspace = true
+avm-sim-kzg.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 hex.workspace = true

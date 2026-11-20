@@ -8,12 +8,13 @@ publish.workspace = true
 
 [dependencies]
 avm-sim-crypto.workspace = true
-avm-sim-epoch.workspace = true
+avm-sim-epoch = { workspace = true, features = ["host"] }
 ark-bls12-381.workspace = true
 ark-ec.workspace = true
 ark-ff.workspace = true
 ark-serialize = { version = "0.6.0", default-features = false }
 c-kzg = "2.1.8"
+serde_json.workspace = true
 
 [lints]
 workspace = true

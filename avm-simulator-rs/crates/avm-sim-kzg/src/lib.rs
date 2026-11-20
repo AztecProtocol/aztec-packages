@@ -3,7 +3,10 @@
 //! program's `D` and `E` that L1's point-evaluation precompile makes.
 //!
 //! The program takes each checkpoint's commitments and its combined proof `Q` as hints: [`open`]
-//! makes them for the blobs a checkpoint publishes, at the challenges the program derives.
+//! makes them for the blobs a checkpoint publishes, at the challenges the program derives, and
+//! [`fixture_openings`] for each checkpoint of an epoch fixture, from the node's blob fields.
+
+use std::path::Path;
 
 use ark_ec::AffineRepr;
 use ark_ff::{BigInteger, PrimeField};
@@ -126,4 +129,50 @@ pub fn verify(d: &G1, e: &G1) -> Result<bool, KzgError> {
         &zero,
         &Bytes48::new(e.compress()),
     )?)
+}
+
+/// The hints of each checkpoint of the epoch fixture in `dir`: the commitments to the blobs the node
+/// made of the checkpoint's blob fields, and the proofs at the challenges of the program, whose
+/// blob data comes from running the fixture's transition natively.
+pub fn fixture_openings(dir: &Path) -> Result<Vec<Opening>, String> {
+    let loaded = avm_sim_epoch::fixture::load_with_report(dir)?;
+    if !loaded.mismatches.is_empty() {
+        return Err(loaded.mismatches.join("; "));
+    }
+    let published = avm_sim_epoch::fixture::node_blob_fields(dir)?;
+    if published.len() != loaded.transition.blobs.len() {
+        return Err("the fixture's checkpoints and the transition's differ".into());
+    }
+    loaded
+        .transition
+        .blobs
+        .iter()
+        .zip(&published)
+        .map(|(data, published)| open(published, data).map_err(|e| e.0))
+        .collect()
+}
+
+/// Writes `openings` as the fixture's `blobs.json`, which `avm_sim_epoch::fixture` reads: each
+/// point as its affine coordinates, 48-byte big-endian hex strings, `(0, 0)` for the point at
+/// infinity.
+pub fn write_fixture_openings(dir: &Path, openings: &[Opening]) -> Result<(), String> {
+    let hex = |bytes: &[u8]| -> String {
+        let digits: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+        format!("0x{digits}")
+    };
+    let point =
+        |p: &G1| serde_json::json!({ "x": hex(&p.x.to_be_bytes()), "y": hex(&p.y.to_be_bytes()) });
+    let checkpoints: Vec<_> = openings
+        .iter()
+        .map(|o| {
+            serde_json::json!({
+                "commitments": o.commitments.iter().map(point).collect::<Vec<_>>(),
+                "proof": point(&o.proof),
+            })
+        })
+        .collect();
+    let json = serde_json::to_string_pretty(&serde_json::json!({ "checkpoints": checkpoints }))
+        .map_err(|e| e.to_string())?;
+    let path = dir.join(avm_sim_epoch::fixture::BLOBS_FILE);
+    std::fs::write(&path, json + "\n").map_err(|e| format!("{}: {e}", path.display()))
 }

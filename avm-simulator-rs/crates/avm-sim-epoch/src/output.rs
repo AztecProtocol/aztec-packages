@@ -1,31 +1,35 @@
 //! The epoch program's output and the digest it commits.
 //!
-//! The output is encoded as 32-byte big-endian words, in this order:
+//! The output is encoded as 32-byte big-endian words, then two 48-byte points, in this order:
 //!
-//! | Words | Field | How the program obtains it |
+//! | Bytes | Field | How the program obtains it |
 //! | --- | --- | --- |
-//! | 5 | `chain_id`, `version`, `vk_tree_root`, `protocol_contracts_hash`, `prover_id` | input; checked (see [`FIELDS`]) |
-//! | 2 | `tx_base_vk_hashes`: private, public | computed from the VKs the proofs verify against |
-//! | 2 | `previous_archive_root`, `new_archive_root` | input, bound to the start state; computed |
-//! | 1 | the number of checkpoints, `n` | computed |
-//! | n | `checkpoint_header_hashes` | hint |
-//! | 2n | `fees`: coinbase and amount per checkpoint | hint |
-//! | 1 | `out_hash` | hint |
-//! | 2 | `previous_inbox_rolling_hash`, `end_inbox_rolling_hash` | hint |
-//! | 5 | blob accumulator: `blob_commitments_hash`, `z`, `y`, `c` (two words) | hint |
+//! | 5 × 32 | `chain_id`, `version`, `vk_tree_root`, `protocol_contracts_hash`, `prover_id` | input; checked (see [`FIELDS`]) |
+//! | 2 × 32 | `tx_base_vk_hashes`: private, public | computed from the VKs the proofs verify against |
+//! | 2 × 32 | `previous_archive_root`, `new_archive_root` | input, bound to the start state; computed |
+//! | 32 | the number of checkpoints, `n` | computed |
+//! | n × 32 | `checkpoint_header_hashes` | computed; the inbox and out hashes in them are hints |
+//! | 2n × 32 | `fees`: coinbase and amount per checkpoint | computed |
+//! | 32 | `out_hash` | the last checkpoint header's |
+//! | 2 × 32 | `previous_inbox_rolling_hash`, `end_inbox_rolling_hash` | hint; the last checkpoint header's |
+//! | 2 × 48 | `D`, `E`: the blobs' opening, compressed G1 points | computed |
 //!
 //! The digest is the Keccak-256 of the encoding, which a Solidity contract can rebuild from the
 //! same values with one `abi.encodePacked`.
 //!
-//! **The transactions reach the output through `new_archive_root`**: the archive after the epoch's
-//! blocks, each block's header built from the trees' roots after its transactions. The checkpoint
-//! header hashes, fees, out hash, inbox hashes and blob are still hints.
+//! **The transactions reach the output twice**: through `new_archive_root`, the archive after the
+//! epoch's blocks, each block's header built from the trees' roots after its transactions; and
+//! through `D` and `E`, which L1's point-evaluation precompile, called on `(D, 0, 0, E)`, accepts
+//! only if every checkpoint's blobs hold the transactions' effects as the program encodes them.
+//! The blobs are those L1 saw through each checkpoint header hash, whose `blobs_hash` the program
+//! computes from the commitments it opens.
 
 use alloc::vec::Vec;
 
+use avm_sim_crypto::bls12_381::G1;
 use avm_sim_crypto::{Fr, keccak256};
 
-use crate::input::{BlobAccumulator, Constants};
+use crate::input::Constants;
 
 /// How the program obtains each output field.
 pub const FIELDS: &[(&str, &str)] = &[
@@ -47,12 +51,23 @@ pub const FIELDS: &[(&str, &str)] = &[
         "new_archive_root",
         "computed: the archive after the epoch's blocks, each header built from the trees' roots",
     ),
-    ("checkpoint_header_hashes", "hint"),
-    ("fees", "hint"),
-    ("out_hash", "hint"),
+    (
+        "checkpoint_header_hashes",
+        "computed: from the blocks' headers, the blobs' commitments (blobs_hash) and two hints \
+         (the inbox rolling hash, the epoch out hash)",
+    ),
+    ("fees", "computed: each checkpoint's coinbase and the sum of its blocks' fees"),
+    ("out_hash", "the last checkpoint header's epoch out hash, a hint bound to L1 by its hash"),
     ("previous_inbox_rolling_hash", "hint"),
-    ("end_inbox_rolling_hash", "hint"),
-    ("blob accumulator", "hint"),
+    (
+        "end_inbox_rolling_hash",
+        "the last checkpoint header's inbox rolling hash, a hint bound to L1 by its hash",
+    ),
+    (
+        "D, E",
+        "computed: the opening of every checkpoint's blobs at its challenge, from the blob data \
+         the program builds and the commitments and proofs it is given",
+    ),
 ];
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -73,7 +88,9 @@ pub struct EpochOutput {
     pub out_hash: Fr,
     pub previous_inbox_rolling_hash: Fr,
     pub end_inbox_rolling_hash: Fr,
-    pub blob: BlobAccumulator,
+    /// The points L1's point-evaluation precompile checks as `(D, 0, 0, E)`.
+    pub blob_d: G1,
+    pub blob_e: G1,
 }
 
 impl EpochOutput {
@@ -81,11 +98,7 @@ impl EpochOutput {
     pub fn encode(&self) -> Vec<u8> {
         let c = &self.constants;
         let n = self.checkpoint_header_hashes.len();
-        let mut y = [0u8; 32];
-        for (chunk, limb) in y.chunks_exact_mut(8).zip(self.blob.y) {
-            chunk.copy_from_slice(&limb.to_be_bytes());
-        }
-        let mut fields = Vec::with_capacity(22 + 3 * n);
+        let mut fields = Vec::with_capacity(13 + 3 * n);
         fields.extend([
             c.chain_id,
             c.version,
@@ -101,13 +114,11 @@ impl EpochOutput {
             self.out_hash,
             self.previous_inbox_rolling_hash,
             self.end_inbox_rolling_hash,
-            self.blob.blob_commitments_hash,
-            self.blob.z,
         ]);
-        let mut words: Vec<[u8; 32]> = fields.iter().map(Fr::to_be_bytes).collect();
-        words.push(y);
-        words.extend(self.blob.c.iter().map(Fr::to_be_bytes));
-        words.concat()
+        let mut bytes: Vec<u8> = fields.iter().flat_map(Fr::to_be_bytes).collect();
+        bytes.extend_from_slice(&self.blob_d.compress());
+        bytes.extend_from_slice(&self.blob_e.compress());
+        bytes
     }
 
     /// The Keccak-256 of [`EpochOutput::encode`], which the programs commit.
