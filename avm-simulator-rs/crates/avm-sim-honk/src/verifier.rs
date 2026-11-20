@@ -164,11 +164,12 @@ pub fn reduce(
     let mut t = Transcript::new();
     t.add_fr("vk_hash", &vk.hash);
     t.load(public_inputs)?;
-    let mut all_public_inputs = t.receive_frs("public_input", public_inputs.len())?;
+    let mut all_public_inputs = Vec::with_capacity(public_inputs.len() + ROLLUP_IO_SIZE);
+    t.receive_frs_into("public_input", public_inputs.len(), &mut all_public_inputs)?;
     t.load(honk_proof)?;
-    let io_fields = t.receive_frs("public_input", ROLLUP_IO_SIZE)?;
+    t.receive_frs_into("public_input", ROLLUP_IO_SIZE, &mut all_public_inputs)?;
+    let io_fields = &all_public_inputs[public_inputs.len()..];
     let rollup_io = RollupIo::from_public_inputs(&core::array::from_fn(|i| io_fields[i]))?;
-    all_public_inputs.extend(io_fields);
 
     let mut comms = [G1::INFINITY; NUM_UNSHIFTED];
     comms[..NUM_PRECOMPUTED].copy_from_slice(&vk.vk.comms);

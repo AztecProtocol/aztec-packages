@@ -75,7 +75,24 @@ impl<'a> Transcript<'a> {
 
     /// `n` scalars sent as one object.
     pub fn receive_frs(&mut self, label: &str, n: usize) -> Result<Vec<Fr>, VerifyError> {
-        self.read(label, n)?.iter().map(fr).collect()
+        let mut out = Vec::with_capacity(n);
+        self.receive_frs_into(label, n, &mut out)?;
+        Ok(out)
+    }
+
+    /// [`Transcript::receive_frs`], appended to `out`.
+    pub fn receive_frs_into(
+        &mut self,
+        label: &str,
+        n: usize,
+        out: &mut Vec<Fr>,
+    ) -> Result<(), VerifyError> {
+        let words = self.read(label, n)?;
+        out.reserve(words.len());
+        for word in words {
+            out.push(fr(word)?);
+        }
+        Ok(())
     }
 
     pub fn receive_g1(&mut self, label: &str) -> Result<G1, VerifyError> {
