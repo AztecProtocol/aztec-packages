@@ -183,7 +183,6 @@ pub fn load_with_report(dir: &Path) -> Result<Loaded, String> {
                 global_variables: node_header.global_variables.clone(),
                 l1_to_l2_messages: fields(&b["l1ToL2Messages"])?,
                 sponge_blob_hash: node_header.sponge_blob_hash,
-                tx_effects_tree_root: node_header.tx_effects_tree_root,
                 txs,
                 contract_class_logs,
             });

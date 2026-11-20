@@ -18,6 +18,8 @@ use avm_sim_core::constants::OUT_HASH_TREE_HEIGHT;
 use avm_sim_core::hashing::sha256_to_field;
 use avm_sim_crypto::Fr;
 
+use crate::unbalanced;
+
 /// A node of the tree: `sha256_to_field` of its children's 32 big-endian bytes each.
 pub fn node(left: Fr, right: Fr) -> Fr {
     let mut bytes = [0u8; 64];
@@ -26,41 +28,24 @@ pub fn node(left: Fr, right: Fr) -> Fr {
     sha256_to_field(&bytes)
 }
 
-/// The number of leaves of an unbalanced tree's left subtree: the largest power of two below `n`,
-/// for `n >= 2`.
-fn split(n: usize) -> usize {
-    1 << (usize::BITS - 1 - (n - 1).leading_zeros())
-}
-
-/// The root of the unbalanced tree of `leaves` (`computeUnbalancedShaRoot`): zero without leaves,
-/// the leaf if it is alone, else the node of the roots of the largest prefix of a power-of-two
-/// length and of the rest.
+/// The root of the unbalanced tree of `leaves` (`computeUnbalancedShaRoot`), of the shape of
+/// [`unbalanced::root`].
 pub fn unbalanced_root(leaves: &[Fr]) -> Fr {
-    match leaves {
-        [] => Fr::ZERO,
-        [leaf] => *leaf,
-        _ => {
-            let (left, right) = leaves.split_at(split(leaves.len()));
-            node(unbalanced_root(left), unbalanced_root(right))
-        }
-    }
+    unbalanced::root(leaves, &node)
 }
 
 /// The root of the wonky tree of `leaves` (`computeWonkyShaRoot`): [`unbalanced_root`]'s tree, but
 /// a node with a zero child is its other child. A zero leaf keeps its place, so it shapes the tree.
 pub fn wonky_root(leaves: &[Fr]) -> Fr {
-    match leaves {
-        [] => Fr::ZERO,
-        [leaf] => *leaf,
-        _ => {
-            let (left, right) = leaves.split_at(split(leaves.len()));
-            match (wonky_root(left), wonky_root(right)) {
-                (left, right) if left.is_zero() => right,
-                (left, right) if right.is_zero() => left,
-                (left, right) => node(left, right),
-            }
+    unbalanced::root(leaves, &|left: Fr, right: Fr| {
+        if left.is_zero() {
+            right
+        } else if right.is_zero() {
+            left
+        } else {
+            node(left, right)
         }
-    }
+    })
 }
 
 /// A transaction's out hash, from its message hashes in order.

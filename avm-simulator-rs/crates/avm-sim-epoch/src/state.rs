@@ -11,14 +11,15 @@
 //!      hashes, both padded to the per-transaction maximum, and pays its fee from its fee payer's
 //!      balance, which must cover it.
 //!    - A public transaction is simulated on the trees.
-//! 3. **Each block's end** computes the four roots, builds the header (its blob sponge hash and tx
-//!    effects tree root are hints), hashes it and appends the hash to the archive.
+//! 3. **Each block's end** computes the four roots, builds the header (its blob sponge hash is a
+//!    hint), hashes it and appends the hash to the archive.
 //!
 //! Each checkpoint's blob data is made as its transactions run ([`crate::blob_data`]): each
 //! transaction's effects, from its kernel output and, for a public one, its simulation, then each
-//! block's end fields, chained block by block ([`crate::blobs::DataChain`]). Its out hash is made
-//! from the same effects' L2-to-L1 message hashes ([`crate::out_hash`]), and its inbox rolling hash
-//! from the same L1-to-L2 messages the tree takes.
+//! block's end fields, chained block by block ([`crate::blobs::DataChain`]). Each block's tx effects
+//! tree is made from the same fields ([`crate::tx_effects`]), its out hash from the same effects'
+//! L2-to-L1 message hashes ([`crate::out_hash`]), and its inbox rolling hash from the same L1-to-L2
+//! messages the tree takes.
 //!
 //! The trees check every read against the roots they start from; their witness, and each public
 //! transaction's simulation, come from an [`Env`].
@@ -44,12 +45,12 @@ use avm_sim_guest::db_answers::Replay;
 use avm_sim_guest::{GuestError, GuestInput};
 
 use crate::EpochError;
-use crate::blob_data::{TxEffect, block_end_fields, l2_to_l1_message_hash};
+use crate::blob_data::{ClassLog, TxEffect, block_end_fields, l2_to_l1_message_hash};
 use crate::blobs::{CheckpointData, DataChain};
 use crate::header::BlockHeader;
 use crate::input::{Block, Header};
 use crate::kernel::{Half, Kernel, TxKind};
-use crate::{inbox, out_hash, tie};
+use crate::{inbox, out_hash, tie, tx_effects};
 
 /// Where the transition's witness and public simulations come from.
 pub trait Env {
@@ -154,6 +155,7 @@ pub fn run<E: Env>(
             let (mut fees, mut mana) = (Fr::ZERO, 0u64);
             let mut fields = Vec::new();
             let mut tx_out_hashes = Vec::with_capacity(block.txs.len());
+            let mut tx_leaves = Vec::with_capacity(block.txs.len());
             for (in_block, _) in block.txs.iter().enumerate() {
                 let (index, tx) =
                     txs.next().ok_or(EpochError::Input("fewer transactions than blocks hold"))?;
@@ -167,7 +169,7 @@ pub fn run<E: Env>(
                 }
                 check_validity(&tx.kernel, gv)?;
                 let class_log = class_log_fields(block, in_block as u32)?;
-                let (fee, l2_gas, tx_out_hash) = match &tx.simulation {
+                let (fee, l2_gas, (tx_out_hash, tx_leaf)) = match &tx.simulation {
                     None => {
                         let (fee, l2_gas, write) = private_only(
                             &mut trees,
@@ -176,21 +178,22 @@ pub fn run<E: Env>(
                             &gv.gas_fees,
                             &mut env.witness(),
                         )?;
-                        let tx_out_hash =
+                        let effect =
                             private_effect(&tx.kernel, fee, write, class_log, &mut fields)?;
-                        (fee, l2_gas, tx_out_hash)
+                        (fee, l2_gas, effect)
                     }
                     Some(input) => {
                         let result = env.simulate(index, input, &mut trees, &mut batch, advisor)?;
                         transition.reverted_txs +=
                             usize::from(result.revert_code != RevertCode::Ok);
-                        let tx_out_hash =
+                        let effect =
                             public_effect(&tx.kernel, &result, gv, class_log, &mut fields)?;
                         let gas = result.gas_used.billed_gas.l2_gas;
-                        (result.public_tx_effect.transaction_fee, gas, tx_out_hash)
+                        (result.public_tx_effect.transaction_fee, gas, effect)
                     }
                 };
                 tx_out_hashes.push(tx_out_hash);
+                tx_leaves.push(tx_leaf);
                 fees += fee;
                 mana += u64::from(l2_gas);
                 transition.tx_first_touch.push(first_touch(&trees, &archive) - before);
@@ -200,7 +203,7 @@ pub fn run<E: Env>(
                 last_archive,
                 state: trees.snapshots()?,
                 sponge_blob_hash: block.sponge_blob_hash,
-                tx_effects_tree_root: block.tx_effects_tree_root,
+                tx_effects_tree_root: tx_effects::root(&tx_leaves),
                 global_variables: gv.clone(),
                 total_fees: fees,
                 total_mana_used: Fr::from_u64(mana),
@@ -314,7 +317,7 @@ fn class_log_fields(block: &Block, in_block: u32) -> Result<Option<&[Fr]>, Epoch
 fn class_log(
     log: Option<crate::kernel::ContractClassLogHash>,
     hint: Option<&[Fr]>,
-) -> Result<Option<(Fr, &[Fr])>, EpochError> {
+) -> Result<Option<ClassLog<'_>>, EpochError> {
     match (log, hint) {
         (None, None) => Ok(None),
         (Some(log), Some(fields)) => {
@@ -336,7 +339,7 @@ fn class_log(
             if contract_class_log_hash(header, &digest) != log.value {
                 return Err(EpochError::Mismatch("a contract class log that is not the kernel's"));
             }
-            Ok(Some((log.contract_address, fields)))
+            Ok(Some(ClassLog { contract_address: log.contract_address, hash: log.value, fields }))
         }
         (None, Some(_)) => Err(EpochError::Input("a contract class log hint without a log")),
         (Some(_), None) => Err(EpochError::Input("a contract class log without its hint")),
@@ -344,14 +347,14 @@ fn class_log(
 }
 
 /// Appends a private-only transaction's blob fields, as the private tx base builds its effects, and
-/// returns its out hash, of the message hashes the fields hold.
+/// returns its out hash, of the message hashes the fields hold, and its tx effects tree leaf.
 fn private_effect(
     kernel: &Kernel<'_>,
     fee: Fr,
     fee_write: PublicDataWrite,
     class_log_hint: Option<&[Fr]>,
     out: &mut Vec<Fr>,
-) -> Result<Fr, EpochError> {
+) -> Result<(Fr, Fr), EpochError> {
     let dense = |values: &'_ [Fr]| values.iter().take_while(|v| !v.is_zero()).count();
     let note_hashes = kernel.note_hashes(Half::NonRevertible);
     let nullifiers = kernel.nullifiers(Half::NonRevertible);
@@ -360,7 +363,7 @@ fn private_effect(
         .map(|m| l2_to_l1_message_hash(&m, kernel.version(), kernel.chain_id()))
         .collect();
     let private_logs = kernel.private_logs(Half::NonRevertible)?;
-    TxEffect {
+    let leaf = TxEffect {
         reverted: false,
         tx_hash: kernel.tx_hash(),
         transaction_fee: fee,
@@ -376,19 +379,20 @@ fn private_effect(
         )?,
     }
     .write(out)?;
-    Ok(out_hash::tx_out_hash(&messages))
+    Ok((out_hash::tx_out_hash(&messages), leaf))
 }
 
 /// Appends a public transaction's blob fields, as the public tx base builds its effects: the
 /// simulation's, with the kernel's private logs and contract class log, the revertible ones only
-/// if the transaction did not revert. Returns its out hash, of the message hashes the fields hold.
+/// if the transaction did not revert. Returns its out hash, of the message hashes the fields hold,
+/// and its tx effects tree leaf.
 fn public_effect(
     kernel: &Kernel<'_>,
     result: &TxSimulationResult,
     gv: &GlobalVariables,
     class_log_hint: Option<&[Fr]>,
     out: &mut Vec<Fr>,
-) -> Result<Fr, EpochError> {
+) -> Result<(Fr, Fr), EpochError> {
     let reverted = result.revert_code != RevertCode::Ok;
     let effect = &result.public_tx_effect;
     let messages: Vec<Fr> = effect
@@ -404,7 +408,7 @@ fn public_effect(
             log = kernel.contract_class_log(Half::Revertible)?;
         }
     }
-    TxEffect {
+    let leaf = TxEffect {
         reverted,
         tx_hash: kernel.tx_hash(),
         transaction_fee: effect.transaction_fee,
@@ -417,7 +421,7 @@ fn public_effect(
         contract_class_log: class_log(log, class_log_hint)?,
     }
     .write(out)?;
-    Ok(out_hash::tx_out_hash(&messages))
+    Ok((out_hash::tx_out_hash(&messages), leaf))
 }
 
 /// The guest's [`Env`]: it replays the input's witness, and each public transaction's contract DB

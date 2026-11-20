@@ -33,7 +33,7 @@ pub const TOO_MANY_CHECKPOINTS: EpochError =
     EpochError::Input("more checkpoints than an epoch holds");
 
 /// The version of the [`Header`] encoding this program accepts.
-pub const FORMAT_VERSION: u32 = 7;
+pub const FORMAT_VERSION: u32 = 8;
 
 /// The epoch's constants. Every transaction is checked against them.
 #[derive(Clone, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
@@ -84,8 +84,6 @@ pub struct Block {
     pub l1_to_l2_messages: Vec<Fr>,
     /// Hint: the header's blob sponge hash.
     pub sponge_blob_hash: Fr,
-    /// Hint: the header's root of the tree of the transactions' effects.
-    pub tx_effects_tree_root: Fr,
     /// The kinds of the block's transactions, in order.
     pub txs: Vec<TxKind>,
     /// Hint: the fields of each contract class log of the block's transactions, with the

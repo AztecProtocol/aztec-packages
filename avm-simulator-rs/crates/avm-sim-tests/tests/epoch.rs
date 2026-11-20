@@ -593,7 +593,7 @@ fn a_tampered_header_hint_changes_the_archive() {
     assert_ne!(outcome.digest, original.digest);
 
     let mut frames = fixture();
-    with_header(&mut frames, |h| h.checkpoints[0].blocks[0].tx_effects_tree_root += Fr::ONE);
+    with_header(&mut frames, |h| h.checkpoints[0].blocks[0].sponge_blob_hash += Fr::ONE);
     assert_eq!(run(&frames).err(), Some(EpochError::Mismatch("a transaction's anchor block")));
 }
 

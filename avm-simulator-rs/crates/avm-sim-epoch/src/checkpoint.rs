@@ -10,6 +10,7 @@ use avm_sim_crypto::{Fr, poseidon2};
 
 use crate::EpochError;
 use crate::header::BlockHeader;
+use crate::unbalanced;
 use avm_sim_core::hashing::sha256_to_field;
 
 /// The number of bytes of a checkpoint header's encoding (`CHECKPOINT_HEADER_SIZE_IN_BYTES`).
@@ -106,41 +107,16 @@ impl CheckpointHeader {
 }
 
 /// The root of the unbalanced tree of a checkpoint's block header hashes, each node the Poseidon2
-/// hash of its children with `DOM_SEP__BLOCK_HEADERS_HASH`: the shape of the block merges, whose
-/// balanced subtrees of decreasing size are taken from the left (`computeUnbalancedMerkleTreeRoot`).
+/// hash of its children with `DOM_SEP__BLOCK_HEADERS_HASH`: the shape of the block merges
+/// ([`unbalanced::root`]).
 pub fn block_headers_hash(leaves: &[Fr]) -> Fr {
-    let hash = |left: Fr, right: Fr| {
+    unbalanced::root(leaves, &|left: Fr, right: Fr| {
         let mut sponge = poseidon2::Sponge::new(3);
         sponge.absorb(Fr::from_u128(DOM_SEP__BLOCK_HEADERS_HASH));
         sponge.absorb(left);
         sponge.absorb(right);
         sponge.squeeze()
-    };
-    let balanced = |leaves: &[Fr]| {
-        let mut level = leaves.to_vec();
-        while level.len() > 1 {
-            level = level.chunks(2).map(|pair| hash(pair[0], pair[1])).collect();
-        }
-        level[0]
-    };
-    if leaves.len() <= 1 {
-        return leaves.first().copied().unwrap_or(Fr::ZERO);
-    }
-    let mut remaining = leaves.len();
-    let mut size = 1;
-    let mut root: Option<Fr> = None;
-    while remaining > 1 {
-        if remaining & size != 0 {
-            let subtree = balanced(&leaves[remaining - size..remaining]);
-            root = Some(match root {
-                Some(r) => hash(subtree, r),
-                None => subtree,
-            });
-            remaining -= size;
-        }
-        size *= 2;
-    }
-    root.unwrap_or(Fr::ZERO)
+    })
 }
 
 #[cfg(test)]

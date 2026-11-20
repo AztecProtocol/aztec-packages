@@ -15,7 +15,7 @@ use avm_sim_core::types::{
 };
 use avm_sim_crypto::Fr;
 
-use crate::EpochError;
+use crate::{EpochError, tx_effects};
 use avm_sim_core::hashing::sha256_to_field;
 
 /// The number of block-end fields.
@@ -34,17 +34,27 @@ pub struct TxEffect<'a> {
     /// Each private log's fields, up to its length.
     pub private_logs: &'a [&'a [Fr]],
     pub public_logs: &'a [PublicLog],
-    /// The contract class log's contract address and fields, up to its length.
-    pub contract_class_log: Option<(Fr, &'a [Fr])>,
+    pub contract_class_log: Option<ClassLog<'a>>,
+}
+
+/// A transaction's contract class log.
+#[derive(Clone, Copy)]
+pub struct ClassLog<'a> {
+    pub contract_address: Fr,
+    /// The log's hash, as the kernel outputs it.
+    pub hash: Fr,
+    /// The log's fields, up to its length.
+    pub fields: &'a [Fr],
 }
 
 impl TxEffect<'_> {
-    /// Appends the transaction's blob fields to `out`.
-    pub fn write(&self, out: &mut Vec<Fr>) -> Result<(), EpochError> {
+    /// Appends the transaction's blob fields to `out`, and returns its leaf of the tx effects tree,
+    /// whose categories are hashed from the slices it appended ([`tx_effects`]).
+    pub fn write(&self, out: &mut Vec<Fr>) -> Result<Fr, EpochError> {
         let private_logs_length: usize = self.private_logs.iter().map(|log| log.len()).sum();
         let public_logs_length: usize =
             self.public_logs.iter().map(|log| 2 + log.fields.len()).sum();
-        let class_log_length = self.contract_class_log.map_or(0, |(_, fields)| fields.len());
+        let class_log_length = self.contract_class_log.map_or(0, |log| log.fields.len());
         let fields = 3
             + self.note_hashes.len()
             + self.nullifiers.len()
@@ -73,24 +83,45 @@ impl TxEffect<'_> {
         .ok_or(EpochError::Mismatch("a transaction's effects exceed its tx start marker"))?;
 
         out.reserve(fields);
+        let at = out.len();
         out.extend([marker, self.tx_hash, self.transaction_fee]);
+        let mut ends = [0usize; tx_effects::CATEGORIES - 1];
         out.extend_from_slice(self.note_hashes);
+        ends[0] = out.len();
         out.extend_from_slice(self.nullifiers);
+        ends[1] = out.len();
         out.extend_from_slice(self.l2_to_l1_msgs);
+        ends[2] = out.len();
         out.extend(self.public_data_writes.iter().flat_map(|w| [w.leaf_slot, w.value]));
+        ends[3] = out.len();
         for log in self.private_logs {
             out.push(Fr::from_u64(log.len() as u64));
             out.extend_from_slice(log);
         }
+        ends[4] = out.len();
         for log in self.public_logs {
             out.extend([Fr::from_u64(log.fields.len() as u64), log.contract_address]);
             out.extend_from_slice(&log.fields);
         }
-        if let Some((address, fields)) = self.contract_class_log {
-            out.push(address);
-            out.extend_from_slice(fields);
+        ends[5] = out.len();
+        if let Some(log) = self.contract_class_log {
+            out.push(log.contract_address);
+            out.extend_from_slice(log.fields);
         }
-        Ok(())
+
+        let mut categories = [Fr::ZERO; tx_effects::CATEGORIES];
+        let mut start = at + 3;
+        for (category, end) in categories.iter_mut().zip(ends) {
+            *category = tx_effects::category_hash(&out[start..end]);
+            start = end;
+        }
+        if let Some(log) = self.contract_class_log {
+            categories[tx_effects::CATEGORIES - 1] =
+                tx_effects::category_hash(&[log.contract_address, log.hash]);
+        }
+        let categories_hash =
+            tx_effects::categories_hash(marker, self.transaction_fee, &categories);
+        Ok(tx_effects::leaf(self.tx_hash, categories_hash))
     }
 }
 
@@ -282,7 +313,11 @@ mod tests {
             public_data_writes: &writes,
             private_logs: &logs,
             public_logs: &public,
-            contract_class_log: Some((Fr::from_u64(8), &class_fields)),
+            contract_class_log: Some(ClassLog {
+                contract_address: Fr::from_u64(8),
+                hash: Fr::ZERO,
+                fields: &class_fields,
+            }),
         };
         let mut out = Vec::new();
         effect.write(&mut out).expect("fits");
@@ -305,6 +340,64 @@ mod tests {
         assert_eq!(out[8], Fr::from_u64(3));
         assert_eq!(&out[14..17], &[Fr::ONE, Fr::ONE, Fr::from_u64(9)]);
         assert_eq!(out[17], Fr::from_u64(8));
+    }
+
+    fn hex(v: Fr) -> alloc::string::String {
+        v.to_be_bytes().iter().map(|b| alloc::format!("{b:02x}")).collect()
+    }
+
+    /// `small_fixture` of `tx_effect.nr`, whose leaf `leaf_of_small_fixture_matches_typescript`
+    /// pins in Noir and `tx_effect.test.ts` in TypeScript: every category filled, and reverted.
+    #[test]
+    fn the_leaf_of_effects_in_every_category_is_the_protocols() {
+        let f = Fr::from_u64;
+        let private_log = [f(101), f(102), f(103)];
+        let public = [PublicLog { fields: alloc::vec![f(201), f(202)], contract_address: f(200) }];
+        let class_fields = [301, 302, 303, 304, 305, 306, 307].map(f);
+        let (header, payload) = class_fields.split_first_chunk().expect("a header");
+        let effect = TxEffect {
+            reverted: true,
+            tx_hash: f(0x1234),
+            transaction_fee: f(42),
+            note_hashes: &[f(11), f(12)],
+            nullifiers: &[f(21)],
+            l2_to_l1_msgs: &[f(31)],
+            public_data_writes: &[PublicDataWrite { leaf_slot: f(41), value: f(42) }],
+            private_logs: &[&private_log],
+            public_logs: &public,
+            contract_class_log: Some(ClassLog {
+                contract_address: f(77),
+                hash: avm_sim_core::hashing::contract_class_log_hash(
+                    header,
+                    &avm_sim_core::hashing::contract_class_log_payload_digest(payload),
+                ),
+                fields: &class_fields,
+            }),
+        };
+        let mut out = Vec::new();
+        let leaf = effect.write(&mut out).expect("fits");
+        assert_eq!(out.len(), 25);
+        assert_eq!(hex(leaf), "2071a53043c57e3ee54b311db07125d0c7f1f8f8d724ccd09fd4c60d544b94a9");
+    }
+
+    /// `cross_language_fixture_commitments` in `tx_effect.nr`: the effects of nothing, whose
+    /// categories are all empty.
+    #[test]
+    fn the_leaf_of_no_effects_is_the_protocols() {
+        let effect = TxEffect {
+            reverted: false,
+            tx_hash: Fr::ZERO,
+            transaction_fee: Fr::ZERO,
+            note_hashes: &[],
+            nullifiers: &[],
+            l2_to_l1_msgs: &[],
+            public_data_writes: &[],
+            private_logs: &[],
+            public_logs: &[],
+            contract_class_log: None,
+        };
+        let leaf = effect.write(&mut Vec::new()).expect("fits");
+        assert_eq!(hex(leaf), "036639112ad40a8f951bfcc348b9906cee3f554dd05d0903c6e32a42d3f15d5a");
     }
 
     /// `correct_block_end_marker` and the state field's layout in `block_blob_data.nr`.
