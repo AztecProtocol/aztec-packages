@@ -39,6 +39,24 @@ fn the_nodes_blob_opening_vectors_are_current() {
     );
 }
 
+#[test]
+fn the_l1_contracts_epoch_program_values_are_current() {
+    let frames = avm_sim_epoch::fixture::load(&fixture_dir()).expect("the fixture loads");
+    let input = EpochInput::read(&mut FrameReader::new(&frames)).expect("the input reads");
+    let vks = avm_sim_epoch::tx_base_vks().expect("the tx base VKs parse");
+    let outcome = avm_sim_epoch::run(&input, &vks, &ArkworksPairing::new(), &InPlace)
+        .expect("the fixture runs");
+    let file = avm_sim_epoch::l1_fixture::file(&fixture_dir(), &outcome).expect("the file");
+    assert_current(
+        avm_sim_epoch::l1_fixture::PATH,
+        &file,
+        &format!(
+            "cargo run --release -p avm-sim-cli -- epoch l1-fixture testdata/epoch -o ../{}",
+            avm_sim_epoch::l1_fixture::PATH
+        ),
+    );
+}
+
 /// The vectors' fixture case is the program's opening of the fixture's blobs: the same blob data,
 /// challenges, `alpha`s, `D` and `E`.
 #[test]

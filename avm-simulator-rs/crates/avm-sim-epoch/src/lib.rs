@@ -63,6 +63,8 @@ pub mod header;
 pub mod inbox;
 pub mod input;
 pub mod kernel;
+#[cfg(feature = "host")]
+pub mod l1_fixture;
 pub mod out_hash;
 pub mod output;
 #[cfg(feature = "host")]

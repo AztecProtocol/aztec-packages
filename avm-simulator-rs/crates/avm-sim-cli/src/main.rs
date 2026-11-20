@@ -51,6 +51,11 @@ enum EpochCommand {
     /// The committed file is labs/yarn-project/blob-lib/fixtures/epoch_blob_opening.json, from
     /// testdata/epoch.
     BlobVectors(EpochExportArgs),
+    /// Runs the epoch program natively on a fixture directory and writes its values for the L1
+    /// contracts' tests: each checkpoint's header and hash, the output by name, its encoding and
+    /// the digest (avm_sim_epoch::l1_fixture). The committed file is
+    /// l1-contracts/test/fixtures/epoch_program.json, from testdata/epoch.
+    L1Fixture(EpochExportArgs),
 }
 
 #[derive(Args)]
@@ -537,6 +542,28 @@ fn epoch_blob_vectors(args: &EpochExportArgs) -> Result<bool> {
     Ok(true)
 }
 
+fn epoch_l1_fixture(args: &EpochExportArgs) -> Result<bool> {
+    use avm_sim_epoch::input::{EpochInput, FrameReader};
+    let frames = avm_sim_epoch::fixture::load(&args.fixture).map_err(anyhow::Error::msg)?;
+    let input = EpochInput::read(&mut FrameReader::new(&frames))
+        .map_err(|e| anyhow::anyhow!("bad input: {e:?}"))?;
+    let vks = avm_sim_epoch::tx_base_vks().map_err(|e| anyhow::anyhow!("bad tx base VK: {e:?}"))?;
+    let outcome = avm_sim_epoch::run(
+        &input,
+        &vks,
+        &avm_sim_chonk::host::ArkworksPairing::new(),
+        &avm_sim_crypto::advice::InPlace,
+    )
+    .map_err(|e| anyhow::anyhow!("the program rejects the fixture: {e:?}"))?;
+    let file =
+        avm_sim_epoch::l1_fixture::file(&args.fixture, &outcome).map_err(anyhow::Error::msg)?;
+    std::fs::write(&args.output, &file)
+        .with_context(|| format!("cannot write {}", args.output.display()))?;
+    println!("digest: 0x{}", hex::encode(outcome.digest));
+    println!("wrote {} bytes to {}", file.len(), args.output.display());
+    Ok(true)
+}
+
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let outcome = match &cli.command {
@@ -549,6 +576,7 @@ fn main() -> ExitCode {
         Command::Epoch(EpochCommand::Run(args)) => epoch_run(args),
         Command::Epoch(EpochCommand::Blobs(args)) => epoch_blobs(args),
         Command::Epoch(EpochCommand::BlobVectors(args)) => epoch_blob_vectors(args),
+        Command::Epoch(EpochCommand::L1Fixture(args)) => epoch_l1_fixture(args),
     };
     match outcome {
         Ok(true) => ExitCode::SUCCESS,

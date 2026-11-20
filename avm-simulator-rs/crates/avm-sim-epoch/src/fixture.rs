@@ -83,7 +83,7 @@ pub fn node_blob_fields(dir: &Path) -> Result<Vec<Vec<Fr>>, String> {
     array(&fixture, "checkpoints")?.iter().map(|c| fields(&c["blobFields"])).collect()
 }
 
-fn read_json(path: &Path) -> Result<Value, String> {
+pub(crate) fn read_json(path: &Path) -> Result<Value, String> {
     let json = fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     serde_json::from_str(&json).map_err(|e| format!("{}: {e}", path.display()))
 }
@@ -126,7 +126,7 @@ fn point(v: &Value) -> Result<BlsPoint, String> {
     Ok(BlsPoint { x: coordinate("x")?, y: coordinate("y")? })
 }
 
-fn hex_bytes(text: &str) -> Result<Vec<u8>, String> {
+pub(crate) fn hex_bytes(text: &str) -> Result<Vec<u8>, String> {
     let digits = text.trim_start_matches("0x");
     (0..digits.len())
         .step_by(2)
@@ -491,7 +491,7 @@ fn be_fields(bytes: &[u8]) -> Result<Vec<Fr>, String> {
         .collect()
 }
 
-fn array<'a>(v: &'a Value, key: &str) -> Result<&'a Vec<Value>, String> {
+pub(crate) fn array<'a>(v: &'a Value, key: &str) -> Result<&'a Vec<Value>, String> {
     v[key].as_array().ok_or_else(|| format!("no array `{key}`"))
 }
 
@@ -508,7 +508,7 @@ fn field(v: &Value, key: &str) -> Result<Fr, String> {
 }
 
 /// A decimal integer, as a string or a number.
-fn integer(v: &Value) -> Result<u64, String> {
+pub(crate) fn integer(v: &Value) -> Result<u64, String> {
     match v {
         Value::String(s) => s.parse().map_err(|e| format!("{s:?}: {e}")),
         _ => v.as_u64().ok_or_else(|| format!("not an integer: {v}")),

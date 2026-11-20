@@ -31,8 +31,9 @@
 # 4. Makes each checkpoint's blob commitments and KZG proof (`avm-sim epoch blobs`), from the node's
 #    blob fields and the epoch program's challenges, into <dir>/blobs.json.
 # 5. When <dir> is testdata/epoch, writes the files that other components' tests read from it, and
-#    that crates/avm-sim-tests/tests/exports.rs checks are current: the blob opening's test vectors
-#    for the node's blob library (`avm-sim epoch blob-vectors`).
+#    that crates/avm-sim-tests/tests/exports.rs checks are current: the epoch program's values for
+#    the L1 contracts' tests (`avm-sim epoch l1-fixture`), and the blob opening's test vectors for
+#    the node's blob library (`avm-sim epoch blob-vectors`).
 #
 # Requires what gen_corpus.sh's end-to-end tests need (the labs TypeScript project built, anvil), bb
 # (barretenberg/cpp/build/bin/bb, or $BB), bb-avm-sim (see gen_cpp_results.mjs) and nargo
@@ -209,6 +210,7 @@ elif ! "$here/scripts/gen_tx_base_vks.sh" --check "$out/vks/private" "$out/vks/p
 fi
 "$avm_sim" epoch blobs "$out"
 if [ "$out" = "$committed" ]; then
+  "$avm_sim" epoch l1-fixture "$out" -o "$root/l1-contracts/test/fixtures/epoch_program.json"
   "$avm_sim" epoch blob-vectors "$out" -o "$root/labs/yarn-project/blob-lib/fixtures/epoch_blob_opening.json"
 fi
 column -t -s $'\t' "$manifest"
