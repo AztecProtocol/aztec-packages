@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use avm_sim_core::BatchBytecodes;
+use avm_sim_core::BatchCache;
 use avm_sim_guest::advice::InPlace;
 use avm_sim_guest::{
     GuestError, GuestInput, codec, decode_input, encode_input, simulate, simulate_transaction,
@@ -21,7 +21,7 @@ fn guest_matches_direct_simulation_on_the_fixture() {
 
 /// The encoded inputs of the transactions of `paths`, made for one batch in that order.
 fn batch_words(paths: &[PathBuf]) -> Vec<Vec<u64>> {
-    let mut bytecodes = BatchBytecodes::new();
+    let mut batch = BatchCache::default();
     paths
         .iter()
         .map(|path| {
@@ -29,7 +29,7 @@ fn batch_words(paths: &[PathBuf]) -> Vec<Vec<u64>> {
                 load_inputs(path),
                 None,
                 false,
-                &mut bytecodes,
+                &mut batch,
             )
             .unwrap();
             codec::from_bytes(&encode_input(&input).unwrap()).unwrap()
@@ -74,8 +74,8 @@ fn a_batch_shares_bytecodes_without_changing_any_result() {
         eprintln!("{CORPUS_DIR_VAR} is not set: skipping the corpus batch test");
         return;
     };
-    let mut recorded = BatchBytecodes::new();
-    let mut replayed = BatchBytecodes::new();
+    let mut recorded = BatchCache::default();
+    let mut replayed = BatchCache::default();
     let (mut bytes_alone, mut bytes_in_batch) = (0, 0);
     for path in corpus_inputs(&PathBuf::from(dir)) {
         let inputs = load_inputs(&path);

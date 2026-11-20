@@ -21,7 +21,7 @@ use std::path::Path;
 use std::string::{String, ToString};
 use std::vec::Vec;
 
-use avm_sim_core::BatchBytecodes;
+use avm_sim_core::BatchCache;
 use avm_sim_core::crypto::advice::{Advisor, InPlace};
 use avm_sim_core::hinted_db::{HintedContractDb, HintedTrees};
 use avm_sim_core::simulate_fast_in_batch;
@@ -209,7 +209,7 @@ pub fn load_with_report(dir: &Path) -> Result<Loaded, String> {
 
     let read = |path: &Path| fs::read(path).map_err(|e| format!("{}: {e}", path.display()));
     let vks = [read(&dir.join("vks/private"))?, read(&dir.join("vks/public"))?];
-    let mut bytecodes = BatchBytecodes::new();
+    let mut batch = BatchCache::default();
     let mut public_inputs = Vec::new();
     let mut proofs = Vec::new();
     let mut avm_inputs = Vec::new();
@@ -227,7 +227,7 @@ pub fn load_with_report(dir: &Path) -> Result<Loaded, String> {
                     inputs.clone(),
                     Some(constants.prover_id),
                     false,
-                    &mut bytecodes,
+                    &mut batch,
                 )
                 .map_err(|e| format!("{}: {e:?}", tx_dir.display()))?;
                 // The program simulates on its own trees, with no roots between blocks.
@@ -348,7 +348,7 @@ impl Env for Recorder<'_> {
         index: usize,
         input: &GuestInput<'_>,
         trees: &mut WorldTrees,
-        bytecodes: &mut BatchBytecodes,
+        batch: &mut BatchCache,
         advisor: &dyn Advisor,
     ) -> Result<TxSimulationResult, EpochError> {
         let inputs = self
@@ -367,7 +367,7 @@ impl Env for Recorder<'_> {
             &input.global_variables,
             &input.protocol_contracts,
             advisor,
-            bytecodes,
+            batch,
         );
         self.fallbacks += db.fallbacks();
         let result = result.map_err(|e| {

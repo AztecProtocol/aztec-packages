@@ -3,14 +3,11 @@
 
 use avm_sim_crypto::Fr;
 
-use crate::constants::{
-    FEE_JUICE_ADDRESS, MAX_L2_TO_L1_MSGS_PER_TX, MAX_NOTE_HASHES_PER_TX, MAX_NULLIFIERS_PER_TX,
-};
+use crate::constants::{MAX_L2_TO_L1_MSGS_PER_TX, MAX_NOTE_HASHES_PER_TX, MAX_NULLIFIERS_PER_TX};
 use crate::context::CallResult;
 use crate::db::{ContractDb, MerkleDb};
 use crate::errors::SimulationError;
 use crate::execution::{EnqueuedCall, Machine};
-use crate::hashing::fee_juice_balance_slot;
 use crate::types::{AccumulatedData, Gas, GasUsed, PublicCallRequestWithCalldata, RevertCode, Tx};
 
 pub struct TxOutcome {
@@ -185,14 +182,14 @@ fn pay_fee<C: ContractDb, M: MerkleDb>(
     if tx.fee_payer.is_zero() {
         return if skip_fee_enforcement { Ok(()) } else { Err(SimulationError::ZeroFeePayer) };
     }
-    let slot = fee_juice_balance_slot(&tx.fee_payer);
-    let mut balance = m.world.storage_read(&FEE_JUICE_ADDRESS, &slot)?;
+    let leaf_slot = m.hashes.fee_payer_leaf_slot(&tx.fee_payer);
+    let mut balance = m.world.leaf_slot_read(&leaf_slot)?;
     if fee.gt(&balance) {
         if !skip_fee_enforcement {
             return Err(SimulationError::InsufficientFeePayerBalance);
         }
         balance = *fee;
     }
-    m.world.storage_write(&FEE_JUICE_ADDRESS, &slot, &(balance - *fee), true)?;
+    m.world.leaf_slot_write(&leaf_slot, &(balance - *fee), true)?;
     Ok(())
 }

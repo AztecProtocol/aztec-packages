@@ -12,6 +12,7 @@ use crate::db::{ContractDb, MerkleDb};
 use crate::errors::SimulationError;
 use crate::execution::Machine;
 use crate::fixed_vec::FixedVec;
+use crate::hashing::HashMemo;
 use crate::hinted_db::{HintedContractDb, HintedMerkleDb};
 use crate::tx_execution::execute_tx;
 use crate::types::{
@@ -145,12 +146,20 @@ pub fn simulate_fast<C: ContractDb, M: MerkleDb>(
         global_variables,
         protocol_contracts,
         advisor,
-        &mut BatchBytecodes::new(),
+        &mut BatchCache::default(),
     )
 }
 
-/// [`simulate_fast`] for a transaction of a batch, whose earlier transactions retrieved
-/// `bytecodes`. It retrieves the classes they did not from the contract DB, and adds them.
+/// What the transactions of a batch, such as an epoch, share: the bytecodes they retrieved and the
+/// hashes they computed. A transaction alone is a batch of one.
+#[derive(Default)]
+pub struct BatchCache {
+    pub bytecodes: BatchBytecodes,
+    pub hashes: HashMemo,
+}
+
+/// [`simulate_fast`] for a transaction of a batch, whose earlier transactions filled `batch`. It
+/// retrieves the classes they did not from the contract DB, and adds them.
 #[allow(clippy::too_many_arguments)]
 pub fn simulate_fast_in_batch<C: ContractDb, M: MerkleDb>(
     contract_db: &mut C,
@@ -160,7 +169,7 @@ pub fn simulate_fast_in_batch<C: ContractDb, M: MerkleDb>(
     global_variables: &GlobalVariables,
     protocol_contracts: &ProtocolContracts,
     advisor: &dyn Advisor,
-    bytecodes: &mut BatchBytecodes,
+    batch: &mut BatchCache,
 ) -> Result<TxSimulationResult, SimulationError> {
     let first_nullifier = *tx
         .non_revertible_accumulated_data
@@ -174,7 +183,7 @@ pub fn simulate_fast_in_batch<C: ContractDb, M: MerkleDb>(
 
     let world = crate::world_state::WorldState::new(merkle_db, first_nullifier);
     let mut machine =
-        Machine::new(contract_db, world, bytecodes, global_variables, protocol_contracts, advisor);
+        Machine::new(contract_db, world, batch, global_variables, protocol_contracts, advisor);
     let outcome = execute_tx(&mut machine, tx, config.skip_fee_enforcement)?;
 
     let end_tree_snapshots = match start_tree_snapshots {

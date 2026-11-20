@@ -14,7 +14,7 @@ use std::process::{Command, ExitCode, Stdio};
 use std::time::Instant;
 
 use anyhow::{Context, Result, anyhow, bail};
-use avm_sim_core::BatchBytecodes;
+use avm_sim_core::BatchCache;
 use avm_sim_core::types::{AvmProvingInputs, TxSimulationResult};
 use avm_sim_guest::GuestInput;
 use avm_sim_guest::advice::InPlace;
@@ -207,7 +207,7 @@ fn load_batch(args: &InputArgs, times: u64) -> Result<(String, Vec<GuestInput<'s
         _ => format!("{} ({} transactions)", given.join(" "), paths.len()),
     };
     let decoded = paths.iter().map(|path| decode_avm_inputs(path)).collect::<Result<Vec<_>>>()?;
-    let mut bytecodes = BatchBytecodes::new();
+    let mut batch = BatchCache::default();
     let mut inputs = Vec::new();
     for _ in 0..times {
         for (path, avm_inputs) in paths.iter().zip(&decoded) {
@@ -215,7 +215,7 @@ fn load_batch(args: &InputArgs, times: u64) -> Result<(String, Vec<GuestInput<'s
                 avm_inputs.clone(),
                 None,
                 false,
-                &mut bytecodes,
+                &mut batch,
             )
             .map_err(|e| anyhow!("cannot build the guest input of {}: {e:?}", path.display()))?;
             inputs.push(input);
@@ -383,11 +383,11 @@ fn execute_input(
     let start = Instant::now();
     let summary = native_summary(&encoded)?;
     let native_ms = start.elapsed().as_secs_f64() * 1e3;
-    let mut bytecodes = BatchBytecodes::new();
+    let mut batch = BatchCache::default();
     let native = inputs
         .iter()
         .map(|input| {
-            avm_sim_guest::simulate_transaction_in_batch(input, &InPlace, &mut bytecodes)
+            avm_sim_guest::simulate_transaction_in_batch(input, &InPlace, &mut batch)
                 .map_err(|e| anyhow!("the native simulation failed: {e:?}"))
         })
         .collect::<Result<Vec<_>>>()?;

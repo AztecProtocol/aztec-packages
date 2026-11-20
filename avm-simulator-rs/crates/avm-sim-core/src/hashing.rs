@@ -1,11 +1,13 @@
 //! Hashes that derive tree leaves and contract class ids from the values the AVM sees.
 
-use avm_sim_crypto::{Fr, poseidon2, sha256};
+use alloc::collections::BTreeMap;
+
+use avm_sim_crypto::{Fr, FrKey, poseidon2, sha256};
 
 use crate::constants::{
     DOM_SEP__NOTE_HASH_NONCE, DOM_SEP__PUBLIC_BYTECODE, DOM_SEP__PUBLIC_LEAF_SLOT,
     DOM_SEP__PUBLIC_STORAGE_MAP_SLOT, DOM_SEP__SILOED_NOTE_HASH, DOM_SEP__SILOED_NULLIFIER,
-    DOM_SEP__UNIQUE_NOTE_HASH, FEE_JUICE_BALANCES_SLOT,
+    DOM_SEP__UNIQUE_NOTE_HASH, FEE_JUICE_ADDRESS, FEE_JUICE_BALANCES_SLOT,
 };
 use crate::types::AztecAddress;
 
@@ -71,4 +73,40 @@ pub fn make_unique_note_hash(
 /// The fee juice storage slot holding `fee_payer`'s balance.
 pub fn fee_juice_balance_slot(fee_payer: &AztecAddress) -> Fr {
     poseidon2::hash(&[DOM_SEP__PUBLIC_STORAGE_MAP_SLOT, FEE_JUICE_BALANCES_SLOT, *fee_payer])
+}
+
+/// Hashes that the transactions of a batch compute again and again, each computed once: the leaf
+/// slots of the storage slots they read and write, their fee payers' balance leaf slots, and the
+/// AVM's Poseidon2 permutations, with which contracts derive the slots of their maps. A lookup
+/// costs far less than a Poseidon2 permutation.
+#[derive(Default)]
+pub struct HashMemo {
+    leaf_slots: BTreeMap<(FrKey, FrKey), Fr>,
+    fee_payer_leaf_slots: BTreeMap<FrKey, Fr>,
+    permutations: BTreeMap<[FrKey; 4], [Fr; 4]>,
+}
+
+impl HashMemo {
+    /// [`compute_leaf_slot`].
+    pub fn leaf_slot(&mut self, contract_address: &AztecAddress, slot: &Fr) -> Fr {
+        *self
+            .leaf_slots
+            .entry((contract_address.key(), slot.key()))
+            .or_insert_with(|| compute_leaf_slot(contract_address, slot))
+    }
+
+    /// The leaf slot of `fee_payer`'s fee juice balance.
+    pub fn fee_payer_leaf_slot(&mut self, fee_payer: &AztecAddress) -> Fr {
+        *self.fee_payer_leaf_slots.entry(fee_payer.key()).or_insert_with(|| {
+            compute_leaf_slot(&FEE_JUICE_ADDRESS, &fee_juice_balance_slot(fee_payer))
+        })
+    }
+
+    /// The Poseidon2 permutation of `input`.
+    pub fn permutation(&mut self, input: [Fr; 4]) -> [Fr; 4] {
+        *self
+            .permutations
+            .entry(input.map(|x| x.key()))
+            .or_insert_with(|| poseidon2::permutation(input))
+    }
 }

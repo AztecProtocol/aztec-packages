@@ -23,7 +23,7 @@ use avm_sim_core::types::{
     AztecAddress, ContractClass, ContractClassId, ContractDeploymentData, ContractInstance,
     ExecutionHints, MerkleTreeId, SimulationConfig, TreeSnapshots,
 };
-use avm_sim_core::{BatchBytecodes, simulate_fast_in_batch};
+use avm_sim_core::{BatchCache, simulate_fast_in_batch};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
@@ -44,16 +44,16 @@ pub fn record(
     hints: &ExecutionHints,
     config: &SimulationConfig,
 ) -> Result<DbAnswers<'static>, codec::Error> {
-    record_in_batch(hints, config, &mut BatchBytecodes::new())
+    record_in_batch(hints, config, &mut BatchCache::default())
 }
 
-/// [`record`] for a transaction of a batch, whose earlier transactions retrieved `bytecodes`: the
+/// [`record`] for a transaction of a batch, whose earlier transactions filled `batch`: the
 /// contract DB is not asked for their classes again, so the answers leave them out. The guest
 /// replays them with the bytecodes of the same transactions, in the same order.
 pub fn record_in_batch(
     hints: &ExecutionHints,
     config: &SimulationConfig,
-    bytecodes: &mut BatchBytecodes,
+    batch: &mut BatchCache,
 ) -> Result<DbAnswers<'static>, codec::Error> {
     let mut contract_db = Recorder::new(HintedContractDb::new(hints));
     let mut merkle_db = Recorder::new(HintedMerkleDb::new(hints));
@@ -65,7 +65,7 @@ pub fn record_in_batch(
         &hints.global_variables,
         &hints.protocol_contracts,
         &InPlace,
-        bytecodes,
+        batch,
     );
     Ok(DbAnswers {
         contract_db: Cow::Owned(contract_db.answers()?),

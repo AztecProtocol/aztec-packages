@@ -130,12 +130,9 @@ impl<M: MerkleDb> WorldState<M> {
 
     // Public data.
 
-    pub fn storage_read(
-        &mut self,
-        contract_address: &AztecAddress,
-        slot: &Fr,
-    ) -> Result<Fr, DbError> {
-        self.db.public_data_read(&compute_leaf_slot(contract_address, slot))
+    /// The value at a public data leaf slot (see [`compute_leaf_slot`]).
+    pub fn leaf_slot_read(&mut self, leaf_slot: &Fr) -> Result<Fr, DbError> {
+        self.db.public_data_read(leaf_slot)
     }
 
     /// Writes a storage slot. Protocol writes (the fee payment) do not count as written slots.

@@ -22,16 +22,14 @@
 
 use alloc::vec::Vec;
 
-use avm_sim_core::constants::{
-    ARCHIVE_HEIGHT, FEE_JUICE_ADDRESS, MAX_NOTE_HASHES_PER_TX, MAX_NULLIFIERS_PER_TX,
-};
+use avm_sim_core::constants::{ARCHIVE_HEIGHT, MAX_NOTE_HASHES_PER_TX, MAX_NULLIFIERS_PER_TX};
 use avm_sim_core::errors::DbError;
-use avm_sim_core::hashing::{compute_leaf_slot, fee_juice_balance_slot};
+use avm_sim_core::hashing::HashMemo;
 use avm_sim_core::trees::{MERKLE, PartialTree, Permutations, Witness, WitnessReplay, WorldTrees};
 use avm_sim_core::types::{
     AppendOnlyTreeSnapshot, GasFees, MerkleTreeId, PublicDataWrite, RevertCode, TxSimulationResult,
 };
-use avm_sim_core::{BatchBytecodes, SimulationError, simulate_fast_in_batch};
+use avm_sim_core::{BatchCache, SimulationError, simulate_fast_in_batch};
 use avm_sim_crypto::Fr;
 use avm_sim_crypto::advice::Advisor;
 use avm_sim_guest::db_answers::Replay;
@@ -61,7 +59,7 @@ pub trait Env {
         index: usize,
         input: &GuestInput<'_>,
         trees: &mut WorldTrees,
-        bytecodes: &mut BatchBytecodes,
+        batch: &mut BatchCache,
         advisor: &dyn Advisor,
     ) -> Result<TxSimulationResult, EpochError>;
 }
@@ -122,7 +120,7 @@ pub fn run<E: Env>(
         return Err(EpochError::Mismatch("the previous block's header"));
     }
     let mut trees = WorldTrees::new(&previous.state);
-    let mut bytecodes = BatchBytecodes::new();
+    let mut batch = BatchCache::default();
     let mut transition = Transition::default();
     let mut txs = txs.iter().enumerate();
 
@@ -154,14 +152,18 @@ pub fn run<E: Env>(
                 let class_log = class_log_fields(block, in_block as u32)?;
                 let (fee, l2_gas) = match &tx.simulation {
                     None => {
-                        let (fee, l2_gas, write) =
-                            private_only(&mut trees, &tx.kernel, &gv.gas_fees, &mut env.witness())?;
+                        let (fee, l2_gas, write) = private_only(
+                            &mut trees,
+                            &mut batch.hashes,
+                            &tx.kernel,
+                            &gv.gas_fees,
+                            &mut env.witness(),
+                        )?;
                         private_effect(&tx.kernel, fee, write, class_log, &mut fields)?;
                         (fee, l2_gas)
                     }
                     Some(input) => {
-                        let result =
-                            env.simulate(index, input, &mut trees, &mut bytecodes, advisor)?;
+                        let result = env.simulate(index, input, &mut trees, &mut batch, advisor)?;
                         transition.reverted_txs +=
                             usize::from(result.revert_code != RevertCode::Ok);
                         public_effect(&tx.kernel, &result, gv, class_log, &mut fields)?;
@@ -213,6 +215,7 @@ pub fn run<E: Env>(
 /// its L2 gas used, and its fee payer's balance write.
 fn private_only<W: Witness>(
     trees: &mut WorldTrees,
+    hashes: &mut HashMemo,
     kernel: &Kernel<'_>,
     gas_fees: &GasFees,
     w: &mut W,
@@ -240,7 +243,7 @@ fn private_only<W: Witness>(
     if fee_payer.is_zero() {
         return Err(EpochError::Mismatch("a private-only transaction's fee payer"));
     }
-    let slot = compute_leaf_slot(&FEE_JUICE_ADDRESS, &fee_juice_balance_slot(&fee_payer));
+    let slot = hashes.fee_payer_leaf_slot(&fee_payer);
     let balance = trees.public_data.read_slot(&slot, w)?;
     if fee.gt(&balance) {
         return Err(EpochError::Mismatch("a fee payer's balance below the fee"));
@@ -385,7 +388,7 @@ impl<'a> Env for Replayed<'a> {
         _: usize,
         input: &GuestInput<'_>,
         trees: &mut WorldTrees,
-        bytecodes: &mut BatchBytecodes,
+        batch: &mut BatchCache,
         advisor: &dyn Advisor,
     ) -> Result<TxSimulationResult, EpochError> {
         let mut contract_db = Replay::new(&input.db_answers.contract_db);
@@ -397,7 +400,7 @@ impl<'a> Env for Replayed<'a> {
             &input.global_variables,
             &input.protocol_contracts,
             advisor,
-            bytecodes,
+            batch,
         );
         let result = result.map_err(simulation_error)?;
         if !contract_db.complete() {
@@ -418,8 +421,9 @@ pub fn simulation_error(e: SimulationError) -> EpochError {
 #[cfg(test)]
 mod tests {
     use avm_sim_core::constants::{
-        NOTE_HASH_TREE_HEIGHT, NULLIFIER_TREE_HEIGHT, PUBLIC_DATA_TREE_HEIGHT,
+        FEE_JUICE_ADDRESS, NOTE_HASH_TREE_HEIGHT, NULLIFIER_TREE_HEIGHT, PUBLIC_DATA_TREE_HEIGHT,
     };
+    use avm_sim_core::hashing::{compute_leaf_slot, fee_juice_balance_slot};
     use avm_sim_core::trees::{
         EagerTree, LeafPreimage, LoadedLeaves, NULLIFIER, NullifierLeaf, PUBLIC_DATA,
         PublicDataLeaf, Recording, TreeError, WitnessSource,
@@ -496,7 +500,7 @@ mod tests {
             _: usize,
             _: &GuestInput<'_>,
             _: &mut WorldTrees,
-            _: &mut BatchBytecodes,
+            _: &mut BatchCache,
             _: &dyn Advisor,
         ) -> Result<TxSimulationResult, EpochError> {
             unreachable!("no public transactions here")

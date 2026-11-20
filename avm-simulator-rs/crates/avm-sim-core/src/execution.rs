@@ -7,7 +7,7 @@
 use alloc::vec::Vec;
 
 use avm_sim_crypto::advice::Advisor;
-use avm_sim_crypto::{Fr, Point, keccakf1600, poseidon2, sha256_compression};
+use avm_sim_crypto::{Fr, Point, keccakf1600, sha256_compression};
 
 use crate::addressing;
 use crate::alu;
@@ -17,15 +17,16 @@ use crate::constants::{
     MAX_PUBLIC_DATA_UPDATE_REQUESTS_PER_TX, NOTE_HASH_TREE_LEAF_COUNT, PUBLIC_LOG_HEADER_LENGTH,
 };
 use crate::context::{CallResult, Calldata, Frame};
-use crate::contracts::{BatchBytecodes, Bytecodes, get_contract_instance};
+use crate::contracts::{Bytecodes, get_contract_instance};
 use crate::db::{ContractDb, MerkleDb};
 use crate::errors::{ExecutionError, OpcodeError, SimulationError, StepError};
 use crate::gas;
-use crate::hashing::compute_leaf_slot;
+use crate::hashing::HashMemo;
 use crate::instruction::{MAX_ADDRESSES, Op};
 use crate::instruction_cache::CachedInstruction;
 use crate::memory::{Memory, MemoryAddress};
 use crate::opcodes::ExecSpec;
+use crate::simulate::BatchCache;
 use crate::tagged_value::TaggedValue;
 use crate::to_radix;
 use crate::types::{
@@ -64,6 +65,7 @@ pub struct Machine<'tx, C, M> {
     pub contract_db: C,
     pub world: WorldState<M>,
     pub bytecodes: Bytecodes<'tx>,
+    pub hashes: &'tx mut HashMemo,
     pub globals: &'tx GlobalVariables,
     pub protocol_contracts: &'tx ProtocolContracts,
     /// Where field inverses are computed (see [`avm_sim_crypto::advice`]).
@@ -130,7 +132,7 @@ impl<'tx, C: ContractDb, M: MerkleDb> Machine<'tx, C, M> {
     pub fn new(
         contract_db: C,
         world: WorldState<M>,
-        bytecodes: &'tx mut BatchBytecodes,
+        batch: &'tx mut BatchCache,
         globals: &'tx GlobalVariables,
         protocol_contracts: &'tx ProtocolContracts,
         advisor: &'tx dyn Advisor,
@@ -138,7 +140,8 @@ impl<'tx, C: ContractDb, M: MerkleDb> Machine<'tx, C, M> {
         Machine {
             contract_db,
             world,
-            bytecodes: Bytecodes::new(bytecodes),
+            bytecodes: Bytecodes::new(&mut batch.bytecodes),
+            hashes: &mut batch.hashes,
             globals,
             protocol_contracts,
             advisor,
@@ -454,7 +457,8 @@ impl<'tx, C: ContractDb, M: MerkleDb> Machine<'tx, C, M> {
                 let (slot, address) = (frame.memory.get(a0), frame.memory.get(a1));
                 check_inputs(spec, &[slot, address])?;
                 charge(frame, no_dynamic)?;
-                let value = self.world.storage_read(&address.to_fr(), &slot.to_fr())?;
+                let leaf_slot = self.hashes.leaf_slot(&address.to_fr(), &slot.to_fr());
+                let value = self.world.leaf_slot_read(&leaf_slot)?;
                 frame.memory.set(a2, TaggedValue::FF(value));
                 Ok(Effect::Continue)
             }
@@ -462,7 +466,7 @@ impl<'tx, C: ContractDb, M: MerkleDb> Machine<'tx, C, M> {
                 let (value, slot) = (frame.memory.get(a0), frame.memory.get(a1));
                 check_inputs(spec, &[value, slot])?;
                 let (value, slot) = (value.to_fr(), slot.to_fr());
-                let leaf_slot = compute_leaf_slot(&frame.address, &slot);
+                let leaf_slot = self.hashes.leaf_slot(&frame.address, &slot);
                 let written_before = self.world.was_leaf_slot_written(&leaf_slot);
                 charge(frame, Gas { l2_gas: 0, da_gas: u32::from(!written_before) })?;
                 if frame.is_static {
@@ -614,7 +618,7 @@ impl<'tx, C: ContractDb, M: MerkleDb> Machine<'tx, C, M> {
                         _ => return halt(ExecutionError::Other),
                     }
                 }
-                for (i, v) in (0u32..).zip(poseidon2::permutation(input)) {
+                for (i, v) in (0u32..).zip(self.hashes.permutation(input)) {
                     frame.memory.set(dst + i, TaggedValue::FF(v));
                 }
                 Ok(Effect::Continue)
