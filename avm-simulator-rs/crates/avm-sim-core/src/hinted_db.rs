@@ -11,8 +11,10 @@ use alloc::vec::Vec;
 
 use avm_sim_crypto::{Fr, FrKey};
 
+use crate::constants::CONTRACT_INSTANCE_REGISTRY_CONTRACT_ADDRESS;
 use crate::db::{ContractDb, MerkleDb};
 use crate::errors::{DbError, DbQuery};
+use crate::hashing::{compute_leaf_slot, contract_update_slot};
 use crate::trees::{
     LeafPreimage, LoadedLeaves, NullifierLeaf, PublicDataLeaf, Recording, TreeError, WitnessSource,
     WorldTrees,
@@ -150,6 +152,33 @@ impl ContractDb for HintedContractDb<'_> {
             .get(&key)
             .and_then(|&i| self.hints.bytecode_commitments.get(i))
             .map(|h| h.commitment))
+    }
+
+    /// The values that the hints' public data leaves hold at the preimage's slots, the last one for
+    /// a slot hinted more than once, zero for a slot never hinted. The C++ simulator reads the
+    /// preimage from the public data tree, so the hints hold its leaves.
+    fn get_contract_update_preimage(
+        &self,
+        address: &AztecAddress,
+    ) -> Result<Option<[Fr; 3]>, DbError> {
+        let slot = contract_update_slot(address);
+        let mut preimage = [Fr::ZERO; 3];
+        for (i, value) in preimage.iter_mut().enumerate() {
+            let leaf_slot = compute_leaf_slot(
+                &CONTRACT_INSTANCE_REGISTRY_CONTRACT_ADDRESS,
+                &(slot + Fr::from_u64(i as u64)),
+            );
+            if let Some(hint) = self
+                .hints
+                .get_leaf_preimage_hints_public_data_tree
+                .iter()
+                .rev()
+                .find(|h| h.leaf_preimage.leaf.slot == leaf_slot)
+            {
+                *value = hint.leaf_preimage.leaf.value;
+            }
+        }
+        Ok(Some(preimage))
     }
 
     fn add_contracts(&mut self, _data: &ContractDeploymentData) -> Result<(), DbError> {

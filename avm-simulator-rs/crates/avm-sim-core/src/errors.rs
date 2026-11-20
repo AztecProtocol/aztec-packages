@@ -129,6 +129,7 @@ pub enum DbQuery {
     ContractInstance,
     ContractClass,
     BytecodeCommitment,
+    ContractUpdatePreimage,
     AddContracts,
     SiblingPath,
     LowIndexedLeaf,
@@ -164,6 +165,9 @@ pub enum SimulationError {
     ContractClassNotFound,
     /// The contract DB's class does not derive the class id it was asked for.
     InvalidContractClass(&'static str),
+    /// The contract DB's instance does not derive its address, or its current class id is not
+    /// the one its class updates give.
+    InvalidContractInstance(&'static str),
     /// An invariant the C++ simulator asserts does not hold.
     Assertion(&'static str),
 }

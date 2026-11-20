@@ -8,12 +8,13 @@ use avm_sim_crypto::msm::{MsmPoint, msm_unmerged};
 use avm_sim_crypto::{Fq, Fr, FrKey, Point, poseidon2, sha256};
 
 use crate::constants::{
-    CONTRACT_CLASS_LOG_HEADER_LENGTH, DOM_SEP__CONTRACT_ADDRESS_V3, DOM_SEP__CONTRACT_CLASS_ID,
-    DOM_SEP__NOTE_HASH_NONCE, DOM_SEP__PARTIAL_ADDRESS, DOM_SEP__PUBLIC_BYTECODE,
-    DOM_SEP__PUBLIC_KEYS_HASH, DOM_SEP__PUBLIC_LEAF_SLOT, DOM_SEP__PUBLIC_STORAGE_MAP_SLOT,
+    CONTRACT_CLASS_LOG_HEADER_LENGTH, CONTRACT_INSTANCE_REGISTRY_CONTRACT_ADDRESS,
+    DOM_SEP__CONTRACT_ADDRESS_V3, DOM_SEP__CONTRACT_CLASS_ID, DOM_SEP__NOTE_HASH_NONCE,
+    DOM_SEP__PARTIAL_ADDRESS, DOM_SEP__PUBLIC_BYTECODE, DOM_SEP__PUBLIC_KEYS_HASH,
+    DOM_SEP__PUBLIC_LEAF_SLOT, DOM_SEP__PUBLIC_STORAGE_MAP_SLOT,
     DOM_SEP__SALTED_INITIALIZATION_HASH, DOM_SEP__SILOED_NOTE_HASH, DOM_SEP__SILOED_NULLIFIER,
     DOM_SEP__SINGLE_PUBLIC_KEY_HASH, DOM_SEP__UNIQUE_NOTE_HASH, FEE_JUICE_ADDRESS,
-    FEE_JUICE_BALANCES_SLOT,
+    FEE_JUICE_BALANCES_SLOT, UPDATED_CLASS_IDS_SLOT, UPDATES_DELAYED_PUBLIC_MUTABLE_VALUES_LEN,
 };
 use crate::types::{AztecAddress, ContractInstance};
 
@@ -133,6 +134,19 @@ pub fn compute_contract_address(
     let scalar = Fq::from_canonical_limbs(h.to_canonical_limbs())?;
     let h_g = msm_unmerged(&[Point::GENERATOR], &[scalar], advisor);
     Some(MsmPoint::add(&h_g, &ivpk, advisor).x)
+}
+
+/// The storage slot, in the instance registry, of the class updates of the contract at `address`:
+/// their preimage `(metadata, pre class id, post class id)` from it on, then their hash.
+pub fn contract_update_slot(address: &AztecAddress) -> Fr {
+    poseidon2::hash(&[DOM_SEP__PUBLIC_STORAGE_MAP_SLOT, UPDATED_CLASS_IDS_SLOT, *address])
+}
+
+/// The public data tree key of the hash of the class updates of the contract at `address`.
+pub fn contract_update_hash_leaf_slot(address: &AztecAddress) -> Fr {
+    let slot =
+        contract_update_slot(address) + Fr::from_u64(UPDATES_DELAYED_PUBLIC_MUTABLE_VALUES_LEN);
+    compute_leaf_slot(&CONTRACT_INSTANCE_REGISTRY_CONTRACT_ADDRESS, &slot)
 }
 
 /// The public data tree key of a contract's storage slot.

@@ -24,6 +24,12 @@ pub trait ContractDb {
         class_id: &ContractClassId,
     ) -> Result<Option<ContractClass>, DbError>;
     fn get_bytecode_commitment(&self, class_id: &ContractClassId) -> Result<Option<Fr>, DbError>;
+    /// The preimage `(metadata, pre class id, post class id)` of the class updates of the contract
+    /// at `address`, which the instance registry stores beside their hash.
+    fn get_contract_update_preimage(
+        &self,
+        address: &AztecAddress,
+    ) -> Result<Option<[Fr; 3]>, DbError>;
     /// Registers the contracts deployed by the transaction's private part.
     fn add_contracts(&mut self, data: &ContractDeploymentData) -> Result<(), DbError>;
     fn create_checkpoint(&mut self) -> Result<(), DbError>;
@@ -70,6 +76,12 @@ impl<T: ContractDb + ?Sized> ContractDb for &mut T {
     }
     fn get_bytecode_commitment(&self, class_id: &ContractClassId) -> Result<Option<Fr>, DbError> {
         (**self).get_bytecode_commitment(class_id)
+    }
+    fn get_contract_update_preimage(
+        &self,
+        address: &AztecAddress,
+    ) -> Result<Option<[Fr; 3]>, DbError> {
+        (**self).get_contract_update_preimage(address)
     }
     fn add_contracts(&mut self, data: &ContractDeploymentData) -> Result<(), DbError> {
         (**self).add_contracts(data)

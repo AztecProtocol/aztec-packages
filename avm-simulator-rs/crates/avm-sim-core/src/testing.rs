@@ -19,6 +19,7 @@ use crate::types::{
 pub struct Contracts {
     pub instances: BTreeMap<FrKey, ContractInstance>,
     pub classes: BTreeMap<FrKey, ContractClass>,
+    pub updates: BTreeMap<FrKey, [Fr; 3]>,
 }
 
 impl Contracts {
@@ -55,6 +56,12 @@ impl ContractDb for Contracts {
     }
     fn get_bytecode_commitment(&self, _: &ContractClassId) -> Result<Option<Fr>, DbError> {
         Ok(None)
+    }
+    fn get_contract_update_preimage(
+        &self,
+        address: &AztecAddress,
+    ) -> Result<Option<[Fr; 3]>, DbError> {
+        Ok(self.updates.get(&address.key()).copied())
     }
     fn add_contracts(&mut self, _: &ContractDeploymentData) -> Result<(), DbError> {
         Ok(())

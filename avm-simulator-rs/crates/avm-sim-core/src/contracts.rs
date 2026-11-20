@@ -3,11 +3,12 @@
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
 
-use avm_sim_crypto::{Fr, FrKey};
+use avm_sim_crypto::{Fr, FrKey, poseidon2};
 
 use crate::constants::{
     CONTRACT_CLASS_LOG_HEADER_LENGTH, CONTRACT_CLASS_LOG_SIZE_IN_FIELDS, MAX_PROTOCOL_CONTRACTS,
-    MAX_PUBLIC_CALLS_TO_UNIQUE_CONTRACT_CLASS_IDS,
+    MAX_PUBLIC_CALLS_TO_UNIQUE_CONTRACT_CLASS_IDS, TIMESTAMP_OF_CHANGE_BIT_SIZE,
+    UPDATES_DELAYED_PUBLIC_MUTABLE_METADATA_BIT_SIZE,
 };
 use crate::db::{ContractDb, MerkleDb};
 use crate::errors::{BytecodeRetrievalError, FetchError, SimulationError, StepError};
@@ -51,6 +52,46 @@ pub fn get_contract_instance<C: ContractDb, M: MerkleDb>(
         return Ok(None);
     }
     instance.map(Some).ok_or(SimulationError::Assertion("deployed contract instance not found"))
+}
+
+/// Checks that `instance`'s current class id is the one that the class updates of the contract at
+/// `address` give at `timestamp`. The instance registry stores the updates' hash at
+/// `update_hash_leaf_slot` ([`contract_update_hash_leaf_slot`]), read from `world`; a zero hash
+/// means no update, so the current class id must be the original one. Otherwise the contract DB
+/// gives the preimage `(metadata, pre, post)`, which must hash to it: the metadata's low 32 bits
+/// are the timestamp of the change, and the current class id must be `pre` before it and `post`
+/// from it on, a zero standing for the original class id.
+pub fn check_current_class_id<C: ContractDb, M: MerkleDb>(
+    contract_db: &C,
+    world: &mut WorldState<M>,
+    address: &AztecAddress,
+    update_hash_leaf_slot: &Fr,
+    instance: &ContractInstance,
+    timestamp: u64,
+) -> Result<(), SimulationError> {
+    let invalid = |reason| Err(SimulationError::InvalidContractInstance(reason));
+    let hash = world.leaf_slot_read(update_hash_leaf_slot)?;
+    let original = instance.original_contract_class_id;
+    let expected = if hash.is_zero() {
+        original
+    } else {
+        let Some([metadata, pre, post]) = contract_db.get_contract_update_preimage(address)? else {
+            return invalid("the class updates' preimage is missing");
+        };
+        if poseidon2::hash(&[metadata, pre, post]) != hash {
+            return invalid("the class updates' preimage does not hash to their hash");
+        }
+        if metadata.num_bits() > UPDATES_DELAYED_PUBLIC_MUTABLE_METADATA_BIT_SIZE {
+            return invalid("the class updates' metadata does not fit its bit size");
+        }
+        let timestamp_of_change = metadata.low_u64() & ((1 << TIMESTAMP_OF_CHANGE_BIT_SIZE) - 1);
+        let class = if timestamp_of_change > timestamp { pre } else { post };
+        if class.is_zero() { original } else { class }
+    };
+    if instance.current_contract_class_id != expected {
+        return invalid("the current class id is not the one the class updates give");
+    }
+    Ok(())
 }
 
 /// The bytes of a field of a contract class log's payload.
@@ -280,6 +321,99 @@ mod tests {
         assert_eq!(
             compute_contract_class_id(&Fr::from_u64(0xa11ce), &Fr::from_u64(0xb0b), &digest),
             fr("0x068a9ef81fff9fea058de0cd1dea0fef6c41d0452e78ed8ed301892db6921343")
+        );
+    }
+
+    use crate::hashing::contract_update_hash_leaf_slot;
+    use crate::testing::{Contracts, Trees};
+
+    /// The update check of an instance whose original class id is 1 and current one `current`, at
+    /// timestamp 100, with the class updates `update`, their hash stored as `stored` if given.
+    fn update_check(
+        current: u64,
+        update: Option<[Fr; 3]>,
+        stored: Option<Fr>,
+    ) -> Result<(), SimulationError> {
+        let address = Fr::from_u64(0xadd);
+        let (mut contracts, mut trees) = (Contracts::default(), Trees::default());
+        let leaf_slot = contract_update_hash_leaf_slot(&address);
+        if let Some(preimage) = update {
+            contracts.updates.insert(address.key(), preimage);
+            let hash = stored.unwrap_or_else(|| poseidon2::hash(&preimage));
+            trees.public_data.insert(leaf_slot.key(), hash);
+        }
+        let instance = ContractInstance {
+            current_contract_class_id: Fr::from_u64(current),
+            original_contract_class_id: Fr::ONE,
+            ..Default::default()
+        };
+        let mut world = WorldState::new(&mut trees, Fr::ONE);
+        check_current_class_id(&mut contracts, &mut world, &address, &leaf_slot, &instance, 100)
+    }
+
+    fn update(timestamp_of_change: u64, pre: u64, post: u64) -> Option<[Fr; 3]> {
+        Some([Fr::from_u64(timestamp_of_change), Fr::from_u64(pre), Fr::from_u64(post)])
+    }
+
+    const NOT_THE_UPDATES: Result<(), SimulationError> =
+        Err(SimulationError::InvalidContractInstance(
+            "the current class id is not the one the class updates give",
+        ));
+
+    #[test]
+    fn a_contract_never_updated_has_its_original_class() {
+        assert_eq!(update_check(1, None, None), Ok(()));
+        assert_eq!(update_check(2, None, None), NOT_THE_UPDATES);
+    }
+
+    #[test]
+    fn an_update_takes_effect_at_its_timestamp() {
+        // After the block's timestamp: still the pre class.
+        assert_eq!(update_check(2, update(101, 2, 3), None), Ok(()));
+        assert_eq!(update_check(3, update(101, 2, 3), None), NOT_THE_UPDATES);
+        // At it and before it: the post class.
+        for timestamp in [100, 99, 0] {
+            assert_eq!(update_check(3, update(timestamp, 2, 3), None), Ok(()), "{timestamp}");
+            assert_eq!(update_check(2, update(timestamp, 2, 3), None), NOT_THE_UPDATES);
+        }
+        // Equal pre and post class ids.
+        assert_eq!(update_check(4, update(101, 4, 4), None), Ok(()));
+        assert_eq!(update_check(4, update(99, 4, 4), None), Ok(()));
+    }
+
+    #[test]
+    fn a_zero_class_in_an_update_stands_for_the_original_class() {
+        assert_eq!(update_check(1, update(101, 0, 3), None), Ok(()));
+        assert_eq!(update_check(1, update(99, 2, 0), None), Ok(()));
+        assert_eq!(update_check(0, update(99, 2, 0), None), NOT_THE_UPDATES);
+    }
+
+    #[test]
+    fn the_metadata_above_the_timestamp_counts_only_for_its_bit_size() {
+        let high = Fr::from_u128(7u128 << 64) + Fr::from_u64(99);
+        let preimage = Some([high, Fr::from_u64(2), Fr::from_u64(3)]);
+        assert_eq!(update_check(3, preimage, None), Ok(()));
+
+        let mut too_large = [0u8; 32];
+        too_large[32 - 19] = 1;
+        too_large[31] = 99;
+        let too_large = Fr::from_be_bytes_canonical(&too_large).unwrap();
+        assert_eq!(too_large.num_bits(), 145);
+        assert_eq!(
+            update_check(3, Some([too_large, Fr::from_u64(2), Fr::from_u64(3)]), None),
+            Err(SimulationError::InvalidContractInstance(
+                "the class updates' metadata does not fit its bit size"
+            ))
+        );
+    }
+
+    #[test]
+    fn a_preimage_must_hash_to_the_stored_hash() {
+        assert_eq!(
+            update_check(3, update(99, 2, 3), Some(Fr::from_u64(5))),
+            Err(SimulationError::InvalidContractInstance(
+                "the class updates' preimage does not hash to their hash"
+            ))
         );
     }
 

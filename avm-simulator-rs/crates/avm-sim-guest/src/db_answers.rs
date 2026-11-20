@@ -116,6 +116,12 @@ impl<D: ContractDb> ContractDb for Recorder<D> {
     fn get_bytecode_commitment(&self, class_id: &ContractClassId) -> Result<Option<Fr>, DbError> {
         self.record(self.db.get_bytecode_commitment(class_id))
     }
+    fn get_contract_update_preimage(
+        &self,
+        address: &AztecAddress,
+    ) -> Result<Option<[Fr; 3]>, DbError> {
+        self.record(self.db.get_contract_update_preimage(address))
+    }
     fn add_contracts(&mut self, data: &ContractDeploymentData) -> Result<(), DbError> {
         let answer = self.db.add_contracts(data);
         self.record(answer)
@@ -233,6 +239,9 @@ impl ContractDb for Replay<'_> {
     }
     fn get_bytecode_commitment(&self, _: &ContractClassId) -> Result<Option<Fr>, DbError> {
         self.answer(DbQuery::BytecodeCommitment)
+    }
+    fn get_contract_update_preimage(&self, _: &AztecAddress) -> Result<Option<[Fr; 3]>, DbError> {
+        self.answer(DbQuery::ContractUpdatePreimage)
     }
     fn add_contracts(&mut self, _: &ContractDeploymentData) -> Result<(), DbError> {
         self.answer(DbQuery::AddContracts)
