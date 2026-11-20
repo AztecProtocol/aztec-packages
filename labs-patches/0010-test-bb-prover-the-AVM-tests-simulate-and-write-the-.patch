@@ -1,0 +1,813 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Facundo <facundo@aztec-labs.com>
+Date: Fri, 20 Nov 2026 23:25:43 +0000
+Subject: [PATCH] test(bb-prover): the AVM tests simulate and write the AVM
+ inputs, without proving
+
+The AVM circuit and its proving are gone from bb, so the AVM tests no longer
+prove or check the circuit. They simulate each transaction as before and,
+when DUMP_AVM_INPUTS_TO_DIR is set, write its msgpack AvmCircuitInputs there,
+numbered in the order they are simulated: the corpus of the AVM simulators is
+made from them.
+
+avm_mega_bulk is removed: it only measured AVM proving.
+
+diff --git a/yarn-project/bb-prover/src/avm_proving_tests/avm_bulk.test.ts b/yarn-project/bb-prover/src/avm_proving_tests/avm_bulk.test.ts
+index e9134800670fe304859d227dcdb288786f227407..951f5d4113eb5be45e528698dc9e9e1d91a5c439 100644
+--- a/yarn-project/bb-prover/src/avm_proving_tests/avm_bulk.test.ts
++++ b/yarn-project/bb-prover/src/avm_proving_tests/avm_bulk.test.ts
+@@ -16,14 +16,8 @@ describe('AVM proven bulk test', () => {
+   let worldStateService: NativeWorldStateService;
+ 
+   beforeEach(async () => {
+-    // FULL PROVING! Not check-circuit.
+     worldStateService = await NativeWorldStateService.tmp();
+-    tester = await AvmProvingTester.new(
+-      worldStateService,
+-      /*checkCircuitOnly=*/ false,
+-      /*globals=*/ defaultGlobals(),
+-      metrics,
+-    );
++    tester = await AvmProvingTester.new(worldStateService, /*globals=*/ defaultGlobals(), metrics);
+   });
+ 
+   afterEach(async () => {
+@@ -45,7 +39,7 @@ describe('AVM proven bulk test', () => {
+   });
+ 
+   it(
+-    'Prove and verify',
++    'Simulate',
+     async () => {
+       const result = await bulkTest(tester, logger, AvmTestContractArtifact);
+       expect(result.revertCode.isOK()).toBe(true);
+diff --git a/yarn-project/bb-prover/src/avm_proving_tests/avm_check_circuit1.test.ts b/yarn-project/bb-prover/src/avm_proving_tests/avm_check_circuit1.test.ts
+index 9c9e64d8ace681ecdb36ea910ab12a21207c6004..bde7783f36bb238805996a084056dcffb53055bb 100644
+--- a/yarn-project/bb-prover/src/avm_proving_tests/avm_check_circuit1.test.ts
++++ b/yarn-project/bb-prover/src/avm_proving_tests/avm_check_circuit1.test.ts
+@@ -23,7 +23,7 @@ describe('AVM check-circuit – unhappy paths 1', () => {
+ 
+   beforeEach(async () => {
+     worldStateService = await NativeWorldStateService.tmp();
+-    tester = await AvmProvingTester.new(worldStateService, /*checkCircuitOnly*/ true);
++    tester = await AvmProvingTester.new(worldStateService);
+     avmTestContractInstance = await tester.registerAndDeployContract(
+       /*constructorArgs=*/ [],
+       /*deployer=*/ AztecAddress.fromNumberUnsafe(420),
+@@ -39,7 +39,7 @@ describe('AVM check-circuit – unhappy paths 1', () => {
+   it(
+     'perform too many storage writes and revert',
+     async () => {
+-      await tester.simProveVerifyAppLogic(
++      await tester.simulateAppLogicAndWriteInputs(
+         {
+           address: avmTestContractInstance.address,
+           fnName: 'n_storage_writes',
+@@ -53,7 +53,7 @@ describe('AVM check-circuit – unhappy paths 1', () => {
+   it(
+     'create too many note hashes and revert',
+     async () => {
+-      await tester.simProveVerifyAppLogic(
++      await tester.simulateAppLogicAndWriteInputs(
+         {
+           address: avmTestContractInstance.address,
+           fnName: 'n_new_note_hashes',
+@@ -67,7 +67,7 @@ describe('AVM check-circuit – unhappy paths 1', () => {
+   it(
+     'create too many nullifiers and revert',
+     async () => {
+-      await tester.simProveVerifyAppLogic(
++      await tester.simulateAppLogicAndWriteInputs(
+         {
+           address: avmTestContractInstance.address,
+           fnName: 'n_new_nullifiers',
+@@ -81,7 +81,7 @@ describe('AVM check-circuit – unhappy paths 1', () => {
+   it(
+     'create too many l2tol1 messages and revert',
+     async () => {
+-      await tester.simProveVerifyAppLogic(
++      await tester.simulateAppLogicAndWriteInputs(
+         {
+           address: avmTestContractInstance.address,
+           fnName: 'n_new_l2_to_l1_msgs',
+@@ -95,7 +95,7 @@ describe('AVM check-circuit – unhappy paths 1', () => {
+   it(
+     'create too many public logs and revert',
+     async () => {
+-      await tester.simProveVerifyAppLogic(
++      await tester.simulateAppLogicAndWriteInputs(
+         {
+           address: avmTestContractInstance.address,
+           fnName: 'n_new_public_logs',
+diff --git a/yarn-project/bb-prover/src/avm_proving_tests/avm_check_circuit2.test.ts b/yarn-project/bb-prover/src/avm_proving_tests/avm_check_circuit2.test.ts
+index 6afb2b06455aabcffcfefacd3012e9ba1860a51f..07e9a9026f11c417fcb0e18003c723667053268e 100644
+--- a/yarn-project/bb-prover/src/avm_proving_tests/avm_check_circuit2.test.ts
++++ b/yarn-project/bb-prover/src/avm_proving_tests/avm_check_circuit2.test.ts
+@@ -18,7 +18,7 @@ describe('AVM check-circuit – unhappy paths 2', () => {
+ 
+   beforeEach(async () => {
+     worldStateService = await NativeWorldStateService.tmp();
+-    tester = await AvmProvingTester.new(worldStateService, /*checkCircuitOnly*/ true);
++    tester = await AvmProvingTester.new(worldStateService);
+     avmTestContractInstance = await tester.registerAndDeployContract(
+       /*constructorArgs=*/ [],
+       /*deployer=*/ AztecAddress.fromNumberUnsafe(420),
+@@ -34,7 +34,7 @@ describe('AVM check-circuit – unhappy paths 2', () => {
+   it(
+     'an exceptional halt due to a nested call to non-existent contract is propagated to top-level',
+     async () => {
+-      await tester.simProveVerifyAppLogic(
++      await tester.simulateAppLogicAndWriteInputs(
+         { address: avmTestContractInstance.address, fnName: 'nested_call_to_nothing', args: [] },
+         /*expectRevert=*/ true,
+       );
+@@ -45,7 +45,7 @@ describe('AVM check-circuit – unhappy paths 2', () => {
+   it(
+     'an exceptional halt due to a nested call to non-existent contract is recovered from in caller',
+     async () => {
+-      await tester.simProveVerifyAppLogic(
++      await tester.simulateAppLogicAndWriteInputs(
+         { address: avmTestContractInstance.address, fnName: 'nested_call_to_nothing_recovers', args: [] },
+         /*expectRevert=*/ false,
+       );
+@@ -55,11 +55,11 @@ describe('AVM check-circuit – unhappy paths 2', () => {
+ 
+   it('top-level exceptional halts due to a non-existent contract in app-logic and teardown', async () => {
+     // don't insert contracts into trees, and make sure retrieval fails
+-    const noContractsTester = await AvmProvingTester.new(worldStateService, /*checkCircuitOnly=*/ true);
++    const noContractsTester = await AvmProvingTester.new(worldStateService);
+     try {
+       // Note: we need to specify the contract artifacts here because we intentionally skip registration,
+       // so the tester can't retrieve them on its own.
+-      await noContractsTester.simProveVerify(
++      await noContractsTester.simulateAndWriteInputs(
+         sender,
+         /*setupCalls=*/ [],
+         /*appCalls=*/ [
+@@ -88,7 +88,7 @@ describe('AVM check-circuit – unhappy paths 2', () => {
+     // errors out and the tx skips to teardown. Note: nullifier *collisions* during revertible
+     // insertions are unprovable (not revertible), so we use the side-effect limit path instead.
+     const revertibleNullifiers = times(MAX_NULLIFIERS_PER_TX, i => new Fr(100_000 + i));
+-    await tester.simProveVerify(
++    await tester.simulateAndWriteInputs(
+       sender,
+       /*setupCalls=*/ [],
+       /*appCalls=*/ [
+@@ -118,7 +118,7 @@ describe('AVM check-circuit – unhappy paths 2', () => {
+   it(
+     'enqueued calls in every phase, with enqueued calls that depend on each other',
+     async () => {
+-      await tester.simProveVerify(
++      await tester.simulateAndWriteInputs(
+         sender,
+         /*setupCalls=*/ [
+           { address: avmTestContractInstance.address, fnName: 'read_assert_storage_single', args: [new Fr(0)] },
+@@ -141,7 +141,7 @@ describe('AVM check-circuit – unhappy paths 2', () => {
+   it(
+     'Should prove and verify a TX that reverts in teardown',
+     async () => {
+-      await tester.simProveVerify(
++      await tester.simulateAndWriteInputs(
+         sender,
+         /*setupCalls=*/ [],
+         /*appCalls=*/ [],
+diff --git a/yarn-project/bb-prover/src/avm_proving_tests/avm_check_circuit3.test.ts b/yarn-project/bb-prover/src/avm_proving_tests/avm_check_circuit3.test.ts
+index bd8227c2c6dfc59b7213b479bd6084f3db1df0e7..8fc647a41aff72f5a92d15bef156aa7e4af85f00 100644
+--- a/yarn-project/bb-prover/src/avm_proving_tests/avm_check_circuit3.test.ts
++++ b/yarn-project/bb-prover/src/avm_proving_tests/avm_check_circuit3.test.ts
+@@ -25,7 +25,7 @@ describe('AVM check-circuit – unhappy paths 3', () => {
+ 
+   beforeEach(async () => {
+     worldStateService = await NativeWorldStateService.tmp();
+-    tester = await AvmProvingTester.new(worldStateService, /*checkCircuitOnly*/ true);
++    tester = await AvmProvingTester.new(worldStateService);
+     avmTestContractInstance = await tester.registerAndDeployContract(
+       /*constructorArgs=*/ [],
+       /*deployer=*/ AztecAddress.fromNumberUnsafe(420),
+@@ -41,7 +41,7 @@ describe('AVM check-circuit – unhappy paths 3', () => {
+   it(
+     'top-level exceptional halts in both app logic and teardown',
+     async () => {
+-      await tester.simProveVerify(
++      await tester.simulateAndWriteInputs(
+         sender,
+         /*setupCalls=*/ [],
+         /*appCalls=*/ [{ address: avmTestContractInstance.address, fnName: 'divide_by_zero', args: [0] }],
+@@ -55,7 +55,7 @@ describe('AVM check-circuit – unhappy paths 3', () => {
+   it(
+     'top-level exceptional halt in app logic, but teardown succeeds',
+     async () => {
+-      await tester.simProveVerify(
++      await tester.simulateAndWriteInputs(
+         sender,
+         /*setupCalls=*/ [],
+         /*appCalls=*/ [{ address: avmTestContractInstance.address, fnName: 'divide_by_zero', args: [0] }],
+@@ -73,7 +73,7 @@ describe('AVM check-circuit – unhappy paths 3', () => {
+   it(
+     'top-level exceptional halt in app logic, and remaining app logic calls are skipped, no teardown',
+     async () => {
+-      await tester.simProveVerify(
++      await tester.simulateAndWriteInputs(
+         sender,
+         /*setupCalls=*/ [],
+         /*appCalls=*/ [
+@@ -91,7 +91,7 @@ describe('AVM check-circuit – unhappy paths 3', () => {
+   it(
+     'top-level exceptional halt in app logic, remaining app logic calls are skipped, and teardown is fine',
+     async () => {
+-      await tester.simProveVerify(
++      await tester.simulateAndWriteInputs(
+         sender,
+         /*setupCalls=*/ [],
+         /*appCalls=*/ [
+@@ -119,7 +119,7 @@ describe('AVM check-circuit – unhappy paths 3', () => {
+       // 1 non-revertible + MAX_NULLIFIERS_PER_TX revertible exceeds the limit on the last revertible
+       // nullifier insertion; subsequent revertible note hashes and L2→L1 messages are skipped.
+       const revertibleNullifiers = times(MAX_NULLIFIERS_PER_TX, i => new Fr(100_000 + i));
+-      await tester.simProveVerify(
++      await tester.simulateAndWriteInputs(
+         sender,
+         /*setupCalls=*/ [],
+         /*appCalls=*/ [
+@@ -167,7 +167,7 @@ describe('AVM check-circuit – unhappy paths 3', () => {
+   it(
+     'top-level exceptional halt in teardown, but app logic succeeds',
+     async () => {
+-      await tester.simProveVerify(
++      await tester.simulateAndWriteInputs(
+         sender,
+         /*setupCalls=*/ [],
+         /*appCalls=*/ [
+@@ -182,7 +182,7 @@ describe('AVM check-circuit – unhappy paths 3', () => {
+   it(
+     'a nested exceptional halt propagate to top-level',
+     async () => {
+-      await tester.simProveVerifyAppLogic(
++      await tester.simulateAppLogicAndWriteInputs(
+         { address: avmTestContractInstance.address, fnName: 'external_call_to_divide_by_zero', args: [] },
+         /*expectRevert=*/ true,
+       );
+@@ -196,7 +196,7 @@ describe('AVM check-circuit – unhappy paths 3', () => {
+       // The contract requires >200k DA gas (it allocates da_gas_left - 200_000 to the nested call).
+       // Use a higher DA gas limit than the default since the per-block DA share is ~196k at 4 blocks/checkpoint.
+       const gasLimits = new Gas(MAX_PROCESSABLE_DA_GAS_PER_CHECKPOINT, MAX_PROCESSABLE_L2_GAS);
+-      await tester.simProveVerifyAppLogic(
++      await tester.simulateAppLogicAndWriteInputs(
+         { address: avmTestContractInstance.address, fnName: 'external_call_to_divide_by_zero_recovers', args: [] },
+         /*expectRevert=*/ false,
+         /*txLabel=*/ 'unlabeledTx',
+diff --git a/yarn-project/bb-prover/src/avm_proving_tests/avm_check_circuit_amm.test.ts b/yarn-project/bb-prover/src/avm_proving_tests/avm_check_circuit_amm.test.ts
+index 87285f23ef183bd655142e4bd317a128092087ec..438b32e035abf873e9206759d9283c60948f708d 100644
+--- a/yarn-project/bb-prover/src/avm_proving_tests/avm_check_circuit_amm.test.ts
++++ b/yarn-project/bb-prover/src/avm_proving_tests/avm_check_circuit_amm.test.ts
+@@ -19,12 +19,7 @@ describe('AVM proven AMM', () => {
+   beforeEach(async () => {
+     // Check-circuit only (no full proving).
+     worldStateService = await NativeWorldStateService.tmp();
+-    tester = await AvmProvingTester.new(
+-      worldStateService,
+-      /*checkCircuitOnly=*/ true,
+-      /*globals=*/ defaultGlobals(),
+-      metrics,
+-    );
++    tester = await AvmProvingTester.new(worldStateService, /*globals=*/ defaultGlobals(), metrics);
+   });
+ 
+   afterEach(async () => {
+diff --git a/yarn-project/bb-prover/src/avm_proving_tests/avm_check_circuit_token.test.ts b/yarn-project/bb-prover/src/avm_proving_tests/avm_check_circuit_token.test.ts
+index 0ba28d758d57eeedf23d2361246da8eb56a3c9fb..a9bded7e2dec50ed782ca94a9c5aeb36b7533668 100644
+--- a/yarn-project/bb-prover/src/avm_proving_tests/avm_check_circuit_token.test.ts
++++ b/yarn-project/bb-prover/src/avm_proving_tests/avm_check_circuit_token.test.ts
+@@ -18,12 +18,7 @@ describe('AVM proven TokenContract', () => {
+   beforeAll(async () => {
+     // Check-circuit only (no full proving).
+     worldStateService = await NativeWorldStateService.tmp();
+-    tester = await AvmProvingTester.new(
+-      worldStateService,
+-      /*checkCircuitOnly=*/ true,
+-      /*globals=*/ defaultGlobals(),
+-      metrics,
+-    );
++    tester = await AvmProvingTester.new(worldStateService, /*globals=*/ defaultGlobals(), metrics);
+   });
+ 
+   afterAll(async () => {
+diff --git a/yarn-project/bb-prover/src/avm_proving_tests/avm_contract_class_limits.test.ts b/yarn-project/bb-prover/src/avm_proving_tests/avm_contract_class_limits.test.ts
+index 539ecc9d453613d3e070308ad3301e035df3b24b..e1a16ea96955c9550eab6cb5d806b349ec3e9ab8 100644
+--- a/yarn-project/bb-prover/src/avm_proving_tests/avm_contract_class_limits.test.ts
++++ b/yarn-project/bb-prover/src/avm_proving_tests/avm_contract_class_limits.test.ts
+@@ -17,7 +17,7 @@ describe('AVM check-circuit - contract class limits', () => {
+ 
+   beforeEach(async () => {
+     worldStateService = await NativeWorldStateService.tmp();
+-    tester = await AvmProvingTester.new(worldStateService, /*checkCircuitOnly=*/ true);
++    tester = await AvmProvingTester.new(worldStateService);
+     // create enough unique contract classes to hit the limit
+     instances = [];
+     for (let i = 0; i <= MAX_PUBLIC_CALLS_TO_UNIQUE_CONTRACT_CLASS_IDS; i++) {
+@@ -61,7 +61,7 @@ describe('AVM check-circuit - contract class limits', () => {
+       );
+       instanceAddresses.push(instanceSameClassAsFirstContract.address);
+ 
+-      await tester.simProveVerifyAppLogic(
++      await tester.simulateAppLogicAndWriteInputs(
+         {
+           address: avmTestContractAddress,
+           fnName: 'nested_call_to_add_n_times_different_addresses',
+@@ -81,7 +81,7 @@ describe('AVM check-circuit - contract class limits', () => {
+       const instanceAddresses = instances.map(instance => instance.address);
+       // push an empty one (just padding to match function calldata size of MAX_PUBLIC_CALLS_TO_UNIQUE_CONTRACT_CLASS_IDS+2)
+       instanceAddresses.push(AztecAddress.zero());
+-      await tester.simProveVerifyAppLogic(
++      await tester.simulateAppLogicAndWriteInputs(
+         {
+           address: avmTestContractAddress,
+           fnName: 'nested_call_to_add_n_times_different_addresses',
+diff --git a/yarn-project/bb-prover/src/avm_proving_tests/avm_contract_updates.test.ts b/yarn-project/bb-prover/src/avm_proving_tests/avm_contract_updates.test.ts
+index fd918e4ee859aba819a19d21ea24ce52abbbf508..9c128c8d40e5d4fc2c2602bd3534ab903560471a 100644
+--- a/yarn-project/bb-prover/src/avm_proving_tests/avm_contract_updates.test.ts
++++ b/yarn-project/bb-prover/src/avm_proving_tests/avm_contract_updates.test.ts
+@@ -62,7 +62,7 @@ describe('AVM check-circuit - contract updates', () => {
+       // Contract was not originally the avmTestContract
+       const originalClassId = new Fr(27);
+       const globals = defaultGlobals();
+-      tester = await AvmProvingTester.new(worldStateService, /*checkCircuitOnly*/ true, globals);
++      tester = await AvmProvingTester.new(worldStateService, globals);
+ 
+       avmTestContractInstance = await tester.registerAndDeployContract(
+         /*constructorArgs=*/ [],
+@@ -82,7 +82,7 @@ describe('AVM check-circuit - contract updates', () => {
+         globals.timestamp,
+       );
+ 
+-      await tester.simProveVerify(
++      await tester.simulateAndWriteInputs(
+         sender,
+         /*setupCalls=*/ [],
+         /*appCalls=*/ [
+@@ -101,7 +101,7 @@ describe('AVM check-circuit - contract updates', () => {
+       // Contract was not originally the avmTestContract
+       const originalClassId = new Fr(27);
+       const globals = defaultGlobals();
+-      tester = await AvmProvingTester.new(worldStateService, /*checkCircuitOnly*/ true, globals);
++      tester = await AvmProvingTester.new(worldStateService, globals);
+       avmTestContractInstance = await tester.registerAndDeployContract(
+         /*constructorArgs=*/ [],
+         sender,
+@@ -121,7 +121,7 @@ describe('AVM check-circuit - contract updates', () => {
+       );
+ 
+       await expect(
+-        tester.simProveVerify(
++        tester.simulateAndWriteInputs(
+           sender,
+           /*setupCalls=*/ [],
+           /*appCalls=*/ [
+@@ -142,7 +142,7 @@ describe('AVM check-circuit - contract updates', () => {
+       const newClassId = new Fr(27);
+ 
+       const globals = defaultGlobals();
+-      tester = await AvmProvingTester.new(worldStateService, /*checkCircuitOnly*/ true, globals);
++      tester = await AvmProvingTester.new(worldStateService, globals);
+       avmTestContractInstance = await tester.registerAndDeployContract(
+         /*constructorArgs=*/ [],
+         sender,
+@@ -159,7 +159,7 @@ describe('AVM check-circuit - contract updates', () => {
+         globals.timestamp + 1n,
+       );
+ 
+-      await tester.simProveVerify(
++      await tester.simulateAndWriteInputs(
+         sender,
+         /*setupCalls=*/ [],
+         /*appCalls=*/ [
+@@ -179,7 +179,7 @@ describe('AVM check-circuit - contract updates', () => {
+       const newClassId = new Fr(27);
+ 
+       const globals = defaultGlobals();
+-      tester = await AvmProvingTester.new(worldStateService, /*checkCircuitOnly*/ true, globals);
++      tester = await AvmProvingTester.new(worldStateService, globals);
+       avmTestContractInstance = await tester.registerAndDeployContract(
+         /*constructorArgs=*/ [],
+         sender,
+@@ -197,7 +197,7 @@ describe('AVM check-circuit - contract updates', () => {
+       );
+ 
+       await expect(
+-        tester.simProveVerify(
++        tester.simulateAndWriteInputs(
+           sender,
+           /*setupCalls=*/ [],
+           /*appCalls=*/ [
+diff --git a/yarn-project/bb-prover/src/avm_proving_tests/avm_mega_bulk.test.ts b/yarn-project/bb-prover/src/avm_proving_tests/avm_mega_bulk.test.ts
+deleted file mode 100644
+index 1ce207bc8a271b7f1d27c71b9070e61dd73035fa..0000000000000000000000000000000000000000
+--- a/yarn-project/bb-prover/src/avm_proving_tests/avm_mega_bulk.test.ts
++++ /dev/null
+@@ -1,55 +0,0 @@
+-import { createLogger } from '@aztec-labs/foundation/log';
+-import { AvmTestContractArtifact } from '@aztec-labs/noir-test-contracts.js/AvmTest';
+-import { TestExecutorMetrics, defaultGlobals, megaBulkTest } from '@aztec-labs/simulator/public/fixtures';
+-import { NativeWorldStateService } from '@aztec-labs/world-state';
+-import { mkdirSync, writeFileSync } from 'fs';
+-import path from 'path';
+-
+-import { AvmProvingTester } from './avm_proving_tester.js';
+-
+-const TIMEOUT = 180_000;
+-
+-// Note: this test is meant to be run locally for measurements. It is skipped in CI.
+-describe.skip('AVM proven MEGA bulk test', () => {
+-  const logger = createLogger('avm-proven-bulk-test');
+-  const metrics = new TestExecutorMetrics();
+-  let tester: AvmProvingTester;
+-  let worldStateService: NativeWorldStateService;
+-
+-  beforeEach(async () => {
+-    // FULL PROVING! Not check-circuit.
+-    worldStateService = await NativeWorldStateService.tmp();
+-    tester = await AvmProvingTester.new(
+-      worldStateService,
+-      /*checkCircuitOnly=*/ false,
+-      /*globals=*/ defaultGlobals(),
+-      metrics,
+-    );
+-  });
+-
+-  afterEach(async () => {
+-    await tester.close();
+-    await worldStateService.close();
+-  });
+-
+-  afterAll(() => {
+-    if (process.env.BENCH_OUTPUT) {
+-      mkdirSync(path.dirname(process.env.BENCH_OUTPUT), { recursive: true });
+-      writeFileSync(process.env.BENCH_OUTPUT, metrics.toGithubActionBenchmarkJSON());
+-    } else if (process.env.BENCH_OUTPUT_MD) {
+-      writeFileSync(process.env.BENCH_OUTPUT_MD, metrics.toPrettyString());
+-    } else {
+-      logger.info(`\n`); // sometimes jest tests obscure the last line(s)
+-      logger.info(metrics.toPrettyString());
+-    }
+-  });
+-
+-  it(
+-    'Prove and verify mega bulk test',
+-    async () => {
+-      const result = await megaBulkTest(tester, logger, AvmTestContractArtifact);
+-      expect(result.revertCode.isOK()).toBe(true);
+-    },
+-    TIMEOUT,
+-  );
+-});
+diff --git a/yarn-project/bb-prover/src/avm_proving_tests/avm_msm_scalar_modulus.test.ts b/yarn-project/bb-prover/src/avm_proving_tests/avm_msm_scalar_modulus.test.ts
+index 082599b7dd3230f5a570c0744999fe55934d3053..9b6fac5983f9eec20ef6cadd3635e8f3b1b1e3f5 100644
+--- a/yarn-project/bb-prover/src/avm_proving_tests/avm_msm_scalar_modulus.test.ts
++++ b/yarn-project/bb-prover/src/avm_proving_tests/avm_msm_scalar_modulus.test.ts
+@@ -28,8 +28,7 @@ describe('AVM MSM scalar close to modulus', () => {
+ 
+   beforeEach(async () => {
+     worldStateService = await NativeWorldStateService.tmp();
+-    // FULL PROVING (not check-circuit) so the gap is exercised through the real bb-prover path.
+-    tester = await AvmProvingTester.new(worldStateService, /*checkCircuitOnly=*/ false, /*globals=*/ defaultGlobals());
++    tester = await AvmProvingTester.new(worldStateService, /*globals=*/ defaultGlobals());
+     contract = await tester.registerAndDeployContract(
+       /*constructorArgs=*/ [],
+       sender,
+@@ -43,7 +42,7 @@ describe('AVM MSM scalar close to modulus', () => {
+   });
+ 
+   it('reverts on a scalar equal to the Grumpkin scalar field modulus', async () => {
+-    await tester.simProveVerifyAppLogic(
++    await tester.simulateAppLogicAndWriteInputs(
+       {
+         address: contract.address,
+         fnName: 'variable_base_msm',
+@@ -60,7 +59,7 @@ describe('AVM MSM scalar close to modulus', () => {
+   }, 240_000);
+ 
+   it('accepts the largest canonical scalar (modulus - 1)', async () => {
+-    await tester.simProveVerifyAppLogic(
++    await tester.simulateAppLogicAndWriteInputs(
+       {
+         address: contract.address,
+         fnName: 'variable_base_msm',
+diff --git a/yarn-project/bb-prover/src/avm_proving_tests/avm_msm_zero_scalar_invalid_point.test.ts b/yarn-project/bb-prover/src/avm_proving_tests/avm_msm_zero_scalar_invalid_point.test.ts
+index bda6dc8e2dd9e2f5faaafb8e11993ceee2cd1416..3e138ef3a1bb4f748a7133b3833070504f7b3523 100644
+--- a/yarn-project/bb-prover/src/avm_proving_tests/avm_msm_zero_scalar_invalid_point.test.ts
++++ b/yarn-project/bb-prover/src/avm_proving_tests/avm_msm_zero_scalar_invalid_point.test.ts
+@@ -6,8 +6,7 @@ import { NativeWorldStateService } from '@aztec-labs/world-state';
+ 
+ import { AvmProvingTester } from './avm_proving_tester.js';
+ 
+-// Regression for the AVM-transpiled MSM zero-scalar invalid-point gap, exercised through the full bb-prover
+-// proving path.
++// Regression for the AVM-transpiled MSM zero-scalar invalid-point gap.
+ //
+ // The hand-written MSM procedure (avm-transpiler/src/procedures/msm.rs) used to skip a term as soon as both
+ // scalar limbs were zero, before validating the corresponding point. Native Brillig/BN254 `multi_scalar_mul`
+@@ -15,7 +14,7 @@ import { AvmProvingTester } from './avm_proving_tester.js';
+ // (x=1, y=1, is_infinite=false) even with a zero scalar
+ // (noir/noir-repo/acvm-repo/bn254_blackbox_solver/src/embedded_curve_ops.rs). The fix forces an on-curve
+ // ECADD check for every input point before the zero-scalar skip, so this off-curve point must now revert in
+-// the public AVM proving path instead of silently returning the point at infinity.
++// public AVM execution instead of silently returning the point at infinity.
+ //
+ // The AvmTestContract `variable_base_msm_with_point` function takes the point coordinates as arguments, so
+ // we can hand it the off-curve point (1, 1) directly without patching bytecode.
+@@ -29,8 +28,7 @@ describe('AVM MSM zero-scalar invalid-point regression', () => {
+ 
+   beforeEach(async () => {
+     worldStateService = await NativeWorldStateService.tmp();
+-    // FULL PROVING (not check-circuit) so the gap is exercised through the real bb-prover path.
+-    tester = await AvmProvingTester.new(worldStateService, /*checkCircuitOnly=*/ false, /*globals=*/ defaultGlobals());
++    tester = await AvmProvingTester.new(worldStateService, /*globals=*/ defaultGlobals());
+     contract = await tester.registerAndDeployContract(
+       /*constructorArgs=*/ [],
+       sender,
+@@ -44,7 +42,7 @@ describe('AVM MSM zero-scalar invalid-point regression', () => {
+   });
+ 
+   it('reverts on an off-curve point even when its scalar is zero', async () => {
+-    await tester.simProveVerifyAppLogic(
++    await tester.simulateAppLogicAndWriteInputs(
+       {
+         address: contract.address,
+         fnName: 'variable_base_msm_with_point',
+diff --git a/yarn-project/bb-prover/src/avm_proving_tests/avm_proven_gadgets.test.ts b/yarn-project/bb-prover/src/avm_proving_tests/avm_proven_gadgets.test.ts
+index 4640cbffe52a6d6b1bcfef1a4ac044242ff80887..cca5a07425548b681865f2856ffddf6c4f0fb6a6 100644
+--- a/yarn-project/bb-prover/src/avm_proving_tests/avm_proven_gadgets.test.ts
++++ b/yarn-project/bb-prover/src/avm_proving_tests/avm_proven_gadgets.test.ts
+@@ -23,14 +23,8 @@ describe.skip('AVM proven gadgets test', () => {
+   let avmGadgetsTestContract: ContractInstanceWithAddress;
+ 
+   beforeEach(async () => {
+-    // FULL PROVING! Not check-circuit.
+     worldStateService = await NativeWorldStateService.tmp();
+-    tester = await AvmProvingTester.new(
+-      worldStateService,
+-      /*checkCircuitOnly=*/ false,
+-      /*globals=*/ defaultGlobals(),
+-      metrics,
+-    );
++    tester = await AvmProvingTester.new(worldStateService, /*globals=*/ defaultGlobals(), metrics);
+     tester.setMetricsPrefix(`AvmGadgetsTest contract tests`);
+     avmGadgetsTestContract = await tester.registerAndDeployContract(
+       /*constructorArgs=*/ [],
+@@ -114,7 +108,7 @@ describe('AVM proven gadgets test: test vectors', () => {
+ 
+   beforeEach(async () => {
+     worldStateService = await NativeWorldStateService.tmp();
+-    tester = await AvmProvingTester.new(worldStateService, /*checkCircuitOnly=*/ false, /*globals=*/ defaultGlobals());
++    tester = await AvmProvingTester.new(worldStateService, /*globals=*/ defaultGlobals());
+     avmGadgetsTestContract = await tester.registerAndDeployContract(
+       /*constructorArgs=*/ [],
+       sender,
+diff --git a/yarn-project/bb-prover/src/avm_proving_tests/avm_proving_tester.ts b/yarn-project/bb-prover/src/avm_proving_tests/avm_proving_tester.ts
+index 115e21140e81cbc7a37dc1d7defceaca2f95dcf5..06d05ab7fbc13811d3498768d69a3d9c4ab25c0b 100644
+--- a/yarn-project/bb-prover/src/avm_proving_tests/avm_proving_tester.ts
++++ b/yarn-project/bb-prover/src/avm_proving_tests/avm_proving_tester.ts
+@@ -1,7 +1,4 @@
+-import type { AvmStat } from '@aztec-foundation/bb.js';
+-
+ import { getEnv } from '@aztec-labs/foundation/config/env';
+-import { createLogger } from '@aztec-labs/foundation/log';
+ import { Timer } from '@aztec-labs/foundation/timer';
+ import {
+   type MeasuredSimulatorFactory,
+@@ -13,48 +10,48 @@ import {
+ } from '@aztec-labs/simulator/public/fixtures';
+ import { AvmSimulatorPool, MeasuredPublicTxSimulator } from '@aztec-labs/simulator/server';
+ import type { PublicTxResult } from '@aztec-labs/simulator/server';
+-import { AvmCircuitInputs, AvmCircuitPublicInputs, PublicSimulatorConfig } from '@aztec-labs/stdlib/avm';
++import { AvmCircuitInputs, PublicSimulatorConfig } from '@aztec-labs/stdlib/avm';
+ import { AztecAddress } from '@aztec-labs/stdlib/aztec-address';
+ import type { Gas } from '@aztec-labs/stdlib/gas';
+ import type { MerkleTreeWriteOperations } from '@aztec-labs/stdlib/interfaces/server';
+ import type { GlobalVariables } from '@aztec-labs/stdlib/tx';
+ import { NativeWorldStateService } from '@aztec-labs/world-state';
++import { mkdirSync, writeFileSync } from 'fs';
+ import path from 'path';
+ 
+-import { BBJsFactory } from '../bb/bb_js_backend.js';
+-
+-const BB_PATH = path.resolve('../../labs-aztec-toolchain/bin/bb-avm');
+-
+-// Config with collectHints enabled for proving tests
+-const provingConfig: PublicSimulatorConfig = PublicSimulatorConfig.from({
++const simulationConfig: PublicSimulatorConfig = PublicSimulatorConfig.from({
+   skipFeeEnforcement: false,
+   collectCallMetadata: true, // For results.
+   collectDebugLogs: false,
+-  collectHints: true, // Required for proving!
+-  collectPublicInputs: true, // Required for proving!
++  collectHints: true, // Part of the AVM inputs.
++  collectPublicInputs: true, // Part of the AVM inputs.
+   collectStatistics: false,
+ });
+ 
++// Numbers the files of every tester in this process, so that their names give the order the
++// transactions were simulated in.
++let inputsWritten = 0;
++
++/**
++ * Simulates public transactions and, when DUMP_AVM_INPUTS_TO_DIR is set, writes each transaction's
++ * AVM inputs (msgpack AvmCircuitInputs, the input of `bb avm_simulate` and of the Rust simulator)
++ * to that directory as avm-circuit-inputs-<NNN>.bin, numbered in the order they are simulated.
++ */
+ export class AvmProvingTester extends PublicTxSimulationTester {
+-  private readonly bbJsFactory = new BBJsFactory(BB_PATH, {
+-    debugDir: getEnv().BB_DEBUG_OUTPUT_DIR,
+-    logger: createLogger('bb-prover:avm-proving-tester'),
+-  });
++  private readonly dumpDir = getEnv().DUMP_AVM_INPUTS_TO_DIR;
+ 
+   constructor(
+-    private checkCircuitOnly: boolean,
+     contractDataSource: SimpleContractDataSource,
+     merkleTrees: MerkleTreeWriteOperations,
+     globals?: GlobalVariables,
+     metrics?: TestExecutorMetrics,
+     simulatorFactory?: MeasuredSimulatorFactory,
+   ) {
+-    super(merkleTrees, contractDataSource, globals, metrics, simulatorFactory, provingConfig);
++    super(merkleTrees, contractDataSource, globals, metrics, simulatorFactory, simulationConfig);
+   }
+ 
+   static async new(
+     worldStateService: NativeWorldStateService, // make sure to close this later
+-    checkCircuitOnly: boolean = false,
+     globals?: GlobalVariables,
+     metrics?: TestExecutorMetrics,
+   ) {
+@@ -65,92 +62,23 @@ export class AvmProvingTester extends PublicTxSimulationTester {
+     const simulatorFactory: MeasuredSimulatorFactory = (mt, cdb, g, m, c) =>
+       new MeasuredPublicTxSimulator(avmSimulator, g, cdb, mt.getRevision().forkId, m, c, undefined);
+ 
+-    const tester = new AvmProvingTester(
+-      checkCircuitOnly,
+-      contractDataSource,
+-      merkleTrees,
+-      globals,
+-      metrics,
+-      simulatorFactory,
+-    );
++    const tester = new AvmProvingTester(contractDataSource, merkleTrees, globals, metrics, simulatorFactory);
+     tester.avmSimulator = avmSimulator;
+     return tester;
+   }
+ 
+-  public override async close(): Promise<void> {
+-    const results = await Promise.allSettled([super.close(), this.bbJsFactory.destroy()]);
+-    const errors = results.flatMap(result => (result.status === 'rejected' ? [result.reason] : []));
+-    if (errors.length > 0) {
+-      throw new AggregateError(errors, `Failed to close AVM proving tester`);
+-    }
+-  }
+-
+-  /**
+-   * Generate an AVM proof (or run check-circuit if configured). Records per-stage timings in the test metrics.
+-   * Returns the in-memory proof fields on success; throws via jest expect() on failure.
+-   */
+-  async prove(avmCircuitInputs: AvmCircuitInputs, txLabel: string = 'unlabeledTx'): Promise<Uint8Array[]> {
+-    const inputsBuffer = avmCircuitInputs.serializeWithMessagePack();
+-
+-    if (this.checkCircuitOnly) {
+-      await using instance = await this.bbJsFactory.getInstance();
+-      const { passed, stats } = await instance.checkAvmCircuit(inputsBuffer);
+-      this.recordProverMetrics(stats, txLabel);
+-      expect(passed).toBe(true);
+-      return [];
+-    }
+-
+-    await using instance = await this.bbJsFactory.getInstance();
+-    const { proof, stats } = await instance.generateAvmProof(inputsBuffer);
+-    this.recordProverMetrics(stats, txLabel);
+-    return proof;
+-  }
+-
+-  async verify(proof: Uint8Array[], publicInputs: AvmCircuitPublicInputs): Promise<void> {
+-    if (this.checkCircuitOnly) {
+-      // Check-circuit did not generate a proof; nothing to verify.
++  private writeInputs(avmCircuitInputs: AvmCircuitInputs) {
++    if (!this.dumpDir) {
+       return;
+     }
+-    const piBuffer = publicInputs.serializeWithMessagePack();
+-    await using instance = await this.bbJsFactory.getInstance();
+-    const { verified } = await instance.verifyAvmProof(proof, piBuffer);
+-    expect(verified).toBe(true);
+-  }
+-
+-  public async proveVerify(avmCircuitInputs: AvmCircuitInputs, txLabel: string = 'unlabeledTx') {
+-    const proof = await this.prove(avmCircuitInputs, txLabel);
+-    await this.verify(proof, avmCircuitInputs.publicInputs);
+-  }
+-
+-  private recordProverMetrics(stats: AvmStat[], txLabel: string) {
+-    // Build a lookup keyed on the stage name with the `_ms` suffix stripped, matching the legacy
+-    // stdout-scraped shape. bb::avm2::Stats::time() stores keys with `_ms` appended.
+-    const times: { [key: string]: number } = {};
+-    for (const { name, valueMs } of stats) {
+-      const key = name.endsWith('_ms') ? name.slice(0, -'_ms'.length) : name;
+-      times[key] = valueMs;
+-    }
+-    if (Object.keys(times).length === 0) {
+-      throw new Error('AVM response did not contain any proving-stage timings!');
+-    }
+-    // Hack to make labels match.
+-    const txLabelWithCount = `${txLabel}/${this.txCount - 1}`;
+-    // Cast because TS doesn't realize `metrics` is protected, not private on the parent class.
+-    (this as any).metrics?.recordProverMetrics(txLabelWithCount, {
+-      proverSimulationStepMs: times['simulation/all'],
+-      proverProvingStepMs: times['proving/all'],
+-      proverTraceGenerationStepMs: times['tracegen/all'],
+-      traceGenerationInteractionsMs: times['tracegen/interactions'],
+-      traceGenerationTracesMs: times['tracegen/traces'],
+-      provingSumcheckMs: times['prove/sumcheck'],
+-      provingPcsMs: times['prove/pcs_rounds'],
+-      provingLogDerivativeInverseMs: times['prove/log_derivative_inverse_round'],
+-      provingLogDerivativeInverseCommitmentsMs: times['prove/log_derivative_inverse_commitments_round'],
+-      provingWireCommitmentsMs: times['prove/wire_commitments_round'],
+-    });
++    mkdirSync(this.dumpDir, { recursive: true });
++    inputsWritten++;
++    const file = path.join(this.dumpDir, `avm-circuit-inputs-${String(inputsWritten).padStart(3, '0')}.bin`);
++    writeFileSync(file, avmCircuitInputs.serializeWithMessagePack());
++    this.logger.debug(`Wrote the AVM inputs to ${file}`);
+   }
+ 
+-  public async simProveVerify(
++  public async simulateAndWriteInputs(
+     sender: AztecAddress,
+     setupCalls: TestEnqueuedCall[],
+     appCalls: TestEnqueuedCall[],
+@@ -173,19 +101,13 @@ export class AvmProvingTester extends PublicTxSimulationTester {
+       txLabel,
+       gasLimits,
+     );
+-    const simDuration = simTimer.ms();
+-    this.logger.info(`Simulation took ${simDuration} ms for tx ${txLabel}`);
++    this.logger.info(`Simulation took ${simTimer.ms()} ms for tx ${txLabel}`);
+ 
+     if (!disableRevertCheck) {
+       expect(simRes.revertCode.isOK()).toBe(expectRevert ? false : true);
+     }
+ 
+-    const opString = this.checkCircuitOnly ? 'Check circuit' : 'Proving and verification';
+-
+-    const avmCircuitInputs = new AvmCircuitInputs(simRes.hints!, simRes.publicInputs!);
+-    const timer = new Timer();
+-    await this.proveVerify(avmCircuitInputs, txLabel);
+-    this.logger.info(`${opString} took ${timer.ms()} ms for tx ${txLabel}`);
++    this.writeInputs(new AvmCircuitInputs(simRes.hints!, simRes.publicInputs!));
+ 
+     return simRes;
+   }
+@@ -200,7 +122,7 @@ export class AvmProvingTester extends PublicTxSimulationTester {
+     privateInsertions?: TestPrivateInsertions,
+     gasLimits?: Gas,
+   ) {
+-    return await this.simProveVerify(
++    return await this.simulateAndWriteInputs(
+       sender,
+       setupCalls ?? [],
+       appCalls ?? [],
+@@ -214,13 +136,13 @@ export class AvmProvingTester extends PublicTxSimulationTester {
+     );
+   }
+ 
+-  public async simProveVerifyAppLogic(
++  public async simulateAppLogicAndWriteInputs(
+     appCall: TestEnqueuedCall,
+     expectRevert?: boolean,
+     txLabel: string = 'unlabeledTx',
+     gasLimits?: Gas,
+   ) {
+-    await this.simProveVerify(
++    await this.simulateAndWriteInputs(
+       /*sender=*/ AztecAddress.fromNumberUnsafe(42),
+       /*setupCalls=*/ [],
+       [appCall],
+diff --git a/yarn-project/bb-prover/src/avm_proving_tests/avm_public_fee_payment.test.ts b/yarn-project/bb-prover/src/avm_proving_tests/avm_public_fee_payment.test.ts
+index 678df4cb71c371700753b359cc6a43a52b181342..f9421f8e711b3c157f5699976df115785bcdf250 100644
+--- a/yarn-project/bb-prover/src/avm_proving_tests/avm_public_fee_payment.test.ts
++++ b/yarn-project/bb-prover/src/avm_proving_tests/avm_public_fee_payment.test.ts
+@@ -19,7 +19,7 @@ describe('AVM check-circuit – public fee payment', () => {
+ 
+   beforeEach(async () => {
+     worldStateService = await NativeWorldStateService.tmp();
+-    tester = await AvmProvingTester.new(worldStateService, /*checkCircuitOnly*/ true);
++    tester = await AvmProvingTester.new(worldStateService);
+ 
+     await tester.setFeePayerBalance(feePayer, initialFeeJuiceBalance);
+ 
+@@ -38,7 +38,7 @@ describe('AVM check-circuit – public fee payment', () => {
+   it(
+     'fee payment',
+     async () => {
+-      await tester.simProveVerify(
++      await tester.simulateAndWriteInputs(
+         sender,
+         /*setupCalls=*/ [],
+         /*appCalls=*/ [

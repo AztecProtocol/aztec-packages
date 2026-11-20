@@ -1,0 +1,1390 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Facundo <facundo@aztec-labs.com>
+Date: Fri, 20 Nov 2026 23:25:59 +0000
+Subject: [PATCH] refactor!: the node makes no AVM proof; the public tx base
+ takes the AVM public inputs
+
+The public tx base no longer takes an AVM proof: its input is
+avm_public_inputs, the AvmCircuitPublicInputs of the transaction's public
+simulation. The orchestrator builds it from the processed transaction and
+enqueues the public tx base once the public chonk verifier proof is ready,
+without requesting or waiting for an AVM proof.
+
+Removed with it: getAvmProof from ServerCircuitProver and its implementations
+(the bb prover, the broker facade, the test and mock provers), the bb.js AVM
+commands (prove, verify, check-circuit) from the bb.js backend, its debug
+wrapper and its fake, AvmProofData and ProofDataForFixedVk, the AVM metrics of
+the bb prover, and the AVM parts of ivc-integration: avm_integration.test.ts,
+which proved the AVM for the mock public tx base, and the AVM proof and public
+inputs of the mock public tx base in rollup_ivc_integration.test.ts.
+
+ProvingRequestType.PUBLIC_VM stays: it tags the AVM inputs the public
+simulation produces, and the broker's job types, queues and stored jobs are
+keyed on the enum. A PUBLIC_VM job has no result type, and an agent given one
+fails it.
+
+diff --git a/yarn-project/bb-prover/src/bb/bb_js_backend.ts b/yarn-project/bb-prover/src/bb/bb_js_backend.ts
+index c04d980eea7e108a250a1bacf237f264b28841d2..a9179d484f3570a239cfc1429c6386da8e8e12f8 100644
+--- a/yarn-project/bb-prover/src/bb/bb_js_backend.ts
++++ b/yarn-project/bb-prover/src/bb/bb_js_backend.ts
+@@ -1,4 +1,4 @@
+-import { type AvmStat, type BackendOptions, BackendType, Barretenberg } from '@aztec-foundation/bb.js';
++import { type BackendOptions, BackendType, Barretenberg } from '@aztec-foundation/bb.js';
+ 
+ import type { LogFn, Logger } from '@aztec-labs/foundation/log';
+ import { FifoMemoryQueue } from '@aztec-labs/foundation/queue';
+@@ -60,12 +60,6 @@ export interface BBJsApi {
+     flavor: UltraHonkFlavor | 'mega_honk',
+   ): Promise<{ circuitSize: number; durationMs: number }>;
+   generateContract(verificationKey: Uint8Array): Promise<{ solidityCode: string; durationMs: number }>;
+-  /** Generate an AVM proof from serialized inputs. Callers should call verifyAvmProof separately. */
+-  generateAvmProof(inputs: Uint8Array): Promise<{ proof: Uint8Array[]; stats: AvmStat[]; durationMs: number }>;
+-  /** Verify an AVM proof against serialized public inputs. */
+-  verifyAvmProof(proof: Uint8Array[], publicInputs: Uint8Array): Promise<{ verified: boolean; durationMs: number }>;
+-  /** Check the AVM circuit from serialized inputs. Returns pass/fail and per-stage timings. */
+-  checkAvmCircuit(inputs: Uint8Array): Promise<{ passed: boolean; stats: AvmStat[]; durationMs: number }>;
+   destroy(): Promise<void>;
+ }
+ 
+@@ -221,30 +215,6 @@ export class BBJsInstance implements BBJsApi {
+     return { verified: result.valid, durationMs: timer.ms() };
+   }
+ 
+-  /** Generate an AVM proof from serialized inputs. */
+-  async generateAvmProof(inputs: Uint8Array): Promise<{ proof: Uint8Array[]; stats: AvmStat[]; durationMs: number }> {
+-    const timer = new Timer();
+-    const result = await this.api.avmProve({ inputs });
+-    return { proof: result.proof, stats: result.stats, durationMs: timer.ms() };
+-  }
+-
+-  /** Verify an AVM proof against serialized public inputs. */
+-  async verifyAvmProof(
+-    proof: Uint8Array[],
+-    publicInputs: Uint8Array,
+-  ): Promise<{ verified: boolean; durationMs: number }> {
+-    const timer = new Timer();
+-    const result = await this.api.avmVerify({ proof, publicInputs });
+-    return { verified: result.verified, durationMs: timer.ms() };
+-  }
+-
+-  /** Check the AVM circuit from serialized inputs. */
+-  async checkAvmCircuit(inputs: Uint8Array): Promise<{ passed: boolean; stats: AvmStat[]; durationMs: number }> {
+-    const timer = new Timer();
+-    const result = await this.api.avmCheckCircuit({ inputs });
+-    return { passed: result.passed, stats: result.stats, durationMs: timer.ms() };
+-  }
+-
+   /** Destroy this instance and kill the underlying bb process. */
+   async destroy(): Promise<void> {
+     await this.api.destroy();
+diff --git a/yarn-project/bb-prover/src/bb/bb_js_debug.ts b/yarn-project/bb-prover/src/bb/bb_js_debug.ts
+index 753f7134542aef37dbe8907918b93227b99d6946..5b415242f6f9fcddc8f9b8a89bec6170ef5b5d50 100644
+--- a/yarn-project/bb-prover/src/bb/bb_js_debug.ts
++++ b/yarn-project/bb-prover/src/bb/bb_js_debug.ts
+@@ -1,5 +1,3 @@
+-import type { AvmStat } from '@aztec-foundation/bb.js';
+-
+ import type { Logger } from '@aztec-labs/foundation/log';
+ import { Buffer } from 'buffer';
+ import { promises as fs } from 'fs';
+@@ -171,53 +169,6 @@ export class DebugBBJsInstance implements BBJsApi {
+     return this.inner.computeGateCount(circuitName, bytecode, flavor);
+   }
+ 
+-  async generateAvmProof(inputs: Uint8Array): Promise<{ proof: Uint8Array[]; stats: AvmStat[]; durationMs: number }> {
+-    const dir = this.nextDir('avm-prove');
+-    await fs.mkdir(dir, { recursive: true });
+-
+-    const inputsPath = path.join(dir, 'avm_inputs.bin');
+-    await fs.writeFile(inputsPath, inputs);
+-
+-    await this.logCommand(dir, `${this.bbPath} avm_prove --avm-inputs ${inputsPath} -o ${dir}`);
+-
+-    const result = await this.inner.generateAvmProof(inputs);
+-
+-    const proofBuf = concatFields(result.proof);
+-    await fs.writeFile(path.join(dir, 'proof'), proofBuf);
+-
+-    return result;
+-  }
+-
+-  async verifyAvmProof(
+-    proof: Uint8Array[],
+-    publicInputs: Uint8Array,
+-  ): Promise<{ verified: boolean; durationMs: number }> {
+-    const dir = this.nextDir('avm-verify');
+-    await fs.mkdir(dir, { recursive: true });
+-
+-    const proofPath = path.join(dir, 'proof');
+-    const publicInputsPath = path.join(dir, 'avm_public_inputs.bin');
+-
+-    const proofBuf = concatFields(proof);
+-    await Promise.all([fs.writeFile(proofPath, proofBuf), fs.writeFile(publicInputsPath, publicInputs)]);
+-
+-    await this.logCommand(dir, `${this.bbPath} avm_verify -p ${proofPath} --avm-public-inputs ${publicInputsPath}`);
+-
+-    return this.inner.verifyAvmProof(proof, publicInputs);
+-  }
+-
+-  async checkAvmCircuit(inputs: Uint8Array): Promise<{ passed: boolean; stats: AvmStat[]; durationMs: number }> {
+-    const dir = this.nextDir('avm-check-circuit');
+-    await fs.mkdir(dir, { recursive: true });
+-
+-    const inputsPath = path.join(dir, 'avm_inputs.bin');
+-    await fs.writeFile(inputsPath, inputs);
+-
+-    await this.logCommand(dir, `${this.bbPath} avm_check_circuit --avm-inputs ${inputsPath}`);
+-
+-    return this.inner.checkAvmCircuit(inputs);
+-  }
+-
+   generateContract(verificationKey: Uint8Array): Promise<{ solidityCode: string; durationMs: number }> {
+     return this.inner.generateContract(verificationKey);
+   }
+diff --git a/yarn-project/bb-prover/src/instrumentation.ts b/yarn-project/bb-prover/src/instrumentation.ts
+index 95d13fd3dd05e865b47acbac08c82d06c351e48e..0a39b66c1f121338b5104a1561367539ea18ed7f 100644
+--- a/yarn-project/bb-prover/src/instrumentation.ts
++++ b/yarn-project/bb-prover/src/instrumentation.ts
+@@ -72,19 +72,6 @@ export class ProverInstrumentation {
+     }
+   }
+ 
+-  /**
+-   * Records the duration of an AVM circuit operation.
+-   * @param metric - The metric to record
+-   * @param appCircuitName - The name of the function circuit (should be a `contract:function` string)
+-   * @param timerOrMS - The duration
+-   */
+-  recordAvmDuration(metric: 'witGenDuration' | 'provingDuration', appCircuitName: string, timerOrMS: Timer | number) {
+-    const s = typeof timerOrMS === 'number' ? timerOrMS / 1000 : timerOrMS.s();
+-    this[metric].record(s, {
+-      [Attributes.APP_CIRCUIT_NAME]: appCircuitName,
+-    });
+-  }
+-
+   /**
+    * Records the size of a circuit operation.
+    * @param metric - Records the size of a circuit operation.
+@@ -100,20 +87,4 @@ export class ProverInstrumentation {
+       [Attributes.PROTOCOL_CIRCUIT_NAME]: circuitName,
+     });
+   }
+-
+-  /**
+-   * Records the size of an AVM circuit operation.
+-   * @param metric - The metric to record
+-   * @param appCircuitName - The name of the function circuit (should be a `contract:function` string)
+-   * @param size - The size
+-   */
+-  recordAvmSize(
+-    metric: 'witGenInputSize' | 'witGenOutputSize' | 'proofSize' | 'circuitSize' | 'circuitPublicInputCount',
+-    appCircuitName: string,
+-    size: number,
+-  ) {
+-    this[metric].record(Math.ceil(size), {
+-      [Attributes.APP_CIRCUIT_NAME]: appCircuitName,
+-    });
+-  }
+ }
+diff --git a/yarn-project/bb-prover/src/prover/server/bb_prover.ts b/yarn-project/bb-prover/src/prover/server/bb_prover.ts
+index 960dbaecea0c95117b0f1c5fe349254d74dda977..9637b06998f9880ee0fe6e988df45993a13b1b86 100644
+--- a/yarn-project/bb-prover/src/prover/server/bb_prover.ts
++++ b/yarn-project/bb-prover/src/prover/server/bb_prover.ts
+@@ -1,14 +1,12 @@
+ import type { InputMap } from '@aztec-foundation/noir-types';
+ 
+ import {
+-  AVM_V2_PROOF_LENGTH_IN_FIELDS,
+   NESTED_RECURSIVE_PROOF_LENGTH,
+   NESTED_RECURSIVE_ROLLUP_HONK_PROOF_LENGTH,
+   PAIRING_POINTS_SIZE,
+   RECURSIVE_PROOF_LENGTH,
+   ULTRA_KECCAK_PROOF_LENGTH,
+ } from '@aztec-labs/constants';
+-import { Fr } from '@aztec-labs/foundation/curves/bn254';
+ import { isRetryableError, isSystemError } from '@aztec-labs/foundation/error';
+ import { runInDirectory } from '@aztec-labs/foundation/fs';
+ import { createLogger } from '@aztec-labs/foundation/log';
+@@ -40,7 +38,6 @@ import {
+ import { ServerCircuitVks } from '@aztec-labs/noir-protocol-circuits-types/server/vks';
+ import { mapProtocolArtifactNameToCircuitName } from '@aztec-labs/noir-protocol-circuits-types/types';
+ import { NativeACVMSimulator, type ProtocolCircuitResult } from '@aztec-labs/simulator/server';
+-import type { AvmCircuitInputs, AvmCircuitPublicInputs } from '@aztec-labs/stdlib/avm';
+ import { ProvingError } from '@aztec-labs/stdlib/errors';
+ import {
+   type PublicInputsAndRecursiveProof,
+@@ -141,20 +138,6 @@ export class BBNativeRollupProver implements ServerCircuitProver {
+     );
+   }
+ 
+-  /**
+-   * Creates an AVM proof and verifies it.
+-   * @param inputs - The inputs to the AVM circuit.
+-   * @returns The proof.
+-   */
+-  @trackSpan('BBNativeRollupProver.getAvmProof', inputs => ({
+-    [Attributes.APP_CIRCUIT_NAME]: inputs.hints.tx.hash,
+-  }))
+-  public async getAvmProof(inputs: AvmCircuitInputs): Promise<RecursiveProof<typeof AVM_V2_PROOF_LENGTH_IN_FIELDS>> {
+-    const proof = await this.createAvmProof(inputs);
+-    await this.verifyAvmProof(proof.binaryProof, inputs.publicInputs);
+-    return proof;
+-  }
+-
+   public async getPublicChonkVerifierProof(
+     inputs: PublicChonkVerifierPrivateInputs,
+   ): Promise<
+@@ -465,44 +448,6 @@ export class BBNativeRollupProver implements ServerCircuitProver {
+     };
+   }
+ 
+-  private async createAvmProof(input: AvmCircuitInputs): Promise<RecursiveProof<typeof AVM_V2_PROOF_LENGTH_IN_FIELDS>> {
+-    logger.info(`Proving avm-circuit for TX ${input.hints.tx.hash}...`);
+-
+-    const inputsBuffer = input.serializeWithMessagePack();
+-    await using instance = await this.bbJsFactory.getInstance();
+-    const { proof: proofFieldArrays, durationMs } = await instance.generateAvmProof(inputsBuffer);
+-
+-    // Convert Uint8Array[] (32-byte field elements) to Fr[]
+-    const proofFields = proofFieldArrays.map(f => Fr.fromBuffer(Buffer.from(f)));
+-
+-    if (proofFields.length !== AVM_V2_PROOF_LENGTH_IN_FIELDS) {
+-      throw new Error(`Proof has ${proofFields.length} fields, expected exactly ${AVM_V2_PROOF_LENGTH_IN_FIELDS}.`);
+-    }
+-
+-    // Build the binary proof from the raw field data
+-    const rawProofBuffer = Buffer.concat(proofFieldArrays.map(f => Buffer.from(f)));
+-    const binaryProof = new Proof(rawProofBuffer, /*numPublicInputs=*/ 0);
+-    const avmProof = new RecursiveProof(proofFields, binaryProof, true, AVM_V2_PROOF_LENGTH_IN_FIELDS);
+-
+-    const circuitType = 'avm-circuit' as const;
+-    const appCircuitName = 'unknown' as const;
+-    this.instrumentation.recordAvmDuration('provingDuration', appCircuitName, durationMs);
+-    this.instrumentation.recordAvmSize('proofSize', appCircuitName, avmProof.binaryProof.buffer.length);
+-
+-    logger.info(`Generated proof for ${circuitType}(${input.hints.tx.hash}) in ${Math.ceil(durationMs)} ms`, {
+-      circuitName: circuitType,
+-      appCircuitName: input.hints.tx.hash,
+-      duration: durationMs,
+-      proofSize: avmProof.binaryProof.buffer.length,
+-      eventName: 'circuit-proving',
+-      inputSize: inputsBuffer.length,
+-      circuitSize: 1 << 21,
+-      numPublicInputs: 0,
+-    } satisfies CircuitProvingStats);
+-
+-    return avmProof;
+-  }
+-
+   /**
+    * Executes a circuit and returns its outputs and corresponding proof with embedded aggregation object
+    * @param witnessMap - The input witness
+@@ -607,27 +552,6 @@ export class BBNativeRollupProver implements ServerCircuitProver {
+     logger.info(`Successfully verified proof from key in ${durationMs} ms`);
+   }
+ 
+-  /** Verify an AVM proof via bb.js API. */
+-  public async verifyAvmProof(proof: Proof, publicInputs: AvmCircuitPublicInputs) {
+-    // For AVM proofs, numPublicInputs is 0, so the full buffer is the proof.
+-    const proofBuffer = proof.buffer.subarray(proof.numPublicInputs * 32);
+-    // Split the raw proof buffer into 32-byte field element arrays
+-    const proofFields: Uint8Array[] = [];
+-    for (let i = 0; i < proofBuffer.length; i += Fr.SIZE_IN_BYTES) {
+-      proofFields.push(new Uint8Array(proofBuffer.subarray(i, i + Fr.SIZE_IN_BYTES)));
+-    }
+-    const piBuffer = publicInputs.serializeWithMessagePack();
+-
+-    await using instance = await this.bbJsFactory.getInstance();
+-    const { verified, durationMs } = await instance.verifyAvmProof(proofFields, piBuffer);
+-
+-    if (!verified) {
+-      throw new ProvingError('Failed to verify AVM proof!');
+-    }
+-
+-    logger.info(`Successfully verified AVM proof in ${durationMs} ms`);
+-  }
+-
+   /**
+    * Returns the verification key data for a circuit.
+    * @param circuitType - The type of circuit for which the verification key is required
+diff --git a/yarn-project/bb-prover/src/test/fake_bb_js.ts b/yarn-project/bb-prover/src/test/fake_bb_js.ts
+index ef675aa8349e7772b3ce25da4e27a80dba0106c1..b0d9d798a49129745e4fcd178c571004e199b397 100644
+--- a/yarn-project/bb-prover/src/test/fake_bb_js.ts
++++ b/yarn-project/bb-prover/src/test/fake_bb_js.ts
+@@ -1,5 +1,3 @@
+-import type { AvmStat } from '@aztec-foundation/bb.js';
+-
+ import { type BBJsApi, BBJsFactory, type BBJsProofResult } from '../bb/bb_js_backend.js';
+ 
+ /** How a {@link FakeBBJsInstance} answers one `verifyChonkProof` call. */
+@@ -67,18 +65,6 @@ export class FakeBBJsInstance implements BBJsApi {
+   public generateContract(): Promise<{ solidityCode: string; durationMs: number }> {
+     return notImplemented();
+   }
+-
+-  public generateAvmProof(): Promise<{ proof: Uint8Array[]; stats: AvmStat[]; durationMs: number }> {
+-    return notImplemented();
+-  }
+-
+-  public verifyAvmProof(): Promise<{ verified: boolean; durationMs: number }> {
+-    return notImplemented();
+-  }
+-
+-  public checkAvmCircuit(): Promise<{ passed: boolean; stats: AvmStat[]; durationMs: number }> {
+-    return notImplemented();
+-  }
+ }
+ 
+ /** A scripted {@link FakeBBJsFactory} spawn. */
+diff --git a/yarn-project/bb-prover/src/test/test_circuit_prover.ts b/yarn-project/bb-prover/src/test/test_circuit_prover.ts
+index 29c34b25dcdbdb9e364b18ff82ef73dcebe179f2..a25c261228e3e04a2652c518df757a5916b43bb1 100644
+--- a/yarn-project/bb-prover/src/test/test_circuit_prover.ts
++++ b/yarn-project/bb-prover/src/test/test_circuit_prover.ts
+@@ -1,7 +1,6 @@
+ import type { InputMap } from '@aztec-foundation/noir-types';
+ 
+ import {
+-  AVM_V2_PROOF_LENGTH_IN_FIELDS,
+   NESTED_RECURSIVE_PROOF_LENGTH,
+   NESTED_RECURSIVE_ROLLUP_HONK_PROOF_LENGTH,
+   RECURSIVE_PROOF_LENGTH,
+@@ -40,20 +39,13 @@ import {
+   WASMSimulatorWithBlobs,
+   emitCircuitSimulationStats,
+ } from '@aztec-labs/simulator/server';
+-import type { AvmCircuitInputs } from '@aztec-labs/stdlib/avm';
+ import {
+   type PublicInputsAndRecursiveProof,
+   type ServerCircuitProver,
+   makePublicInputsAndRecursiveProof,
+ } from '@aztec-labs/stdlib/interfaces/server';
+ import type { InboxParityPrivateInputs, ParityPublicInputs } from '@aztec-labs/stdlib/parity';
+-import {
+-  type Proof,
+-  ProvingRequestType,
+-  RecursiveProof,
+-  makeEmptyRecursiveProof,
+-  makeRecursiveProof,
+-} from '@aztec-labs/stdlib/proofs';
++import { type Proof, ProvingRequestType, makeEmptyRecursiveProof, makeRecursiveProof } from '@aztec-labs/stdlib/proofs';
+ import {
+   type BlockMergeRollupPrivateInputs,
+   type BlockRollupPublicInputs,
+@@ -342,13 +334,6 @@ export class TestCircuitProver implements ServerCircuitProver {
+     );
+   }
+ 
+-  public getAvmProof(_inputs: AvmCircuitInputs): Promise<RecursiveProof<typeof AVM_V2_PROOF_LENGTH_IN_FIELDS>> {
+-    // We can't simulate the AVM because we don't have enough context to do so (e.g., DBs).
+-    // We just return an empty proof.
+-    this.logger.debug('Skipping AVM simulation in TestCircuitProver.');
+-    return this.applyDelay(ProvingRequestType.PUBLIC_VM, () => makeEmptyRecursiveProof(AVM_V2_PROOF_LENGTH_IN_FIELDS));
+-  }
+-
+   private async applyDelay<F extends () => any>(type: ProvingRequestType, fn: F): Promise<Awaited<ReturnType<F>>> {
+     const timer = new Timer();
+     const res = await fn();
+diff --git a/yarn-project/bootstrap.sh b/yarn-project/bootstrap.sh
+index f6f135fe74bd1e2897df90e732d0f03453401f9f..434dfeedbf542efa2d813c46822a4d34e95c321d 100755
+--- a/yarn-project/bootstrap.sh
++++ b/yarn-project/bootstrap.sh
+@@ -429,7 +429,7 @@ function test_cmds {
+     # Boost some tests resources.
+     if [[ "$test" =~ (port_change|proving_broker_testbench)\.test\.ts$ ]]; then
+       prefix+=":CPUS=10:MEM=16g"
+-    elif [[ "$test" =~ avm_proving_tests || "$test" =~ rollup_ivc_integration || "$test" =~ avm_integration ]]; then
++    elif [[ "$test" =~ avm_proving_tests || "$test" =~ rollup_ivc_integration ]]; then
+       prefix+=":CPUS=16:MEM=16g"
+     elif [[ "$test" =~ ^ivc-integration/ ]]; then
+       prefix+=":CPUS=8"
+@@ -438,7 +438,7 @@ function test_cmds {
+     # Add debug logging for tests that require a bit more info
+     if [[ "$test" == p2p/src/client/p2p_client.test.ts || "$test" == p2p/src/services/discv5/discv5_service.test.ts || "$test" == p2p/src/client/p2p_client.integration.test.ts ]]; then
+       cmd_env+=" LOG_LEVEL=\"debug; info: json-rpc, simulator\""
+-    elif [[ "$test" =~ rollup_ivc_integration || "$test" =~ avm_integration ]]; then
++    elif [[ "$test" =~ rollup_ivc_integration ]]; then
+       cmd_env+=" LOG_LEVEL=\"debug; info: json-rpc, simulator\" BB_VERBOSE=1 "
+     elif [[ "$test" =~ e2e_p2p ]]; then
+       cmd_env+=" LOG_LEVEL='verbose; debug:p2p'"
+diff --git a/yarn-project/ivc-integration/src/avm_integration.test.ts b/yarn-project/ivc-integration/src/avm_integration.test.ts
+deleted file mode 100644
+index dfe3a7a2edc806094c617ea12606e9a28b194f3a..0000000000000000000000000000000000000000
+--- a/yarn-project/ivc-integration/src/avm_integration.test.ts
++++ /dev/null
+@@ -1,133 +0,0 @@
+-import { AztecClientBackend, Barretenberg } from '@aztec-foundation/bb.js';
+-
+-import { CHONK_PROOF_LENGTH, CHONK_VK_LENGTH_IN_FIELDS } from '@aztec-labs/constants';
+-import { Fr } from '@aztec-labs/foundation/curves/bn254';
+-import { createLogger } from '@aztec-labs/foundation/log';
+-import { mapAvmCircuitPublicInputsToNoir } from '@aztec-labs/noir-protocol-circuits-types/server';
+-import { AvmTestContractArtifact } from '@aztec-labs/noir-test-contracts.js/AvmTest';
+-import { PublicTxSimulationTester, bulkTest } from '@aztec-labs/simulator/public/fixtures';
+-import { AvmCircuitInputs, PublicSimulatorConfig } from '@aztec-labs/stdlib/avm';
+-import { RecursiveProof } from '@aztec-labs/stdlib/proofs';
+-import { VerificationKeyAsFields } from '@aztec-labs/stdlib/vks';
+-import { NativeWorldStateService } from '@aztec-labs/world-state/native';
+-import { jest } from '@jest/globals';
+-import path from 'path';
+-import { fileURLToPath } from 'url';
+-
+-import MockHidingJson from '../artifacts/mock_hiding.json' with { type: 'json' };
+-import { getWorkingDirectory } from './bb_working_directory.js';
+-import { proofBytesToRecursiveProof, proveAvm, proveRollupHonk } from './prove_native.js';
+-import type { KernelPublicInputs } from './types/index.js';
+-import {
+-  MockRollupTxBasePublicCircuit,
+-  generateTestingIVCStack,
+-  mapAvmProofToNoir,
+-  mapRecursiveProofToNoir,
+-  mapVerificationKeyToNoir,
+-  witnessGenMockPublicBaseCircuit,
+-} from './witgen.js';
+-
+-// Auto-generated types from noir are not in camel case.
+-/* eslint-disable camelcase */
+-
+-jest.setTimeout(120_000);
+-
+-const logger = createLogger('ivc-integration:test:avm-integration');
+-
+-const simConfig: PublicSimulatorConfig = PublicSimulatorConfig.from({
+-  skipFeeEnforcement: false,
+-  collectCallMetadata: true, // For results.
+-  collectDebugLogs: false,
+-  collectHints: true, // Required for proving!
+-  collectPublicInputs: true, // Required for proving!
+-  collectStatistics: false,
+-});
+-
+-async function proveMockPublicBaseRollup(
+-  avmCircuitInputs: AvmCircuitInputs,
+-  bbWorkingDirectory: string,
+-  bbBinaryPath: string,
+-  chonkPublicInputs: KernelPublicInputs,
+-  chonkProof: RecursiveProof<typeof CHONK_PROOF_LENGTH>,
+-) {
+-  const { proof, publicInputs } = await proveAvm(avmCircuitInputs, bbWorkingDirectory, logger);
+-
+-  // Use the pre-generated standalone vk to verify the proof recursively.
+-  const chonkVk = await VerificationKeyAsFields.fromKey(
+-    MockHidingJson.verificationKey.fields.map((str: string) => Fr.fromHexString(str)),
+-  );
+-  const baseWitnessResult = await witnessGenMockPublicBaseCircuit({
+-    chonk_proof_data: {
+-      public_inputs: chonkPublicInputs,
+-      proof: mapRecursiveProofToNoir(chonkProof),
+-      vk_data: mapVerificationKeyToNoir(chonkVk, CHONK_VK_LENGTH_IN_FIELDS),
+-    },
+-    proof: mapAvmProofToNoir(proof),
+-    public_inputs: mapAvmCircuitPublicInputsToNoir(publicInputs),
+-  });
+-
+-  await proveRollupHonk(
+-    'MockRollupTxBasePublicCircuit',
+-    bbBinaryPath,
+-    bbWorkingDirectory,
+-    MockRollupTxBasePublicCircuit,
+-    baseWitnessResult.witness,
+-    logger,
+-  );
+-}
+-
+-describe('AVM Integration', () => {
+-  let bbWorkingDirectory: string;
+-  let bbBinaryPath: string;
+-
+-  let backend: AztecClientBackend;
+-  let chonkProof: RecursiveProof<typeof CHONK_PROOF_LENGTH>;
+-  let chonkPublicInputs: KernelPublicInputs;
+-  let worldStateService: NativeWorldStateService;
+-  let simTester: PublicTxSimulationTester;
+-
+-  beforeAll(async () => {
+-    const barretenberg = await Barretenberg.initSingleton({
+-      threads: 16,
+-      // logger: (m: string) => logger.info(m),
+-    });
+-
+-    bbBinaryPath = path.join(
+-      path.dirname(fileURLToPath(import.meta.url)),
+-      '../../../labs-aztec-toolchain/bin',
+-      'bb-avm',
+-    );
+-
+-    const [bytecodes, witnessStack, tailPublicInputs, vks, circuitKinds] = await generateTestingIVCStack(1, 0);
+-    chonkPublicInputs = tailPublicInputs;
+-    backend = new AztecClientBackend(bytecodes, barretenberg, [], circuitKinds);
+-    const { proofFields: proofAsFields, vk: vkBytes } = await backend.prove(witnessStack, vks);
+-    chonkProof = await proofBytesToRecursiveProof(proofAsFields, vkBytes);
+-  });
+-
+-  beforeEach(async () => {
+-    //Create a temp working dir
+-    bbWorkingDirectory = await getWorkingDirectory('bb-avm-integration-');
+-
+-    worldStateService = await NativeWorldStateService.tmp();
+-    simTester = await PublicTxSimulationTester.create(
+-      worldStateService,
+-      /*globals=*/ undefined, // default
+-      /*metrics=*/ undefined,
+-      simConfig,
+-    );
+-  });
+-
+-  afterEach(async () => {
+-    await simTester.close();
+-    await worldStateService.close();
+-  });
+-
+-  it('Should generate and verify an ultra honk proof from an AVM verification of the bulk test', async () => {
+-    const avmSimulationResult = await bulkTest(simTester, logger, AvmTestContractArtifact);
+-    expect(avmSimulationResult.revertCode.isOK()).toBe(true);
+-    const avmCircuitInputs = new AvmCircuitInputs(avmSimulationResult.hints!, avmSimulationResult.publicInputs!);
+-
+-    await proveMockPublicBaseRollup(avmCircuitInputs, bbWorkingDirectory, bbBinaryPath, chonkPublicInputs, chonkProof);
+-  }, 240_000);
+-});
+diff --git a/yarn-project/ivc-integration/src/prove_native.ts b/yarn-project/ivc-integration/src/prove_native.ts
+index 47fd396cb42f5175954e2b0148961c8af0f427cf..f01613707a87312d7f309ff7faf9808e548af742 100644
+--- a/yarn-project/ivc-integration/src/prove_native.ts
++++ b/yarn-project/ivc-integration/src/prove_native.ts
+@@ -1,6 +1,5 @@
+ import { BBJsFactory, type UltraHonkFlavor, constructRecursiveProofFromBuffers } from '@aztec-labs/bb-prover';
+ import {
+-  AVM_V2_PROOF_LENGTH_IN_FIELDS,
+   CHONK_PROOF_LENGTH,
+   HIDING_KERNEL_IO_PUBLIC_INPUTS_SIZE,
+   NESTED_RECURSIVE_PROOF_LENGTH,
+@@ -8,14 +7,12 @@ import {
+ } from '@aztec-labs/constants';
+ import { Fr } from '@aztec-labs/foundation/curves/bn254';
+ import type { Logger } from '@aztec-labs/foundation/log';
+-import type { AvmCircuitInputs, AvmCircuitPublicInputs } from '@aztec-labs/stdlib/avm';
+ import { makeProofAndVerificationKey } from '@aztec-labs/stdlib/interfaces/server';
+ import type { NoirCompiledCircuit } from '@aztec-labs/stdlib/noir';
+ import { Proof, RecursiveProof } from '@aztec-labs/stdlib/proofs';
+ import { VerificationKeyAsFields, VerificationKeyData } from '@aztec-labs/stdlib/vks';
+ import { Buffer } from 'buffer';
+ import { ungzip } from 'pako';
+-import * as path from 'path';
+ 
+ export async function proofBytesToRecursiveProof(
+   proofAsFields: Uint8Array[],
+@@ -127,46 +124,3 @@ export function proveKeccakHonk(
+     NESTED_RECURSIVE_PROOF_LENGTH,
+   );
+ }
+-
+-/** Generate and verify an AVM proof via bb.js. */
+-export async function proveAvm(
+-  avmCircuitInputs: AvmCircuitInputs,
+-  _workingDirectory: string,
+-  logger: Logger,
+-): Promise<{
+-  proof: Fr[];
+-  publicInputs: AvmCircuitPublicInputs;
+-}> {
+-  const bbPath = path.resolve('../../labs-aztec-toolchain/bin/bb-avm');
+-  const factory = new BBJsFactory(bbPath, { logger });
+-  try {
+-    const inputsBuffer = avmCircuitInputs.serializeWithMessagePack();
+-    let proofFields: Uint8Array[];
+-    {
+-      await using instance = await factory.getInstance();
+-      ({ proof: proofFields } = await instance.generateAvmProof(inputsBuffer));
+-    }
+-
+-    // Convert Uint8Array field elements → Fr[]
+-    const proof: Fr[] = proofFields.map(f => Fr.fromBuffer(Buffer.from(f)));
+-
+-    if (proof.length !== AVM_V2_PROOF_LENGTH_IN_FIELDS) {
+-      throw new Error(`AVM V2 proof has ${proof.length} fields, expected exactly ${AVM_V2_PROOF_LENGTH_IN_FIELDS}.`);
+-    }
+-
+-    // Explicit verify pass against the serialized public inputs (matches the legacy binary flow).
+-    const piBuffer = avmCircuitInputs.publicInputs.serializeWithMessagePack();
+-    await using verifyInstance = await factory.getInstance();
+-    const { verified: reVerified } = await verifyInstance.verifyAvmProof(proofFields, piBuffer);
+-    if (!reVerified) {
+-      throw new Error('AVM V2 proof verification failed');
+-    }
+-
+-    return {
+-      proof,
+-      publicInputs: avmCircuitInputs.publicInputs,
+-    };
+-  } finally {
+-    await factory.destroy();
+-  }
+-}
+diff --git a/yarn-project/ivc-integration/src/rollup_ivc_integration.test.ts b/yarn-project/ivc-integration/src/rollup_ivc_integration.test.ts
+index 05d1cc206ddf25d2ec2450abfca7b9d588ff5888..451d4d081fb8399d26c3d60f51e1acafd532ce76 100644
+--- a/yarn-project/ivc-integration/src/rollup_ivc_integration.test.ts
++++ b/yarn-project/ivc-integration/src/rollup_ivc_integration.test.ts
+@@ -3,27 +3,21 @@ import { AztecClientBackend, Barretenberg } from '@aztec-foundation/bb.js';
+ import { CHONK_PROOF_LENGTH, CHONK_VK_LENGTH_IN_FIELDS, ULTRA_VK_LENGTH_IN_FIELDS } from '@aztec-labs/constants';
+ import { Fr } from '@aztec-labs/foundation/curves/bn254';
+ import { createLogger } from '@aztec-labs/foundation/log';
+-import { mapAvmCircuitPublicInputsToNoir } from '@aztec-labs/noir-protocol-circuits-types/server';
+-import { AvmTestContractArtifact } from '@aztec-labs/noir-test-contracts.js/AvmTest';
+-import { PublicTxSimulationTester, bulkTest } from '@aztec-labs/simulator/public/fixtures';
+-import { AvmCircuitInputs, AvmCircuitPublicInputs, PublicSimulatorConfig } from '@aztec-labs/stdlib/avm';
+ import { RecursiveProof } from '@aztec-labs/stdlib/proofs';
+ import { VerificationKeyAsFields } from '@aztec-labs/stdlib/vks';
+-import { NativeWorldStateService } from '@aztec-labs/world-state/native';
+ import { jest } from '@jest/globals';
+ import path from 'path';
+ import { fileURLToPath } from 'url';
+ 
+ import MockHidingJson from '../artifacts/mock_hiding.json' with { type: 'json' };
+ import { getWorkingDirectory } from './bb_working_directory.js';
+-import { proofBytesToRecursiveProof, proveAvm, proveRollupHonk } from './prove_native.js';
++import { proofBytesToRecursiveProof, proveRollupHonk } from './prove_native.js';
+ import type { KernelPublicInputs } from './types/index.js';
+ import {
+   MockRollupTxBasePrivateCircuit,
+   MockRollupTxBasePublicCircuit,
+   MockRollupTxMergeCircuit,
+   generateTestingIVCStack,
+-  mapAvmProofToNoir,
+   mapRecursiveProofToNoir,
+   mapVerificationKeyToNoir,
+   witnessGenMockPublicBaseCircuit,
+@@ -38,21 +32,10 @@ jest.setTimeout(150_000);
+ 
+ const logger = createLogger('ivc-integration:test:rollup-native');
+ 
+-const simConfig: PublicSimulatorConfig = PublicSimulatorConfig.from({
+-  skipFeeEnforcement: false,
+-  collectCallMetadata: true, // For results.
+-  collectDebugLogs: false,
+-  collectHints: true, // Required for proving!
+-  collectPublicInputs: true, // Required for proving!
+-  collectStatistics: false,
+-});
+-
+ describe('Rollup IVC Integration', () => {
+   let bbBinaryPath: string;
+ 
+   let chonkProof: RecursiveProof<typeof CHONK_PROOF_LENGTH>;
+-  let avmProof: Fr[];
+-  let avmPublicInputs: AvmCircuitPublicInputs;
+ 
+   let clientIVCPublicInputs: KernelPublicInputs;
+   let workingDirectory: string;
+@@ -63,11 +46,7 @@ describe('Rollup IVC Integration', () => {
+       // logger: (m: string) => logger.info(m),
+     });
+ 
+-    bbBinaryPath = path.join(
+-      path.dirname(fileURLToPath(import.meta.url)),
+-      '../../../labs-aztec-toolchain/bin',
+-      'bb-avm',
+-    );
++    bbBinaryPath = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../../labs-aztec-toolchain/bin', 'bb');
+ 
+     // Create a client IVC proof using the new AztecClientBackend API
+     const [bytecodes, witnessStack, tailPublicInputs, vks, circuitKinds] = await generateTestingIVCStack(1, 0);
+@@ -76,28 +55,6 @@ describe('Rollup IVC Integration', () => {
+     const backend = new AztecClientBackend(bytecodes, barretenberg, [], circuitKinds);
+     const { proofFields: proofAsFields, vk: vkBytes } = await backend.prove(witnessStack, vks);
+     chonkProof = await proofBytesToRecursiveProof(proofAsFields, vkBytes);
+-
+-    // Create an AVM proof
+-    const avmWorkingDirectory = await getWorkingDirectory('bb-rollup-ivc-integration-avm-');
+-
+-    const worldStateService = await NativeWorldStateService.tmp();
+-    const simTester = await PublicTxSimulationTester.create(
+-      worldStateService,
+-      /*globals=*/ undefined, // default
+-      /*metrics=*/ undefined,
+-      simConfig,
+-    );
+-    const avmSimulationResult = await bulkTest(simTester, logger, AvmTestContractArtifact);
+-    await simTester.close();
+-    await worldStateService.close();
+-    expect(avmSimulationResult.revertCode.isOK()).toBe(true);
+-
+-    const avmCircuitInputs = new AvmCircuitInputs(avmSimulationResult.hints!, avmSimulationResult.publicInputs!);
+-    ({ proof: avmProof, publicInputs: avmPublicInputs } = await proveAvm(
+-      avmCircuitInputs,
+-      avmWorkingDirectory,
+-      logger,
+-    ));
+   });
+ 
+   beforeEach(async () => {
+@@ -139,8 +96,6 @@ describe('Rollup IVC Integration', () => {
+         proof: mapRecursiveProofToNoir(chonkProof),
+         vk_data: mapVerificationKeyToNoir(ivcVk, CHONK_VK_LENGTH_IN_FIELDS),
+       },
+-      proof: mapAvmProofToNoir(avmProof),
+-      public_inputs: mapAvmCircuitPublicInputsToNoir(avmPublicInputs),
+     });
+ 
+     const publicBaseProof = await proveRollupHonk(
+diff --git a/yarn-project/ivc-integration/src/witgen.ts b/yarn-project/ivc-integration/src/witgen.ts
+index d0ffe41829a0e8c0d66438be0079a49e2e485409..b281ab42f24fc4af68c374c7003f533d9d6da365 100644
+--- a/yarn-project/ivc-integration/src/witgen.ts
++++ b/yarn-project/ivc-integration/src/witgen.ts
+@@ -1,16 +1,10 @@
+ import { CircuitKind } from '@aztec-foundation/bb.js';
+ import { type ForeignCallInput, type ForeignCallOutput, Noir } from '@aztec-foundation/noir-noir_js';
+ 
+-import {
+-  AVM_CIRCUIT_PUBLIC_INPUTS_LENGTH,
+-  AVM_V2_PROOF_LENGTH_IN_FIELDS,
+-  MEGA_APP_VK_LENGTH_IN_FIELDS,
+-  MEGA_KERNEL_VK_LENGTH_IN_FIELDS,
+-} from '@aztec-labs/constants';
++import { MEGA_APP_VK_LENGTH_IN_FIELDS, MEGA_KERNEL_VK_LENGTH_IN_FIELDS } from '@aztec-labs/constants';
+ import { padArrayEnd } from '@aztec-labs/foundation/collection';
+ import { Fr } from '@aztec-labs/foundation/curves/bn254';
+ import { applyStringFormatting, createLogger } from '@aztec-labs/foundation/log';
+-import type { AvmCircuitPublicInputs } from '@aztec-labs/stdlib/avm';
+ import type { RecursiveProof } from '@aztec-labs/stdlib/proofs';
+ import { VerificationKeyAsFields } from '@aztec-labs/stdlib/vks';
+ import { strict as assert } from 'assert';
+@@ -410,13 +404,6 @@ export function mapRecursiveProofToNoir<N extends number>(proof: RecursiveProof<
+   return proof.proof.map(field => field.toString()) as FixedLengthArray<string, N>;
+ }
+ 
+-export function mapAvmProofToNoir(proof: Fr[]): FixedLengthArray<string, typeof AVM_V2_PROOF_LENGTH_IN_FIELDS> {
+-  if (proof.length != AVM_V2_PROOF_LENGTH_IN_FIELDS) {
+-    throw new Error('Invalid number of AVM proof fields');
+-  }
+-  return proof.map(field => field.toString()) as FixedLengthArray<string, typeof AVM_V2_PROOF_LENGTH_IN_FIELDS>;
+-}
+-
+ export function mapVerificationKeyToNoir<N extends number>(
+   vk: VerificationKeyAsFields,
+   len: N,
+@@ -432,13 +419,3 @@ export function mapVerificationKeyToNoir<N extends number>(
+     hash: vk.hash.toString(),
+   };
+ }
+-
+-export function mapAvmPublicInputsToNoir(
+-  publicInputs: AvmCircuitPublicInputs,
+-): FixedLengthArray<string, typeof AVM_CIRCUIT_PUBLIC_INPUTS_LENGTH> {
+-  const serialized = publicInputs.toFields();
+-  if (serialized.length != AVM_CIRCUIT_PUBLIC_INPUTS_LENGTH) {
+-    throw new Error('Invalid number of AVM public inputs');
+-  }
+-  return serialized.map(x => x.toString()) as FixedLengthArray<string, typeof AVM_CIRCUIT_PUBLIC_INPUTS_LENGTH>;
+-}
+diff --git a/yarn-project/noir-protocol-circuits-types/src/conversion/server.ts b/yarn-project/noir-protocol-circuits-types/src/conversion/server.ts
+index c20d90963486d666ab12299291a4a5eb39337d44..0d6fd7c9d09a2612eeefc67c978c56bdaa7f0497 100644
+--- a/yarn-project/noir-protocol-circuits-types/src/conversion/server.ts
++++ b/yarn-project/noir-protocol-circuits-types/src/conversion/server.ts
+@@ -6,7 +6,6 @@ import {
+   SpongeBlob,
+ } from '@aztec-labs/blob-lib/types';
+ import {
+-  AVM_V2_PROOF_LENGTH_IN_FIELDS,
+   BLS12_FQ_LIMBS,
+   BLS12_FR_LIMBS,
+   CONTRACT_CLASS_LOG_SIZE_IN_FIELDS,
+@@ -35,7 +34,7 @@ import {
+ import type { FlatPublicLogs } from '@aztec-labs/stdlib/logs';
+ import { L1ToL2MessageBundle, L1ToL2MessageSponge } from '@aztec-labs/stdlib/messaging';
+ import { InboxParityPrivateInputs, ParityPublicInputs } from '@aztec-labs/stdlib/parity';
+-import type { ProofData, ProofDataForFixedVk, RecursiveProof } from '@aztec-labs/stdlib/proofs';
++import type { ProofData, RecursiveProof } from '@aztec-labs/stdlib/proofs';
+ import {
+   BlockConstantData,
+   BlockMergeRollupPrivateInputs,
+@@ -96,7 +95,6 @@ import type {
+   PrivateToAvmAccumulatedData as PrivateToAvmAccumulatedDataNoir,
+   PrivateToPublicKernelCircuitPublicInputs as PrivateToPublicKernelCircuitPublicInputsNoir,
+   PrivateTxBaseRollupPrivateInputs as PrivateTxBaseRollupPrivateInputsNoir,
+-  ProofDataForFixedVk as ProofDataForFixedVkNoir,
+   ProofData as ProofDataNoir,
+   PublicChonkVerifierPrivateInputs as PublicChonkVerifierPrivateInputsNoir,
+   PublicChonkVerifierPublicInputs as PublicChonkVerifierPublicInputsNoir,
+@@ -465,16 +463,6 @@ function mapProofDataToNoir<T extends Bufferable, TN, PROOF_LENGTH extends numbe
+   };
+ }
+ 
+-// Not generic since only one type exists on noir.
+-export function mapAvmProofDataToNoir(
+-  proofData: ProofDataForFixedVk<AvmCircuitPublicInputs, typeof AVM_V2_PROOF_LENGTH_IN_FIELDS>,
+-): ProofDataForFixedVkNoir {
+-  return {
+-    public_inputs: mapAvmCircuitPublicInputsToNoir(proofData.publicInputs),
+-    proof: mapFieldArrayToNoir(proofData.proof.proof),
+-  };
+-}
+-
+ function mapParityPublicInputsToNoir(parityPublicInputs: ParityPublicInputs): ParityPublicInputsNoir {
+   return {
+     start_rolling_hash: mapFieldToNoir(parityPublicInputs.startRollingHash),
+@@ -784,7 +772,7 @@ export function mapPublicTxBaseRollupPrivateInputsToNoir(
+       inputs.publicChonkVerifierProofData,
+       mapPublicChonkVerifierPublicInputsToNoir,
+     ),
+-    avm_proof_data: mapAvmProofDataToNoir(inputs.avmProofData),
++    avm_public_inputs: mapAvmCircuitPublicInputsToNoir(inputs.avmPublicInputs),
+     start_sponge_blob: mapSpongeBlobToNoir(inputs.hints.startSpongeBlob),
+     last_archive: mapAppendOnlyTreeSnapshotToNoir(inputs.hints.lastArchive),
+     anchor_block_archive_sibling_path: mapFieldArrayToNoir(inputs.hints.anchorBlockArchiveSiblingPath),
+diff --git a/yarn-project/prover-client/src/orchestrator/checkpoint-sub-tree-orchestrator.ts b/yarn-project/prover-client/src/orchestrator/checkpoint-sub-tree-orchestrator.ts
+index 06940fce2a356d9f93c5dd5ed76b59c4360210e7..0cf016ec1a9ea299f9533315ef5402fc005d2f4e 100644
+--- a/yarn-project/prover-client/src/orchestrator/checkpoint-sub-tree-orchestrator.ts
++++ b/yarn-project/prover-client/src/orchestrator/checkpoint-sub-tree-orchestrator.ts
+@@ -94,7 +94,7 @@ type TreeSnapshots = Map<MerkleTreeId, AppendOnlyTreeSnapshot>;
+  * deliberately carry no recursive proof or verification key. The proof + VK are supplied later, when
+  * `TxProvingState.getBaseRollupTypeAndInputs` wraps these hints into the "with proof + VK" types —
+  * `PrivateTxBaseRollupPrivateInputs` (a `ChonkProofData`) or `PublicTxBaseRollupPrivateInputs` (a
+- * chonk-verifier proof + AVM proof). Those proofs are *required constructor arguments* of the wrapper
++ * chonk-verifier proof + the AVM public inputs). Those proofs are *required constructor arguments* of the wrapper
+  * types, so the only way to obtain a provable input is to populate them — they cannot be silently
+  * omitted. Naming the proof-less hints type here makes that boundary explicit at `prepareBaseRollupInputs`.
+  */
+@@ -402,10 +402,8 @@ export class CheckpointSubTreeOrchestrator extends ProvingScheduler {
+ 
+         const txProvingState = new TxProvingState(tx, hints, treeSnapshots, this.proverId.toField());
+         const txIndex = provingState.addNewTx(txProvingState);
+-        if (txProvingState.requireAvmProof) {
++        if (txProvingState.isPublic) {
+           this.getOrEnqueueChonkVerifier(provingState, txIndex);
+-          this.logger.debug(`Enqueueing public VM for tx ${txIndex}`);
+-          this.enqueueVM(provingState, txIndex);
+         } else {
+           this.logger.debug(`Enqueueing base rollup for private-only tx ${txIndex}`);
+           this.enqueueBaseRollup(provingState, txIndex);
+@@ -578,7 +576,7 @@ export class CheckpointSubTreeOrchestrator extends ProvingScheduler {
+   ): Promise<[BaseRollupHintsWithoutProofAndVK, TreeSnapshots]> {
+     // These hints deliberately carry no recursive proof or verification key — see
+     // BaseRollupHintsWithoutProofAndVK. The tx's proof + VK are attached later in
+-    // TxProvingState.getBaseRollupTypeAndInputs from the proven chonk-verifier / kernel / AVM
++    // TxProvingState.getBaseRollupTypeAndInputs from the proven chonk-verifier / kernel
+     // proofs, which are required there and so cannot be silently omitted.
+     const timer = new Timer();
+     const hints = await insertSideEffectsAndBuildBaseRollupHints(
+@@ -901,43 +899,12 @@ export class CheckpointSubTreeOrchestrator extends ProvingScheduler {
+     });
+   }
+ 
+-  /**
+-   * Executes the VM circuit for a public function. Enqueues the base rollup once the
+-   * tx's chonk-verifier + VM proofs are both ready.
+-   */
+-  private enqueueVM(provingState: BlockProvingState, txIndex: number) {
+-    if (!provingState.verifyState()) {
+-      this.logger.debug(`Not running VM circuit as state is no longer valid`);
+-      return;
+-    }
+-
+-    const txProvingState = provingState.getTxProvingState(txIndex);
+-
+-    this.deferredProving(
+-      provingState,
+-      this.wrapCircuitCall(
+-        'getAvmProof',
+-        async (signal: AbortSignal) => {
+-          const inputs = txProvingState.getAvmInputs();
+-          return await this.prover.getAvmProof(inputs, signal, provingState.epochNumber);
+-        },
+-        { [Attributes.TX_HASH]: txProvingState.processedTx.hash.toString() },
+-      ),
+-      proof => {
+-        this.logger.debug(`Proven VM for tx index: ${txIndex}`);
+-        txProvingState.setAvmProof(proof);
+-        this.checkAndEnqueueBaseRollup(provingState, txIndex);
+-      },
+-    );
+-  }
+-
+   private checkAndEnqueueBaseRollup(provingState: BlockProvingState, txIndex: number) {
+     const txProvingState = provingState.getTxProvingState(txIndex);
+     if (!txProvingState.ready()) {
+       return;
+     }
+-    // All upstream proofs (chonk verifier and, if required, vm) are ready — proceed to the base rollup.
+-    this.logger.debug(`Public functions completed for tx ${txIndex} enqueueing base rollup`);
++    this.logger.debug(`Public chonk verifier completed for tx ${txIndex} enqueueing base rollup`);
+     this.enqueueBaseRollup(provingState, txIndex);
+   }
+ 
+diff --git a/yarn-project/prover-client/src/orchestrator/tx-proving-state.ts b/yarn-project/prover-client/src/orchestrator/tx-proving-state.ts
+index 8e9ba4847bdb2a506cfcc3e8efd9c9b156cb157b..64bc8b9b5c766421ef3a9455b0eef87fd577d155 100644
+--- a/yarn-project/prover-client/src/orchestrator/tx-proving-state.ts
++++ b/yarn-project/prover-client/src/orchestrator/tx-proving-state.ts
+@@ -1,9 +1,8 @@
+-import { AVM_V2_PROOF_LENGTH_IN_FIELDS, NESTED_RECURSIVE_ROLLUP_HONK_PROOF_LENGTH } from '@aztec-labs/constants';
++import type { NESTED_RECURSIVE_ROLLUP_HONK_PROOF_LENGTH } from '@aztec-labs/constants';
+ import type { Fr } from '@aztec-labs/foundation/curves/bn254';
+ import { getVkData } from '@aztec-labs/noir-protocol-circuits-types/server/vks';
+-import type { AvmCircuitInputs } from '@aztec-labs/stdlib/avm';
+ import type { PublicInputsAndRecursiveProof } from '@aztec-labs/stdlib/interfaces/server';
+-import { ProofData, ProofDataForFixedVk, RecursiveProof } from '@aztec-labs/stdlib/proofs';
++import { ProofData } from '@aztec-labs/stdlib/proofs';
+ import {
+   type BaseRollupHints,
+   PrivateBaseRollupHints,
+@@ -24,7 +23,7 @@ import {
+ 
+ /**
+  * Helper class to manage the proving cycle of a transaction
+- * This includes the public VMs and the public kernels
++ * This includes the public chonk verifier of a transaction with public calls
+  * Also stores the inputs to the base rollup for this transaction and the tree snapshots
+  */
+ export class TxProvingState {
+@@ -32,7 +31,6 @@ export class TxProvingState {
+     PublicChonkVerifierPublicInputs,
+     typeof NESTED_RECURSIVE_ROLLUP_HONK_PROOF_LENGTH
+   >;
+-  private avmProof?: RecursiveProof<typeof AVM_V2_PROOF_LENGTH_IN_FIELDS>;
+ 
+   constructor(
+     public readonly processedTx: ProcessedTx,
+@@ -41,16 +39,12 @@ export class TxProvingState {
+     private readonly proverId: Fr,
+   ) {}
+ 
+-  get requireAvmProof() {
++  get isPublic() {
+     return !!this.processedTx.avmProvingRequest;
+   }
+ 
+   public ready() {
+-    return !this.requireAvmProof || (!!this.avmProof && !!this.publicChonkVerifier);
+-  }
+-
+-  public getAvmInputs(): AvmCircuitInputs {
+-    return this.processedTx.avmProvingRequest!.inputs;
++    return !this.isPublic || !!this.publicChonkVerifier;
+   }
+ 
+   public getPublicChonkVerifierPrivateInputs() {
+@@ -58,7 +52,7 @@ export class TxProvingState {
+   }
+ 
+   public getBaseRollupTypeAndInputs() {
+-    if (this.requireAvmProof) {
++    if (this.isPublic) {
+       return {
+         rollupType: 'rollup-tx-base-public' satisfies CircuitName,
+         inputs: this.#getPublicBaseInputs(),
+@@ -80,10 +74,6 @@ export class TxProvingState {
+     this.publicChonkVerifier = publicChonkVerifierProofAndVk;
+   }
+ 
+-  public setAvmProof(avmProof: RecursiveProof<typeof AVM_V2_PROOF_LENGTH_IN_FIELDS>) {
+-    this.avmProof = avmProof;
+-  }
+-
+   #getPrivateBaseInputs() {
+     if (!(this.baseRollupHints instanceof PrivateBaseRollupHints)) {
+       throw new Error('Mismatched base rollup hints, expected private base rollup hints');
+@@ -100,22 +90,21 @@ export class TxProvingState {
+ 
+   #getPublicBaseInputs() {
+     if (!this.processedTx.avmProvingRequest) {
+-      throw new Error('Should create private base rollup for a tx not requiring avm proof.');
++      throw new Error('Should create private base rollup for a tx without public calls.');
+     }
+     if (!this.publicChonkVerifier) {
+       throw new Error('Tx not ready for proving base rollup: public chonk verifier proof undefined');
+     }
+-    if (!this.avmProof) {
+-      throw new Error('Tx not ready for proving base rollup: avm proof undefined');
+-    }
+     if (!(this.baseRollupHints instanceof PublicBaseRollupHints)) {
+       throw new Error('Mismatched base rollup hints, expected public base rollup hints');
+     }
+ 
+     const publicChonkVerifierProofData = toProofData(this.publicChonkVerifier);
+ 
+-    const avmProofData = new ProofDataForFixedVk(this.processedTx.avmProvingRequest.inputs.publicInputs, this.avmProof);
+-
+-    return new PublicTxBaseRollupPrivateInputs(publicChonkVerifierProofData, avmProofData, this.baseRollupHints);
++    return new PublicTxBaseRollupPrivateInputs(
++      publicChonkVerifierProofData,
++      this.processedTx.avmProvingRequest.inputs.publicInputs,
++      this.baseRollupHints,
++    );
+   }
+ }
+diff --git a/yarn-project/prover-client/src/proving_broker/broker_prover_facade.ts b/yarn-project/prover-client/src/proving_broker/broker_prover_facade.ts
+index 7cda3ca1ec3a96392e771b248d1d6d78d9ad6403..3a6ab345a2202e5f04c3714580e48c370b21278f 100644
+--- a/yarn-project/prover-client/src/proving_broker/broker_prover_facade.ts
++++ b/yarn-project/prover-client/src/proving_broker/broker_prover_facade.ts
+@@ -1,15 +1,10 @@
+-import type {
+-  AVM_V2_PROOF_LENGTH_IN_FIELDS,
+-  NESTED_RECURSIVE_ROLLUP_HONK_PROOF_LENGTH,
+-  RECURSIVE_PROOF_LENGTH,
+-} from '@aztec-labs/constants';
++import type { NESTED_RECURSIVE_ROLLUP_HONK_PROOF_LENGTH, RECURSIVE_PROOF_LENGTH } from '@aztec-labs/constants';
+ import { asyncPool } from '@aztec-labs/foundation/async-pool';
+ import { EpochNumber } from '@aztec-labs/foundation/branded-types';
+ import { chunk, compactArray } from '@aztec-labs/foundation/collection';
+ import { type Logger, type LoggerBindings, createLogger } from '@aztec-labs/foundation/log';
+ import { type PromiseWithResolvers, RunningPromise, promiseWithResolvers } from '@aztec-labs/foundation/promise';
+ import { truncate } from '@aztec-labs/foundation/string';
+-import type { AvmCircuitInputs } from '@aztec-labs/stdlib/avm';
+ import {
+   type ProofUri,
+   type ProvingJobId,
+@@ -22,7 +17,7 @@ import {
+   makeProvingJobId,
+ } from '@aztec-labs/stdlib/interfaces/server';
+ import type { InboxParityPrivateInputs, ParityPublicInputs } from '@aztec-labs/stdlib/parity';
+-import { ProvingRequestType, RecursiveProof } from '@aztec-labs/stdlib/proofs';
++import { ProvingRequestType } from '@aztec-labs/stdlib/proofs';
+ import type {
+   BlockMergeRollupPrivateInputs,
+   BlockRollupPublicInputs,
+@@ -393,20 +388,6 @@ export class BrokerCircuitProverFacade implements ServerCircuitProver {
+     await this.retrieveJobsThatShouldBeReady();
+   }
+ 
+-  getAvmProof(
+-    inputs: AvmCircuitInputs,
+-    signal?: AbortSignal,
+-    epochNumber?: EpochNumber,
+-  ): Promise<RecursiveProof<typeof AVM_V2_PROOF_LENGTH_IN_FIELDS>> {
+-    return this.enqueueJob(
+-      this.generateId(ProvingRequestType.PUBLIC_VM, inputs, epochNumber),
+-      ProvingRequestType.PUBLIC_VM,
+-      inputs,
+-      epochNumber,
+-      signal,
+-    );
+-  }
+-
+   getInboxParityProof(
+     inputs: InboxParityPrivateInputs,
+     signal?: AbortSignal,
+diff --git a/yarn-project/prover-client/src/proving_broker/proving_job_controller.ts b/yarn-project/prover-client/src/proving_broker/proving_job_controller.ts
+index 1e07c5f6c49072839be68d6f570de28df6979409..bba77027ffdfa8e8a12b108047a630b3c3e6b1a0 100644
+--- a/yarn-project/prover-client/src/proving_broker/proving_job_controller.ts
++++ b/yarn-project/prover-client/src/proving_broker/proving_job_controller.ts
+@@ -131,7 +131,7 @@ export class ProvingJobController {
+     const signal = this.abortController.signal;
+     switch (type) {
+       case ProvingRequestType.PUBLIC_VM: {
+-        return await this.circuitProver.getAvmProof(inputs, signal, this.epochNumber);
++        throw new Error('No AVM proof is made: a PUBLIC_VM job cannot be proven');
+       }
+ 
+       case ProvingRequestType.PUBLIC_CHONK_VERIFIER: {
+diff --git a/yarn-project/prover-client/src/proving_broker/rpc.ts b/yarn-project/prover-client/src/proving_broker/rpc.ts
+index 065ecff1e4e1d1d41af6c9a685d610d31420b6a1..f1fdf2c995b984d6b11e7f15da1371f71262ae83 100644
+--- a/yarn-project/prover-client/src/proving_broker/rpc.ts
++++ b/yarn-project/prover-client/src/proving_broker/rpc.ts
+@@ -24,8 +24,8 @@ import { provingRequestTypeCount } from './config.js';
+  *
+  * Job inputs and proof results travel inline as `data:` URIs on this path, so a single call is routinely larger than
+  * the 1 mb the generic JSON-RPC client allows — that default sizes batches of small node requests against the node
+- * server's own default. An AVM (`PUBLIC_VM`) result is around 1.3 mb today. This value must stay at or below the
+- * broker server's `RPC_MAX_BODY_SIZE`, which deployments set to 50mb.
++ * server's own default. This value must stay at or below the broker server's `RPC_MAX_BODY_SIZE`, which deployments
++ * set to 50mb.
+  */
+ export const PROVER_BROKER_MAX_REQUEST_BODY_SIZE = 50 * 1024 * 1024;
+ 
+diff --git a/yarn-project/prover-client/src/test/mock_prover.ts b/yarn-project/prover-client/src/test/mock_prover.ts
+index 4ad07d83ae25dfef35e18a435914b38d11fd33b6..87d415696f2abcb96fd8072f01a0323053a8a981 100644
+--- a/yarn-project/prover-client/src/test/mock_prover.ts
++++ b/yarn-project/prover-client/src/test/mock_prover.ts
+@@ -1,10 +1,5 @@
+-import {
+-  AVM_V2_PROOF_LENGTH_IN_FIELDS,
+-  NESTED_RECURSIVE_ROLLUP_HONK_PROOF_LENGTH,
+-  RECURSIVE_PROOF_LENGTH,
+-} from '@aztec-labs/constants';
++import { NESTED_RECURSIVE_ROLLUP_HONK_PROOF_LENGTH, RECURSIVE_PROOF_LENGTH } from '@aztec-labs/constants';
+ import { times } from '@aztec-labs/foundation/collection';
+-import type { AvmCircuitInputs } from '@aztec-labs/stdlib/avm';
+ import {
+   type ProvingJob,
+   type ProvingJobId,
+@@ -15,7 +10,7 @@ import {
+   makePublicInputsAndRecursiveProof,
+ } from '@aztec-labs/stdlib/interfaces/server';
+ import type { InboxParityPrivateInputs } from '@aztec-labs/stdlib/parity';
+-import { makeEmptyRecursiveProof, makeRecursiveProof } from '@aztec-labs/stdlib/proofs';
++import { makeRecursiveProof } from '@aztec-labs/stdlib/proofs';
+ import type {
+   BlockMergeRollupPrivateInputs,
+   BlockRollupPublicInputs,
+@@ -100,10 +95,6 @@ export class TestBroker implements ProvingJobProducer {
+ export class MockProver implements ServerCircuitProver {
+   constructor() {}
+ 
+-  getAvmProof(_inputs: AvmCircuitInputs, _signal?: AbortSignal, _epochNumber?: number) {
+-    return Promise.resolve(makeEmptyRecursiveProof(AVM_V2_PROOF_LENGTH_IN_FIELDS));
+-  }
+-
+   getInboxParityProof(_inputs: InboxParityPrivateInputs, _signal?: AbortSignal, _epochNumber?: number) {
+     return Promise.resolve(
+       makePublicInputsAndRecursiveProof(
+diff --git a/yarn-project/scripts/rerun_proof.mjs b/yarn-project/scripts/rerun_proof.mjs
+index d8700f8b53bc9823205a7009e82c34d6af6966e6..978e656d49b1804c1a0f3277ed40afea2eb59766 100755
+--- a/yarn-project/scripts/rerun_proof.mjs
++++ b/yarn-project/scripts/rerun_proof.mjs
+@@ -31,10 +31,8 @@ logger.info(`Got inputs for a job of type ${ProvingRequestType[type]}`);
+ const tmp = await mkdtemp('rerun_proof-');
+ logger.info(`Using tmp folder: ${tmp}`);
+ 
+-// Use bb-avm for AVM proofs, bb for all other proof types
+-const bbBinary = type === ProvingRequestType.PUBLIC_VM ? 'bb-avm' : 'bb';
+ const prover = await BBNativeRollupProver.new({
+-  bbBinaryPath: process.env.BB_BINARY_PATH ?? join(import.meta.dirname, `../../labs-aztec-toolchain/bin/${bbBinary}`),
++  bbBinaryPath: process.env.BB_BINARY_PATH ?? join(import.meta.dirname, '../../labs-aztec-toolchain/bin/bb'),
+   bbWorkingDirectory: join(tmp, 'bb'),
+   noirExecuteBinaryPath:
+     process.env.NOIR_EXECUTE_BINARY_PATH ?? join(import.meta.dirname, '../../labs-aztec-toolchain/bin/noir-execute'),
+@@ -46,10 +44,6 @@ logger.info(`Running proof type: ${ProvingRequestType[type]}`);
+ 
+ let res;
+ switch (type) {
+-  case ProvingRequestType.PUBLIC_VM:
+-    res = await prover.getAvmProof(inputs);
+-    break;
+-
+   case ProvingRequestType.PRIVATE_BASE_ROLLUP:
+     res = await prover.getPrivateBaseRollupProof(inputs);
+     break;
+diff --git a/yarn-project/stdlib/src/avm/avm_circuit_public_inputs.ts b/yarn-project/stdlib/src/avm/avm_circuit_public_inputs.ts
+index 74f78f5d924e665fa0f5c723b50f879b988ccf2d..4f1074fb65633e07de2fd94c0d48fa049c5d69d1 100644
+--- a/yarn-project/stdlib/src/avm/avm_circuit_public_inputs.ts
++++ b/yarn-project/stdlib/src/avm/avm_circuit_public_inputs.ts
+@@ -26,7 +26,7 @@ import { TreeSnapshots } from '../tx/tree_snapshots.js';
+ import { AvmAccumulatedData, AvmAccumulatedDataArrayLengths } from './avm_accumulated_data.js';
+ import { serializeWithMessagePack } from './message_pack.js';
+ 
+-// Note: the {from,to}{Buffer,Fields,String} methods are needed by AvmProofData and PublicBaseRollupInputs.
++// Note: the {from,to}{Buffer,Fields,String} methods are needed by PublicTxBaseRollupPrivateInputs.
+ // At some point it might be worth writing Zod schemas for all dependent types and get rid of that.
+ export class AvmCircuitPublicInputs {
+   constructor(
+diff --git a/yarn-project/stdlib/src/interfaces/proving-job.ts b/yarn-project/stdlib/src/interfaces/proving-job.ts
+index 0e1087c246f1e237b87129292734b81c03793268..e474f7bf9151ca6f9e068ef8b11c546fd93329fd 100644
+--- a/yarn-project/stdlib/src/interfaces/proving-job.ts
++++ b/yarn-project/stdlib/src/interfaces/proving-job.ts
+@@ -1,5 +1,4 @@
+ import {
+-  AVM_V2_PROOF_LENGTH_IN_FIELDS,
+   NESTED_RECURSIVE_PROOF_LENGTH,
+   NESTED_RECURSIVE_ROLLUP_HONK_PROOF_LENGTH,
+   RECURSIVE_PROOF_LENGTH,
+@@ -180,10 +179,8 @@ export type ProvingJobInputsMap = {
+ };
+ 
+ export const ProvingJobResult = z.discriminatedUnion('type', [
+-  z.object({
+-    type: z.literal(ProvingRequestType.PUBLIC_VM),
+-    result: RecursiveProof.schemaFor(AVM_V2_PROOF_LENGTH_IN_FIELDS),
+-  }),
++  // No AVM proof is made, so no PUBLIC_VM job has a result.
++  z.object({ type: z.literal(ProvingRequestType.PUBLIC_VM), result: z.never() }),
+   z.object({
+     type: z.literal(ProvingRequestType.PUBLIC_CHONK_VERIFIER),
+     result: schemaForPublicInputsAndRecursiveProof(
+@@ -279,7 +276,7 @@ export const ProvingJobResult = z.discriminatedUnion('type', [
+ ]);
+ export type ProvingJobResult = z.infer<typeof ProvingJobResult>;
+ export type ProvingJobResultsMap = {
+-  [ProvingRequestType.PUBLIC_VM]: RecursiveProof<typeof AVM_V2_PROOF_LENGTH_IN_FIELDS>;
++  [ProvingRequestType.PUBLIC_VM]: never;
+   [ProvingRequestType.PUBLIC_CHONK_VERIFIER]: PublicInputsAndRecursiveProof<
+     PublicChonkVerifierPublicInputs,
+     typeof NESTED_RECURSIVE_ROLLUP_HONK_PROOF_LENGTH
+diff --git a/yarn-project/stdlib/src/interfaces/server_circuit_prover.ts b/yarn-project/stdlib/src/interfaces/server_circuit_prover.ts
+index 4254dc59232edb93efc62b58edf31e548713c8fd..42ea25559c444480a1b67ade325f225a6837abdc 100644
+--- a/yarn-project/stdlib/src/interfaces/server_circuit_prover.ts
++++ b/yarn-project/stdlib/src/interfaces/server_circuit_prover.ts
+@@ -1,14 +1,11 @@
+ import type {
+-  AVM_V2_PROOF_LENGTH_IN_FIELDS,
+   NESTED_RECURSIVE_PROOF_LENGTH,
+   NESTED_RECURSIVE_ROLLUP_HONK_PROOF_LENGTH,
+   RECURSIVE_PROOF_LENGTH,
+ } from '@aztec-labs/constants';
+ 
+-import type { AvmCircuitInputs } from '../avm/avm.js';
+ import type { InboxParityPrivateInputs } from '../parity/inbox_parity_private_inputs.js';
+ import type { ParityPublicInputs } from '../parity/parity_public_inputs.js';
+-import type { RecursiveProof } from '../proofs/recursive_proof.js';
+ import type { BlockMergeRollupPrivateInputs } from '../rollup/block_merge_rollup_private_inputs.js';
+ import type { BlockRollupPublicInputs } from '../rollup/block_rollup_public_inputs.js';
+ import type {
+@@ -156,16 +153,6 @@ export interface ServerCircuitProver {
+     signal?: AbortSignal,
+     epochNumber?: number,
+   ): Promise<PublicInputsAndRecursiveProof<RootRollupPublicInputs, typeof NESTED_RECURSIVE_PROOF_LENGTH>>;
+-
+-  /**
+-   * Create a proof for the AVM circuit.
+-   * @param inputs - Inputs to the AVM circuit.
+-   */
+-  getAvmProof(
+-    inputs: AvmCircuitInputs,
+-    signal?: AbortSignal,
+-    epochNumber?: number,
+-  ): Promise<RecursiveProof<typeof AVM_V2_PROOF_LENGTH_IN_FIELDS>>;
+ }
+ 
+ export type IVCProofVerificationResult = {
+diff --git a/yarn-project/stdlib/src/proofs/proof_data.ts b/yarn-project/stdlib/src/proofs/proof_data.ts
+index c92cc2e75f387faa623623d70982cd807b8d1f59..e1c105b684f7994735b6e6c38b3612efa7b8b364 100644
+--- a/yarn-project/stdlib/src/proofs/proof_data.ts
++++ b/yarn-project/stdlib/src/proofs/proof_data.ts
+@@ -33,30 +33,6 @@ export class ProofData<T extends Bufferable, PROOF_LENGTH extends number> {
+   }
+ }
+ 
+-/**
+- * Represents the data of a recursive proof for a circuit with a fixed verification key.
+- */
+-export class ProofDataForFixedVk<T extends Bufferable, PROOF_LENGTH extends number> {
+-  constructor(
+-    public publicInputs: T,
+-    public proof: RecursiveProof<PROOF_LENGTH>,
+-  ) {}
+-
+-  public toBuffer(): Buffer {
+-    return serializeToBuffer(this.publicInputs, this.proof);
+-  }
+-
+-  public static fromBuffer<T extends Bufferable, PROOF_LENGTH extends number>(
+-    buffer: Buffer | BufferReader,
+-    publicInputs: {
+-      fromBuffer: (reader: BufferReader) => T;
+-    },
+-  ): ProofDataForFixedVk<T, PROOF_LENGTH> {
+-    const reader = BufferReader.asReader(buffer);
+-    return new ProofDataForFixedVk(reader.readObject(publicInputs), RecursiveProof.fromBuffer(reader));
+-  }
+-}
+-
+ export type ChonkProofData<T extends Bufferable> = ProofData<T, typeof CHONK_PROOF_LENGTH>;
+ 
+ export type UltraHonkProofData<T extends Bufferable> = ProofData<T, typeof RECURSIVE_PROOF_LENGTH>;
+diff --git a/yarn-project/stdlib/src/proofs/proving_request_type.ts b/yarn-project/stdlib/src/proofs/proving_request_type.ts
+index 02f0649a1b18c7388dcb1a27b65e14bf6d7e1489..1b9946ffbe8aa0594bc87d320c7e486eda158fce 100644
+--- a/yarn-project/stdlib/src/proofs/proving_request_type.ts
++++ b/yarn-project/stdlib/src/proofs/proving_request_type.ts
+@@ -1,4 +1,5 @@
+ export enum ProvingRequestType {
++  /** Tags the AVM inputs of a public transaction's simulation. No AVM proof is made: no job of this type is proven. */
+   PUBLIC_VM,
+   PUBLIC_CHONK_VERIFIER,
+ 
+diff --git a/yarn-project/stdlib/src/rollup/avm_proof_data.ts b/yarn-project/stdlib/src/rollup/avm_proof_data.ts
+deleted file mode 100644
+index 030c2bd9874ab79c0c31b733b2e509e9d50b4fda..0000000000000000000000000000000000000000
+--- a/yarn-project/stdlib/src/rollup/avm_proof_data.ts
++++ /dev/null
+@@ -1,6 +0,0 @@
+-import { AVM_V2_PROOF_LENGTH_IN_FIELDS } from '@aztec-labs/constants';
+-
+-import { AvmCircuitPublicInputs } from '../avm/avm_circuit_public_inputs.js';
+-import type { ProofDataForFixedVk } from '../proofs/proof_data.js';
+-
+-export type AvmProofData = ProofDataForFixedVk<AvmCircuitPublicInputs, typeof AVM_V2_PROOF_LENGTH_IN_FIELDS>;
+diff --git a/yarn-project/stdlib/src/rollup/index.ts b/yarn-project/stdlib/src/rollup/index.ts
+index 80b44a88e1789b536c4ee256dcb590c529eeb51e..e7acfcb56505d7c4f9b2ba7a9d0491cbe44e5de9 100644
+--- a/yarn-project/stdlib/src/rollup/index.ts
++++ b/yarn-project/stdlib/src/rollup/index.ts
+@@ -1,4 +1,3 @@
+-export * from './avm_proof_data.js';
+ export * from './base_rollup_hints.js';
+ export * from './block_constant_data.js';
+ export * from './block_headers_hash.js';
+diff --git a/yarn-project/stdlib/src/rollup/public_tx_base_rollup_private_inputs.ts b/yarn-project/stdlib/src/rollup/public_tx_base_rollup_private_inputs.ts
+index 57fcaf58bffb8e218df86bd246caeb55ee403f78..c9205d003c5338093e66971699864eb86245a6e0 100644
+--- a/yarn-project/stdlib/src/rollup/public_tx_base_rollup_private_inputs.ts
++++ b/yarn-project/stdlib/src/rollup/public_tx_base_rollup_private_inputs.ts
+@@ -4,15 +4,14 @@ import { bufferToHex, hexToBuffer } from '@aztec-labs/foundation/string';
+ import type { FieldsOf } from '@aztec-labs/foundation/types';
+ 
+ import { AvmCircuitPublicInputs } from '../avm/avm_circuit_public_inputs.js';
+-import { ProofData, ProofDataForFixedVk, type RollupHonkProofData } from '../proofs/proof_data.js';
+-import type { AvmProofData } from './avm_proof_data.js';
++import { ProofData, type RollupHonkProofData } from '../proofs/proof_data.js';
+ import { PublicBaseRollupHints } from './base_rollup_hints.js';
+ import { PublicChonkVerifierPublicInputs } from './public_chonk_verifier_public_inputs.js';
+ 
+ export class PublicTxBaseRollupPrivateInputs {
+   constructor(
+     public publicChonkVerifierProofData: RollupHonkProofData<PublicChonkVerifierPublicInputs>,
+-    public avmProofData: AvmProofData,
++    public avmPublicInputs: AvmCircuitPublicInputs,
+     public hints: PublicBaseRollupHints,
+   ) {}
+ 
+@@ -21,14 +20,14 @@ export class PublicTxBaseRollupPrivateInputs {
+   }
+ 
+   static getFields(fields: FieldsOf<PublicTxBaseRollupPrivateInputs>) {
+-    return [fields.publicChonkVerifierProofData, fields.avmProofData, fields.hints] as const;
++    return [fields.publicChonkVerifierProofData, fields.avmPublicInputs, fields.hints] as const;
+   }
+ 
+   static fromBuffer(buffer: Buffer | BufferReader): PublicTxBaseRollupPrivateInputs {
+     const reader = BufferReader.asReader(buffer);
+     return new PublicTxBaseRollupPrivateInputs(
+       ProofData.fromBuffer(reader, PublicChonkVerifierPublicInputs),
+-      ProofDataForFixedVk.fromBuffer(reader, AvmCircuitPublicInputs),
++      reader.readObject(AvmCircuitPublicInputs),
+       reader.readObject(PublicBaseRollupHints),
+     );
+   }
+diff --git a/yarn-project/stdlib/src/tests/factories.ts b/yarn-project/stdlib/src/tests/factories.ts
+index 5a34fa6a46917f49e60ad095f6ba3e3647e58966..cc815cbaba1f1f00bb06ddb69981abcff3575c64 100644
+--- a/yarn-project/stdlib/src/tests/factories.ts
++++ b/yarn-project/stdlib/src/tests/factories.ts
+@@ -6,7 +6,6 @@ import {
+ } from '@aztec-labs/blob-lib/testing';
+ import {
+   ARCHIVE_HEIGHT,
+-  AVM_V2_PROOF_LENGTH_IN_FIELDS,
+   CHONK_PROOF_LENGTH,
+   CONTRACT_CLASS_LOG_SIZE_IN_FIELDS,
+   INBOX_PARITY_SIZE_SMALL,
+@@ -136,7 +135,7 @@ import { L1ToL2MessageSponge } from '../messaging/l1_to_l2_message_sponge.js';
+ import { CountedL2ToL1Message, L2ToL1Message, ScopedL2ToL1Message } from '../messaging/l2_to_l1_message.js';
+ import { InboxParityPrivateInputs } from '../parity/inbox_parity_private_inputs.js';
+ import { ParityPublicInputs } from '../parity/parity_public_inputs.js';
+-import { ProofData, ProofDataForFixedVk } from '../proofs/index.js';
++import { ProofData } from '../proofs/index.js';
+ import { Proof } from '../proofs/proof.js';
+ import { makeRecursiveProof } from '../proofs/recursive_proof.js';
+ import { PrivateBaseRollupHints, PublicBaseRollupHints } from '../rollup/base_rollup_hints.js';
+@@ -1081,14 +1080,6 @@ export function makeProofData<T extends Bufferable, PROOF_LENGTH extends number>
+   );
+ }
+ 
+-function makeProofDataForFixedVk<T extends Bufferable, PROOF_LENGTH extends number>(
+-  seed = 0,
+-  makePublicInputs: (seed: number) => T,
+-  proofSize: PROOF_LENGTH = NESTED_RECURSIVE_ROLLUP_HONK_PROOF_LENGTH as PROOF_LENGTH,
+-) {
+-  return new ProofDataForFixedVk(makePublicInputs(seed), makeRecursiveProof<PROOF_LENGTH>(proofSize, seed + 0x100));
+-}
+-
+ function makeContractClassLogFields(seed = 1) {
+   return new ContractClassLogFields(makeArray(CONTRACT_CLASS_LOG_SIZE_IN_FIELDS, fr, seed));
+ }
+@@ -1141,12 +1132,12 @@ export function makePublicTxBaseRollupPrivateInputs(seed = 0) {
+     makePublicChonkVerifierPublicInputs,
+     RECURSIVE_ROLLUP_HONK_PROOF_LENGTH,
+   );
+-  const avmProofData = makeProofDataForFixedVk(seed + 0x100, makeAvmCircuitPublicInputs, AVM_V2_PROOF_LENGTH_IN_FIELDS);
++  const avmPublicInputs = makeAvmCircuitPublicInputs(seed + 0x100);
+   const hints = makePublicBaseRollupHints(seed + 0x200);
+ 
+   return PublicTxBaseRollupPrivateInputs.from({
+     publicChonkVerifierProofData,
+-    avmProofData,
++    avmPublicInputs,
+     hints,
+   });
+ }
