@@ -127,7 +127,7 @@ Every command that takes an input accepts `--avm-inputs` (msgpack `AvmProvingInp
   checks do not see; checks that the guest's lockfile resolves every package of `avm-sim-guest`'s
   dependency tree to the same version as the main workspace's; checks that no arkworks crate has
   `asm` or `parallel` enabled in the guest build (`serde/std` is on there, through `sp1-lib`, which
-  is expected); then executes the committed `minimal_tx` fixture.
+  is expected); then executes the epoch fixture's first public transaction.
 
 `--bump` builds the guest with SP1's bump allocator (never frees) instead of its default TLSF heap.
 `--full-output` builds it with its `full-output` feature. `build.rs` copies the guest's ELF into the
@@ -166,7 +166,7 @@ measured, and 65 to 200 since field multiplication uses `UINT256_MUL`. `sp1.sh p
 `SHARD_SIZE = 2^n`, unless they are set in the environment: shards of about 0.5 M to 2.4 M cycles
 at the default, depending on the transaction. Smaller shards cost
 little proving time on CPU (each shard uses every CPU), but a core proof has one proof per shard.
-With these defaults and the full output, `minimal_tx` proves in 136 s with a peak of 32 GB at 32 CPUs, against 143 s and
+With these defaults and the full output, barretenberg's `minimal_tx` test input (one app-logic call) proves in 136 s with a peak of 32 GB at 32 CPUs, against 143 s and
 49 GB with SP1's own sharding.
 
 ### CSV columns of `corpus`

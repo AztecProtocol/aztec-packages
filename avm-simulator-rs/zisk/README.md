@@ -105,7 +105,7 @@ ZisK gives the guest 512 MB of memory.
 ## Running
 
 ```bash
-scripts/zisk.sh execute --avm-inputs ../barretenberg/cpp/src/barretenberg/vm2/testing/minimal_tx.testdata.bin
+scripts/zisk.sh execute --avm-inputs testdata/epoch/txs/1/avm_inputs.bin
 scripts/zisk.sh corpus corpus -o zisk.csv
 scripts/zisk.sh prove --avm-inputs corpus/avm_msm_scalar_modulus.002.bin --cpus 32 --max-memory-gb 50
 scripts/zisk.sh prove --avm-inputs corpus --cpu-quota 32

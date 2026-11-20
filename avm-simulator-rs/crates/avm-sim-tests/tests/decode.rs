@@ -1,11 +1,16 @@
 use avm_sim_core::instruction::decode;
-use avm_sim_tests::{load_inputs, minimal_tx_fixture};
+use avm_sim_tests::{load_inputs, public_tx_fixtures};
 
-/// Every instruction of the fixture's bytecode decodes, and the instructions tile the bytecode.
+/// Every instruction of the bytecode the epoch fixture's public transactions call decodes, and the
+/// instructions tile the bytecode.
 #[test]
 fn fixture_bytecode_decodes() {
-    let inputs = load_inputs(&minimal_tx_fixture());
-    for hint in &inputs.hints.contract_classes {
+    let classes = public_tx_fixtures()
+        .iter()
+        .flat_map(|path| load_inputs(path).hints.contract_classes)
+        .collect::<Vec<_>>();
+    assert!(!classes.is_empty());
+    for hint in &classes {
         let code = &hint.class.packed_bytecode;
         let mut pc = 0u32;
         let mut count = 0;

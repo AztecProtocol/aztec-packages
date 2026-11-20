@@ -9,11 +9,6 @@ pub fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
 }
 
-/// The committed minimal transaction: no setup, one app-logic call, no teardown.
-pub fn minimal_tx_fixture() -> PathBuf {
-    repo_root().join("barretenberg/cpp/src/barretenberg/vm2/testing/minimal_tx.testdata.bin")
-}
-
 /// Small fixtures committed with this workspace.
 pub fn testdata_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata")
