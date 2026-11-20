@@ -12,14 +12,17 @@
 //!    gas settings, effective gas fees, fee payer, gas used by private, call requests, calldata,
 //!    note hashes, nullifiers and L2-to-L1 messages; and its global variables, prover id and
 //!    protocol contracts to the block's and the epoch's;
-//! 5. simulates the public transactions in order (`avm_sim_guest`), sharing the bytecodes they
-//!    retrieve;
+//! 5. runs the state transition ([`state`]): from the previous block's header, bound to the
+//!    archive the epoch starts from, it checks every transaction's anchor block, applies every
+//!    transaction's tree changes (simulating the public ones on the trees), checking every read
+//!    against the trees' start roots, and builds and hashes each block's header and appends it to
+//!    the archive;
 //! 6. builds the output and returns its Keccak-256 digest ([`output`]).
 //!
-//! **What it does not do yet.** It checks no DB answer of the simulation (see `avm-sim-guest`),
-//! makes no tree insertion for private-only transactions, and computes no header, message, fee,
-//! log or blob value: those output fields are hints, passed through. The simulation's results do
-//! not reach the output. The IPA claims of the tx base proofs are not checked.
+//! **What it does not do yet.** It checks no answer of the contract DB, nor the L1-to-L2 messages
+//! against the inbox, nor the transactions' validity against their blocks (expiration, gas
+//! limits); it computes no blob, tx effects, out hash, inbox or checkpoint value: those output and
+//! header fields are hints, passed through. The IPA claims of the tx base proofs are not checked.
 #![no_std]
 
 extern crate alloc;
@@ -28,17 +31,21 @@ extern crate std;
 
 #[cfg(feature = "host")]
 pub mod fixture;
+pub mod header;
 pub mod input;
 pub mod kernel;
 pub mod output;
+#[cfg(feature = "host")]
+pub mod snapshot;
+pub mod state;
 pub mod tie;
 
 use alloc::vec::Vec;
 
 use avm_sim_chonk::group::KzgPairingCheck;
-use avm_sim_core::BatchBytecodes;
 use avm_sim_core::constants::generated::DOM_SEP__PROTOCOL_CONTRACTS;
-use avm_sim_core::types::{ProtocolContracts, RevertCode};
+use avm_sim_core::trees::TreeError;
+use avm_sim_core::types::ProtocolContracts;
 use avm_sim_crypto::advice::Advisor;
 use avm_sim_crypto::{Fr, poseidon2};
 use avm_sim_guest::GuestError;
@@ -47,6 +54,7 @@ use avm_sim_honk::{HonkVk, VerifyError};
 use input::{EpochInput, Header};
 use kernel::{Kernel, TxKind};
 use output::{EpochOutput, Fee};
+use state::{Replayed, Transition, TxIn};
 
 /// Why an epoch was rejected.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -61,6 +69,14 @@ pub enum EpochError {
     MismatchIn(&'static str, &'static str),
     /// A public transaction's simulation input does not decode, or its simulation fails.
     Simulation(GuestError),
+    /// A tree rejected an operation or its witness.
+    Tree(TreeError),
+}
+
+impl From<TreeError> for EpochError {
+    fn from(e: TreeError) -> EpochError {
+        EpochError::Tree(e)
+    }
 }
 
 impl From<VerifyError> for EpochError {
@@ -83,10 +99,9 @@ pub struct Outcome {
     pub digest: [u8; 32],
     pub private_txs: usize,
     pub public_txs: usize,
-    /// Public transactions whose app logic or teardown reverted.
-    pub reverted_txs: usize,
     /// Poseidon2 permutations of the calldata and protocol contracts hashes.
     pub poseidon2_permutations: usize,
+    pub transition: Transition,
 }
 
 /// Runs the epoch program on `input`.
@@ -117,9 +132,9 @@ pub fn run(
         }
     }
 
-    let mut outcome_counts = Counts::default();
+    let mut counts = Counts::default();
     let mut protocol_contracts: Option<ProtocolContracts> = None;
-    let mut bytecodes = BatchBytecodes::new();
+    let mut transition_txs = Vec::with_capacity(kinds.len());
     for (((block, kind), tx), reduced) in kinds.iter().zip(&input.txs).zip(&reduced) {
         let kernel = Kernel::new(*kind, &reduced.public_inputs)?;
         if kernel.chain_id() != constants.chain_id || kernel.version() != constants.version {
@@ -132,40 +147,47 @@ pub fn run(
             return Err(EpochError::Mismatch("a transaction's protocol contracts hash"));
         }
         let Some(words) = tx.simulation else {
-            outcome_counts.private += 1;
+            counts.private += 1;
+            transition_txs.push(TxIn { kernel, simulation: None });
             continue;
         };
         let sim = avm_sim_guest::decode_input(words)?;
-        outcome_counts.poseidon2 += tie::check(&kernel, &block.global_variables.gas_fees, &sim.tx)?;
+        counts.poseidon2 += tie::check(&kernel, &block.global_variables.gas_fees, &sim.tx)?;
         if sim.global_variables != block.global_variables {
             return Err(EpochError::Mismatch("a simulation's global variables"));
         }
-        if sim.config.prover_id != constants.prover_id || sim.config.skip_fee_enforcement {
+        let config = &sim.config;
+        if config.prover_id != constants.prover_id
+            || config.skip_fee_enforcement
+            || config.collect_public_inputs
+        {
             return Err(EpochError::Mismatch("a simulation's configuration"));
         }
         if protocol_contracts.as_ref() != Some(&sim.protocol_contracts) {
-            outcome_counts.poseidon2 += check_protocol_contracts(
+            counts.poseidon2 += check_protocol_contracts(
                 &sim.protocol_contracts,
                 constants.protocol_contracts_hash,
             )?;
             protocol_contracts = Some(sim.protocol_contracts.clone());
         }
-        let result = avm_sim_guest::replay_in_batch(&sim, advisor, &mut bytecodes)?;
-        outcome_counts.public += 1;
-        outcome_counts.reverted += usize::from(result.revert_code != RevertCode::Ok);
-        // Nothing reads the rest of the result yet, so without `black_box` the compiler could drop
-        // the work that produced it.
-        core::hint::black_box(result);
+        counts.public += 1;
+        transition_txs.push(TxIn { kernel, simulation: Some(sim) });
     }
 
-    let output = build_output(header, [vks[0].hash, vks[1].hash]);
+    let mut env = Replayed::new(input.witness);
+    let transition = state::run(header, &transition_txs, &mut env, advisor)?;
+    if !env.is_finished() {
+        return Err(EpochError::Input("the trees' witness has items left over"));
+    }
+
+    let output = build_output(header, [vks[0].hash, vks[1].hash], transition.new_archive_root);
     Ok(Outcome {
         digest: output.digest(),
         output,
-        private_txs: outcome_counts.private,
-        public_txs: outcome_counts.public,
-        reverted_txs: outcome_counts.reverted,
-        poseidon2_permutations: outcome_counts.poseidon2,
+        private_txs: counts.private,
+        public_txs: counts.public,
+        poseidon2_permutations: counts.poseidon2,
+        transition,
     })
 }
 
@@ -173,7 +195,6 @@ pub fn run(
 struct Counts {
     private: usize,
     public: usize,
-    reverted: usize,
     poseidon2: usize,
 }
 
@@ -190,13 +211,13 @@ fn check_protocol_contracts(contracts: &ProtocolContracts, hash: Fr) -> Result<u
     Ok(tie::permutations(1 + addresses.len()))
 }
 
-fn build_output(header: &Header, tx_base_vk_hashes: [Fr; 2]) -> EpochOutput {
+fn build_output(header: &Header, tx_base_vk_hashes: [Fr; 2], new_archive_root: Fr) -> EpochOutput {
     let hints = &header.hints;
     EpochOutput {
         constants: header.constants.clone(),
         tx_base_vk_hashes,
         previous_archive_root: hints.previous_archive_root,
-        new_archive_root: hints.new_archive_root,
+        new_archive_root,
         checkpoint_header_hashes: header.checkpoints.iter().map(|c| c.header_hash).collect(),
         fees: header
             .checkpoints

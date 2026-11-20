@@ -14,7 +14,7 @@
 #                   [--no-dma] [--top <n>]
 #   zisk.sh build|execute|prove|profile --program chonk ... --chonk <dir>... [--repeat <n>]
 #   zisk.sh build|execute|prove|profile --program honk ... --honk <dir>... [--repeat <n>]
-#   zisk.sh build|execute|prove|profile --program epoch ... --epoch <dir> [--repeat <n>]
+#   zisk.sh build|execute|prove|profile --program epoch ... --epoch <dir>
 #
 # Every command takes the CPU options, which apply to builds too, and --thin-lto.
 #
@@ -25,8 +25,8 @@
 # run. --program honk does the same with the Keccak UltraHonk verifier's program (honk.rs) on the
 # rollup proofs of --honk: directories with a `proof`, `public_inputs` and `vk`, as
 # gen_honk_vectors.sh writes them. --program epoch runs the epoch program (epoch.rs) on the fixture
-# directory of --epoch, as gen_epoch_fixture.sh writes it, with its checkpoints --repeat n times
-# over, and compares the digest of its output with a native run's. Each program builds alone
+# directory of --epoch, as gen_epoch_fixture.sh writes it, and compares the digest of its output
+# with a native run's. Each program builds alone
 # (`cargo-zisk build --bin`).
 #
 # The guest (zisk/program) builds with ZisK's toolchain through `cargo-zisk build`; the host tool

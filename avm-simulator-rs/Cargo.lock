@@ -307,6 +307,7 @@ dependencies = [
  "avm-sim-guest",
  "avm-sim-honk",
  "avm-sim-wire",
+ "serde_json",
 ]
 
 [[package]]

@@ -72,9 +72,15 @@ pub fn from_args(input: &InputArgs, times: u64) -> Result<Option<Batch>> {
     }
 }
 
-/// The epoch of the fixture directory `fixture`, with its checkpoints `times` times over.
+/// The epoch of the fixture directory `fixture`. It cannot be repeated: a repeated checkpoint would
+/// insert the same nullifiers again.
 pub fn load_epoch(fixture: &Path, times: u64) -> Result<Batch> {
-    let epoch = avm_sim_epoch::fixture::load(fixture, times as usize).map_err(|e| anyhow!(e))?;
+    if times != 1 {
+        bail!(
+            "--repeat does not apply to an epoch: make a larger fixture (gen_epoch_fixture.sh -t)"
+        );
+    }
+    let epoch = avm_sim_epoch::fixture::load(fixture).map_err(|e| anyhow!(e))?;
     let input = EpochInput::read(&mut FrameReader::new(&epoch))
         .map_err(|e| anyhow!("bad epoch input: {e:?}"))?;
     let txs = input.txs.len();

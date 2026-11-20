@@ -1,30 +1,59 @@
 //! The epoch program on the committed fixture of `testdata/epoch`, made by
-//! `scripts/gen_epoch_fixture.sh`: two private-only and two public transactions with real tx base
-//! proofs, over two checkpoints.
+//! `scripts/gen_epoch_fixture.sh`: two blocks of a private-only and a public transaction each, with
+//! real tx base proofs, the node's block headers, and witnesses of the world state the epoch
+//! starts from.
+
+use std::path::{Path, PathBuf};
 
 use avm_sim_chonk::host::ArkworksPairing;
-use avm_sim_core::types::{L2ToL1Message, ScopedL2ToL1Message, Tx};
+use avm_sim_core::trees::TreeError;
+use avm_sim_core::types::{L2ToL1Message, MerkleTreeId, ScopedL2ToL1Message, Tx};
 use avm_sim_crypto::Fr;
 use avm_sim_crypto::advice::InPlace;
 use avm_sim_epoch::input::{EpochInput, Frame, FrameReader, Header};
+use avm_sim_epoch::kernel::TxKind;
 use avm_sim_epoch::{EpochError, Outcome};
 use avm_sim_guest::{GuestInput, codec};
 use avm_sim_tests::testdata_dir;
 
 /// The digest of the committed fixture's output.
-const DIGEST: &str = "beb4290e7f4343ba768d16e3b1d5073283af2a47e8bea45a145bbac504805b49";
+const DIGEST: &str = "b58194d52340181465bf8aa0013b866fa84a855ef3bdcdcdb72e9ec3e6b875bf";
 
-/// The frames of the fixture: the header, the two VKs, then each transaction's (a private-only
-/// one, a public one, and again).
+fn fixture_dir() -> PathBuf {
+    testdata_dir().join("epoch")
+}
+
+/// The frames of the fixture: the header, the two VKs, each transaction's, then the witness.
 fn fixture() -> Vec<Frame> {
-    avm_sim_epoch::fixture::load(&testdata_dir().join("epoch"), 1).expect("the fixture loads")
+    avm_sim_epoch::fixture::load(&fixture_dir()).expect("the fixture loads")
 }
 
 const HEADER: usize = 0;
 const PRIVATE_VK: usize = 1;
 const PUBLIC_VK: usize = 2;
 const FIRST_PROOF: usize = 4;
-const FIRST_SIMULATION: usize = 7;
+
+fn header(frames: &[Frame]) -> Header {
+    let Frame::Words(words) = &frames[HEADER] else { panic!("the header is words") };
+    codec::decode(words).expect("the header decodes")
+}
+
+/// The index of the frame of the first public transaction's simulation input.
+fn first_simulation(frames: &[Frame]) -> usize {
+    let mut at = PUBLIC_VK + 1;
+    for (_, kind) in header(frames).txs() {
+        at += 2;
+        if kind == TxKind::Public {
+            return at;
+        }
+    }
+    panic!("the fixture has no public transaction")
+}
+
+fn witness(frames: &mut [Frame]) -> &mut Vec<u64> {
+    let Some(Frame::Words(words)) = frames.last_mut() else { panic!("the witness is words") };
+    words
+}
 
 fn run(frames: &[Frame]) -> Result<Outcome, EpochError> {
     let input = EpochInput::read(&mut FrameReader::new(frames))?;
@@ -32,20 +61,20 @@ fn run(frames: &[Frame]) -> Result<Outcome, EpochError> {
 }
 
 fn with_header(frames: &mut [Frame], change: impl FnOnce(&mut Header)) {
-    let Frame::Words(words) = &frames[HEADER] else { panic!("the header is words") };
-    let mut header: Header = codec::decode(words).expect("the header decodes");
-    change(&mut header);
-    frames[HEADER] = Frame::Words(codec::encode(&header).expect("the header encodes"));
+    let mut h = header(frames);
+    change(&mut h);
+    frames[HEADER] = Frame::Words(codec::encode(&h).expect("the header encodes"));
 }
 
 /// The fixture with the first public transaction's simulation input changed by `change`.
 fn with_simulation(change: impl FnOnce(&mut GuestInput<'static>)) -> Vec<Frame> {
     let mut frames = fixture();
-    let Frame::Words(words) = &frames[FIRST_SIMULATION] else { panic!("a simulation is words") };
+    let at = first_simulation(&frames);
+    let Frame::Words(words) = &frames[at] else { panic!("a simulation is words") };
     let mut input = avm_sim_guest::decode_input(words).expect("the input decodes").into_owned();
     change(&mut input);
     let bytes = avm_sim_guest::encode_input(&input).expect("the input encodes");
-    frames[FIRST_SIMULATION] = Frame::Words(codec::from_bytes(&bytes).expect("whole words"));
+    frames[at] = Frame::Words(codec::from_bytes(&bytes).expect("whole words"));
     frames
 }
 
@@ -53,21 +82,81 @@ fn with_tx(change: impl FnOnce(&mut Tx)) -> Vec<Frame> {
     with_simulation(|input| change(&mut input.tx))
 }
 
+fn json(dir: &Path) -> serde_json::Value {
+    serde_json::from_str(&std::fs::read_to_string(dir.join("fixture.json")).expect("reads"))
+        .expect("parses")
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn field(v: &serde_json::Value) -> String {
+    v.as_str().expect("a field").trim_start_matches("0x").to_string()
+}
+
 #[test]
 fn the_fixture_runs_to_its_pinned_digest() {
     let outcome = run(&fixture()).expect("the fixture runs");
     assert_eq!(hex(&outcome.digest), DIGEST);
-    assert_eq!((outcome.private_txs, outcome.public_txs, outcome.reverted_txs), (2, 2, 0));
+    assert_eq!((outcome.private_txs, outcome.public_txs), (2, 2));
+    assert_eq!(outcome.transition.reverted_txs, 0);
     assert_eq!(outcome.output.checkpoint_header_hashes.len(), 2);
     assert_eq!(outcome.digest, outcome.output.digest());
 }
 
+/// The headers built from the trees' roots are the node's, and so is the archive after them.
 #[test]
-fn repeated_checkpoints_run() {
-    let frames = avm_sim_epoch::fixture::load(&testdata_dir().join("epoch"), 3).expect("loads");
-    let outcome = run(&frames).expect("the repeated fixture runs");
-    assert_eq!((outcome.private_txs, outcome.public_txs), (6, 6));
-    assert_eq!(outcome.output.fees.len(), 6);
+fn the_computed_blocks_are_the_nodes() {
+    let outcome = run(&fixture()).expect("the fixture runs");
+    let fixture = json(&fixture_dir());
+    let node_hashes: Vec<String> = fixture["checkpoints"]
+        .as_array()
+        .expect("checkpoints")
+        .iter()
+        .flat_map(|c| {
+            c["blocks"].as_array().expect("blocks").iter().map(|b| field(&b["headerHash"]))
+        })
+        .collect();
+    let computed: Vec<String> =
+        outcome.transition.headers.iter().map(|h| hex(&h.hash().to_be_bytes())).collect();
+    assert_eq!(computed, node_hashes);
+    assert_eq!(
+        hex(&outcome.output.new_archive_root.to_be_bytes()),
+        field(&fixture["newArchiveRoot"])
+    );
+}
+
+/// Without the last transaction the epoch still runs, to another archive and digest: the output
+/// depends on the transactions.
+#[test]
+fn the_output_depends_on_the_transactions() {
+    let dir = std::env::temp_dir().join(format!("avm-sim-epoch-variant-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("creates");
+    for entry in ["vks", "txs"] {
+        let link = dir.join(entry);
+        let _ = std::fs::remove_file(&link);
+        std::os::unix::fs::symlink(fixture_dir().join(entry), &link).expect("links");
+    }
+    let mut variant = json(&fixture_dir());
+    let checkpoints = variant["checkpoints"].as_array_mut().expect("checkpoints");
+    let last = checkpoints.last_mut().expect("a checkpoint")["blocks"]
+        .as_array_mut()
+        .expect("blocks")
+        .last_mut()
+        .expect("a block");
+    let txs = last["txs"].as_array_mut().expect("txs");
+    assert_eq!(txs.pop().expect("a transaction")["kind"], "public");
+    std::fs::write(dir.join("fixture.json"), variant.to_string()).expect("writes");
+
+    let loaded = avm_sim_epoch::fixture::load_with_report(&dir).expect("the variant loads");
+    assert!(!loaded.mismatches.is_empty(), "the variant's last block cannot be the node's");
+    let outcome = run(&loaded.frames).expect("the variant runs");
+    let original = run(&fixture()).expect("the fixture runs");
+    assert_eq!(outcome.public_txs, 1);
+    assert_ne!(outcome.output.new_archive_root, original.output.new_archive_root);
+    assert_ne!(outcome.digest, original.digest);
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -172,6 +261,10 @@ fn a_simulation_that_differs_from_its_kernel_is_rejected() {
             "a simulation's configuration",
             with_simulation(|input| input.config.skip_fee_enforcement = true),
         ),
+        (
+            "a simulation's configuration",
+            with_simulation(|input| input.config.collect_public_inputs = true),
+        ),
     ];
     for (expected, frames) in cases {
         assert_eq!(mismatch(frames), expected);
@@ -189,6 +282,61 @@ fn a_simulation_with_other_protocol_contracts_is_rejected() {
     assert_eq!(run(&frames).err(), Some(EpochError::Mismatch("a simulation's protocol contracts")));
 }
 
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
+/// The trees start from the previous block's header, which must be the last leaf of the archive
+/// the epoch starts from.
+#[test]
+fn a_previous_header_not_in_the_archive_is_rejected() {
+    let mut frames = fixture();
+    with_header(&mut frames, |h| h.previous_block.total_fees += Fr::ONE);
+    assert_eq!(run(&frames).err(), Some(EpochError::Mismatch("the previous block's header")));
+}
+
+/// The witness opens with the archive's leaf of the previous block (4 words) and its 30 siblings,
+/// then the first transaction's first low leaf: its first nullifier's.
+#[test]
+fn a_wrong_witness_is_rejected() {
+    let mut frames = fixture();
+    witness(&mut frames)[4] ^= 1;
+    assert_eq!(
+        run(&frames).err(),
+        Some(EpochError::Tree(TreeError::WitnessMismatch(MerkleTreeId::Archive)))
+    );
+
+    let mut frames = fixture();
+    witness(&mut frames)[4 + 30 * 4] = 1 << 40;
+    assert_eq!(
+        run(&frames).err(),
+        Some(EpochError::Tree(TreeError::InvalidLowLeaf(MerkleTreeId::NullifierTree)))
+    );
+
+    let mut frames = fixture();
+    witness(&mut frames).pop();
+    assert!(matches!(run(&frames), Err(EpochError::Tree(TreeError::WitnessMissing(_)))));
+
+    let mut frames = fixture();
+    witness(&mut frames).push(0);
+    assert_eq!(
+        run(&frames).err(),
+        Some(EpochError::Input("the trees' witness has items left over"))
+    );
+}
+
+/// A block header's hinted fields go into its hash, and so into the archive: tampering with the
+/// last block's changes the output; with an earlier block's, the anchor check of a later
+/// transaction anchored to it rejects the epoch.
+#[test]
+fn a_tampered_header_hint_changes_the_archive() {
+    let original = run(&fixture()).expect("the fixture runs");
+    let mut frames = fixture();
+    with_header(&mut frames, |h| {
+        let block = h.checkpoints.last_mut().and_then(|c| c.blocks.last_mut()).expect("a block");
+        block.sponge_blob_hash += Fr::ONE;
+    });
+    let outcome = run(&frames).expect("the epoch runs");
+    assert_ne!(outcome.output.new_archive_root, original.output.new_archive_root);
+    assert_ne!(outcome.digest, original.digest);
+
+    let mut frames = fixture();
+    with_header(&mut frames, |h| h.checkpoints[0].blocks[0].tx_effects_tree_root += Fr::ONE);
+    assert_eq!(run(&frames).err(), Some(EpochError::Mismatch("a transaction's anchor block")));
 }

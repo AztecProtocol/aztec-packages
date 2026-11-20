@@ -1,11 +1,19 @@
 //! Loads an epoch fixture directory (`scripts/gen_epoch_fixture.sh`) as the frames of an input.
 //!
-//! The directory holds `fixture.json` (the epoch's constants, the hinted output fields, and the
-//! checkpoints with their blocks and transactions), `vks/{private,public}`, and for each
+//! The directory holds `fixture.json` (the epoch's constants, the hinted output fields, the header
+//! of the block before the epoch, the checkpoints with their blocks and transactions, and the
+//! witnesses of the world state the epoch starts from), `vks/{private,public}`, and for each
 //! transaction its directory with `public_inputs` and `proof`, and `avm_inputs.bin` for a public
-//! one. Each public transaction's simulation input is made here from its AVM inputs, by simulating
-//! it natively to record its DB answers.
+//! one.
+//!
+//! Each public transaction's simulation input is made here from its AVM inputs, by simulating it
+//! natively to record its contract DB's answers. The trees' witness is recorded by running the
+//! state transition natively ([`crate::state::run`]): for a public transaction from its AVM hints,
+//! beside a DB that answers from them, and for the rest from the start state ([`SnapshotSource`]).
+//! Each public transaction must end in the snapshots its AVM inputs recorded, and each block's
+//! header must be the node's.
 
+use std::borrow::Cow;
 use std::format;
 use std::fs;
 use std::path::Path;
@@ -13,18 +21,45 @@ use std::string::{String, ToString};
 use std::vec::Vec;
 
 use avm_sim_core::BatchBytecodes;
-use avm_sim_core::types::{GasFees, GlobalVariables};
+use avm_sim_core::crypto::advice::{Advisor, InPlace};
+use avm_sim_core::hinted_db::{HintedContractDb, HintedTrees};
+use avm_sim_core::simulate_fast_in_batch;
+use avm_sim_core::trees::{MERKLE, NULLIFIER, PUBLIC_DATA, Recording, WorldTrees};
+use avm_sim_core::types::{AvmProvingInputs, MerkleTreeId, TxSimulationResult};
 use avm_sim_crypto::Fr;
 use avm_sim_guest::GuestInput;
 use serde_json::Value;
 
+use crate::EpochError;
+use crate::header::{BLOCK_HEADER_LENGTH, BlockHeader};
 use crate::input::{self, Block, Checkpoint, Constants, FORMAT_VERSION, Frame, Header, Hints};
-use crate::kernel::TxKind;
+use crate::kernel::{Kernel, TxKind};
+use crate::snapshot::{SnapshotSource, StartTree, leaf_from_fields};
+use crate::state::{self, Env, Transition, TxIn};
 use crate::tie::parse_tx_hash;
 
-/// The frames of the input of the fixture in `dir`, with its checkpoints repeated `repeat` times,
-/// one copy after another, to make larger inputs out of a small fixture.
-pub fn load(dir: &Path, repeat: usize) -> Result<Vec<Frame>, String> {
+/// A loaded fixture, with what recording its witness found.
+pub struct Loaded {
+    pub frames: Vec<Frame>,
+    pub transition: Transition,
+    /// The witness items of public transactions that their hints lacked, taken from the start
+    /// state.
+    pub fallbacks: u32,
+    /// Where the computed blocks differ from the node's: their headers, and the archive after them.
+    pub mismatches: Vec<String>,
+}
+
+/// The frames of the input of the fixture in `dir`, whose computed blocks must be the node's.
+pub fn load(dir: &Path) -> Result<Vec<Frame>, String> {
+    let loaded = load_with_report(dir)?;
+    if !loaded.mismatches.is_empty() {
+        return Err(loaded.mismatches.join("; "));
+    }
+    Ok(loaded.frames)
+}
+
+/// [`load`], with what recording the witness found, and the blocks computed whatever they are.
+pub fn load_with_report(dir: &Path) -> Result<Loaded, String> {
     let json = fs::read_to_string(dir.join("fixture.json"))
         .map_err(|e| format!("{}: {e}", dir.join("fixture.json").display()))?;
     let fixture: Value = serde_json::from_str(&json).map_err(|e| format!("fixture.json: {e}"))?;
@@ -37,22 +72,23 @@ pub fn load(dir: &Path, repeat: usize) -> Result<Vec<Frame>, String> {
     };
     let hints = Hints {
         previous_archive_root: field(&fixture, "previousArchiveRoot")?,
-        new_archive_root: field(&fixture, "newArchiveRoot")?,
         out_hash: field(&fixture, "outHash")?,
         previous_inbox_rolling_hash: field(&fixture, "previousInboxRollingHash")?,
         end_inbox_rolling_hash: field(&fixture, "endInboxRollingHash")?,
         blob: Default::default(),
     };
+    let previous_block = block_header(&fixture["previousBlockHeader"])?;
 
     let mut checkpoints = Vec::new();
+    let mut node_headers = Vec::new();
     let mut tx_dirs = Vec::new();
     for c in array(&fixture, "checkpoints")? {
         let mut blocks = Vec::new();
         for b in array(c, "blocks")? {
-            let gv = array(b, "globalVariables")?
-                .iter()
-                .map(|v| parse(v.as_str().unwrap_or_default()))
-                .collect::<Result<Vec<_>, _>>()?;
+            let node_header = block_header(&b["header"])?;
+            if node_header.hash() != field(b, "headerHash")? {
+                return Err(format!("block {}: its header does not hash to its hash", b["number"]));
+            }
             let mut txs = Vec::new();
             for t in array(b, "txs")? {
                 let kind = match t["kind"].as_str() {
@@ -64,7 +100,14 @@ pub fn load(dir: &Path, repeat: usize) -> Result<Vec<Frame>, String> {
                 txs.push(kind);
                 tx_dirs.push((kind, dir.join(tx_dir)));
             }
-            blocks.push(Block { global_variables: global_variables(&gv)?, txs });
+            blocks.push(Block {
+                global_variables: node_header.global_variables.clone(),
+                l1_to_l2_messages: fields(&b["l1ToL2Messages"])?,
+                sponge_blob_hash: node_header.sponge_blob_hash,
+                tx_effects_tree_root: node_header.tx_effects_tree_root,
+                txs,
+            });
+            node_headers.push(node_header);
         }
         checkpoints.push(Checkpoint {
             header_hash: field(c, "headerHash")?,
@@ -77,74 +120,304 @@ pub fn load(dir: &Path, repeat: usize) -> Result<Vec<Frame>, String> {
         format_version: FORMAT_VERSION,
         constants: constants.clone(),
         hints,
-        checkpoints: (0..repeat).flat_map(|_| checkpoints.iter().cloned()).collect(),
+        previous_block,
+        checkpoints,
     };
 
     let read = |path: &Path| fs::read(path).map_err(|e| format!("{}: {e}", path.display()));
     let vks = [read(&dir.join("vks/private"))?, read(&dir.join("vks/public"))?];
     let mut bytecodes = BatchBytecodes::new();
-    let mut txs = Vec::new();
-    for _ in 0..repeat {
-        for (kind, tx_dir) in &tx_dirs {
-            let simulation = match kind {
-                TxKind::Private => None,
-                TxKind::Public => {
-                    let bytes = read(&tx_dir.join("avm_inputs.bin"))?;
-                    let inputs = avm_sim_wire::decode_avm_proving_inputs(&bytes)
-                        .map_err(|e| format!("{}: {e:?}", tx_dir.display()))?;
-                    let input = GuestInput::from_proving_inputs_in_batch(
-                        inputs,
-                        Some(constants.prover_id),
-                        false,
-                        &mut bytecodes,
-                    )
+    let mut public_inputs = Vec::new();
+    let mut proofs = Vec::new();
+    let mut avm_inputs = Vec::new();
+    let mut simulations = Vec::new();
+    for (kind, tx_dir) in &tx_dirs {
+        public_inputs.push(read(&tx_dir.join("public_inputs"))?);
+        proofs.push(read(&tx_dir.join("proof"))?);
+        let (inputs, simulation) = match kind {
+            TxKind::Private => (None, None),
+            TxKind::Public => {
+                let bytes = read(&tx_dir.join("avm_inputs.bin"))?;
+                let inputs = avm_sim_wire::decode_avm_proving_inputs(&bytes)
                     .map_err(|e| format!("{}: {e:?}", tx_dir.display()))?;
-                    let encoded = avm_sim_guest::encode_input(&input)
-                        .map_err(|e| format!("{}: {e:?}", tx_dir.display()))?;
-                    Some(avm_sim_guest::codec::from_bytes(&encoded).map_err(|e| format!("{e:?}"))?)
-                }
-            };
-            txs.push((
-                read(&tx_dir.join("public_inputs"))?,
-                read(&tx_dir.join("proof"))?,
-                simulation,
-            ));
-        }
+                let mut input = GuestInput::from_proving_inputs_in_batch(
+                    inputs.clone(),
+                    Some(constants.prover_id),
+                    false,
+                    &mut bytecodes,
+                )
+                .map_err(|e| format!("{}: {e:?}", tx_dir.display()))?;
+                // The program simulates on its own trees, with no roots between blocks.
+                input.config.collect_public_inputs = false;
+                input.db_answers.merkle_db = Cow::Owned(Vec::new());
+                (Some(inputs), Some(input))
+            }
+        };
+        avm_inputs.push(inputs);
+        simulations.push(simulation);
     }
-    input::frames(&header, vks, txs).map_err(|e| format!("{e:?}"))
+
+    let kernel_fields =
+        public_inputs.iter().map(|bytes| be_fields(bytes)).collect::<Result<Vec<_>, _>>()?;
+    let txs = tx_dirs
+        .iter()
+        .zip(&kernel_fields)
+        .zip(&simulations)
+        .map(|(((kind, _), fields), simulation)| {
+            Ok(TxIn {
+                kernel: Kernel::new(*kind, fields).map_err(|e| format!("{e:?}"))?,
+                simulation: simulation.clone(),
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+
+    let mut recorder = Recorder {
+        stream: Vec::new(),
+        start: start_state(&fixture["start"], &header.previous_block)?,
+        avm_inputs: &avm_inputs,
+        fallbacks: 0,
+        failure: None,
+    };
+    let transition = state::run(&header, &txs, &mut recorder, &InPlace)
+        .map_err(|e| recorder.failure.take().unwrap_or_else(|| format!("{e:?}")))?;
+    let mut mismatches: Vec<String> = transition
+        .headers
+        .iter()
+        .zip(&node_headers)
+        .filter(|(computed, node)| computed != node)
+        .map(|(computed, node)| {
+            format!(
+                "block {}: the computed header differs from the node's: {}",
+                node.global_variables.block_number,
+                header_diff(computed, node)
+            )
+        })
+        .collect();
+    if transition.new_archive_root != field(&fixture, "newArchiveRoot")? {
+        mismatches.push("the computed archive root differs from the node's".into());
+    }
+
+    let encoded = simulations
+        .iter()
+        .map(|s| {
+            s.as_ref()
+                .map(|input| {
+                    let bytes = avm_sim_guest::encode_input(input).map_err(|e| format!("{e:?}"))?;
+                    avm_sim_guest::codec::from_bytes(&bytes).map_err(|e| format!("{e:?}"))
+                })
+                .transpose()
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    let frames = input::frames(
+        &header,
+        vks,
+        public_inputs.into_iter().zip(proofs).zip(encoded).map(|((p, q), s)| (p, q, s)),
+        recorder.stream,
+    )
+    .map_err(|e| format!("{e:?}"))?;
+    Ok(Loaded { frames, transition, fallbacks: recorder.fallbacks, mismatches })
+}
+
+/// Records the trees' witness: from each public transaction's AVM hints, and the start state.
+struct Recorder<'a> {
+    stream: Vec<u64>,
+    start: SnapshotSource,
+    avm_inputs: &'a [Option<AvmProvingInputs>],
+    fallbacks: u32,
+    /// What a failed public transaction did, for the error.
+    failure: Option<String>,
+}
+
+impl Env for Recorder<'_> {
+    type Witness<'w>
+        = Recording<'w, &'w mut SnapshotSource>
+    where
+        Self: 'w;
+
+    fn witness(&mut self) -> Recording<'_, &mut SnapshotSource> {
+        Recording { out: &mut self.stream, source: &mut self.start }
+    }
+
+    fn simulate(
+        &mut self,
+        index: usize,
+        input: &GuestInput<'_>,
+        trees: &mut WorldTrees,
+        bytecodes: &mut BatchBytecodes,
+        advisor: &dyn Advisor,
+    ) -> Result<TxSimulationResult, EpochError> {
+        let inputs = self
+            .avm_inputs
+            .get(index)
+            .and_then(Option::as_ref)
+            .ok_or(EpochError::Input("a public transaction without AVM inputs"))?;
+        let hints = &inputs.hints;
+        let mut db =
+            HintedTrees::new(trees, &mut self.stream, hints).with_fallback(&mut self.start);
+        let result = simulate_fast_in_batch(
+            &mut HintedContractDb::new(hints),
+            &mut db,
+            &input.config,
+            &input.tx,
+            &input.global_variables,
+            &input.protocol_contracts,
+            advisor,
+            bytecodes,
+        );
+        self.fallbacks += db.fallbacks();
+        let result = result.map_err(|e| {
+            self.failure = Some(format!("transaction {index}: {e:?}"));
+            state::simulation_error(e)
+        })?;
+        let end = trees.clone().snapshots()?;
+        if end != inputs.public_inputs.end_tree_snapshots {
+            self.failure = Some(format!(
+                "transaction {index}: the trees end at {end:?}, its AVM inputs at {:?}",
+                inputs.public_inputs.end_tree_snapshots
+            ));
+            return Err(EpochError::Mismatch("a public transaction's end state"));
+        }
+        Ok(result)
+    }
+}
+
+/// The start state's witnesses (`start` in `fixture.json`), for the trees as `previous` leaves
+/// them.
+fn start_state(start: &Value, previous: &BlockHeader) -> Result<SnapshotSource, String> {
+    let s = &previous.state;
+    let trees = [
+        (
+            "noteHash",
+            MerkleTreeId::NoteHashTree,
+            MERKLE,
+            s.note_hash_tree.next_available_leaf_index,
+        ),
+        (
+            "nullifier",
+            MerkleTreeId::NullifierTree,
+            NULLIFIER,
+            s.nullifier_tree.next_available_leaf_index,
+        ),
+        (
+            "publicData",
+            MerkleTreeId::PublicDataTree,
+            PUBLIC_DATA,
+            s.public_data_tree.next_available_leaf_index,
+        ),
+        (
+            "l1ToL2",
+            MerkleTreeId::L1ToL2MessageTree,
+            MERKLE,
+            s.l1_to_l2_message_tree.next_available_leaf_index,
+        ),
+        (
+            "archive",
+            MerkleTreeId::Archive,
+            MERKLE,
+            u64::from(previous.global_variables.block_number) + 1,
+        ),
+    ];
+    let mut source = SnapshotSource::default();
+    for (name, id, flavour, next_index) in trees {
+        let mut tree = StartTree::new(flavour, next_index);
+        for p in array(&start[name], "paths")? {
+            let index = integer(&p["index"])?;
+            let leaf = leaf_from_fields(id, &fields(&p["leaf"])?)?;
+            tree.add_path(index, leaf, &fields(&p["siblingPath"])?);
+        }
+        if let Some(low_leaves) = start[name]["lowLeaves"].as_array() {
+            for l in low_leaves {
+                tree.add_low_leaf(field(l, "key")?, integer(&l["index"])?);
+            }
+        }
+        source.insert(id, tree);
+    }
+    Ok(source)
+}
+
+/// The fields where `computed` and `node` differ.
+fn header_diff(computed: &BlockHeader, node: &BlockHeader) -> String {
+    const NAMES: [&str; BLOCK_HEADER_LENGTH] = [
+        "last archive root",
+        "last archive next index",
+        "L1-to-L2 root",
+        "L1-to-L2 next index",
+        "note hash root",
+        "note hash next index",
+        "nullifier root",
+        "nullifier next index",
+        "public data root",
+        "public data next index",
+        "sponge blob hash",
+        "tx effects tree root",
+        "chain id",
+        "version",
+        "block number",
+        "slot number",
+        "timestamp",
+        "coinbase",
+        "fee recipient",
+        "fee per DA gas",
+        "fee per L2 gas",
+        "total fees",
+        "total mana used",
+    ];
+    let (a, b) = (computed.fields(), node.fields());
+    NAMES
+        .iter()
+        .zip(a.iter().zip(&b))
+        .filter(|(_, (x, y))| x != y)
+        .map(|(name, (x, y))| format!("{name} {x:?} (node: {y:?})"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn block_header(v: &Value) -> Result<BlockHeader, String> {
+    let fields: [Fr; BLOCK_HEADER_LENGTH] = fields(v)?
+        .try_into()
+        .map_err(|f: Vec<Fr>| format!("a block header of {} fields", f.len()))?;
+    BlockHeader::from_fields(&fields)
+        .ok_or_else(|| "a block header field is out of range".to_string())
+}
+
+/// 32-byte big-endian fields.
+fn be_fields(bytes: &[u8]) -> Result<Vec<Fr>, String> {
+    let (chunks, rest) = bytes.as_chunks::<32>();
+    if !rest.is_empty() {
+        return Err("public inputs that are not whole fields".into());
+    }
+    chunks
+        .iter()
+        .map(|c| {
+            Fr::from_be_bytes_canonical(c).ok_or_else(|| "a public input out of range".to_string())
+        })
+        .collect()
 }
 
 fn array<'a>(v: &'a Value, key: &str) -> Result<&'a Vec<Value>, String> {
     v[key].as_array().ok_or_else(|| format!("no array `{key}`"))
 }
 
+fn fields(v: &Value) -> Result<Vec<Fr>, String> {
+    v.as_array()
+        .ok_or("not an array of fields")?
+        .iter()
+        .map(|x| parse(x.as_str().unwrap_or_default()))
+        .collect()
+}
+
 fn field(v: &Value, key: &str) -> Result<Fr, String> {
     parse(v[key].as_str().ok_or_else(|| format!("no field `{key}`"))?)
 }
 
-fn parse(hex: &str) -> Result<Fr, String> {
-    parse_tx_hash(hex).ok_or_else(|| format!("not a field element: {hex:?}"))
+/// A decimal integer, as a string or a number.
+fn integer(v: &Value) -> Result<u64, String> {
+    match v {
+        Value::String(s) => s.parse().map_err(|e| format!("{s:?}: {e}")),
+        _ => v.as_u64().ok_or_else(|| format!("not an integer: {v}")),
+    }
 }
 
-/// `GlobalVariables` from its nine fields, in the protocol's order.
-fn global_variables(f: &[Fr]) -> Result<GlobalVariables, String> {
-    let [chain_id, version, block_number, slot_number, timestamp, coinbase, fee_recipient, da, l2] =
-        f
-    else {
-        return Err("global variables are not nine fields".to_string());
-    };
-    let range = || "a global variable is out of range".to_string();
-    Ok(GlobalVariables {
-        chain_id: *chain_id,
-        version: *version,
-        block_number: block_number.to_u32().ok_or_else(range)?,
-        slot_number: *slot_number,
-        timestamp: timestamp.to_u64().ok_or_else(range)?,
-        coinbase: *coinbase,
-        fee_recipient: *fee_recipient,
-        gas_fees: GasFees {
-            fee_per_da_gas: da.to_u128().ok_or_else(range)?,
-            fee_per_l2_gas: l2.to_u128().ok_or_else(range)?,
-        },
-    })
+fn parse(hex: &str) -> Result<Fr, String> {
+    parse_tx_hash(hex).ok_or_else(|| format!("not a field element: {hex:?}"))
 }

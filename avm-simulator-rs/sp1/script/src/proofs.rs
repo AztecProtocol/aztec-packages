@@ -93,16 +93,12 @@ pub struct EpochArgs {
     /// An epoch fixture directory, as `scripts/gen_epoch_fixture.sh` writes it.
     #[arg(long = "epoch", required = true)]
     dir: PathBuf,
-    /// Repeat the fixture's checkpoints this many times.
-    #[arg(long = "repeat", default_value_t = 1, value_parser = clap::value_parser!(u64).range(1..))]
-    times: u64,
 }
 
 /// Executes the epoch program on the fixture of `args` in SP1's executor and compares its public
 /// values with the native run's digest.
 pub fn execute_epoch(args: &EpochArgs) -> Result<bool> {
-    let frames =
-        avm_sim_epoch::fixture::load(&args.dir, args.times as usize).map_err(|e| anyhow!(e))?;
+    let frames = avm_sim_epoch::fixture::load(&args.dir).map_err(|e| anyhow!(e))?;
     let txs = EpochInput::read(&mut FrameReader::new(&frames))
         .map_err(|e| anyhow!("bad epoch input: {e:?}"))?
         .txs

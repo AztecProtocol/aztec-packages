@@ -48,9 +48,6 @@ enum EpochCommand {
 struct EpochRunArgs {
     /// The fixture directory, such as testdata/epoch.
     fixture: PathBuf,
-    /// Repeat the fixture's checkpoints this many times.
-    #[arg(long, default_value_t = 1)]
-    repeat: usize,
 }
 
 #[derive(Subcommand)]
@@ -388,8 +385,9 @@ fn honk_verify(args: &HonkVerifyArgs) -> Result<bool> {
 
 fn epoch_run(args: &EpochRunArgs) -> Result<bool> {
     use avm_sim_epoch::input::{EpochInput, FrameReader};
-    let frames =
-        avm_sim_epoch::fixture::load(&args.fixture, args.repeat).map_err(anyhow::Error::msg)?;
+    let loaded =
+        avm_sim_epoch::fixture::load_with_report(&args.fixture).map_err(anyhow::Error::msg)?;
+    let frames = loaded.frames;
     let input = EpochInput::read(&mut FrameReader::new(&frames))
         .map_err(|e| anyhow::anyhow!("bad input: {e:?}"))?;
     avm_sim_honk::stats::take();
@@ -413,7 +411,7 @@ fn epoch_run(args: &EpochRunArgs) -> Result<bool> {
         "transactions: {} private-only, {} public ({} reverted), in {} checkpoints",
         outcome.private_txs,
         outcome.public_txs,
-        outcome.reverted_txs,
+        outcome.transition.reverted_txs,
         out.checkpoint_header_hashes.len()
     );
     println!("output:");
@@ -444,6 +442,19 @@ fn epoch_run(args: &EpochRunArgs) -> Result<bool> {
     println!(
         "  Poseidon2 permutations (calldata, protocol contracts): {}",
         outcome.poseidon2_permutations
+    );
+    let transition = &outcome.transition;
+    println!("trees (Poseidon2 permutations: first touch + root computations):");
+    let names = ["nullifiers", "note hashes", "public data", "L1-to-L2 messages", "archive"];
+    for (name, p) in names.iter().zip(&transition.permutations) {
+        println!("  {name}: {} + {} = {}", p.first_touch, p.rehash, p.total());
+    }
+    let total: u64 = transition.permutations.iter().map(|p| p.total()).sum();
+    println!("  total: {total}; nodes held: {}", transition.nodes);
+    println!(
+        "  witness: {} words; items the public transactions' hints lacked: {}",
+        input.witness.len(),
+        loaded.fallbacks
     );
     Ok(true)
 }

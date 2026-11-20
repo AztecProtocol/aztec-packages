@@ -51,6 +51,9 @@ const PUBLIC_CALL_REQUESTS: usize = ROLLUP_ACCUMULATED_DATA;
 const PUBLIC_ACCUMULATED_DATA: usize =
     PUBLIC_CALL_REQUESTS + n(MAX_ENQUEUED_CALLS_PER_TX) * PUBLIC_CALL_REQUEST;
 
+/// The anchor block header's global variables' block number: after the last archive (2), the state
+/// reference (8), the sponge blob hash and the tx effects tree root, then the chain id and version.
+const ANCHOR_BLOCK_NUMBER: usize = 2 + 8 + 2 + 2;
 const CHAIN_ID: usize = BLOCK_HEADER;
 const VERSION: usize = CHAIN_ID + 1;
 const GAS_SETTINGS_AT: usize = VERSION + 1;
@@ -140,6 +143,11 @@ impl<'a> Kernel<'a> {
         self.at(self.kind.kernel_length() + 1)
     }
 
+    /// The number of the block the transaction's private part ran against.
+    pub fn anchor_block_number(&self) -> Result<u32, EpochError> {
+        self.u32_at(ANCHOR_BLOCK_NUMBER)
+    }
+
     pub fn chain_id(&self) -> Fr {
         self.at(CHAIN_ID)
     }
@@ -215,6 +223,40 @@ impl<'a> Kernel<'a> {
             is_static_call: !self.at(at + 2).is_zero(),
             calldata_hash: self.at(at + 3),
         }
+    }
+}
+
+/// The public inputs of a private-only transaction's tx base, built field by field for tests.
+#[cfg(test)]
+pub(crate) struct PrivateFields(pub alloc::vec::Vec<Fr>);
+
+#[cfg(test)]
+impl PrivateFields {
+    pub fn new() -> PrivateFields {
+        PrivateFields(alloc::vec![Fr::ZERO; TxKind::Private.public_inputs_length()])
+    }
+
+    pub fn anchor(&mut self, number: u32, hash: Fr) {
+        self.0[ANCHOR_BLOCK_NUMBER] = Fr::from_u64(u64::from(number));
+        self.0[TxKind::Private.kernel_length() + 1] = hash;
+    }
+
+    pub fn nullifier(&mut self, i: usize, v: Fr) {
+        self.0[NON_REVERTIBLE + NULLIFIERS + i] = v;
+    }
+
+    pub fn note_hash(&mut self, i: usize, v: Fr) {
+        self.0[NON_REVERTIBLE + NOTE_HASHES + i] = v;
+    }
+
+    /// Gas used, its fee payer, and maximum fees per gas of one per unit of either gas.
+    pub fn fee(&mut self, da_gas: u32, l2_gas: u32, fee_payer: Fr) {
+        let tail = TxKind::Private.tail();
+        self.0[tail] = Fr::from_u64(u64::from(da_gas));
+        self.0[tail + 1] = Fr::from_u64(u64::from(l2_gas));
+        self.0[tail + 2] = fee_payer;
+        self.0[GAS_SETTINGS_AT + 4] = Fr::ONE;
+        self.0[GAS_SETTINGS_AT + 5] = Fr::ONE;
     }
 }
 

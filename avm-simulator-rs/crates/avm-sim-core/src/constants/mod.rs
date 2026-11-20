@@ -111,6 +111,7 @@ pub const DOM_SEP__PUBLIC_BYTECODE: Fr = to_fr(g::DOM_SEP__PUBLIC_BYTECODE);
 pub const DOM_SEP__MERKLE_HASH: Fr = to_fr(g::DOM_SEP__MERKLE_HASH);
 pub const DOM_SEP__NULLIFIER_MERKLE: Fr = to_fr(g::DOM_SEP__NULLIFIER_MERKLE);
 pub const DOM_SEP__PUBLIC_DATA_MERKLE: Fr = to_fr(g::DOM_SEP__PUBLIC_DATA_MERKLE);
+pub const DOM_SEP__BLOCK_HEADER_HASH: Fr = to_fr(g::DOM_SEP__BLOCK_HEADER_HASH);
 
 #[cfg(test)]
 mod tests {

@@ -6,7 +6,7 @@
 //! | --- | --- | --- |
 //! | 5 | `chain_id`, `version`, `vk_tree_root`, `protocol_contracts_hash`, `prover_id` | input; checked (see [`FIELDS`]) |
 //! | 2 | `tx_base_vk_hashes`: private, public | computed from the VKs the proofs verify against |
-//! | 2 | `previous_archive_root`, `new_archive_root` | hint |
+//! | 2 | `previous_archive_root`, `new_archive_root` | input, bound to the start state; computed |
 //! | 1 | the number of checkpoints, `n` | computed |
 //! | n | `checkpoint_header_hashes` | hint |
 //! | 2n | `fees`: coinbase and amount per checkpoint | hint |
@@ -17,9 +17,9 @@
 //! The digest is the Keccak-256 of the encoding, which a Solidity contract can rebuild from the
 //! same values with one `abi.encodePacked`.
 //!
-//! **The simulation is not connected to the output yet.** Tree roots and tx effects reach the
-//! output only through block and checkpoint headers, which are hints, so the public transactions'
-//! execution does not change any output field.
+//! **The transactions reach the output through `new_archive_root`**: the archive after the epoch's
+//! blocks, each block's header built from the trees' roots after its transactions. The checkpoint
+//! header hashes, fees, out hash, inbox hashes and blob are still hints.
 
 use alloc::vec::Vec;
 
@@ -38,8 +38,15 @@ pub const FIELDS: &[(&str, &str)] = &[
     ),
     ("prover_id", "checked: every public tx's simulation (the AVM's prover id)"),
     ("tx_base_vk_hashes", "computed: the VKs every tx base proof is verified against"),
-    ("previous_archive_root", "hint"),
-    ("new_archive_root", "hint"),
+    (
+        "previous_archive_root",
+        "input: the archive whose last leaf is the previous block's header, whose state the trees \
+         start from",
+    ),
+    (
+        "new_archive_root",
+        "computed: the archive after the epoch's blocks, each header built from the trees' roots",
+    ),
     ("checkpoint_header_hashes", "hint"),
     ("fees", "hint"),
     ("out_hash", "hint"),

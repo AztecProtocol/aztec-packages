@@ -1,5 +1,5 @@
 //! The epoch program's input: a header, then the two tx base VKs, then each transaction's tx base
-//! public inputs and proof and, for a public one, its simulation input.
+//! public inputs and proof and, for a public one, its simulation input, then the trees' witness.
 //!
 //! The input is a sequence of frames, which the zkVM programs read one by one where their zkVM puts
 //! them, without copies:
@@ -9,7 +9,10 @@
 //! 3. for each transaction, in the order of the header's blocks: its tx base public inputs and
 //!    proof, as bb writes them (bytes), then for a public transaction its encoded `GuestInput`
 //!    (`avm_sim_guest::encode_input`, made in order for the whole epoch with one
-//!    `BatchBytecodes`), as words.
+//!    `BatchBytecodes`), as words: its contract DB's answers, and no world-state DB answers, since
+//!    the program simulates it on its own trees;
+//! 4. the witness of the world-state trees and the archive for the whole epoch, as words, in the
+//!    order the program asks for it (`avm_sim_core::trees::WitnessReplay`).
 
 use alloc::vec::Vec;
 
@@ -19,10 +22,11 @@ use avm_sim_guest::codec;
 use serde::{Deserialize, Serialize};
 
 use crate::EpochError;
+use crate::header::BlockHeader;
 use crate::kernel::TxKind;
 
 /// The version of the [`Header`] encoding this program accepts.
-pub const FORMAT_VERSION: u32 = 1;
+pub const FORMAT_VERSION: u32 = 2;
 
 /// The epoch's constants. Every transaction is checked against them.
 #[derive(Clone, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
@@ -48,8 +52,8 @@ pub struct BlobAccumulator {
 /// The output fields the program does not compute yet. It passes them through.
 #[derive(Clone, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
 pub struct Hints {
+    /// The archive the epoch starts from. The previous block's header must be its last leaf.
     pub previous_archive_root: Fr,
-    pub new_archive_root: Fr,
     pub out_hash: Fr,
     pub previous_inbox_rolling_hash: Fr,
     pub end_inbox_rolling_hash: Fr,
@@ -59,6 +63,12 @@ pub struct Hints {
 #[derive(Clone, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
 pub struct Block {
     pub global_variables: GlobalVariables,
+    /// Hint: the L1-to-L2 messages the block appends before its transactions.
+    pub l1_to_l2_messages: Vec<Fr>,
+    /// Hint: the header's blob sponge hash.
+    pub sponge_blob_hash: Fr,
+    /// Hint: the header's root of the tree of the transactions' effects.
+    pub tx_effects_tree_root: Fr,
     /// The kinds of the block's transactions, in order.
     pub txs: Vec<TxKind>,
 }
@@ -79,6 +89,8 @@ pub struct Header {
     pub format_version: u32,
     pub constants: Constants,
     pub hints: Hints,
+    /// The header of the block before the epoch, whose state the epoch starts from.
+    pub previous_block: BlockHeader,
     pub checkpoints: Vec<Checkpoint>,
 }
 
@@ -109,6 +121,8 @@ pub struct EpochInput<'a> {
     /// The private tx base VK, then the public one.
     pub vks: [&'a [u8]; 2],
     pub txs: Vec<Tx<'a>>,
+    /// The trees' witness.
+    pub witness: &'a [u64],
 }
 
 /// Where a program reads the frames of its input from.
@@ -138,7 +152,8 @@ impl<'a> EpochInput<'a> {
                 },
             });
         }
-        Ok(EpochInput { header, vks, txs })
+        let witness = frames.words().ok_or(MISSING)?;
+        Ok(EpochInput { header, vks, txs, witness })
     }
 }
 
@@ -164,6 +179,7 @@ pub fn frames(
     header: &Header,
     vks: [Vec<u8>; 2],
     txs: impl IntoIterator<Item = (Vec<u8>, Vec<u8>, Option<Vec<u64>>)>,
+    witness: Vec<u64>,
 ) -> Result<Vec<Frame>, EpochError> {
     let header =
         codec::encode(header).map_err(|_| EpochError::Input("the header does not encode"))?;
@@ -174,6 +190,7 @@ pub fn frames(
         frames.push(Frame::Bytes(proof));
         frames.extend(simulation.map(Frame::Words));
     }
+    frames.push(Frame::Words(witness));
     Ok(frames)
 }
 
