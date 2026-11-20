@@ -81,9 +81,9 @@ void TranslatorCircuitChecker::populate_values(const Builder& circuit, AllValues
     //   [0, RANDOMNESS_START)          : initialisation rows (rows 0..1)
     //   [RANDOMNESS_START, RESULT_ROW) : random no-op rows (lagrange_mini_masking)
     //   [RESULT_ROW, num_without_mask) : actual accumulation rows (even/odd processing)
-    //   [num_without_mask, num_gates)  : end-masking rows (lagrange_mini_masking, unless AVM mode)
+    //   [num_without_mask, num_gates)  : end-masking rows (lagrange_mini_masking)
     // -----------------------------------------------------------------------
-    const size_t end_masking_rows = circuit.avm_mode ? 0 : Flavor::NUM_MASKED_ROWS_END;
+    const size_t end_masking_rows = Flavor::NUM_MASKED_ROWS_END;
     const size_t num_without_mask = (num_gates > end_masking_rows) ? (num_gates - end_masking_rows) : num_gates;
 
     const bool in_start_random_range = (row_idx >= Flavor::RANDOMNESS_START && row_idx < RESULT_ROW);

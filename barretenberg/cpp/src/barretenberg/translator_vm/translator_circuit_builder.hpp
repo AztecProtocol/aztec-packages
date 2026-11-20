@@ -327,8 +327,6 @@ class TranslatorCircuitBuilder : public CircuitBuilderBase<bb::fr> {
     // The input we evaluate polynomials on
     Fq evaluation_input_x;
 
-    bool avm_mode = false;
-
     std::array<std::vector<uint32_t>, NUM_WIRES> wires;
 
     /**
@@ -339,10 +337,9 @@ class TranslatorCircuitBuilder : public CircuitBuilderBase<bb::fr> {
      * @param batching_challenge_v_
      * @param evaluation_input_x_
      */
-    TranslatorCircuitBuilder(Fq batching_challenge_v_, Fq evaluation_input_x_, bool avm_mode_ = false)
+    TranslatorCircuitBuilder(Fq batching_challenge_v_, Fq evaluation_input_x_)
         : batching_challenge_v(batching_challenge_v_)
         , evaluation_input_x(evaluation_input_x_)
-        , avm_mode(avm_mode_)
     {
         this->set_zero_idx(add_variable(Fr::zero()));
     };
@@ -357,11 +354,8 @@ class TranslatorCircuitBuilder : public CircuitBuilderBase<bb::fr> {
      * @param evaluation_input_x_
      * @param op_queue
      */
-    TranslatorCircuitBuilder(Fq batching_challenge_v_,
-                             Fq evaluation_input_x_,
-                             std::shared_ptr<ECCOpQueue> op_queue,
-                             bool avm_mode = false)
-        : TranslatorCircuitBuilder(batching_challenge_v_, evaluation_input_x_, avm_mode)
+    TranslatorCircuitBuilder(Fq batching_challenge_v_, Fq evaluation_input_x_, std::shared_ptr<ECCOpQueue> op_queue)
+        : TranslatorCircuitBuilder(batching_challenge_v_, evaluation_input_x_)
 
     {
         BB_BENCH_NAME("TranslatorCircuitBuilder::constructor");

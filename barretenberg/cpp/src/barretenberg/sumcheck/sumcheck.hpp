@@ -455,7 +455,7 @@ template <typename Flavor> class SumcheckProver {
 
             // Update the book-keeping table of partial evaluations of the prover polynomials extended by zero.
             for (auto& poly : partially_evaluated_polynomials.get_all()) {
-                // Avoid bad access if polynomials are set to be of size 0, which can happen in AVM.
+                // Avoid bad access if polynomials are set to be of size 0.
                 if (poly.size() > 0) {
                     if (poly.size() == 1) {
                         poly.at(0) *= (FF(1) - round_challenge);
@@ -875,8 +875,6 @@ template <typename Flavor> class SumcheckVerifier {
 
         bool verified = true;
         // Heap-allocate ClaimedEvaluations (AllValues) to keep the sumcheck-verify stack frame small.
-        // For recursive flavors with many columns (e.g. AVM), holding this inline on the stack can exceed the 8 MB
-        // stack limit once nested inside the inner-Mega AVM recursive verifier chain
         auto purported_evaluations_storage = std::make_unique<ClaimedEvaluations>();
         ClaimedEvaluations& purported_evaluations = *purported_evaluations_storage;
         for (size_t round_idx = 0; round_idx < virtual_log_n; round_idx++) {

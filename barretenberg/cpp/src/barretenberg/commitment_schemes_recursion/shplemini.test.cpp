@@ -261,7 +261,7 @@ template <class PCS> class ShpleminiRecursionTest : public CommitmentTest<typena
             if (prove_eccvm) {
                 // Add hiding op for ECCVM ZK (prepended to ECCVM ops at row 1)
                 using Fq = curve::Grumpkin::ScalarField;
-                builder.queue_ecc_hiding_op(Fq::random_element(), Fq::random_element());
+                builder.op_queue->append_hiding_op(Fq::random_element(), Fq::random_element());
                 builder.op_queue->merge();
                 using clock = std::chrono::steady_clock;
                 auto start_total = clock::now();

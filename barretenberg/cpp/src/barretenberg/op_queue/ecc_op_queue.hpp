@@ -71,10 +71,9 @@ class ECCOpQueue {
     std::vector<ECCVMOperation> eccvm_ops_reconstructed;
     bool eccvm_ops_overridden_for_testing = false;
 
-    // Storage for the reconstructed ultra ops tables in contiguous memory. (Intended to be constructed once and for
+    // Storage for the reconstructed ultra ops table in contiguous memory. (Intended to be constructed once and for
     // all prior to Translator circuit construction to avoid repeated traversal of the per-subtable storage.)
-    std::vector<UltraOp> ultra_ops_zk_reconstructed;    // Chonk table
-    std::vector<UltraOp> ultra_ops_no_zk_reconstructed; // AVM table
+    std::vector<UltraOp> ultra_ops_zk_reconstructed;
 
     std::vector<ECCVMOperation> reconstruct_eccvm_ops() const
     {
@@ -207,14 +206,6 @@ class ECCOpQueue {
             eccvm_ops_reconstructed.insert(eccvm_ops_reconstructed.begin(), hiding_op_for_eccvm);
         }
         return eccvm_ops_reconstructed;
-    }
-
-    const std::vector<UltraOp>& get_no_zk_reconstructed_ultra_ops()
-    {
-        if (ultra_ops_no_zk_reconstructed.empty()) {
-            ultra_ops_no_zk_reconstructed = ultra_ops_table.get_no_zk_reconstructed_ultra_ops();
-        }
-        return ultra_ops_no_zk_reconstructed;
     }
 
     const std::vector<UltraOp>& get_zk_reconstructed_ultra_ops()
@@ -449,7 +440,6 @@ class ECCOpQueue {
             eccvm_ops_reconstructed.clear();
         }
         ultra_ops_zk_reconstructed.clear();
-        ultra_ops_no_zk_reconstructed.clear();
     }
 
     /**
@@ -470,11 +460,11 @@ class ECCOpQueue {
 
     // === Hiding Op State ===
     // The hiding op exists in both the ECCVM and Ultra tables (same Px, Py values, opcode q_eq=q_reset=1) so the
-    // translation check holds. It is set by exactly one of two entry points, depending on the proving flow:
+    // translation check holds. It is set by exactly one of two entry points:
     //   - Chonk: UltraEccOpsTable::construct_zk_columns() builds the full ZK prefix (1 no-op + 3 random + 1 hiding)
     //     at the front of the reconstructed Ultra table; the hiding op lands at index 4.
-    //   - Goblin AVM: append_hiding_op() pushes the Ultra side into the current subtable directly, with no surrounding
-    //     prefix.
+    //   - append_hiding_op() pushes the Ultra side into the current subtable directly, with no surrounding prefix.
+    //     Standalone ECCVM tests, benchmarks and fuzzers use it to install the hiding op without the Chonk prefix.
     // In both cases the ECCVM side is stored here and prepended to the reconstructed ECCVM table at index 0 by
     // get_eccvm_ops(), placing it at row 1 (lagrange_second) where the on-curve and eq constraints are gated off
     // so that non-curve (x, y) values are accepted.

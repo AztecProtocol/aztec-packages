@@ -342,7 +342,7 @@ The reduction in §5 is the reason this composes with the existing IPA recursion
 
 $$
 \begin{array}{cl}
-\textsf{chonk / goblin-avm proof} & \\[8pt]
+\textsf{chonk proof} & \\[8pt]
 \big\downarrow & \texttt{ECCVMVerifier::reduce\_to\_triple\_ipa\_claim} \\[8pt]
 \textsf{DeferredTripleIpaOpening}\{\text{claim},\text{proof}\} & \text{carried, not discharged} \\[8pt]
 \big\downarrow & \texttt{reduce\_verify}\ \text{(inside the rollup circuit)} \\[8pt]
@@ -354,7 +354,7 @@ $$
 \end{array}
 $$
 
-1. **Deferred opening construction.** `ECCVMVerifier::reduce_to_triple_ipa_claim` reconstructs the `TripleIpaClaim` from the ECCVM proof. The Chonk / Goblin-AVM verifier pairs that claim with the separate TripleIPA transcript bytes, producing `DeferredTripleIpaOpening { claim, proof }`.
+1. **Deferred opening construction.** `ECCVMVerifier::reduce_to_triple_ipa_claim` reconstructs the `TripleIpaClaim` from the ECCVM proof. The Chonk verifier pairs that claim with the separate TripleIPA transcript bytes, producing `DeferredTripleIpaOpening { claim, proof }`.
 2. **Recursive reduction.** `DeferredTripleIpaOpening::reduce_verify` runs inside the rollup circuit. It consumes the TripleIPA proof as witness data, constrains relation (1), and emits an `IpaAccumulator`. The final SRS relation is still deferred.
 3. **Shared IPA accumulation.** `HonkRecursionConstraintsOutput::perform_IPA_accumulation` collects ordinary nested IPA claims (`nested_ipa_claims`) and fresh TripleIPA-derived openings (`nested_triple_ipa_openings`). Each deferred TripleIPA opening is first reduced to an `IpaAccumulator`; then the existing IPA code either folds two accumulators with `IPA::accumulate`, converts one accumulator with `IPA::prove_accumulator_claim`, or emits a dummy valid IPA claim/proof when there are none.
 4. **Public boundary.** Non-root rollup layers publish the resulting ordinary IPA claim through `RollupIO` public inputs and carry its proof in `builder.ipa_proof`. A parent sees this as an ordinary nested IPA claim/proof, not as TripleIPA.

@@ -5,6 +5,7 @@
 #include <array>
 #include <cstddef>
 #include <gtest/gtest.h>
+#include <span>
 
 using namespace bb;
 namespace {
@@ -27,9 +28,10 @@ fq compute_expected_result(const std::shared_ptr<ECCOpQueue>& op_queue,
     Fq z_2_accumulator = Fq(0);
     Fq x_pow = Fq(1);
 
-    const auto& ultra_ops =
-        include_zk ? op_queue->get_zk_reconstructed_ultra_ops() : op_queue->get_no_zk_reconstructed_ultra_ops();
-    for (const auto& ultra_op : ultra_ops) {
+    // Without the ZK contribution, the ops of the ZK prefix at the start of the reconstructed table are skipped.
+    const auto& ultra_ops = op_queue->get_zk_reconstructed_ultra_ops();
+    const size_t first_op = include_zk ? 0 : UltraEccOpsTable::ZK_ULTRA_OPS / UltraEccOpsTable::NUM_ROWS_PER_OP;
+    for (const auto& ultra_op : std::span(ultra_ops).subspan(first_op)) {
         if (ultra_op.op_code.is_random_op || ultra_op.op_code.value() == 0) {
             continue;
         }

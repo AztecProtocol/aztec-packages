@@ -61,15 +61,13 @@ class ECCOpQueueTest {
     }
 
     /**
-     * @brief  Check that the operations agree between the ultra and eccvm tables
+     * @brief  Check that the operations agree between the ultra (with its ZK prefix) and eccvm tables
      *
      * @param op_queue
      */
-    static void check_table_consistency_with_eccvm(const std::shared_ptr<bb::ECCOpQueue>& op_queue,
-                                                   const bool include_zk_ops = false)
+    static void check_table_consistency_with_eccvm(const std::shared_ptr<bb::ECCOpQueue>& op_queue)
     {
-        auto ultra_table =
-            include_zk_ops ? op_queue->get_zk_reconstructed_ultra_ops() : op_queue->get_no_zk_reconstructed_ultra_ops();
+        auto ultra_table = op_queue->get_zk_reconstructed_ultra_ops();
         auto eccvm_table = op_queue->get_eccvm_ops();
 
         size_t j = 0;
@@ -139,22 +137,17 @@ TEST(ECCOpQueueTest, InternalAccumulatorCorrectness)
 // Check that the ECC op queue correctly reconstructs subtables via successive appending of subtables.
 TEST(ECCOpQueueTest, ColumnPolynomialConstruction)
 {
-    using Fq = curve::Grumpkin::ScalarField;
-
     // Instantiate an EccOpQueue and populate it with several subtables of ECC ops
     auto op_queue = std::make_shared<bb::ECCOpQueue>();
 
     // Check that the table polynomials have the correct form after each subtable concatenation
     const size_t NUM_SUBTABLES = 5;
     for (size_t i = 0; i < NUM_SUBTABLES; ++i) {
-        op_queue->initialize_new_subtable();
-        // Add hiding op to the first subtable so the Ultra and ECCVM opcode streams have matching order.
-        if (i == 0) {
-            op_queue->append_hiding_op(Fq::random_element(), Fq::random_element());
-        }
-        ECCOpQueueTest::populate_an_arbitrary_subtable_of_ops(op_queue, /*initialize=*/false);
+        ECCOpQueueTest::populate_an_arbitrary_subtable_of_ops(op_queue);
         op_queue->merge();
     }
+    // The ZK prefix installs the hiding op, which leads both the Ultra and the ECCVM opcode streams.
+    op_queue->construct_zk_columns();
 
     ECCOpQueueTest::check_table_consistency_with_eccvm(op_queue);
 }
@@ -183,7 +176,7 @@ TEST(ECCOpQueueTest, ColumnPolynomialConstructionUpToTailWithZkThenFixedAppend)
               bb::UltraEccOpsTable::ZK_ULTRA_OPS + op_queue->get_ultra_ops_table_num_rows_up_to_tail());
     ECCOpQueueTest::check_final_table_column_polynomials(op_queue, ultra_fixed_offset);
 
-    ECCOpQueueTest::check_table_consistency_with_eccvm(op_queue, /*include_zk_ops=*/true);
+    ECCOpQueueTest::check_table_consistency_with_eccvm(op_queue);
 }
 
 // Verify correct handling of point at infinity in add and mul operations
@@ -271,10 +264,10 @@ TEST(ECCOpQueueTest, HidingOpPositionConsistency)
     op_queue->eq_and_reset();
     op_queue->merge();
 
-    // Get the reconstructed ECCVM table and raw Ultra table. This test is checking the explicitly appended hiding op
-    // in the raw subtable, not the Chonk ZK-prefixed reconstruction.
+    // Get the reconstructed ECCVM table and the columns of the raw Ultra subtable. This test is checking the explicitly
+    // appended hiding op in the raw subtable, not the Chonk ZK-prefixed reconstruction.
     const auto& eccvm_ops = op_queue->get_eccvm_ops();
-    const auto& ultra_ops = op_queue->get_no_zk_reconstructed_ultra_ops();
+    const auto ultra_columns = op_queue->construct_current_ultra_ops_subtable_columns();
 
     // === ECCVM Table Checks ===
     // Hiding op should be at index 0 (prepended during get_eccvm_ops())
@@ -285,27 +278,28 @@ TEST(ECCOpQueueTest, HidingOpPositionConsistency)
     EXPECT_EQ(eccvm_hiding_op.base_point.y, hiding_y);
 
     // === Ultra Table Checks ===
-    // By construction, the hiding op should be at index 2:
+    // By construction, the hiding op should be the op at index 2, i.e. rows 4 and 5 of the subtable columns:
     //   index 0: add_accumulate(P1)
     //   index 1: mul_accumulate(P2, z)
     //   index 2: append_hiding_op (eq+reset opcode)
     //   index 3: eq_and_reset
-    constexpr size_t EXPECTED_HIDING_OP_ULTRA_IDX = 2;
-    ASSERT_GT(ultra_ops.size(), EXPECTED_HIDING_OP_ULTRA_IDX);
+    constexpr size_t EXPECTED_HIDING_OP_ULTRA_ROW = 2 * UltraEccOpsTable::NUM_ROWS_PER_OP;
+    ASSERT_GT(ultra_columns[0].size(), EXPECTED_HIDING_OP_ULTRA_ROW + 1);
 
-    const auto& ultra_hiding_op = ultra_ops[EXPECTED_HIDING_OP_ULTRA_IDX];
-    EXPECT_TRUE(ultra_hiding_op.op_code.eq) << "Hiding op at index 2 should have eq=true";
-    EXPECT_TRUE(ultra_hiding_op.op_code.reset) << "Hiding op at index 2 should have reset=true";
+    const EccOpCode hiding_op_code{ .eq = true, .reset = true };
+    EXPECT_EQ(ultra_columns[0][EXPECTED_HIDING_OP_ULTRA_ROW], Fr(hiding_op_code.value()));
+    EXPECT_EQ(ultra_columns[0][EXPECTED_HIDING_OP_ULTRA_ROW + 1], Fr(0));
     const size_t CHUNK_SIZE = 2 * stdlib::NUM_LIMB_BITS_IN_FIELD_SIMULATION;
-    uint256_t ultra_x = uint256_t(ultra_hiding_op.x_lo) + (uint256_t(ultra_hiding_op.x_hi) << CHUNK_SIZE);
-    uint256_t ultra_y = uint256_t(ultra_hiding_op.y_lo) + (uint256_t(ultra_hiding_op.y_hi) << CHUNK_SIZE);
+    const uint256_t ultra_x = uint256_t(ultra_columns[1][EXPECTED_HIDING_OP_ULTRA_ROW]) +
+                              (uint256_t(ultra_columns[2][EXPECTED_HIDING_OP_ULTRA_ROW]) << CHUNK_SIZE);
+    const uint256_t ultra_y = uint256_t(ultra_columns[3][EXPECTED_HIDING_OP_ULTRA_ROW]) +
+                              (uint256_t(ultra_columns[1][EXPECTED_HIDING_OP_ULTRA_ROW + 1]) << CHUNK_SIZE);
 
     EXPECT_EQ(Fq(ultra_x), eccvm_hiding_op.base_point.x);
     EXPECT_EQ(Fq(ultra_y), eccvm_hiding_op.base_point.y);
 
     // Verify opcodes match
-    EXPECT_EQ(ultra_hiding_op.op_code.eq, eccvm_hiding_op.op_code.eq);
-    EXPECT_EQ(ultra_hiding_op.op_code.reset, eccvm_hiding_op.op_code.reset);
+    EXPECT_EQ(hiding_op_code.value(), eccvm_hiding_op.op_code.value());
 }
 
 TEST(ECCOpQueueTest, MissingHidingOpDoesNotPopulateCache)
@@ -333,15 +327,14 @@ TEST(ECCOpQueueTest, ReconstructedTablesFollowAppends)
         queue->merge();
         if (include_zk) {
             queue->construct_zk_columns();
+            ECCOpQueueTest::check_table_consistency_with_eccvm(queue);
         }
-        ECCOpQueueTest::check_table_consistency_with_eccvm(queue, include_zk);
         const auto original = queue->get_eccvm_ops();
 
         queue->initialize_new_subtable();
         queue->mul_accumulate(g1::affine_one, fr(7));
         queue->eq_and_reset();
         EXPECT_THROW(queue->get_eccvm_ops(), std::runtime_error);
-        EXPECT_THROW(queue->get_no_zk_reconstructed_ultra_ops(), std::runtime_error);
         EXPECT_THROW(queue->get_zk_reconstructed_ultra_ops(), std::runtime_error);
         if (include_zk) {
             queue->merge_fixed_append(20);
@@ -351,7 +344,9 @@ TEST(ECCOpQueueTest, ReconstructedTablesFollowAppends)
         ASSERT_EQ(queue->get_eccvm_ops().size(), original.size() + 2);
         EXPECT_EQ(queue->get_eccvm_ops().front(), original.front());
         EXPECT_EQ(queue->get_eccvm_ops().back().base_point, g1::affine_element(g1::one * fr(7)));
-        ECCOpQueueTest::check_table_consistency_with_eccvm(queue, include_zk);
+        if (include_zk) {
+            ECCOpQueueTest::check_table_consistency_with_eccvm(queue);
+        }
     }
 }
 
@@ -370,7 +365,9 @@ TEST(ECCOpQueueTest, HidingOpCanOnlyBeInstalledOnce)
         EXPECT_THROW(queue->append_hiding_op(fq(13), fq(14)), std::runtime_error);
         EXPECT_THROW(queue->construct_zk_columns(), std::runtime_error);
         EXPECT_EQ(queue->get_eccvm_ops(), original);
-        ECCOpQueueTest::check_table_consistency_with_eccvm(queue, include_zk);
+        if (include_zk) {
+            ECCOpQueueTest::check_table_consistency_with_eccvm(queue);
+        }
     }
 }
 
@@ -416,7 +413,7 @@ TEST(ECCOpQueueTest, BatchSeparatorsPreserveSubtablesAndFixedAppend)
     const auto [ultra_separator, eccvm_separator] = UltraEccOpsTable::make_separator_op_pair();
     EXPECT_EQ(queue->get_eccvm_ops().back(), eccvm_separator);
     EXPECT_EQ(queue->get_zk_reconstructed_ultra_ops().back(), ultra_separator);
-    ECCOpQueueTest::check_table_consistency_with_eccvm(queue, true);
+    ECCOpQueueTest::check_table_consistency_with_eccvm(queue);
 
     const auto aggregate = queue->construct_ultra_ops_table_columns();
     queue->initialize_new_subtable();
@@ -430,5 +427,5 @@ TEST(ECCOpQueueTest, BatchSeparatorsPreserveSubtablesAndFixedAppend)
     EXPECT_EQ(queue->get_ultra_ops_table_num_rows() + UltraEccOpsTable::ZK_ULTRA_OPS,
               ECCOpQueue::OP_QUEUE_SIZE * UltraEccOpsTable::NUM_ROWS_PER_OP);
     ECCOpQueueTest::check_final_table_column_polynomials(queue, append_offset);
-    ECCOpQueueTest::check_table_consistency_with_eccvm(queue, true);
+    ECCOpQueueTest::check_table_consistency_with_eccvm(queue);
 }

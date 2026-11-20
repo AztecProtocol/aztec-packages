@@ -368,30 +368,20 @@ class UltraEccOpsTable {
 
     size_t get_current_subtable_size() const { return table.get_current_subtable_size(); }
 
-    std::vector<UltraOp> get_no_zk_reconstructed_ultra_ops() const
-    {
-        return get_reconstructed(/*include_zk_ops=*/false);
-    }
-
-    std::vector<UltraOp> get_zk_reconstructed_ultra_ops() const { return get_reconstructed(/*include_zk_ops=*/true); }
-
-  private:
-    // Reconstruct the full table of ultra ops in contiguous memory. When include_zk_ops is set, the result includes
-    // the ZK prefix at the front. Under fixed-location append, the result then has gap no-ops up to the fixed offset,
-    // the APPEND_TRACE_OFFSET zero preamble, then the most recently merged subtable.
-    std::vector<UltraOp> get_reconstructed(const bool include_zk_ops) const
+    // Reconstruct the full table of ultra ops in contiguous memory, with the ZK prefix at the front. Under
+    // fixed-location append, the result then has gap no-ops up to the fixed offset, the APPEND_TRACE_OFFSET zero
+    // preamble, then the most recently merged subtable.
+    std::vector<UltraOp> get_zk_reconstructed_ultra_ops() const
     {
         BB_ASSERT_EQ(get_current_subtable_size(),
                      0UL,
                      "current subtable should be merged before reconstructing the full table of operations.");
-        BB_ASSERT(!include_zk_ops || has_zk_ops(), "ZK ops must be constructed before reconstructing the Ultra table.");
+        BB_ASSERT(has_zk_ops(), "ZK ops must be constructed before reconstructing the Ultra table.");
 
         std::vector<UltraOp> reconstructed_table;
         reconstructed_table.reserve(1 << CONST_OP_QUEUE_LOG_SIZE);
 
-        if (include_zk_ops) {
-            reconstructed_table.insert(reconstructed_table.end(), zk_ops.begin(), zk_ops.end());
-        }
+        reconstructed_table.insert(reconstructed_table.end(), zk_ops.begin(), zk_ops.end());
 
         const size_t sequential_end = table.num_subtables() - (has_fixed_append_offset() ? 1 : 0);
         for (size_t idx = 0; idx < sequential_end; ++idx) {
@@ -407,8 +397,7 @@ class UltraEccOpsTable {
 
         // Pad with no-ops up to fixed offset + APPEND_TRACE_OFFSET preamble
         constexpr size_t preamble_op_slots = APPEND_TRACE_OFFSET / NUM_ROWS_PER_OP;
-        const size_t zk_offset_ops = include_zk_ops ? zk_ops.size() : 0;
-        const size_t target_op_count = fixed_append_offset.value() + zk_offset_ops + preamble_op_slots;
+        const size_t target_op_count = fixed_append_offset.value() + zk_ops.size() + preamble_op_slots;
         BB_ASSERT_LTE(
             reconstructed_table.size(), target_op_count, "Current table size is larger than fixed append offset.");
         reconstructed_table.insert(
@@ -420,7 +409,6 @@ class UltraEccOpsTable {
         return reconstructed_table;
     }
 
-  public:
     std::pair<ColumnPolynomials, ECCVMOperation> construct_zk_columns()
     {
         BB_ASSERT(!has_zk_ops(), "ZK ops should only be constructed once.");

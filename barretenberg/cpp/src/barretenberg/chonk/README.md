@@ -127,7 +127,7 @@ Concretely (`ChonkVerifier::reduce_to_triple_ipa_opening` / `ChonkVerifier::veri
 8. **Recursive mode**: Returns `ChonkVerifier::ReductionResult` with aggregated pairing points and IPA claim for deferred verification
 
 **Note on deferred verification**: IPA claims and pairing points are propagated through the rollup:
-- **IPA claims** (Grumpkin): originate from the ECCVM's TripleIPA reduction when Chonk or AVM proofs are recursively verified. Carried in `RollupIO` public inputs through tx_merge → block_merge → checkpoint_root → checkpoint_merge. At each level, claims from child proofs are accumulated via `IPA::accumulate`. Finally verified **in-circuit in the root rollup** via `IPA::full_verify_recursive`.
+- **IPA claims** (Grumpkin): originate from the ECCVM's TripleIPA reduction when Chonk proofs are recursively verified. Carried in `RollupIO` public inputs through tx_merge → block_merge → checkpoint_root → checkpoint_merge. At each level, claims from child proofs are accumulated via `IPA::accumulate`. Finally verified **in-circuit in the root rollup** via `IPA::full_verify_recursive`.
 - **Pairing points** (BN254): aggregated at each rollup level, verified **on L1** via the EVM's ecPairing precompile
 
 This amortizes the cost of IPA verification across many proofs.
@@ -380,7 +380,7 @@ There are two verification paths:
 
 2. **Recursive verification** (in-circuit):
    - `PrivateTxBaseRollup`: For private-only txs - verifies Chonk proof + processes tx (updates trees, validates fees, etc.)
-   - `PublicChonkVerifier`: For public txs - verifies Chonk proof in parallel with AVM verification
+   - `PublicChonkVerifier`: For public txs - verifies Chonk proof
 
 Both verify the Chonk proof: MegaZK Oink + Merge + ECCVM + joint Translator/MegaZK sumcheck+PCS (+ IPA).
 Output: `PrivateToRollupKernelCircuitPublicInputs` consumed by the rollup.

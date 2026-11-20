@@ -553,14 +553,6 @@ template <typename Fr> class Polynomial {
     }
 
     /**
-     * @brief A factory to construct a polynomial where parallel initialization is
-     *        not possible (e.g. AVM code).
-     *
-     * @return a polynomial initialized with zero on the range defined by size
-     */
-    static Polynomial create_non_parallel_zero_init(size_t size, size_t virtual_size);
-
-    /**
      * @brief The end_index of the polynomial is decreased without any memory de-allocation.
      *        This is a very fast way to zeroize the polynomial tail from new_end_index to the
      *        end. It also means that the new end_index might be smaller than the backed memory.

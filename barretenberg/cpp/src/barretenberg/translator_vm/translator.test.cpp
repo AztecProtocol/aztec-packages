@@ -431,33 +431,6 @@ TEST_F(TranslatorTests, ShortMonomialProverVerifies)
 }
 
 /**
- * @brief Test Translator operates correctly for AVM i.e. when we only run Goblin on a single table of ecc ops and we
- * should not expect random ops to appear at the end of Translator trace.
- *
- */
-TEST_F(TranslatorTests, BasicAvmMode)
-{
-    using Fq = fq;
-
-    Fq batching_challenge_v = Fq::random_element();
-    Fq evaluation_challenge_x = Fq::random_element();
-
-    // Add the same operations to the ECC op queue; the native computation is performed under the hood.
-    auto op_queue = std::make_shared<bb::ECCOpQueue>();
-    // Seed a no-op to supply the 2 leading zero rows Translator's op-queue wires need for shiftability.
-    op_queue->no_op_ultra_only();
-    add_random_ops(op_queue, CircuitBuilder::NUM_RANDOM_OPS_START);
-    op_queue->append_hiding_op(Fq(0), Fq(0));
-    add_mixed_ops(op_queue, 100);
-    op_queue->merge();
-    auto circuit_builder = CircuitBuilder{ batching_challenge_v, evaluation_challenge_x, op_queue, /*avm_mode=*/true };
-
-    EXPECT_TRUE(TranslatorCircuitChecker::check(circuit_builder));
-    bool verified = prove_and_verify(circuit_builder, evaluation_challenge_x, batching_challenge_v);
-    EXPECT_TRUE(verified);
-}
-
-/**
  * @brief Ensure that the fixed VK from the default constructor agrees with those computed manually for an arbitrary
  * circuit
  * @note If this test fails, it may be because the constant CONST_TRANSLATOR_LOG_N has changed and the fixed VK

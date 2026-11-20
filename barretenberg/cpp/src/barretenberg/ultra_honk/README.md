@@ -106,7 +106,7 @@ Each relation is a low-degree multivariate polynomial in the wire and selector v
 
 During each Sumcheck round, every relation's `accumulate` method is called on extended edges (witness polynomial evaluations extended from degree 1 to the subrelation's partial length). Subrelation contributions are batched using powers of the **subrelation separator** challenge `α`. The result is a single round univariate of degree `BATCHED_RELATION_PARTIAL_LENGTH - 1`. Relations that would contribute zero for a given row (detected via the `skip` method checking the selector) are skipped entirely for efficiency.
 
-Not all subrelations are enforced pointwise at every row. Some identities are designed to hold only as a **global sum** over the trace (e.g. a telescoping/log-derivative style check), rather than vanishing at each row individually. For these subrelations, Honk incorporates them into the Sumcheck polynomial without row separation via `pow_{β_gate}`: the verifier only needs the summed contribution to match the expected global value. Each relation declares which of its subrelations are pointwise-enforced via the `SUBRELATION_LINEARLY_INDEPENDENT` array; by default all subrelations are pointwise. The main examples are the "lookup sum" subrelation in `LogDerivLookupRelation`, `DatabusLookupRelation`, and the generic lookup/permutation relations.
+Not all subrelations are enforced pointwise at every row. Some identities are designed to hold only as a **global sum** over the trace (e.g. a telescoping/log-derivative style check), rather than vanishing at each row individually. For these subrelations, Honk incorporates them into the Sumcheck polynomial without row separation via `pow_{β_gate}`: the verifier only needs the summed contribution to match the expected global value. Each relation declares which of its subrelations are pointwise-enforced via the `SUBRELATION_LINEARLY_INDEPENDENT` array; by default all subrelations are pointwise. The main examples are the "lookup sum" subrelations in `LogDerivLookupRelation` and `DatabusLookupRelation`.
 
 
 ### Ultra Relations (9)
@@ -130,7 +130,7 @@ Not all subrelations are enforced pointwise at every row. Some identities are de
 | 10 | `EccOpQueueRelation` | `q_busread` | 8 | 3 | ECC operation queue wire consistency (Goblin) |
 | 11 | `DatabusLookupRelation` | (structural) | 15 | 5 | Log-derivative databus reads (kernel calldata, 3 app calldata columns, return data; 3 subrelations each) |
 
-See also: [LogUp README](../relations/LOGUP_README.md), [Permutation Argument README](../relations/PERMUTATION_ARGUMENT_README.md), [Generic LogUp README](../relations/generic_lookup/GENERIC_LOGUP_README.md), [Generic Permutation README](../relations/generic_permutation/GENERIC_PERMUTATION_README.md)
+See also: [LogUp README](../relations/LOGUP_README.md), [Permutation Argument README](../relations/PERMUTATION_ARGUMENT_README.md)
 
 ### Challenge Roles
 

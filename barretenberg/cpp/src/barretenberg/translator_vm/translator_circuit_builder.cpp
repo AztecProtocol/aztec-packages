@@ -421,11 +421,9 @@ void TranslatorCircuitBuilder::feed_ecc_op_queue_into_circuit(const std::shared_
 {
     BB_BENCH_NAME("TranslatorCircuitBuilder::feed_ecc_op_queue_into_circuit");
     using Fq = bb::fq;
-    // If in AVM mode, we use the non-zk reconstructed ultra ops as the structure required by Translator is added by the
-    // GoblinAVM constructor. In Chonk, this structure is given by the zk columns, so we use the zk reconstructed
-    // ultra ops.
-    const auto& ultra_ops =
-        avm_mode ? ecc_op_queue->get_no_zk_reconstructed_ultra_ops() : ecc_op_queue->get_zk_reconstructed_ultra_ops();
+    // The structure Translator requires at the start of the op queue (the leading no-op and random ops) is given by the
+    // zk columns, so we use the zk reconstructed ultra ops.
+    const auto& ultra_ops = ecc_op_queue->get_zk_reconstructed_ultra_ops();
     std::vector<Fq> accumulator_trace;
     Fq current_accumulator(0);
     if (ultra_ops.empty()) {
@@ -453,10 +451,10 @@ void TranslatorCircuitBuilder::feed_ecc_op_queue_into_circuit(const std::shared_
     }
 
     // Guard against unsigned wraparound when computing ops_end below
-    const size_t min_ops = NUM_NO_OPS_START + NUM_RANDOM_OPS_START + (avm_mode ? 0 : NUM_RANDOM_OPS_END);
+    const size_t min_ops = NUM_NO_OPS_START + NUM_RANDOM_OPS_START + NUM_RANDOM_OPS_END;
     BB_ASSERT(ultra_ops.size() >= min_ops, "Op queue too small for Translator circuit construction");
 
-    const size_t ops_end = avm_mode ? ultra_ops.size() : ultra_ops.size() - NUM_RANDOM_OPS_END;
+    const size_t ops_end = ultra_ops.size() - NUM_RANDOM_OPS_END;
     // Range of UltraOps for which we should construct accumulation gates
     std::span ultra_ops_span(ultra_ops.begin() + static_cast<std::ptrdiff_t>(NUM_NO_OPS_START + NUM_RANDOM_OPS_START),
                              ultra_ops.begin() + static_cast<std::ptrdiff_t>(ops_end));

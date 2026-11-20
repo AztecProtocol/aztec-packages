@@ -328,7 +328,11 @@ TEST(EccOpsTableTest, UltraOpsFixedLocationAppendWithGap)
             expected_reconstructed.push_back(op);
         }
 
-        const auto reconstructed = ultra_ops_table.get_no_zk_reconstructed_ultra_ops();
+        // The reconstruction starts with the ZK prefix, which the expected table leaves out.
+        const auto zk_reconstructed = ultra_ops_table.get_zk_reconstructed_ultra_ops();
+        constexpr size_t ZK_PREFIX_OPS = UltraEccOpsTable::ZK_ULTRA_OPS / UltraEccOpsTable::NUM_ROWS_PER_OP;
+        ASSERT_GE(zk_reconstructed.size(), ZK_PREFIX_OPS);
+        const std::vector<UltraOp> reconstructed(zk_reconstructed.begin() + ZK_PREFIX_OPS, zk_reconstructed.end());
         EXPECT_EQ(expected_reconstructed.size(), reconstructed.size());
 
         // Compare to the op-queue's reconstruction (should include the gap as no-ops)

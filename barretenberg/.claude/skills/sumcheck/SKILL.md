@@ -101,7 +101,6 @@ Each flavor provides a compile-time configuration bundle that parameterizes sumc
 |---------|----------|
 | `HasZK` | ZK prove path (Libra + row disabling) |
 | `IsGrumpkinFlavor` | Committed sumcheck (commit round univariates) |
-| `isAvmFlavor` | Chunked threading strategy |
 | `UseRowDisablingPolynomial` | Row disabling corrections (false for Translator) |
 | `IsTranslatorFlavor` | Mid-sumcheck mini-circuit evaluations |
 | `isMultilinearBatchingFlavor` | No pow polynomial, uses eq polynomials |
@@ -203,7 +202,6 @@ Prover writes round univariates (or commitments + evals for Grumpkin), final mul
 ## Performance Optimizations
 
 - **Row skipping**: Identifies contiguous blocks of non-zero rows; threads iterate only over non-zero blocks
-- **AVM chunking**: Splits trace into chunks distributed among threads
 - **Effective round size**: Avoids iterating trailing zeros by finding the actual end of witness polynomials
 - **Short monomials**: Produces degree-1 univariates during edge extension, deferring full-degree extension to batching
 - **Subrelation skipping**: Relations can define a `skip()` method to avoid accumulation when selectors are zero

@@ -28,12 +28,6 @@ class Goblin {
     using Commitment = MegaFlavor::Commitment;
     using FF = MegaFlavor::FF;
 
-  protected:
-    // In AVM we only use Goblin for a single circuit whose proof is not required to be zero-knowledge. While Translator
-    // will still expect to find random ops at the beginning to ensure the accumulation result remains at a fixed row we
-    // opt for not adding random ops at the end of the op queue.
-    bool avm_mode = false;
-
   public:
     using MegaBuilder = MegaCircuitBuilder;
     using Fr = bb::fr;

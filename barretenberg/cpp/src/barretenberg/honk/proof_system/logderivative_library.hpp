@@ -1,5 +1,5 @@
 // Generic log-derivative utilities for lookups and permutations.
-// For the mathematical background, see relations/GENERIC_LOGUP_README.md
+// For the mathematical background, see relations/LOGUP_README.md
 
 #pragma once
 

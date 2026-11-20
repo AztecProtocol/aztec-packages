@@ -26,10 +26,6 @@ namespace bb {
 // branches survive in only a few named spots. `compute_univariate` resolves `Element` from the flavor's
 // `USE_SIMD_SUMCHECK` opt-in gated by `simd_available_v` -- false on native, so native always runs scalar.
 
-// To know if a flavor is AVM, without including the flavor.
-template <typename Flavor>
-concept isAvmFlavor = std::convertible_to<decltype(Flavor::IS_AVM), bool>;
-
 // True for `VectorField` (it exposes a static `SIZE`), false for scalar `FF`; discriminates the two
 // element types without naming the SIMD type.
 template <typename T>
@@ -74,18 +70,15 @@ template <typename Flavor> class SumcheckProverRound {
     // See HasLazyShortEdges: native Ultra/Mega materialize edges lazily per column; others extend eagerly.
     static constexpr bool USE_LAZY_SHORT_EDGES = HasLazyShortEdges<Flavor>;
     // Flavors whose edge container is materialized on demand (`set_current_edge`) rather than eagerly extended:
-    // AVM (flavor-provided lazy container) and native Ultra/Mega (LazyExtendedEdges wrapper).
-    static constexpr bool USE_LAZY_EDGES = isAvmFlavor<Flavor> || USE_LAZY_SHORT_EDGES;
+    // native Ultra/Mega (LazyExtendedEdges wrapper).
+    static constexpr bool USE_LAZY_EDGES = USE_LAZY_SHORT_EDGES;
 
-    // Edges per work-stealing chunk in the main sumcheck loop. AVM uses smaller (finer-grained) chunks
-    // for better load balance. When the SIMD sumcheck path is active (`SupportsSimdSumcheck<Flavor>` on
-    // a build with `simd_available_v`), 50 rows/chunk = exactly 5 SimdLane batches per chunk
-    // (EDGE_STRIDE = 2 * lane_count<VectorField> = 10), no scalar-tail work. Else, we use 64
+    // Edges per work-stealing chunk in the main sumcheck loop. When the SIMD sumcheck path is active
+    // (`SupportsSimdSumcheck<Flavor>` on a build with `simd_available_v`), 50 rows/chunk = exactly 5 SimdLane
+    // batches per chunk (EDGE_STRIDE = 2 * lane_count<VectorField> = 10), no scalar-tail work. Else, we use 64
     // rows/chunk.
-    static constexpr size_t ROWS_PER_CHUNK = isAvmFlavor<Flavor> ? 16
-                                             : (SupportsSimdSumcheck<Flavor> && simd_available_v<typename FF::Params>)
-                                                 ? 50
-                                                 : 64;
+    static constexpr size_t ROWS_PER_CHUNK =
+        (SupportsSimdSumcheck<Flavor> && simd_available_v<typename FF::Params>) ? 50 : 64;
     using ZKData = ZKSumcheckData<Flavor>;
 
     // Number of rows excluded from the main sumcheck loop and handled by compute_offset_area_contribution.
@@ -295,16 +288,14 @@ template <typename Flavor> class SumcheckProverRound {
     };
 
     // Build the per-thread edge container in element type `Element`: lazy per-column for short-monomial
-    // flavors, AVM's eager container, or eager `extend_edges`. `Element` (default `FF`) threads into the lazy
+    // flavors, or eager `extend_edges`. `Element` (default `FF`) threads into the lazy
     // branch; a non-`FF` `Element` reaches only that branch, since SIMD is short-monomial-only (asserted).
     template <typename Element = FF, typename Multivariates>
     static auto make_extended_edges(const Multivariates& multivariates)
     {
         static_assert(std::same_as<Element, FF> || Flavor::USE_SHORT_MONOMIALS,
                       "SIMD (VectorField) sumcheck is only supported for short-monomial flavors");
-        if constexpr (isAvmFlavor<Flavor>) {
-            return ExtendedEdges(multivariates);
-        } else if constexpr (USE_LAZY_SHORT_EDGES) {
+        if constexpr (USE_LAZY_SHORT_EDGES) {
             return LazyExtendedEdges<Multivariates, Element>(multivariates);
         } else {
             return ExtendedEdges{};
@@ -377,7 +368,7 @@ template <typename Flavor> class SumcheckProverRound {
      * the rest of this file:
      * - Row-skipping flavors (ECCVM/Translator): only the live edge ranges from `compute_edge_ranges`, scheduled by
      *   a `ListedEdgeChunks` manifest.
-     * - Dense flavors (AVM/Ultra/Mega/MultilinearBatching): the single contiguous active range, scheduled by
+     * - Dense flavors (Ultra/Mega/MultilinearBatching): the single contiguous active range, scheduled by
      *   `ContiguousEdgeChunks`.
      * Per-relation accumulators are then batched into the round univariate (unmasked; masking happens later in
      * sumcheck). See `accumulate_edge_chunks` for the per-edge accumulation and `batch_over_relations` for the

@@ -184,13 +184,6 @@ template <typename Fr> Fr Polynomial<Fr>::evaluate_mle(std::span<const Fr> evalu
     return _evaluate_mle(evaluation_points, coefficients_, shift);
 }
 
-template <typename Fr> Polynomial<Fr> Polynomial<Fr>::create_non_parallel_zero_init(size_t size, size_t virtual_size)
-{
-    Polynomial p(size, virtual_size, Polynomial<Fr>::DontZeroMemory::FLAG);
-    memset(static_cast<void*>(p.coefficients_.data()), 0, sizeof(Fr) * size);
-    return p;
-}
-
 template <typename Fr> void Polynomial<Fr>::shrink_end_index(const size_t new_end_index)
 {
     BB_ASSERT_LTE(new_end_index, end_index());
