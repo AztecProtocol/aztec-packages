@@ -31,6 +31,7 @@ extern crate std;
 
 #[cfg(feature = "host")]
 pub mod fixture;
+pub mod blob_data;
 pub mod blobs;
 pub mod header;
 pub mod input;
