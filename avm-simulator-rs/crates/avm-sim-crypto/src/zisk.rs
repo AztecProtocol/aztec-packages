@@ -1,11 +1,21 @@
-//! ZisK's precompiles, for ZisK guests built with the `zisk` feature: the 256-bit modular
-//! multiply-add (`ARITH256_MOD`), SHA-256's compression (`SHA256F`), BN254's G1 addition and
-//! doubling, and Keccak-f[1600] (`KECCAKF`). The program links `ziskos`, which provides the
+//! ZisK's precompiles, for ZisK guests built with the `zisk` feature: the 256-bit and 384-bit
+//! modular multiply-adds (`ARITH256_MOD`, `ARITH384_MOD`), SHA-256's compression (`SHA256F`),
+//! BN254's and BLS12-381's G1 additions and doublings, and Keccak-f[1600] (`KECCAKF`). The program links `ziskos`, which provides the
 //! syscalls.
 #![allow(unsafe_code)]
 
 use core::mem::MaybeUninit;
 use core::ptr;
+
+/// The parameters of `syscall_arith384_mod`, laid out as ziskos's `SyscallArith384ModParams`.
+#[repr(C)]
+struct Params384 {
+    a: *const [u64; 6],
+    b: *const [u64; 6],
+    c: *const [u64; 6],
+    module: *const [u64; 6],
+    d: *mut [u64; 6],
+}
 
 /// The parameters of `syscall_arith256_mod`, laid out as ziskos's `SyscallArith256ModParams`.
 #[repr(C)]
@@ -32,6 +42,45 @@ unsafe extern "C" {
     fn syscall_bn254_curve_dbl(p: *mut [u64; 8]);
     /// Applies Keccak-f[1600] to the 25 lanes at `state`, lane `(x, y)` at index `x + 5 * y`.
     fn syscall_keccak_f(state: *mut [u64; 25]);
+    /// Sets `*d = (*a * *b + *c) mod *module`, all little-endian 384-bit values; `d` is reduced.
+    fn syscall_arith384_mod(params: *mut Params384);
+    /// Sets `*p1 = *p1 + *p2` on BLS12-381's G1, each point as `x` then `y` in six little-endian
+    /// limbs each, for finite points on the curve with canonical coordinates that are neither equal
+    /// nor opposite; the result is canonical.
+    fn syscall_bls12_381_curve_add(p1: *mut [u64; 12], p2: *const [u64; 12]);
+    /// Sets `*p = 2 * *p` on BLS12-381's G1, for a finite point on the curve with canonical
+    /// coordinates.
+    fn syscall_bls12_381_curve_dbl(p: *mut [u64; 12]);
+}
+
+/// `a * b mod m` for 384-bit values. ZisK constrains the result to be below `m`.
+pub(crate) fn mul_mod_384(a: &[u64; 6], b: &[u64; 6], m: &[u64; 6]) -> [u64; 6] {
+    let mut d = MaybeUninit::<[u64; 6]>::uninit();
+    let mut params = Params384 { a, b, c: &[0; 6], module: m, d: d.as_mut_ptr() };
+    // SAFETY: every pointer of `params` is valid and aligned to 8 bytes for the 48 bytes the
+    // syscall reads or, for `d`, writes.
+    unsafe { syscall_arith384_mod(&mut params) };
+    // SAFETY: the syscall wrote all of `d`.
+    unsafe { d.assume_init() }
+}
+
+/// `p + q` on BLS12-381's G1, each point as `x` then `y` in little-endian limbs: finite points on
+/// the curve, with canonical coordinates, neither equal nor opposite.
+pub(crate) fn bls12_381_add(p: &[u64; 12], q: &[u64; 12]) -> [u64; 12] {
+    let mut out = *p;
+    // SAFETY: both pointers are valid and aligned to 8 bytes for the 96 bytes the syscall reads or,
+    // for `out`, writes; the caller meets the syscall's conditions on the points.
+    unsafe { syscall_bls12_381_curve_add(&mut out, q) };
+    out
+}
+
+/// `2 * p` on BLS12-381's G1, for a finite point on the curve with canonical coordinates.
+pub(crate) fn bls12_381_double(p: &[u64; 12]) -> [u64; 12] {
+    let mut out = *p;
+    // SAFETY: the pointer is valid and aligned to 8 bytes for the 96 bytes the syscall reads and
+    // writes; the caller meets the syscall's conditions on the point.
+    unsafe { syscall_bls12_381_curve_dbl(&mut out) };
+    out
 }
 
 /// Keccak-f[1600] in place.

@@ -269,6 +269,7 @@ dependencies = [
  "ark-ec",
  "ark-ff",
  "ark-grumpkin",
+ "ark-serialize",
  "serde",
 ]
 

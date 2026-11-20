@@ -1,6 +1,7 @@
 //! SP1's precompiles, for SP1 guests built with the `sp1` feature: the 256-bit modular
 //! multiplication (`UINT256_MUL`), SHA-256's message schedule (`SHA_EXTEND`) and compression
-//! (`SHA_COMPRESS`), BN254's G1 addition and doubling, and Keccak-f[1600] (`KECCAK_PERMUTE`). The
+//! (`SHA_COMPRESS`), BN254's and BLS12-381's G1 additions and doublings, BLS12-381's base field
+//! multiplication, and Keccak-f[1600] (`KECCAK_PERMUTE`). The
 //! program links `sp1-zkvm`, which provides the syscalls.
 #![allow(unsafe_code)]
 
@@ -20,6 +21,42 @@ unsafe extern "C" {
     fn syscall_bn254_double(p: *mut [u64; 8]);
     /// Applies Keccak-f[1600] to the 25 lanes at `state`, lane `(x, y)` at index `x + 5 * y`.
     fn syscall_keccak_permute(state: *mut [u64; 25]);
+    /// Sets `*x = *x * *y` in BLS12-381's base field, both six little-endian limbs.
+    fn syscall_bls12381_fp_mulmod(x: *mut u64, y: *const u64);
+    /// Sets `*p = *p + *q` on BLS12-381's G1, each point as `x` then `y` in six little-endian limbs
+    /// each, for finite points on the curve that are neither equal nor opposite.
+    fn syscall_bls12381_add(p: *mut [u64; 12], q: *const [u64; 12]);
+    /// Sets `*p = 2 * *p` on BLS12-381's G1, for a finite point on the curve.
+    fn syscall_bls12381_double(p: *mut [u64; 12]);
+}
+
+/// `a * b` in BLS12-381's base field, for canonical `a` and `b`. SP1 constrains the result to be
+/// canonical.
+pub(crate) fn bls12_381_fp_mul(a: &[u64; 6], b: &[u64; 6]) -> [u64; 6] {
+    let mut x = *a;
+    // SAFETY: `x` is valid for reading and writing 48 bytes and `b` for reading 48, and both are
+    // aligned to 8 bytes, which is all the syscall accesses.
+    unsafe { syscall_bls12381_fp_mulmod(x.as_mut_ptr(), b.as_ptr()) };
+    x
+}
+
+/// `p + q` on BLS12-381's G1, each point as `x` then `y` in little-endian limbs: finite points on
+/// the curve, with canonical coordinates, neither equal nor opposite.
+pub(crate) fn bls12_381_add(p: &[u64; 12], q: &[u64; 12]) -> [u64; 12] {
+    let mut out = *p;
+    // SAFETY: both pointers are valid and aligned to 8 bytes for the 96 bytes the syscall reads or,
+    // for `out`, writes; the caller meets the syscall's conditions on the points.
+    unsafe { syscall_bls12381_add(&mut out, q) };
+    out
+}
+
+/// `2 * p` on BLS12-381's G1, for a finite point on the curve with canonical coordinates.
+pub(crate) fn bls12_381_double(p: &[u64; 12]) -> [u64; 12] {
+    let mut out = *p;
+    // SAFETY: the pointer is valid and aligned to 8 bytes for the 96 bytes the syscall reads and
+    // writes; the caller meets the syscall's conditions on the point.
+    unsafe { syscall_bls12381_double(&mut out) };
+    out
 }
 
 /// Keccak-f[1600] in place.
