@@ -40,7 +40,7 @@ avm-sim avm_simulate --avm-inputs <avm_inputs.bin> [-o <dir>] [--check-public-in
                      [--skip-fee-enforcement] [--prover-id <hex>] [-v]
 ```
 
-The input is the msgpack `AvmProvingInputs` that `bb-avm avm_simulate --avm-inputs` takes. `-o`
+The input is the msgpack `AvmProvingInputs` that `bb avm_simulate --avm-inputs` takes. `-o`
 writes `tx_simulation_result.bin`, a msgpack `TxSimulationResult` with the C++ keys.
 `--check-public-inputs` compares the computed public inputs with the ones in the file. The prover id
 defaults to the file's.
@@ -74,7 +74,7 @@ node scripts/gen_cpp_results.mjs corpus/avm    # C++ TxSimulationResult next to 
 AVM_SIM_CORPUS_DIR=$PWD/corpus/avm cargo test --release -p avm-sim-tests -- --nocapture
 ```
 
-`gen_corpus.sh` needs the labs TypeScript project and `bb-avm` built, and `inotifywait`;
+`gen_corpus.sh` needs the labs TypeScript project and `bb` built, and `inotifywait`;
 `gen_cpp_results.mjs` uses `@aztec-foundation/bb-avm-sim` (`barretenberg/ts/bb-avm-sim`) with the
 `bb-avm-sim` binary from `BB_AVM_SIM_PATH`, by default `barretenberg/cpp/build/bin/bb-avm-sim`.
 Regenerate the corpus when contracts, the transpiler or protocol constants change. Without

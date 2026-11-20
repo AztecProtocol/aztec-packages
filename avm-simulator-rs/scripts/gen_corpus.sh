@@ -4,13 +4,13 @@
 # Usage: gen_corpus.sh <corpus dir> [test ...]
 #
 # Runs each test (a name under labs/yarn-project/bb-prover/src/avm_proving_tests/, without
-# .test.ts) with BB_DEBUG_OUTPUT_DIR set, so that every hand-off to bb-avm first writes its msgpack
+# .test.ts) with BB_DEBUG_OUTPUT_DIR set, so that every hand-off to bb first writes its msgpack
 # AvmProvingInputs, and copies each one to <corpus dir>/<test>.NNN.bin in the order they are
 # written. A test given as e2e:<path> (relative to labs/yarn-project/end-to-end, for example
 # e2e:src/single-node/fees/failures.test.ts) runs as an end-to-end test with DUMP_AVM_INPUTS_TO_DIR
 # set, which dumps the inputs of every public transaction the node simulates. The C++ results for
 # the corpus are then produced with gen_cpp_results.mjs. Requires the labs TypeScript project and
-# bb-avm to be built, and inotifywait (inotify-tools); end-to-end tests also need anvil.
+# bb to be built, and inotifywait (inotify-tools); end-to-end tests also need anvil.
 #
 # Every bb.js instance numbers its debug directories from 001, so successive transactions of a
 # test overwrite the same file; inotifywait copies each version as soon as it is written.

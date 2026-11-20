@@ -58,7 +58,7 @@ enum Command {
 #[derive(Args)]
 #[group(required = true, multiple = false)]
 struct InputArgs {
-    /// msgpack AvmProvingInputs, the input file of `bb-avm avm_simulate`.
+    /// msgpack AvmProvingInputs, the input file of `bb avm_simulate`.
     #[arg(long = "avm-inputs")]
     avm_inputs: Option<PathBuf>,
     /// Encoded GuestInput, as `avm-sim guest-input` writes it.

@@ -50,7 +50,7 @@ enum Action {
 #[derive(Args)]
 #[group(required = true, multiple = false)]
 struct InputArgs {
-    /// msgpack AvmProvingInputs, input files of `bb-avm avm_simulate`; a directory stands for its
+    /// msgpack AvmProvingInputs, input files of `bb avm_simulate`; a directory stands for its
     /// inputs, as `corpus` finds them. With several, the guest simulates their transactions in
     /// order, as one batch, and commits the summary of the first.
     #[arg(long = "avm-inputs", num_args = 1..)]

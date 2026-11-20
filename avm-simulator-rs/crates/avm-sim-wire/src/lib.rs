@@ -29,7 +29,7 @@ pub fn encode<T: Encode>(value: &T) -> Vec<u8> {
     write_value(&value.encode())
 }
 
-/// Decodes the input file of `bb-avm avm_simulate --avm-inputs`.
+/// Decodes the input file of `bb avm_simulate --avm-inputs`.
 pub fn decode_avm_proving_inputs(bytes: &[u8]) -> Result<AvmProvingInputs, DecodeError> {
     decode(bytes)
 }

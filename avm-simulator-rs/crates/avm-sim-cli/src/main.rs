@@ -1,4 +1,4 @@
-//! `avm-sim`: runs the Rust AVM simulator on the input files of `bb-avm avm_simulate`.
+//! `avm-sim`: runs the Rust AVM simulator on the input files of `bb avm_simulate`.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -18,7 +18,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Simulates a transaction from msgpack AvmProvingInputs, as `bb-avm avm_simulate` does.
+    /// Simulates a transaction from msgpack AvmProvingInputs, as `bb avm_simulate` does.
     #[command(name = "avm_simulate")]
     AvmSimulate(AvmSimulateArgs),
     /// Converts msgpack AvmProvingInputs into the encoded input of the generic guest, recording the

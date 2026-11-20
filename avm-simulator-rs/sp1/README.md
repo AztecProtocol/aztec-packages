@@ -104,7 +104,7 @@ The host reports the cycles of each stage when it is built with `sp1-sdk`'s `pro
 ```
 
 Every command that takes an input accepts `--avm-inputs` (msgpack `AvmProvingInputs`, the input of
-`bb-avm avm_simulate`) or `--guest-input` (encoded `GuestInput`).
+`bb avm_simulate`) or `--guest-input` (encoded `GuestInput`).
 
 - `execute` runs the guest in SP1's executor without proving, prints the cycle count with its
   breakdown by stage, cycles per AVM instruction and per L2 gas, the precompile calls and SP1's gas

@@ -70,7 +70,7 @@ impl GuestInput<'_> {
 
 impl GuestInput<'static> {
     /// The input that simulates the transaction recorded in `inputs` (the input file of
-    /// `bb-avm avm_simulate --avm-inputs`, decoded), with the recorded prover id unless `prover_id`
+    /// `bb avm_simulate --avm-inputs`, decoded), with the recorded prover id unless `prover_id`
     /// replaces it. It simulates the transaction natively to record the answers of its DBs.
     pub fn from_proving_inputs(
         inputs: AvmProvingInputs,
