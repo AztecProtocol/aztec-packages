@@ -1,0 +1,978 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Facundo <facundo@aztec-labs.com>
+Date: Fri, 20 Nov 2026 22:00:08 +0000
+Subject: [PATCH] feat(prover-node): the epoch proof submission sends the
+ blobs' opening D || E
+
+The prover node's top-tree job computes the opening of its range's blobs
+from the checkpoints' blocks' blob fields, beside the old blob batching
+challenges, and the publisher sends blobInputs = D || E. Before sending it
+checks (D, 0, 0, E) with the KZG library. The comparisons with the root
+rollup's batched blob and with L1's getEpochProofPublicInputs are removed;
+RollupContract wraps getEpochOutputDigest instead. The writer of L1's
+checkpoint fixtures writes blobInputs, the opening of the checkpoints from
+the first up to each fixture's own.
+
+The full prover end-to-end test's epoch proof is skipped with real proofs:
+it waits for an L1 verifier of a proof of the epoch program's output
+digest. It still runs with FAKE_PROOFS=1.
+
+This works only with a rollup whose submitEpochRootProof checks the epoch
+program's digest and the opening (D, E).
+
+diff --git a/yarn-project/blob-lib/src/batched_blob.ts b/yarn-project/blob-lib/src/batched_blob.ts
+index 5faf5f6e1fea0b9cc0c54e7f9eece37c5cade119..6143ffeb3ba2b99e6b9830e3cc21b36eae77f2f8 100644
+--- a/yarn-project/blob-lib/src/batched_blob.ts
++++ b/yarn-project/blob-lib/src/batched_blob.ts
+@@ -1,8 +1,6 @@
+ import { BLS12Fr, BLS12Point } from '@aztec-labs/foundation/curves/bls12';
+ import { Fr } from '@aztec-labs/foundation/curves/bn254';
+ 
+-import { FinalBlobAccumulator } from './circuit_types/index.js';
+-
+ /**
+  * A class to represent the result from accumulating blobs in an epoch using BatchedBlobAccumulator.
+  */
+@@ -19,8 +17,4 @@ export class BatchedBlob {
+     /** KZG opening 'proof' Q (commitment to the quotient poly.), linear combination of all blob kzg 'proofs' Q_i with gamma. */
+     public readonly q: BLS12Point,
+   ) {}
+-
+-  toFinalBlobAccumulator() {
+-    return new FinalBlobAccumulator(this.blobCommitmentsHash, this.z, this.y, this.commitment);
+-  }
+ }
+diff --git a/yarn-project/blob-lib/src/blob_utils.ts b/yarn-project/blob-lib/src/blob_utils.ts
+index ec0d73bd8d2a0298c5d155deda8c498ace3c49a0..65840e63ff770ec9dc9c575e250f46d3aeee9044 100644
+--- a/yarn-project/blob-lib/src/blob_utils.ts
++++ b/yarn-project/blob-lib/src/blob_utils.ts
+@@ -5,10 +5,9 @@ import { Fr } from '@aztec-labs/foundation/curves/bn254';
+ import { bufferToHex } from '@aztec-labs/foundation/string';
+ import { Buffer } from 'buffer';
+ 
+-import type { BatchedBlob } from './batched_blob.js';
+ import { Blob } from './blob.js';
+ import { type CheckpointBlobData, decodeCheckpointBlobDataFromBuffer } from './encoding/index.js';
+-import { computeBlobsHash, computeEthVersionedBlobHash } from './hash.js';
++import { computeBlobsHash } from './hash.js';
+ 
+ /**
+  * @param blobs - The blobs to emit.
+@@ -61,25 +60,3 @@ export function computeBlobsHashFromBlobs(blobs: Blob[]): Fr {
+ export function getBlobCommitmentsFromBlobs(blobs: Blob[]): BLS12Point[] {
+   return blobs.map(b => BLS12Point.decompress(b.commitment));
+ }
+-
+-/**
+- * Returns a proof of opening of the blobs to verify on L1 using the point evaluation precompile:
+- *
+- * input[:32]     - versioned_hash
+- * input[32:64]   - z
+- * input[64:96]   - y
+- * input[96:144]  - commitment C
+- * input[144:192] - commitment Q (a 'proof' committing to the quotient polynomial q(X))
+- *
+- * See https://eips.ethereum.org/EIPS/eip-4844#point-evaluation-precompile
+- */
+-export function getEthBlobEvaluationInputs(batchedBlob: BatchedBlob): `0x${string}` {
+-  const buf = Buffer.concat([
+-    computeEthVersionedBlobHash(batchedBlob.commitment.compress()),
+-    batchedBlob.z.toBuffer(),
+-    batchedBlob.y.toBuffer(),
+-    batchedBlob.commitment.compress(),
+-    batchedBlob.q.compress(),
+-  ]);
+-  return bufferToHex(buf);
+-}
+diff --git a/yarn-project/blob-lib/src/circuit_types/final_blob_accumulator.ts b/yarn-project/blob-lib/src/circuit_types/final_blob_accumulator.ts
+index c264816bde338efc5376f114cef045e9a55da05e..2b50e43e6bb4d5e7bf00bffc32c36b8dcd89ca44 100644
+--- a/yarn-project/blob-lib/src/circuit_types/final_blob_accumulator.ts
++++ b/yarn-project/blob-lib/src/circuit_types/final_blob_accumulator.ts
+@@ -42,11 +42,8 @@ export class FinalBlobAccumulator {
+     ];
+   }
+ 
+-  // The below is used to send to L1 for proof verification
++  /** The opening `(z, y, C)` in the layout of the point evaluation precompile's input, its versioned hash slot zeroed. */
+   toString() {
+-    // We prepend 32 bytes for the (unused) 'blobHash' slot. This is not read or required by getEpochProofPublicInputs() on L1, but
+-    // is expected since we usually pass the full precompile inputs via verifyEpochRootProof() to getEpochProofPublicInputs() to ensure
+-    // we use calldata rather than a slice in memory:
+     const buf = Buffer.concat([Buffer.alloc(32), this.z.toBuffer(), this.y.toBuffer(), this.c.compress()]);
+     return buf.toString('hex');
+   }
+diff --git a/yarn-project/end-to-end/src/single-node/prover/server/full.test.ts b/yarn-project/end-to-end/src/single-node/prover/server/full.test.ts
+index 08fce8330b8e679db19e1277508e290e3e0f34e4..218454c81385248a8940ad44871ed9a4984510cb 100644
+--- a/yarn-project/end-to-end/src/single-node/prover/server/full.test.ts
++++ b/yarn-project/end-to-end/src/single-node/prover/server/full.test.ts
+@@ -87,7 +87,8 @@ describe('single-node/prover/full', () => {
+     await t.tokenSim.check();
+   });
+ 
+-  it(
++  // With real proofs, waits for an epoch proof verifier on L1 that verifies a proof of the epoch program's output digest.
++  (REAL_PROOFS ? it.skip : it)(
+     'makes both public and private transfers',
+     async () => {
+       logger.info(`Starting test for public and private transfer`);
+diff --git a/yarn-project/ethereum/src/contracts/rollup.ts b/yarn-project/ethereum/src/contracts/rollup.ts
+index 41868982c756e3edd1e79c6306f96ea9c8990b9c..cf4f80508c9405066fa653db755b6a575f956982 100644
+--- a/yarn-project/ethereum/src/contracts/rollup.ts
++++ b/yarn-project/ethereum/src/contracts/rollup.ts
+@@ -984,11 +984,16 @@ export class RollupContract {
+     return EpochNumber.fromBigInt(await this.rollup.read.getEpochAtSlot([BigInt(slotNumber)]));
+   }
+ 
+-  async getEpochProofPublicInputs(
++  /**
++   * The digest of the epoch program's output that the rollup rebuilds for an epoch proof submission with these
++   * arguments: the start and end checkpoints, the public input args, the range's headers and the blob inputs `D || E`.
++   * Reverts as the submission would on headers, archives or an inbox rolling hash that differ from L1's, or on a blob
++   * opening the point evaluation rejects.
++   */
++  public async getEpochOutputDigest(
+     args: readonly [bigint, bigint, EpochProofPublicInputArgs, readonly ViemHeader[], `0x${string}`],
+-  ): Promise<Fr[]> {
+-    const result = await this.rollup.read.getEpochProofPublicInputs(args);
+-    return result.map(Fr.fromString);
++  ): Promise<Buffer32> {
++    return Buffer32.fromString(await this.rollup.read.getEpochOutputDigest(args));
+   }
+ 
+   public async validateHeader(
+diff --git a/yarn-project/prover-node/src/job/epoch-session.test.ts b/yarn-project/prover-node/src/job/epoch-session.test.ts
+index edbdd7d6fb768cdd17bb48702ed325c6e5f94d4a..782e460b9e7f1bb5c0b0e9878c6b37896852daef 100644
+--- a/yarn-project/prover-node/src/job/epoch-session.test.ts
++++ b/yarn-project/prover-node/src/job/epoch-session.test.ts
+@@ -1,4 +1,4 @@
+-import { BatchedBlob } from '@aztec-labs/blob-lib/types';
++import { computeEpochBlobOpening, verifyEpochBlobOpening } from '@aztec-labs/blob-lib';
+ import { ARCHIVE_HEIGHT } from '@aztec-labs/constants';
+ import { makeTuple } from '@aztec-labs/foundation/array';
+ import { BlockNumber, CheckpointNumber, EpochNumber } from '@aztec-labs/foundation/branded-types';
+@@ -27,7 +27,7 @@ import {
+   type EpochSessionHooks,
+   type SessionSpec,
+ } from './epoch-session.js';
+-import type { TopTreeProof } from './top-tree-job.js';
++import type { RootRollupProof } from './top-tree-job.js';
+ 
+ describe('EpochSession', () => {
+   let proverFactory: ReturnType<typeof mock<EpochProverFactory>>;
+@@ -38,7 +38,7 @@ describe('EpochSession', () => {
+   let dateProvider: DateProvider;
+   let cp: Checkpoint;
+   let stubProver: CheckpointProver;
+-  let synthProof: TopTreeProof;
++  let synthProof: RootRollupProof;
+   /** Resolves on the next createTopTreeOrchestrator call — used to await TopTreeJob construction. */
+   let topTreeConstructed: ReturnType<typeof promiseWithResolvers<void>>;
+ 
+@@ -66,7 +66,6 @@ describe('EpochSession', () => {
+     synthProof = {
+       publicInputs: RootRollupPublicInputs.random(),
+       proof: Proof.empty(),
+-      batchedBlobInputs: makeBlob(),
+     };
+   });
+ 
+@@ -135,6 +134,16 @@ describe('EpochSession', () => {
+       expect(candidate.toCheckpoint).toEqual(CheckpointNumber(1));
+     });
+ 
++    it("submits the opening of the session's checkpoints' blobs, which the point evaluation accepts", async () => {
++      publishingService.submit.mockResolvedValue('published');
++      const session = makeSession();
++      await session.start();
++      const { blobOpening } = publishingService.submit.mock.calls[0]![0] as PublishCandidate;
++      const expected = await computeEpochBlobOpening([cp.blocks.map(block => block.toBlobFields())]);
++      expect({ d: blobOpening.d, e: blobOpening.e }).toEqual({ d: expected.d, e: expected.e });
++      expect(verifyEpochBlobOpening(blobOpening)).toBe(true);
++    });
++
+     it('submits the attestations the block source holds for the last checkpoint, not the registered ones', async () => {
+       const [registered, republished] = times(2, () =>
+         CommitteeAttestationsAndSigners.packAttestations(times(3, CommitteeAttestation.random)),
+@@ -243,7 +252,7 @@ describe('EpochSession', () => {
+       // is left pending past assertion: it has a single handler (TopTreeJob.run's await),
+       // so it never surfaces as an unhandled rejection. Resolving/rejecting it after the
+       // cancel risks leaking an unhandled rejection into the next test.
+-      const proveGate = promiseWithResolvers<TopTreeProof>();
++      const proveGate = promiseWithResolvers<RootRollupProof>();
+       const session = makeSession({ hooks: { topTreeProveOverride: () => proveGate.promise } });
+       const startResult = session.start();
+       // Explicit trigger: wait until the TopTreeJob has been constructed (and thus assigned
+@@ -256,7 +265,7 @@ describe('EpochSession', () => {
+     });
+ 
+     it('aborts the in-flight broker jobs on a normal cancel (abortJobs defaults to true)', async () => {
+-      const proveGate = promiseWithResolvers<TopTreeProof>();
++      const proveGate = promiseWithResolvers<RootRollupProof>();
+       const session = makeSession({ hooks: { topTreeProveOverride: () => proveGate.promise } });
+       const startResult = session.start();
+       await topTreeConstructed.promise;
+@@ -266,7 +275,7 @@ describe('EpochSession', () => {
+     });
+ 
+     it('preserves the in-flight broker jobs when cancelled with abortJobs=false (clean shutdown)', async () => {
+-      const proveGate = promiseWithResolvers<TopTreeProof>();
++      const proveGate = promiseWithResolvers<RootRollupProof>();
+       const session = makeSession({ hooks: { topTreeProveOverride: () => proveGate.promise } });
+       const startResult = session.start();
+       await topTreeConstructed.promise;
+@@ -300,7 +309,7 @@ describe('EpochSession', () => {
+ 
+   describe('deadline', () => {
+     it('fires while prove is in flight → state transitions to "timed-out"', async () => {
+-      const proveGate = promiseWithResolvers<TopTreeProof>();
++      const proveGate = promiseWithResolvers<RootRollupProof>();
+       // Deadline far in the future — the test drives handleDeadline manually via
+       // triggerDeadline(), so the real setTimeout never fires within the test window.
+       const deadline = new Date(dateProvider.now() + 60_000);
+@@ -556,15 +565,3 @@ function makeStubProver(
+     getAbortSignal: () => new AbortController().signal,
+   } as unknown as CheckpointProver;
+ }
+-
+-/** Builds a syntactically valid BatchedBlob — values are random but the shape is real. */
+-function makeBlob(): BatchedBlob {
+-  const pi = RootRollupPublicInputs.random();
+-  return new BatchedBlob(
+-    pi.blobPublicInputs.blobCommitmentsHash,
+-    pi.blobPublicInputs.z,
+-    pi.blobPublicInputs.y,
+-    pi.blobPublicInputs.c,
+-    pi.blobPublicInputs.c.negate(),
+-  );
+-}
+diff --git a/yarn-project/prover-node/src/job/epoch-session.ts b/yarn-project/prover-node/src/job/epoch-session.ts
+index da46be71fb2a1b5e5f38bf6ad494856f7f24f99c..b65e77c0b92b4693dad45e0f70838368e7c82e31 100644
+--- a/yarn-project/prover-node/src/job/epoch-session.ts
++++ b/yarn-project/prover-node/src/job/epoch-session.ts
+@@ -19,7 +19,7 @@ import * as crypto from 'node:crypto';
+ import type { ProverNodeJobMetrics } from '../metrics.js';
+ import type { ProofPublishingService } from '../proof-publishing-service.js';
+ import { CheckpointProver } from './checkpoint-prover.js';
+-import { TopTreeJob, type TopTreeJobHooks, type TopTreeProof } from './top-tree-job.js';
++import { type RootRollupProof, TopTreeJob, type TopTreeJobHooks, type TopTreeProof } from './top-tree-job.js';
+ 
+ export type { EpochProvingJobState };
+ 
+@@ -53,7 +53,7 @@ export function specKey(spec: SessionSpec): string {
+ export type EpochSessionHooks = {
+   beforeTopTreeProve?: () => Promise<void> | void;
+   afterTopTreeProve?: () => Promise<void> | void;
+-  topTreeProveOverride?: (defaultProve: () => Promise<TopTreeProof>) => Promise<TopTreeProof>;
++  topTreeProveOverride?: (defaultProve: () => Promise<RootRollupProof>) => Promise<RootRollupProof>;
+ };
+ 
+ export type EpochSessionOptions = {
+@@ -372,7 +372,7 @@ export class EpochSession implements Traceable {
+       toCheckpoint,
+       publicInputs: proof.publicInputs,
+       proof: proof.proof,
+-      batchedBlobInputs: proof.batchedBlobInputs,
++      blobOpening: proof.blobOpening,
+       attestations,
+       headers: this.checkpoints.map(c => c.checkpoint.header),
+     });
+diff --git a/yarn-project/prover-node/src/job/top-tree-job.ts b/yarn-project/prover-node/src/job/top-tree-job.ts
+index 4a6a63c3ee8773c42f368ea862abe48d48f809f5..ac85cc7f04089e80e80bbc61d568618d29d482ae 100644
+--- a/yarn-project/prover-node/src/job/top-tree-job.ts
++++ b/yarn-project/prover-node/src/job/top-tree-job.ts
+@@ -1,4 +1,4 @@
+-import type { BatchedBlob } from '@aztec-labs/blob-lib/types';
++import { type EpochBlobOpening, computeEpochBlobOpening } from '@aztec-labs/blob-lib';
+ import type { CheckpointNumber, EpochNumber } from '@aztec-labs/foundation/branded-types';
+ import type { Logger } from '@aztec-labs/foundation/log';
+ import { type PromiseWithResolvers, promiseWithResolvers } from '@aztec-labs/foundation/promise';
+@@ -16,11 +16,15 @@ import type { RootRollupPublicInputs } from '@aztec-labs/stdlib/rollup';
+ import type { ProverNodeJobMetrics } from '../metrics.js';
+ import type { CheckpointProver } from './checkpoint-prover.js';
+ 
+-/** Result of a successful top-tree run. */
+-export type TopTreeProof = {
++/** The root rollup proof of a top-tree run. */
++export type RootRollupProof = {
+   publicInputs: RootRollupPublicInputs;
+   proof: Proof;
+-  batchedBlobInputs: BatchedBlob;
++};
++
++/** Result of a successful top-tree run: the root rollup proof, and the opening of the range's blobs that L1 checks. */
++export type TopTreeProof = RootRollupProof & {
++  blobOpening: EpochBlobOpening;
+ };
+ 
+ /**
+@@ -37,7 +41,7 @@ export type TopTreeJobHooks = {
+    * runs the real call. Lets tests substitute a synthetic proof or delay/throw without
+    * re-implementing the rest of the finalize flow.
+    */
+-  proveOverride?: (defaultProve: () => Promise<TopTreeProof>) => Promise<TopTreeProof>;
++  proveOverride?: (defaultProve: () => Promise<RootRollupProof>) => Promise<RootRollupProof>;
+ };
+ 
+ /**
+@@ -173,10 +177,13 @@ export class TopTreeJob {
+     try {
+       const blobTimer = new Timer();
+       const blobFieldsPerCheckpoint = this.snapshot.map(j => j.checkpoint.toBlobFields());
+-      const finalBlobBatchingChallenges = await buildFinalBlobChallenges(blobFieldsPerCheckpoint);
++      const [finalBlobBatchingChallenges, blobOpening] = await Promise.all([
++        buildFinalBlobChallenges(blobFieldsPerCheckpoint),
++        computeEpochBlobOpening(this.snapshot.map(j => j.checkpoint.blocks.map(block => block.toBlobFields()))),
++      ]);
+       this.deps.metrics.recordBlobProcessing(blobTimer.ms());
+       this.deps.log.verbose(
+-        `Built final blob batching challenges for epoch ${this.epochNumber} in ${blobTimer.ms()}ms`,
++        `Built final blob batching challenges and blob opening for epoch ${this.epochNumber} in ${blobTimer.ms()}ms`,
+         {
+           epochNumber: this.epochNumber,
+           checkpointCount: this.snapshot.length,
+@@ -192,8 +199,15 @@ export class TopTreeJob {
+         previousArchiveSiblingPath: j.previousArchiveSiblingPath,
+       }));
+ 
+-      const defaultProve = (): Promise<TopTreeProof> =>
+-        this.topTree.prove(this.epochNumber, this.snapshot.length, finalBlobBatchingChallenges, checkpointData);
++      const defaultProve = async (): Promise<RootRollupProof> => {
++        const { publicInputs, proof } = await this.topTree.prove(
++          this.epochNumber,
++          this.snapshot.length,
++          finalBlobBatchingChallenges,
++          checkpointData,
++        );
++        return { publicInputs, proof };
++      };
+ 
+       await this.deps.hooks?.beforeProve?.();
+       const proveTimer = new Timer();
+@@ -206,7 +220,7 @@ export class TopTreeJob {
+           checkpointCount: this.snapshot.length,
+         },
+       );
+-      const proof = await (this.deps.hooks?.proveOverride
++      const { publicInputs, proof } = await (this.deps.hooks?.proveOverride
+         ? this.deps.hooks.proveOverride(defaultProve)
+         : defaultProve());
+       await this.deps.hooks?.afterProve?.();
+@@ -218,7 +232,7 @@ export class TopTreeJob {
+         totalElapsedMs: this.executionTimer.ms(),
+       });
+ 
+-      this.result.resolve(proof);
++      this.result.resolve({ publicInputs, proof, blobOpening });
+     } catch (err) {
+       // Cancel paths surface as TopTreeCancelledError; everything else propagates as-is.
+       this.result.reject(err);
+diff --git a/yarn-project/prover-node/src/proof-publishing-service.test.ts b/yarn-project/prover-node/src/proof-publishing-service.test.ts
+index 8c815e9e7ce92b6b9aaa813272b278bfa0eb7f52..cc3db316539fee7427398d014efeb8faea29ea8e 100644
+--- a/yarn-project/prover-node/src/proof-publishing-service.test.ts
++++ b/yarn-project/prover-node/src/proof-publishing-service.test.ts
+@@ -1,6 +1,6 @@
+-import { BatchedBlob } from '@aztec-labs/blob-lib/types';
+ import { NoAffordablePublisherError } from '@aztec-labs/ethereum/publisher-manager';
+ import { BlockNumber, CheckpointNumber, EpochNumber } from '@aztec-labs/foundation/branded-types';
++import { BLS12Point } from '@aztec-labs/foundation/curves/bls12';
+ import { promiseWithResolvers } from '@aztec-labs/foundation/promise';
+ import { DateProvider } from '@aztec-labs/foundation/timer';
+ import { CommitteeAttestationsAndSigners, type L2BlockSource } from '@aztec-labs/stdlib/block';
+@@ -98,7 +98,7 @@ describe('ProofPublishingService', () => {
+       toCheckpoint: overrides.toCheckpoint ?? CheckpointNumber(1),
+       publicInputs: overrides.publicInputs ?? RootRollupPublicInputs.random(),
+       proof: overrides.proof ?? Proof.empty(),
+-      batchedBlobInputs: overrides.batchedBlobInputs ?? makeBlob(),
++      blobOpening: overrides.blobOpening ?? { d: BLS12Point.random(), e: BLS12Point.random() },
+       attestations: overrides.attestations ?? CommitteeAttestationsAndSigners.packAttestations([]),
+       headers: overrides.headers ?? [],
+     };
+@@ -481,17 +481,6 @@ describe('ProofPublishingService', () => {
+     second.gate.resolve('published');
+     expect(await b).toEqual('published');
+   });
+-
+-  function makeBlob(): BatchedBlob {
+-    const pi = RootRollupPublicInputs.random();
+-    return new BatchedBlob(
+-      pi.blobPublicInputs.blobCommitmentsHash,
+-      pi.blobPublicInputs.z,
+-      pi.blobPublicInputs.y,
+-      pi.blobPublicInputs.c,
+-      pi.blobPublicInputs.c.negate(),
+-    );
+-  }
+ });
+ 
+ /**
+diff --git a/yarn-project/prover-node/src/proof-publishing-service.ts b/yarn-project/prover-node/src/proof-publishing-service.ts
+index 8d3dceefb9c72beb9a311798717abb194057cfba..de70f172284b805207129e3d5b0851992acae5b7 100644
+--- a/yarn-project/prover-node/src/proof-publishing-service.ts
++++ b/yarn-project/prover-node/src/proof-publishing-service.ts
+@@ -1,4 +1,4 @@
+-import type { BatchedBlob } from '@aztec-labs/blob-lib';
++import type { EpochBlobOpening } from '@aztec-labs/blob-lib';
+ import type { ViemCommitteeAttestations } from '@aztec-labs/ethereum/contracts';
+ import { NoAffordablePublisherError } from '@aztec-labs/ethereum/publisher-manager';
+ import { BlockNumber, type CheckpointNumber, type EpochNumber } from '@aztec-labs/foundation/branded-types';
+@@ -45,7 +45,7 @@ export type PublishCandidate = {
+   toCheckpoint: CheckpointNumber;
+   publicInputs: RootRollupPublicInputs;
+   proof: Proof;
+-  batchedBlobInputs: BatchedBlob;
++  blobOpening: EpochBlobOpening;
+   attestations: ViemCommitteeAttestations;
+   /** Committee-attested checkpoint headers for the range, supplying the L1-verified fee recipient/value. */
+   headers: CheckpointHeader[];
+@@ -389,7 +389,7 @@ export class ProofPublishingService {
+       toCheckpoint: candidate.toCheckpoint,
+       publicInputs: candidate.publicInputs,
+       proof: candidate.proof,
+-      batchedBlobInputs: candidate.batchedBlobInputs,
++      blobOpening: candidate.blobOpening,
+       attestations: candidate.attestations,
+       headers: candidate.headers,
+       // Stop the L1 tx retrying past the candidate's submission-window deadline.
+diff --git a/yarn-project/prover-node/src/prover-node-publisher.test.ts b/yarn-project/prover-node/src/prover-node-publisher.test.ts
+index 1d599924559e76ce6f711b5001124e83b0be4c0d..3db3e7be3f0b2200baee90ee9b07522cbca4e467 100644
+--- a/yarn-project/prover-node/src/prover-node-publisher.test.ts
++++ b/yarn-project/prover-node/src/prover-node-publisher.test.ts
+@@ -1,6 +1,6 @@
+ import { RollupAbi } from '@aztec-foundation/l1-artifacts';
+ 
+-import { BatchedBlob } from '@aztec-labs/blob-lib/types';
++import { type EpochBlobOpening, computeEpochBlobOpening } from '@aztec-labs/blob-lib';
+ import {
+   type RollupContract,
+   type ViemCommitteeAttestations,
+@@ -13,6 +13,7 @@ import { Buffer32 } from '@aztec-labs/foundation/buffer';
+ import { times } from '@aztec-labs/foundation/collection';
+ import { SecretValue } from '@aztec-labs/foundation/config';
+ import { randomBytes } from '@aztec-labs/foundation/crypto/random';
++import { BLS12Point } from '@aztec-labs/foundation/curves/bls12';
+ import { Fr } from '@aztec-labs/foundation/curves/bn254';
+ import { EthAddress } from '@aztec-labs/foundation/eth-address';
+ import { bufferToHex } from '@aztec-labs/foundation/string';
+@@ -58,6 +59,13 @@ describe('prover-node-publisher', () => {
+ 
+   let config: TxSenderConfig & PublisherConfig;
+ 
++  /** The opening of a one-checkpoint range's blobs, which the point evaluation accepts. */
++  let blobOpening: EpochBlobOpening;
++
++  beforeAll(async () => {
++    blobOpening = await computeEpochBlobOpening([[times(10, i => new Fr(i + 1))]]);
++  });
++
+   beforeEach(() => {
+     rollup = mock<RollupContract>();
+     rollup.getHasSubmittedProof.mockResolvedValue(false);
+@@ -117,18 +125,6 @@ describe('prover-node-publisher', () => {
+     ourPublicInputs.previousArchiveRoot = checkpoints[fromCheckpoint - 2]?.endArchiveRoot ?? Fr.ZERO;
+     ourPublicInputs.endArchiveRoot = checkpoints[toCheckpoint - 1]?.endArchiveRoot ?? Fr.ZERO;
+ 
+-    const ourBatchedBlob = new BatchedBlob(
+-      ourPublicInputs.blobPublicInputs.blobCommitmentsHash,
+-      ourPublicInputs.blobPublicInputs.z,
+-      ourPublicInputs.blobPublicInputs.y,
+-      ourPublicInputs.blobPublicInputs.c,
+-      ourPublicInputs.blobPublicInputs.c.negate(), // Fill with dummy value
+-    );
+-
+-    // Return our public inputs
+-    const totalFields = ourPublicInputs.toFields();
+-    rollup.getEpochProofPublicInputs.mockResolvedValue(totalFields);
+-
+     return {
+       epochNumber: EpochNumber(2),
+       kind: 'full' as const,
+@@ -137,7 +133,7 @@ describe('prover-node-publisher', () => {
+       publicInputs: ourPublicInputs,
+       headers: makeHeadersForRange(fromCheckpoint, toCheckpoint),
+       proof: Proof.empty(),
+-      batchedBlobInputs: ourBatchedBlob,
++      blobOpening,
+       attestations: postedAttestations,
+     };
+   };
+@@ -433,7 +429,33 @@ describe('prover-node-publisher', () => {
+         headers.slice(0, prefixLength).map(({ coinbase, accumulatedFees }) => ({ coinbase, accumulatedFees })),
+       );
+       expect(submission.headers).toEqual(headers.slice(prefixLength));
+-      expect(rollup.getEpochProofPublicInputs.mock.calls[0][0][3]).toEqual(fullHeaders);
++    });
++  });
++
++  describe('blob opening', () => {
++    const submission = () => {
++      const [{ data }] = l1Utils.sendAndMonitorTransaction.mock.calls[0];
++      const decoded = decodeFunctionData({ abi: RollupAbi, data: data! });
++      if (decoded.functionName !== 'submitEpochRootProof') {
++        throw new Error(`Unexpected function ${decoded.functionName}`);
++      }
++      return decoded.args[0];
++    };
++
++    it('sends D then E, compressed, as the blob inputs', async () => {
++      await publisher.submitEpochProof(setupPublishData(65, 32, 33, 64));
++
++      const blobInputs = Buffer.from(submission().blobInputs.slice(2), 'hex');
++      expect(blobInputs).toHaveLength(96);
++      expect(BLS12Point.decompress(blobInputs.subarray(0, 48))).toEqual(blobOpening.d);
++      expect(BLS12Point.decompress(blobInputs.subarray(48))).toEqual(blobOpening.e);
++    });
++
++    it('refuses to send an opening the point evaluation rejects', async () => {
++      const args = { ...setupPublishData(65, 32, 33, 64), blobOpening: { d: blobOpening.e, e: blobOpening.d } };
++
++      await expect(publisher.submitEpochProof(args)).rejects.toThrow(/rejected by the point evaluation/);
++      expect(l1Utils.sendAndMonitorTransaction).not.toHaveBeenCalled();
+     });
+   });
+ 
+@@ -490,7 +512,6 @@ describe('prover-node-publisher', () => {
+     const ourPublicInputs = RootRollupPublicInputs.random();
+     ourPublicInputs.previousArchiveRoot = checkpoints[fromCheckpoint - 2].endArchiveRoot;
+     ourPublicInputs.endArchiveRoot = checkpoints[toCheckpoint - 1].endArchiveRoot;
+-    rollup.getEpochProofPublicInputs.mockResolvedValue([...ourPublicInputs.toFields()]);
+ 
+     jest.spyOn(l1Utils, 'getSenderAddress').mockReturnValue(EthAddress.random());
+     jest.spyOn(l1Utils, 'estimateGas').mockResolvedValue(500_000n);
+@@ -503,14 +524,6 @@ describe('prover-node-publisher', () => {
+         .mockResolvedValue({ baseFeePerGas: 10_000_000_000n }),
+     };
+ 
+-    const batchedBlob = new BatchedBlob(
+-      ourPublicInputs.blobPublicInputs.blobCommitmentsHash,
+-      ourPublicInputs.blobPublicInputs.z,
+-      ourPublicInputs.blobPublicInputs.y,
+-      ourPublicInputs.blobPublicInputs.c,
+-      ourPublicInputs.blobPublicInputs.c.negate(),
+-    );
+-
+     const headers = makeHeadersForRange(fromCheckpoint, toCheckpoint);
+     await publisher.analyzeEpochProofSubmission({
+       epochNumber: EpochNumber(2),
+@@ -520,7 +533,7 @@ describe('prover-node-publisher', () => {
+       publicInputs: ourPublicInputs,
+       headers,
+       proof: Proof.empty(),
+-      batchedBlobInputs: batchedBlob,
++      blobOpening,
+       attestations: postedAttestations,
+     });
+ 
+@@ -647,18 +660,6 @@ describe('prover-node-publisher', () => {
+     ourPublicInputs.previousArchiveRoot = checkpoints[0].endArchiveRoot ?? Fr.ZERO;
+     ourPublicInputs.endArchiveRoot = checkpoints[1].endArchiveRoot ?? Fr.ZERO;
+ 
+-    const ourBatchedBlob = new BatchedBlob(
+-      ourPublicInputs.blobPublicInputs.blobCommitmentsHash,
+-      ourPublicInputs.blobPublicInputs.z,
+-      ourPublicInputs.blobPublicInputs.y,
+-      ourPublicInputs.blobPublicInputs.c,
+-      ourPublicInputs.blobPublicInputs.c.negate(), // Fill with dummy value
+-    );
+-
+-    // Return our public inputs
+-    const totalFields = ourPublicInputs.toFields();
+-    rollup.getEpochProofPublicInputs.mockResolvedValue(totalFields);
+-
+     jest.spyOn(l1Utils, 'getSenderBalance').mockResolvedValue(42n);
+     jest.spyOn(l1Utils, 'getSenderAddress').mockReturnValue(EthAddress.random());
+ 
+@@ -691,7 +692,7 @@ describe('prover-node-publisher', () => {
+       publicInputs: ourPublicInputs,
+       headers: makeHeadersForRange(2, 2),
+       proof: Proof.empty(),
+-      batchedBlobInputs: ourBatchedBlob,
++      blobOpening,
+       attestations: postedAttestations,
+     });
+ 
+diff --git a/yarn-project/prover-node/src/prover-node-publisher.ts b/yarn-project/prover-node/src/prover-node-publisher.ts
+index c80d30a34c5b10a8ac7a3f1c98dbfe52edd01ae2..de674b3dfcbfa86bbae9f4835b8ce42ef1aca8f5 100644
+--- a/yarn-project/prover-node/src/prover-node-publisher.ts
++++ b/yarn-project/prover-node/src/prover-node-publisher.ts
+@@ -1,7 +1,6 @@
+ import { RollupAbi } from '@aztec-foundation/l1-artifacts';
+ 
+-import { BatchedBlob, getEthBlobEvaluationInputs } from '@aztec-labs/blob-lib';
+-import { MAX_CHECKPOINTS_PER_EPOCH } from '@aztec-labs/constants';
++import { type EpochBlobOpening, getEpochBlobOpeningInputs, verifyEpochBlobOpening } from '@aztec-labs/blob-lib';
+ import {
+   type RollupContract,
+   type ViemCommitteeAttestations,
+@@ -9,10 +8,8 @@ import {
+ } from '@aztec-labs/ethereum/contracts';
+ import type { L1TxUtils } from '@aztec-labs/ethereum/l1-tx-utils';
+ import { CheckpointNumber, EpochNumber } from '@aztec-labs/foundation/branded-types';
+-import { areArraysEqual } from '@aztec-labs/foundation/collection';
+ import { Fr } from '@aztec-labs/foundation/curves/bn254';
+ import { EthAddress } from '@aztec-labs/foundation/eth-address';
+-import { inspect } from '@aztec-labs/foundation/inspect';
+ import { type Logger, type LoggerBindings, createLogger } from '@aztec-labs/foundation/log';
+ import { bufferToHex } from '@aztec-labs/foundation/string';
+ import { Timer } from '@aztec-labs/foundation/timer';
+@@ -93,7 +90,7 @@ export class ProverNodePublisher {
+     toCheckpoint: CheckpointNumber;
+     publicInputs: RootRollupPublicInputs;
+     proof: Proof;
+-    batchedBlobInputs: BatchedBlob;
++    blobOpening: EpochBlobOpening;
+     attestations: ViemCommitteeAttestations;
+     headers: CheckpointHeader[];
+     /** Whether the range covers the whole epoch. Governs whether an already-overtaken proof is still worth sending. */
+@@ -194,12 +191,12 @@ export class ProverNodePublisher {
+     toCheckpoint: CheckpointNumber;
+     publicInputs: RootRollupPublicInputs;
+     proof: Proof;
+-    batchedBlobInputs: BatchedBlob;
++    blobOpening: EpochBlobOpening;
+     attestations: ViemCommitteeAttestations;
+     headers: CheckpointHeader[];
+     kind: 'full' | 'partial';
+   }): Promise<number> {
+-    const { fromCheckpoint, toCheckpoint, publicInputs, batchedBlobInputs, attestations, kind } = args;
++    const { fromCheckpoint, toCheckpoint, publicInputs, blobOpening, attestations, kind } = args;
+ 
+     // Check that the checkpoint numbers match the expected epoch to be proven
+     const { pending, proven } = await this.rollupContract.getTips();
+@@ -247,31 +244,14 @@ export class ProverNodePublisher {
+       );
+     }
+ 
+-    // Check the batched blob inputs from the root rollup against the batched blob computed in ts
+-    const finalBlobAccumulator = batchedBlobInputs.toFinalBlobAccumulator();
+-    if (!publicInputs.blobPublicInputs.equals(finalBlobAccumulator)) {
++    // The rollup opens the blobs with the point evaluation precompile on (D, 0, 0, E). Checking it here turns a
++    // wrong opening into a named error before a transaction is sent.
++    if (!verifyEpochBlobOpening(blobOpening)) {
+       throw new Error(
+-        `Batched blob mismatch: ${inspect(publicInputs.blobPublicInputs)} !== ${inspect(finalBlobAccumulator)}`,
++        `Epoch blob opening rejected by the point evaluation: D=${bufferToHex(blobOpening.d.compress())} E=${bufferToHex(blobOpening.e.compress())}`,
+       );
+     }
+ 
+-    // Compare the public inputs computed by the contract with the ones injected
+-    const rollupPublicInputs = await this.rollupContract.getEpochProofPublicInputs(
+-      this.getEpochProofPublicInputsArgs(args),
+-    );
+-    const argsPublicInputs = [...publicInputs.toFields()];
+-
+-    if (!areArraysEqual(rollupPublicInputs, argsPublicInputs, (a, b) => a.equals(b))) {
+-      throw await reportPublicInputsMismatch({
+-        rollupPublicInputs,
+-        argsPublicInputs,
+-        fromCheckpoint,
+-        toCheckpoint,
+-        rollupContract: this.rollupContract,
+-        log: this.log,
+-      });
+-    }
+-
+     // The production rollup advances the proven tip and accounts for rewards atomically. A later proof may
+     // advance it further before inclusion; the contract accepts any already-proven prefix, including a shorter one.
+     return Math.max(0, proven - fromCheckpoint + 1);
+@@ -288,7 +268,7 @@ export class ProverNodePublisher {
+     toCheckpoint: CheckpointNumber;
+     publicInputs: RootRollupPublicInputs;
+     proof: Proof;
+-    batchedBlobInputs: BatchedBlob;
++    blobOpening: EpochBlobOpening;
+     attestations: ViemCommitteeAttestations;
+     headers: CheckpointHeader[];
+     /** Whether the range covers the whole epoch. Governs whether an already-overtaken proof is still worth sending. */
+@@ -339,7 +319,7 @@ export class ProverNodePublisher {
+       toCheckpoint: CheckpointNumber;
+       publicInputs: RootRollupPublicInputs;
+       proof: Proof;
+-      batchedBlobInputs: BatchedBlob;
++      blobOpening: EpochBlobOpening;
+       attestations: ViemCommitteeAttestations;
+       headers: CheckpointHeader[];
+     },
+@@ -359,7 +339,7 @@ export class ProverNodePublisher {
+       deadline?: Date;
+       publicInputs: RootRollupPublicInputs;
+       proof: Proof;
+-      batchedBlobInputs: BatchedBlob;
++      blobOpening: EpochBlobOpening;
+       attestations: ViemCommitteeAttestations;
+       headers: CheckpointHeader[];
+     },
+@@ -423,7 +403,7 @@ export class ProverNodePublisher {
+       toCheckpoint: CheckpointNumber;
+       publicInputs: RootRollupPublicInputs;
+       proof: Proof;
+-      batchedBlobInputs: BatchedBlob;
++      blobOpening: EpochBlobOpening;
+       attestations: ViemCommitteeAttestations;
+       headers: CheckpointHeader[];
+     },
+@@ -447,29 +427,15 @@ export class ProverNodePublisher {
+     }
+   }
+ 
+-  private getEpochProofPublicInputsArgs(args: {
+-    fromCheckpoint: CheckpointNumber;
+-    toCheckpoint: CheckpointNumber;
+-    publicInputs: RootRollupPublicInputs;
+-    batchedBlobInputs: BatchedBlob;
+-    attestations: ViemCommitteeAttestations;
+-    headers: CheckpointHeader[];
+-  }) {
+-    // Returns arguments for EpochProofLib.sol -> getEpochProofPublicInputs()
+-    return [
+-      BigInt(args.fromCheckpoint) /*_start*/,
+-      BigInt(args.toCheckpoint) /*_end*/,
+-      {
+-        previousArchive: args.publicInputs.previousArchiveRoot.toString(),
+-        endArchive: args.publicInputs.endArchiveRoot.toString(),
+-        outHash: args.publicInputs.outHash.toString(),
+-        previousInboxRollingHash: args.publicInputs.previousInboxRollingHash.toString(),
+-        endInboxRollingHash: args.publicInputs.endInboxRollingHash.toString(),
+-        proverId: EthAddress.fromField(args.publicInputs.constants.proverId).toString(),
+-      } /*_args*/,
+-      args.headers.map(header => header.toViem()) /*_headers*/,
+-      getEthBlobEvaluationInputs(args.batchedBlobInputs) /*_blobPublicInputs*/,
+-    ] as const;
++  private getEpochProofArgs(publicInputs: RootRollupPublicInputs) {
++    return {
++      previousArchive: publicInputs.previousArchiveRoot.toString(),
++      endArchive: publicInputs.endArchiveRoot.toString(),
++      outHash: publicInputs.outHash.toString(),
++      previousInboxRollingHash: publicInputs.previousInboxRollingHash.toString(),
++      endInboxRollingHash: publicInputs.endInboxRollingHash.toString(),
++      proverId: EthAddress.fromField(publicInputs.constants.proverId).toString(),
++    };
+   }
+ 
+   private getSubmitEpochProofArgs(
+@@ -478,7 +444,7 @@ export class ProverNodePublisher {
+       toCheckpoint: CheckpointNumber;
+       publicInputs: RootRollupPublicInputs;
+       proof: Proof;
+-      batchedBlobInputs: BatchedBlob;
++      blobOpening: EpochBlobOpening;
+       attestations: ViemCommitteeAttestations;
+       headers: CheckpointHeader[];
+     },
+@@ -486,122 +452,18 @@ export class ProverNodePublisher {
+   ) {
+     // Returns arguments for EpochProofLib.sol -> submitEpochRootProof()
+     const proofHex: Hex = bufferToHex(args.proof.withoutPublicInputs());
+-    const argsArray = this.getEpochProofPublicInputsArgs(args);
++    const headers = args.headers.map(header => header.toViem());
+     return {
+-      start: argsArray[0],
+-      end: argsArray[1],
+-      args: argsArray[2],
+-      provenCheckpointFees: argsArray[3]
++      start: BigInt(args.fromCheckpoint),
++      end: BigInt(args.toCheckpoint),
++      args: this.getEpochProofArgs(args.publicInputs),
++      provenCheckpointFees: headers
+         .slice(0, provenPrefixLength)
+         .map(({ coinbase, accumulatedFees }) => ({ coinbase, accumulatedFees })),
+-      headers: argsArray[3].slice(provenPrefixLength),
++      headers: headers.slice(provenPrefixLength),
+       attestations: args.attestations,
+-      blobInputs: argsArray[4],
++      blobInputs: getEpochBlobOpeningInputs(args.blobOpening),
+       proof: proofHex,
+     };
+   }
+ }
+-
+-/**
+- * Decodes a `Root rollup public inputs mismatch`, fetches the on-chain CheckpointLog for any
+- * mismatching `checkpointHeaderHashes[i]`, emits a structured error log, and returns a thrown-ready
+- * Error with a human-readable summary.
+- *
+- * Layout of `RootRollupPublicInputs.toFields()`:
+- *   [0]                   previousArchiveRoot
+- *   [1]                   endArchiveRoot
+- *   [2]                   outHash
+- *   [3]                   previousInboxRollingHash
+- *   [4]                   endInboxRollingHash
+- *   [5 .. 5+N-1]          checkpointHeaderHashes[i] for i in 0..N-1   (N = MAX_CHECKPOINTS_PER_EPOCH)
+- *   [5+N .. 5+3N-1]       fees[i] = (recipient, value) for i in 0..N-1
+- *   [5+3N .. 5+3N+4]      EpochConstantData (chainId, version, vkTreeRoot, protocolContractsHash, proverId)
+- *   [5+3N+5 ..]           blobPublicInputs (FinalBlobAccumulator)
+- */
+-async function reportPublicInputsMismatch(input: {
+-  rollupPublicInputs: readonly Fr[];
+-  argsPublicInputs: readonly Fr[];
+-  fromCheckpoint: CheckpointNumber;
+-  toCheckpoint: CheckpointNumber;
+-  rollupContract: RollupContract;
+-  log: Logger;
+-}): Promise<Error> {
+-  const { rollupPublicInputs, argsPublicInputs, fromCheckpoint, toCheckpoint, rollupContract, log } = input;
+-  const N = MAX_CHECKPOINTS_PER_EPOCH;
+-  const headerHashesStart = 5;
+-  const constantsStart = headerHashesStart + 3 * N;
+-  const blobStart = constantsStart + 5;
+-  const constantLabels = ['chainId', 'version', 'vkTreeRoot', 'protocolContractsHash', 'proverId'];
+-
+-  const diffs: { index: number; label: string; rollup: Fr; computed: Fr; checkpointIndex?: number }[] = [];
+-  const len = Math.max(rollupPublicInputs.length, argsPublicInputs.length);
+-  for (let i = 0; i < len; i++) {
+-    const a = rollupPublicInputs[i] ?? Fr.ZERO;
+-    const b = argsPublicInputs[i] ?? Fr.ZERO;
+-    if (a.equals(b)) {
+-      continue;
+-    }
+-    let label: string;
+-    let checkpointIndex: number | undefined;
+-    if (i === 0) {
+-      label = 'previousArchiveRoot';
+-    } else if (i === 1) {
+-      label = 'endArchiveRoot';
+-    } else if (i === 2) {
+-      label = 'outHash';
+-    } else if (i === 3) {
+-      label = 'previousInboxRollingHash';
+-    } else if (i === 4) {
+-      label = 'endInboxRollingHash';
+-    } else if (i < headerHashesStart + N) {
+-      checkpointIndex = i - headerHashesStart;
+-      label = `checkpointHeaderHashes[${checkpointIndex}]`;
+-    } else if (i < headerHashesStart + 3 * N) {
+-      const feePairIndex = i - (headerHashesStart + N);
+-      const feeIndex = Math.floor(feePairIndex / 2);
+-      const sub = feePairIndex % 2 === 0 ? 'recipient' : 'value';
+-      label = `fees[${feeIndex}].${sub}`;
+-    } else if (i < blobStart) {
+-      label = `constants.${constantLabels[i - constantsStart]}`;
+-    } else {
+-      label = `blobPublicInputs[${i - blobStart}]`;
+-    }
+-    diffs.push({ index: i, label, rollup: a, computed: b, checkpointIndex });
+-  }
+-
+-  // For each mismatching checkpointHeaderHash, fetch the L1 CheckpointLog so the operator can
+-  // see what was published on-chain alongside the prover's recomputed hash.
+-  const onChainCheckpoints = await Promise.all(
+-    diffs
+-      .filter(d => d.checkpointIndex !== undefined)
+-      .map(async d => {
+-        const checkpointNumber = CheckpointNumber(fromCheckpoint + d.checkpointIndex!);
+-        try {
+-          const cp = await rollupContract.getCheckpoint(checkpointNumber);
+-          return { checkpointIndex: d.checkpointIndex!, checkpointNumber, headerHash: cp.headerHash.toString() };
+-        } catch (err) {
+-          return { checkpointIndex: d.checkpointIndex!, checkpointNumber, error: (err as Error).message };
+-        }
+-      }),
+-  );
+-
+-  log.error(`Root rollup public inputs mismatch`, undefined, {
+-    fromCheckpoint,
+-    toCheckpoint,
+-    numDiffs: diffs.length,
+-    diffs: diffs.map(d => ({
+-      index: d.index,
+-      label: d.label,
+-      rollup: d.rollup.toString(),
+-      computed: d.computed.toString(),
+-    })),
+-    onChainCheckpoints,
+-  });
+-
+-  const fmt = (inputs: readonly Fr[]) => inputs.map(x => x.toString()).join(', ');
+-  const summary = diffs.map(d => `[${d.index} ${d.label}] L1=${d.rollup} prover=${d.computed}`).join('\n');
+-  return new Error(
+-    `Root rollup public inputs mismatch (${diffs.length} fields differ):\n${summary}\n` +
+-      `Rollup:  ${fmt(rollupPublicInputs)}\nComputed:${fmt(argsPublicInputs)}`,
+-  );
+-}
+diff --git a/yarn-project/sequencer-client/src/publisher/l1_publisher.integration.test.ts b/yarn-project/sequencer-client/src/publisher/l1_publisher.integration.test.ts
+index 40a4c21ad10f2197f841bf50966c970fefa2867c..ffd19790c7134a0dfc3a3b195d3d3904adb66818 100644
+--- a/yarn-project/sequencer-client/src/publisher/l1_publisher.integration.test.ts
++++ b/yarn-project/sequencer-client/src/publisher/l1_publisher.integration.test.ts
+@@ -3,13 +3,7 @@ import { RollupAbi } from '@aztec-foundation/l1-artifacts';
+ import type { ArchiverDataSource } from '@aztec-labs/archiver';
+ import { MockL1ToL2MessageSource } from '@aztec-labs/archiver/test';
+ import { createBlobClient } from '@aztec-labs/blob-client/client';
+-import {
+-  BatchedBlob,
+-  BatchedBlobAccumulator,
+-  Blob,
+-  getBlobsPerL1Block,
+-  getPrefixedEthBlobCommitments,
+-} from '@aztec-labs/blob-lib';
++import { Blob, computeEpochBlobOpening, getBlobsPerL1Block, getPrefixedEthBlobCommitments } from '@aztec-labs/blob-lib';
+ import {
+   GENESIS_ARCHIVE_ROOT,
+   MAX_L1_TO_L2_MSGS_PER_CHECKPOINT,
+@@ -620,10 +614,9 @@ describeAcrossL1Forks('L1Publisher integration', () => {
+       // The message total the checkpoint chain has consumed through so far.
+       let consumedTotal = 0n;
+       let previousInboxRollingHash = Fr.ZERO;
+-      const blobFieldsPerCheckpoint: Fr[][] = [];
+-      // The below batched blob is used for testing different epochs with 1..numberOfConsecutiveBlocks blocks on L1.
+-      // For real usage, always collect ALL epoch blobs first then call .batch().
+-      let currentBatch: BatchedBlob | undefined;
++      // Each checkpoint's blocks' blob fields, so that each fixture holds the blob opening of the range from the first
++      // checkpoint up to its own, as the L1 tests prove ranges of 1..numberOfConsecutiveBlocks checkpoints.
++      const blockBlobFieldsPerCheckpoint: Fr[][][] = [];
+ 
+       for (let i = 0; i < numberOfConsecutiveBlocks; i++) {
+         // With just one l1 client (serial sending) this takes too much time to send MAX_L1_TO_L2_MSGS_PER_CHECKPOINT
+@@ -696,10 +689,9 @@ describeAcrossL1Forks('L1Publisher integration', () => {
+         const prevBlobAccumulatorHash = (await rollup.getCurrentBlobCommitmentsHash()).toBuffer();
+ 
+         blocks.push(block);
+-        blobFieldsPerCheckpoint.push(checkpointBlobFields);
++        blockBlobFieldsPerCheckpoint.push(checkpoint.blocks.map(b => b.toBlobFields()));
+ 
+-        // Batch the blobs so far, so they can be used in the L1 unit tests:
+-        currentBatch = await BatchedBlobAccumulator.batch(blobFieldsPerCheckpoint);
++        const blobOpening = await computeEpochBlobOpening(blockBlobFieldsPerCheckpoint);
+ 
+         await writeJson(
+           `${jsonFileNamePrefix}_${block.number}`,
+@@ -707,7 +699,7 @@ describeAcrossL1Forks('L1Publisher integration', () => {
+           block,
+           l1ToL2Content,
+           blockBlobs,
+-          currentBatch,
++          blobOpening,
+           recipientAddress,
+           deployerAccount.address,
+         );
+diff --git a/yarn-project/sequencer-client/src/publisher/write_json.ts b/yarn-project/sequencer-client/src/publisher/write_json.ts
+index 369a8e4b95486cce8210542f359479bb3b704692..39cbb078c2a7498f9c161cc95b3f5e16041764a3 100644
+--- a/yarn-project/sequencer-client/src/publisher/write_json.ts
++++ b/yarn-project/sequencer-client/src/publisher/write_json.ts
+@@ -1,4 +1,9 @@
+-import { BatchedBlob, Blob, getEthBlobEvaluationInputs, getPrefixedEthBlobCommitments } from '@aztec-labs/blob-lib';
++import {
++  Blob,
++  type EpochBlobOpening,
++  getEpochBlobOpeningInputs,
++  getPrefixedEthBlobCommitments,
++} from '@aztec-labs/blob-lib';
+ import { getEnv } from '@aztec-labs/foundation/config/env';
+ import { Fr } from '@aztec-labs/foundation/curves/bn254';
+ import { EthAddress } from '@aztec-labs/foundation/eth-address';
+@@ -22,7 +27,7 @@ export async function writeJson(
+   block: L2Block,
+   l1ToL2Content: Fr[],
+   blobs: Blob[],
+-  batchedBlob: BatchedBlob,
++  blobOpening: EpochBlobOpening,
+   recipientAddress: AztecAddress,
+   deployerAddress: `0x${string}`,
+ ): Promise<void> {
+@@ -50,7 +55,7 @@ export async function writeJson(
+       // This should not be a problem for testing as long as the values are not larger than u32.
+       archive: asHex(block.archive.root),
+       blobCommitments: getPrefixedEthBlobCommitments(blobs),
+-      batchedBlobInputs: getEthBlobEvaluationInputs(batchedBlob),
++      blobInputs: getEpochBlobOpeningInputs(blobOpening),
+       checkpointNumber: block.number,
+       body: bufferToHex(block.body.toBuffer()),
+       header: {
