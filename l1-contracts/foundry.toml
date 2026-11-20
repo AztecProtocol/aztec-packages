@@ -60,6 +60,7 @@ fs_permissions = [
   { access = "read", path = "./test/fixtures/single_tx_checkpoint_2.json" },
   { access = "read", path = "./test/fixtures/empty_checkpoint_1.json" },
   { access = "read", path = "./test/fixtures/empty_checkpoint_2.json" },
+  { access = "read", path = "./test/fixtures/epoch_program.json" },
   { access = "read", path = "./test/fixtures/fee_data_points.json" },
   { access = "read", path = "./test/staking_asset_handler/zkpassport/fixtures/valid_proof.hex" },
   { access = "read", path = "./test/staking_asset_handler/zkpassport/fixtures/valid_committed_inputs.hex" },

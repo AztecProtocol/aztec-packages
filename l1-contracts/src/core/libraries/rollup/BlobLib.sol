@@ -152,6 +152,35 @@ library BlobLib {
   }
 
   /**
+   * @notice  Validate the opening of an epoch's blobs with the EIP-4844 point evaluation precompile.
+   *
+   * @dev     The epoch program folds the openings of every checkpoint's blobs, each at its checkpoint's challenge,
+   *          into two points: `D`, a random combination of the commitments and the evaluations, and `E`, the same
+   *          combination of the KZG proofs. Every opening holds, up to the soundness of the combination, exactly when
+   *          `D` opens to `y = 0` at `z = 0` with proof `E`, that is `e(D, [1]) == e(E, [tau])`, which the precompile
+   *          checks. The versioned hash the precompile compares is computed here from `D`, so that comparison always
+   *          passes: `D` is not a blob, and the blobs L1 saw reach the epoch program through each checkpoint
+   *          header's `blobsHash`.
+   *
+   * Input bytes:
+   * input[0:48]  - D, a compressed BLS12-381 G1 point
+   * input[48:96] - E, a compressed BLS12-381 G1 point
+   *
+   * @param _blobInputs - The above bytes, `D || E`
+   */
+  function validateBlobOpening(bytes calldata _blobInputs) internal view {
+    require(
+      _blobInputs.length == 2 * Constants.BLS12_POINT_COMPRESSED_BYTES,
+      Errors.Rollup__InvalidBlobInputsLength(2 * Constants.BLS12_POINT_COMPRESSED_BYTES, _blobInputs.length)
+    );
+    bytes32 versionedHash = calculateBlobHash(_blobInputs[0:Constants.BLS12_POINT_COMPRESSED_BYTES]);
+    // Staticcall the point eval precompile https://eips.ethereum.org/EIPS/eip-4844#point-evaluation-precompile with
+    // versioned_hash(D) || z || y || D || E.
+    (bool success,) = address(0x0a).staticcall(abi.encodePacked(versionedHash, bytes32(0), bytes32(0), _blobInputs));
+    require(success, Errors.Rollup__InvalidBlobProof(versionedHash));
+  }
+
+  /**
    * @notice  Calculate the current state of the blobCommitmentsHash. Called for each new proposed checkpoint.
    * @param _previousBlobCommitmentsHash - The previous checkpoint's blobCommitmentsHash.
    * @param _blobCommitments - The commitments corresponding to this checkpoint's blobs.

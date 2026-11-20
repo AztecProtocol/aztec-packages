@@ -27,6 +27,38 @@ import {CompressedSlot, CompressedTimeMath} from "@aztec/shared/libraries/Compre
 import {SafeCast} from "@oz/utils/math/SafeCast.sol";
 
 /**
+ * @notice The epoch program's output: the values whose encoding the program commits, as a digest, to its proof
+ * @param chainId - The L1 chain id
+ * @param version - The rollup's version
+ * @param vkTreeRoot - The root of the tree of the protocol circuits' verification keys
+ * @param protocolContractsHash - The hash of the protocol contracts
+ * @param proverId - The prover's address
+ * @param previousArchive - The archive root before the range's first checkpoint
+ * @param endArchive - The archive root after the range's last checkpoint
+ * @param checkpointHeaderHashes - The range's checkpoint header hashes, in order
+ * @param fees - Each checkpoint's coinbase and accumulated fees, in order
+ * @param outHash - The root of the tree of the L2-to-L1 messages of the epoch, up to the range's last checkpoint
+ * @param previousInboxRollingHash - The inbox rolling hash before the range's first checkpoint
+ * @param endInboxRollingHash - The inbox rolling hash after the range's last checkpoint
+ * @param blobInputs - The opening of the range's blobs, `D || E`: two compressed BLS12-381 G1 points, 96 bytes
+ */
+struct EpochOutput {
+  uint256 chainId;
+  uint256 version;
+  bytes32 vkTreeRoot;
+  bytes32 protocolContractsHash;
+  address proverId;
+  bytes32 previousArchive;
+  bytes32 endArchive;
+  bytes32[] checkpointHeaderHashes;
+  ProvenCheckpointFees[] fees;
+  bytes32 outHash;
+  bytes32 previousInboxRollingHash;
+  bytes32 endInboxRollingHash;
+  bytes blobInputs;
+}
+
+/**
  * @title EpochProofLib
  * @author Aztec Labs
  * @notice Core library responsible for epoch proof submission and verification in the Aztec rollup.
@@ -215,6 +247,54 @@ library EpochProofLib {
   ) internal view returns (bytes32[] memory) {
     bytes32[] memory headerHashes = verifyHeaders(_start, _end, _headers, 0, 0);
     return computeEpochProofPublicInputs(_start, _end, _args, _headers, _blobPublicInputs, _config, headerHashes);
+  }
+
+  /**
+   * @notice Computes the digest the epoch program commits to its proof: the Keccak-256 of its output's encoding
+   *
+   * @param _output - The epoch program's output
+   * @return The digest
+   */
+  function computeEpochOutputDigest(EpochOutput memory _output) internal pure returns (bytes32) {
+    return keccak256(encodeEpochOutput(_output));
+  }
+
+  /**
+   * @notice Encodes the epoch program's output as the program does
+   *
+   * @dev The encoding is these 32-byte big-endian words: chainId, version, vkTreeRoot, protocolContractsHash,
+   *      proverId, previousArchive, endArchive, the number of checkpoints n, the n checkpoint header hashes, each
+   *      checkpoint's coinbase and accumulated fees (2n words), outHash, previousInboxRollingHash and
+   *      endInboxRollingHash; then `D || E`, 96 bytes. Addresses are left-padded with zeros to a word.
+   *
+   * @param _output - The epoch program's output
+   * @return The encoding
+   */
+  function encodeEpochOutput(EpochOutput memory _output) internal pure returns (bytes memory) {
+    uint256 n = _output.checkpointHeaderHashes.length;
+    bytes32[] memory words = new bytes32[](11 + 3 * n);
+    words[0] = bytes32(_output.chainId);
+    words[1] = bytes32(_output.version);
+    words[2] = _output.vkTreeRoot;
+    words[3] = _output.protocolContractsHash;
+    words[4] = addressToField(_output.proverId);
+    words[5] = _output.previousArchive;
+    words[6] = _output.endArchive;
+    words[7] = bytes32(n);
+    uint256 offset = 8;
+    for (uint256 i = 0; i < n; i++) {
+      words[offset + i] = _output.checkpointHeaderHashes[i];
+    }
+    offset += n;
+    for (uint256 i = 0; i < n; i++) {
+      words[offset + 2 * i] = addressToField(_output.fees[i].coinbase);
+      words[offset + 2 * i + 1] = bytes32(_output.fees[i].accumulatedFees);
+    }
+    offset += 2 * n;
+    words[offset] = _output.outHash;
+    words[offset + 1] = _output.previousInboxRollingHash;
+    words[offset + 2] = _output.endInboxRollingHash;
+    return abi.encodePacked(words, _output.blobInputs);
   }
 
   /**

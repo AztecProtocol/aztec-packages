@@ -99,20 +99,7 @@ contract DecoderBase is TestBase {
         batchedBlobInputs: full.checkpoint.batchedBlobInputs,
         checkpointNumber: full.checkpoint.checkpointNumber,
         body: full.checkpoint.body,
-        header: ProposedHeader({
-          lastArchiveRoot: full.checkpoint.header.lastArchiveRoot,
-          blockHeadersHash: full.checkpoint.header.blockHeadersHash,
-          blobsHash: full.checkpoint.header.blobsHash,
-          inboxRollingHash: full.checkpoint.header.inboxRollingHash,
-          outHash: full.checkpoint.header.outHash,
-          slotNumber: Slot.wrap(full.checkpoint.header.slotNumber),
-          timestamp: Timestamp.wrap(full.checkpoint.header.timestamp),
-          coinbase: full.checkpoint.header.coinbase,
-          feeRecipient: full.checkpoint.header.feeRecipient,
-          gasFees: full.checkpoint.header.gasFees,
-          totalManaUsed: full.checkpoint.header.totalManaUsed,
-          accumulatedFees: full.checkpoint.header.accumulatedFees
-        }),
+        header: fromAlphabeticalHeader(full.checkpoint.header),
         headerHash: full.checkpoint.headerHash,
         numTxs: full.checkpoint.numTxs
       }),
@@ -123,6 +110,23 @@ contract DecoderBase is TestBase {
     assertEq(result.checkpoint.headerHash, result.checkpoint.header.hash(), "headerHash mismatch when loading");
 
     return result;
+  }
+
+  function fromAlphabeticalHeader(AlphabeticalHeader memory _header) internal pure returns (ProposedHeader memory) {
+    return ProposedHeader({
+      lastArchiveRoot: _header.lastArchiveRoot,
+      blockHeadersHash: _header.blockHeadersHash,
+      blobsHash: _header.blobsHash,
+      inboxRollingHash: _header.inboxRollingHash,
+      outHash: _header.outHash,
+      slotNumber: Slot.wrap(_header.slotNumber),
+      timestamp: Timestamp.wrap(_header.timestamp),
+      coinbase: _header.coinbase,
+      feeRecipient: _header.feeRecipient,
+      gasFees: _header.gasFees,
+      totalManaUsed: _header.totalManaUsed,
+      accumulatedFees: _header.accumulatedFees
+    });
   }
 
   function max(uint256 a, uint256 b) internal pure returns (uint256) {

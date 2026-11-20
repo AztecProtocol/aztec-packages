@@ -103,6 +103,10 @@ library BlobLib {
     return CoreBlobLib.validateBatchedBlob(_blobInput);
   }
 
+  function validateBlobOpening(bytes calldata _blobInputs) internal view {
+    CoreBlobLib.validateBlobOpening(_blobInputs);
+  }
+
   function calculateBlobCommitmentsHash(
     bytes32 _previousBlobCommitmentsHash,
     bytes[] memory _blobCommitments,
