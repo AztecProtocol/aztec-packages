@@ -4,16 +4,14 @@
 # Usage: gen_corpus.sh <corpus dir> [test ...]
 #
 # Runs each test (a name under labs/yarn-project/bb-prover/src/avm_proving_tests/, without
-# .test.ts) with BB_DEBUG_OUTPUT_DIR set, so that every hand-off to bb first writes its msgpack
-# AvmProvingInputs, and copies each one to <corpus dir>/<test>.NNN.bin in the order they are
-# written. A test given as e2e:<path> (relative to labs/yarn-project/end-to-end, for example
-# e2e:src/single-node/fees/failures.test.ts) runs as an end-to-end test with DUMP_AVM_INPUTS_TO_DIR
-# set, which dumps the inputs of every public transaction the node simulates. The C++ results for
-# the corpus are then produced with gen_cpp_results.mjs. Requires the labs TypeScript project and
-# bb to be built, and inotifywait (inotify-tools); end-to-end tests also need anvil.
-#
-# Every bb.js instance numbers its debug directories from 001, so successive transactions of a
-# test overwrite the same file; inotifywait copies each version as soon as it is written.
+# .test.ts) with DUMP_AVM_INPUTS_TO_DIR set, so that the test writes the msgpack AvmProvingInputs
+# of every transaction it simulates, and copies each one to <corpus dir>/<test>.NNN.bin in the
+# order they are written. A test given as e2e:<path> (relative to labs/yarn-project/end-to-end, for
+# example e2e:src/single-node/fees/failures.test.ts) runs as an end-to-end test with
+# DUMP_AVM_INPUTS_TO_DIR set, which dumps the inputs of every public transaction the node simulates,
+# to <corpus dir>/e2e_<dir>_<name>.NNN.bin. The C++ results for the corpus are then produced with
+# gen_cpp_results.mjs. Requires the labs TypeScript project to be built; end-to-end tests also need
+# anvil.
 #
 # A test that fails after writing inputs still contributes them; its log is kept in
 # <corpus dir>/logs/.
@@ -39,43 +37,32 @@ if [ $# -lt 1 ]; then
   echo "usage: $0 <corpus dir> [test ...]" >&2
   exit 1
 fi
-if ! command -v inotifywait >/dev/null; then
-  echo "inotifywait not found: install inotify-tools" >&2
-  exit 1
-fi
 corpus=$(realpath -m "$1")
 shift
 tests=("$@")
 [ ${#tests[@]} -gt 0 ] || tests=("${default_tests[@]}")
 
-# Copies every avm_inputs.bin written under $1 to $2.NNN.bin, skipping identical consecutive writes.
-function collect {
-  local dump=$1 prefix=$2 n=0 last=""
-  while read -r path; do
-    [ "$(basename "$path")" = avm_inputs.bin ] || continue
-    local sum
-    sum=$(sha256sum "$path" | cut -d' ' -f1)
-    [ "$sum" != "$last" ] || continue
-    last=$sum
-    n=$((n + 1))
-    cp "$path" "$prefix.$(printf '%03d' $n).bin"
-  done < <(inotifywait -q -m -r -e close_write --format '%w%f' "$dump")
-}
-
-# Runs the end-to-end test $1 and copies the transactions it dumped to <corpus>/e2e_<name>.NNN.bin.
-function run_e2e {
-  local path=$1
-  local name
-  name=$(echo "e2e_$(basename "$(dirname "$path")")_$(basename "$path" .test.ts)" | tr -c 'a-zA-Z0-9_\n' '_')
+# Runs test $1, named $2 in the corpus, with its dump directory, and copies what it dumped to
+# <corpus>/$2.NNN.bin in the order it was written.
+function run {
+  local test=$1 name=$2
   local dump="$corpus/.dumps/$name" log="$corpus/logs/$name.log"
   rm -rf "$dump"
   mkdir -p "$dump"
   rm -f "$corpus/$name".*.bin
-  echo "Running end-to-end $path (log: $log)"
-  if ! (cd "$root/labs/yarn-project/end-to-end" &&
-    env -u root -u ci3 DUMP_AVM_INPUTS_TO_DIR="$dump" LOG_LEVEL=info ./scripts/test_simple.sh "$path") >"$log" 2>&1; then
-    failed+=("$path")
+  echo "Running $test (log: $log)"
+  local ok=1
+  if [[ "$test" == e2e:* ]]; then
+    (cd "$root/labs/yarn-project/end-to-end" &&
+      env -u root -u ci3 DUMP_AVM_INPUTS_TO_DIR="$dump" LOG_LEVEL=info ./scripts/test_simple.sh "${test#e2e:}") \
+      >"$log" 2>&1 || ok=0
+  else
+    (cd "$root/labs/yarn-project/bb-prover" &&
+      env -u root -u ci3 DUMP_AVM_INPUTS_TO_DIR="$dump" NODE_NO_WARNINGS=1 \
+        node --experimental-vm-modules ../node_modules/.bin/jest --runInBand \
+        "src/avm_proving_tests/$test.test.ts") >"$log" 2>&1 || ok=0
   fi
+  [ $ok = 1 ] || failed+=("$test")
   local n=0
   while read -r inputs; do
     n=$((n + 1))
@@ -89,32 +76,11 @@ mkdir -p "$corpus/logs"
 failed=()
 for test in "${tests[@]}"; do
   if [[ "$test" == e2e:* ]]; then
-    run_e2e "${test#e2e:}"
-    continue
+    path=${test#e2e:}
+    run "$test" "$(echo "e2e_$(basename "$(dirname "$path")")_$(basename "$path" .test.ts)" | tr -c 'a-zA-Z0-9_\n' '_')"
+  else
+    run "$test" "$test"
   fi
-  dump="$corpus/.dumps/$test"
-  rm -rf "$dump"
-  # The directories the dumps are written to exist before the watch starts, so no write is missed.
-  mkdir -p "$dump/avm-prove-001" "$dump/avm-check-circuit-001"
-  rm -f "$corpus/$test".*.bin
-  log="$corpus/logs/$test.log"
-  echo "Running $test (log: $log)"
-
-  collect "$dump" "$corpus/$test" &
-  collector=$!
-  sleep 1
-  if ! (cd "$root/labs/yarn-project/bb-prover" &&
-    env -u root -u ci3 BB_DEBUG_OUTPUT_DIR="$dump" NODE_NO_WARNINGS=1 \
-      node --experimental-vm-modules ../node_modules/.bin/jest --runInBand \
-      "src/avm_proving_tests/$test.test.ts") >"$log" 2>&1; then
-    failed+=("$test")
-  fi
-  sleep 1
-  pkill -P "$collector" inotifywait || true
-  wait "$collector" 2>/dev/null || true
-
-  echo "  $(find "$corpus" -maxdepth 1 -name "$test.*.bin" ! -name '*.cpp_result.bin' | wc -l) input file(s)"
-  rm -rf "$dump"
 done
 rmdir "$corpus/.dumps" 2>/dev/null || true
 

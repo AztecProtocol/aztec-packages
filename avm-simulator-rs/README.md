@@ -74,7 +74,7 @@ node scripts/gen_cpp_results.mjs corpus/avm    # C++ TxSimulationResult next to 
 AVM_SIM_CORPUS_DIR=$PWD/corpus/avm cargo test --release -p avm-sim-tests -- --nocapture
 ```
 
-`gen_corpus.sh` needs the labs TypeScript project and `bb` built, and `inotifywait`;
+`gen_corpus.sh` needs the labs TypeScript project built;
 `gen_cpp_results.mjs` uses `@aztec-foundation/bb-avm-sim` (`barretenberg/ts/bb-avm-sim`) with the
 `bb-avm-sim` binary from `BB_AVM_SIM_PATH`, by default `barretenberg/cpp/build/bin/bb-avm-sim`.
 Regenerate the corpus when contracts, the transpiler or protocol constants change. Without
