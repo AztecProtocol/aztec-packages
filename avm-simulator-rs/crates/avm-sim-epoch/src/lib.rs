@@ -45,7 +45,7 @@
 //!
 //! **What it does not do yet.** The IPA claims of the tx base proofs are not checked.
 //!
-//! **What it assumes**, and L1 must check (see [`output`]): the epoch starts at the first
+//! **What it assumes**, and L1 checks (see [`output`]): the epoch starts at the first
 //! checkpoint of an L1 epoch, since the out hash's tree starts empty, and its
 //! `previous_inbox_rolling_hash` is the one L1 stored for the checkpoint before it.
 #![no_std]

@@ -32,11 +32,37 @@
 //! message hashes the blobs hold; its inbox rolling hash is the chain of the L1-to-L2 messages its
 //! blocks append to the message tree, whose root each block header holds.
 //!
-//! **What L1 must check**, since the program cannot:
-//! - the proven range starts at the first checkpoint of its L1 epoch: the program builds the out
-//!   hash's tree from empty, so `out_hash` is the epoch's only from its first checkpoint on;
-//! - `previous_inbox_rolling_hash` is the inbox rolling hash L1 stored for the checkpoint before
-//!   the range, as `previous_archive_root` is the archive it stored. The program starts the chain
+//! **What L1 checks.** `EpochProofLib.submitEpochRootProof` rebuilds the encoding of the range of
+//! checkpoints it is given from its storage, its configuration and the call's arguments, hashes it
+//! with `EpochProofLib.computeEpochOutputDigest`, an internal pure function of the values, and
+//! calls the epoch proof verifier with the digest as the proof's only public input.
+//! `IRollup.getEpochOutputDigest` returns the digest it computes for the same arguments. Where L1
+//! takes each field, and what it compares it with:
+//!
+//! | Field | L1's source | L1's comparison |
+//! | --- | --- | --- |
+//! | `chain_id` | `block.chainid` | none |
+//! | `version`, `vk_tree_root`, `protocol_contracts_hash` | the rollup's configuration | none |
+//! | `prover_id` | the call's arguments | none |
+//! | `previous_archive_root` | the call's arguments | the archive stored for the checkpoint before the range |
+//! | `new_archive_root` | the call's arguments | the archive stored for the range's last checkpoint |
+//! | `n` | the range's bounds | the range is in one epoch and holds at most `MAX_CHECKPOINTS_PER_EPOCH` checkpoints |
+//! | `checkpoint_header_hashes` | the header hashes stored when the checkpoints were proposed | the call's headers hash to them |
+//! | `fees` | each of the call's headers: its coinbase and accumulated fees; for a prefix of the range already proven and accounted for, the call's fee data instead | none |
+//! | `out_hash` | the call's arguments | the out hash stored for the range's last checkpoint |
+//! | `previous_inbox_rolling_hash` | the call's arguments | the inbox rolling hash stored for the checkpoint before the range |
+//! | `end_inbox_rolling_hash` | the call's arguments | none |
+//! | `D`, `E` | the call's `blobInputs`, exactly 96 bytes | `BlobLib.validateBlobOpening`: the point-evaluation precompile accepts `(D, 0, 0, E)` |
+//!
+//! A field L1 compares with nothing is bound by the proof alone, since the digest of any other
+//! value is not the program's. The fees of an already proven prefix and `end_inbox_rolling_hash`
+//! are also bound through the checkpoint header hashes, whose headers the program builds.
+//!
+//! L1 also checks what the program cannot:
+//! - the range starts at the first checkpoint of its L1 epoch: the program builds the out hash's
+//!   tree from empty, so `out_hash` is the epoch's only from its first checkpoint on;
+//! - `previous_inbox_rolling_hash` is the inbox rolling hash stored for the checkpoint before the
+//!   range, as `previous_archive_root` is the archive stored for it. The program starts the chain
 //!   from it.
 
 use alloc::vec::Vec;
