@@ -39,7 +39,7 @@ use avm_sim_core::constants::generated::{
 use avm_sim_crypto::advice::Advisor;
 use avm_sim_crypto::bls12_381::blob::BlobPoint;
 use avm_sim_crypto::bls12_381::{G1, Scalar};
-use avm_sim_crypto::msm::msm;
+use avm_sim_crypto::msm::msm_unmerged;
 use avm_sim_crypto::{Fr, Keccak256, sha256};
 
 use crate::EpochError;
@@ -230,32 +230,27 @@ impl Challenges {
     }
 }
 
-/// The epoch's opening so far: `alpha`, `D` and `E` after the checkpoints folded in.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+/// The epoch's opening so far: `alpha` after the checkpoints folded in, and the terms of `D` and
+/// `E`, which [`Accumulator::finish`] sums with one multi-scalar multiplication each, so that the
+/// checkpoints share its doublings.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct Accumulator {
     pub alpha: Scalar,
-    pub d: G1,
-    pub e: G1,
-}
-
-impl Default for Accumulator {
-    fn default() -> Self {
-        Accumulator { alpha: Scalar::ZERO, d: G1::INFINITY, e: G1::INFINITY }
-    }
+    /// `D`'s terms but `G`'s: each checkpoint's commitments, then its proof.
+    d_points: Vec<G1>,
+    d_scalars: Vec<Scalar>,
+    /// `G`'s scalar in `D`, the sum of every checkpoint's.
+    g_scalar: Scalar,
+    /// `E`'s terms: each checkpoint's proof, times its `alpha`.
+    proofs: Vec<G1>,
+    alphas: Vec<Scalar>,
 }
 
 impl Accumulator {
     /// Folds in a checkpoint whose challenges are `challenges`, whose blob commitments are
-    /// `commitments` and whose KZG proof is `proof`, and returns its `alpha`. `D` gains one
-    /// multi-scalar multiplication over the commitments, `G` and `Q`, and `E` one scalar
-    /// multiplication of `Q`.
-    pub fn fold(
-        &mut self,
-        challenges: &Challenges,
-        commitments: &[G1],
-        proof: &G1,
-        advisor: &dyn Advisor,
-    ) -> Scalar {
+    /// `commitments` and whose KZG proof is `proof`, and returns its `alpha`. `D` gains terms of
+    /// the commitments, `G` and `Q`, and `E` a term of `Q`.
+    pub fn fold(&mut self, challenges: &Challenges, commitments: &[G1], proof: &G1) -> Scalar {
         let mut hasher = Keccak256::new();
         hasher.update(&[tag::ALPHA]);
         hasher.update(&self.alpha.to_be_bytes());
@@ -263,24 +258,28 @@ impl Accumulator {
         hasher.update(&proof.compress());
         let alpha = k31(hasher);
 
-        let mut points = Vec::with_capacity(commitments.len() + 2);
-        let mut scalars = Vec::with_capacity(commitments.len() + 2);
         let mut power = alpha;
         for c in commitments {
-            points.push(*c);
-            scalars.push(power);
+            self.d_points.push(*c);
+            self.d_scalars.push(power);
             power *= challenges.gamma;
         }
-        points.push(G1::GENERATOR);
-        scalars.push(-(alpha * challenges.combined_y()));
-        points.push(*proof);
-        scalars.push(alpha * challenges.z);
-        let term = msm(&points, &scalars, advisor);
-
-        self.d = self.d.add(&term, advisor);
-        self.e = self.e.add(&proof.mul(&alpha, advisor), advisor);
+        self.g_scalar -= alpha * challenges.combined_y();
+        self.d_points.push(*proof);
+        self.d_scalars.push(alpha * challenges.z);
+        self.proofs.push(*proof);
+        self.alphas.push(alpha);
         self.alpha = alpha;
         alpha
+    }
+
+    /// `D` and `E`.
+    pub fn finish(mut self, advisor: &dyn Advisor) -> (G1, G1) {
+        self.d_points.push(G1::GENERATOR);
+        self.d_scalars.push(self.g_scalar);
+        let d = msm_unmerged(&self.d_points, &self.d_scalars, advisor);
+        let e = msm_unmerged(&self.proofs, &self.alphas, advisor);
+        (d, e)
     }
 }
 

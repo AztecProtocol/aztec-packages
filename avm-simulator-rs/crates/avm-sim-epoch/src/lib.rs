@@ -212,7 +212,7 @@ pub fn run(
             .to_g1()
             .ok_or(EpochError::Input("a blob proof is not a point of the curve"))?;
         let challenges = Challenges::new(data, &commitments, advisor)?;
-        let alpha = opening.fold(&challenges, &commitments, &proof, advisor);
+        let alpha = opening.fold(&challenges, &commitments, &proof);
         let blocks = first_block..first_block + checkpoint.blocks.len();
         first_block = blocks.end;
         checkpoint_headers.push(CheckpointHeader::new(
@@ -226,6 +226,7 @@ pub fn run(
     }
     let last =
         checkpoint_headers.last().ok_or(EpochError::Input("an epoch without checkpoints"))?;
+    let (blob_d, blob_e) = opening.finish(advisor);
 
     let output = EpochOutput {
         constants: header.constants.clone(),
@@ -240,8 +241,8 @@ pub fn run(
         out_hash: last.epoch_out_hash,
         previous_inbox_rolling_hash: header.hints.previous_inbox_rolling_hash,
         end_inbox_rolling_hash: last.inbox_rolling_hash,
-        blob_d: opening.d,
-        blob_e: opening.e,
+        blob_d,
+        blob_e,
     };
     Ok(Outcome {
         digest: output.digest(),

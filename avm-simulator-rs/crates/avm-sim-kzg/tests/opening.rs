@@ -26,9 +26,10 @@ fn check(checkpoints: &[(&CheckpointData, &Opening)]) -> bool {
     let mut acc = Accumulator::default();
     for (data, opening) in checkpoints {
         let challenges = Challenges::new(data, &opening.commitments, &InPlace).expect("challenges");
-        acc.fold(&challenges, &opening.commitments, &opening.proof, &InPlace);
+        acc.fold(&challenges, &opening.commitments, &opening.proof);
     }
-    verify(&acc.d, &acc.e).expect("the library accepts the points")
+    let (d, e) = acc.finish(&InPlace);
+    verify(&d, &e).expect("the library accepts the points")
 }
 
 fn honest(data: &CheckpointData) -> Opening {
@@ -140,15 +141,15 @@ fn d_and_e_of_different_checkpoints_fail() {
         for data in list {
             let opening = honest(data);
             let challenges = Challenges::new(data, &opening.commitments, &InPlace).expect("ok");
-            acc.fold(&challenges, &opening.commitments, &opening.proof, &InPlace);
+            acc.fold(&challenges, &opening.commitments, &opening.proof);
         }
-        acc
+        acc.finish(&InPlace)
     };
     let both = fold(&[&a, &b]);
     let first = fold(&[&a]);
-    assert!(verify(&both.d, &both.e).expect("verifies"));
-    assert!(!verify(&both.d, &first.e).expect("verifies"));
-    assert!(!verify(&first.d, &both.e).expect("verifies"));
+    assert!(verify(&both.0, &both.1).expect("verifies"));
+    assert!(!verify(&both.0, &first.1).expect("verifies"));
+    assert!(!verify(&first.0, &both.1).expect("verifies"));
     let only_b = fold(&[&b]);
-    assert!(verify(&only_b.d, &only_b.e).expect("verifies"));
+    assert!(verify(&only_b.0, &only_b.1).expect("verifies"));
 }
