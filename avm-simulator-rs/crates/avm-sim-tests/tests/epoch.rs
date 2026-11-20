@@ -1,10 +1,19 @@
 //! The epoch program on the committed fixture of `testdata/epoch`, made by
-//! `scripts/gen_epoch_fixture.sh`: two checkpoints of one block each, with a private and a public
-//! transfer each, the first also a transaction that publishes the Child contract's class and
-//! deploys an instance of it, the second a call of that instance's public function, with real tx
-//! base proofs, the node's block and checkpoint headers and blob fields, the versioned hashes of
-//! the blobs L1 saw, witnesses of the world state the epoch starts from, and the blobs'
-//! commitments and KZG proofs.
+//! `scripts/gen_epoch_fixture.sh`: three checkpoints of one block each, with real tx base proofs,
+//! the node's block and checkpoint headers and blob fields, the versioned hashes of the blobs L1
+//! saw, witnesses of the world state the epoch starts from, and the blobs' commitments and KZG
+//! proofs.
+//!
+//! - The first block holds a private and a public transfer, a transaction that publishes the Child
+//!   contract's class and deploys an instance of it, and a private-only transaction that sends three
+//!   L2-to-L1 messages. It appends two L1-to-L2 messages.
+//! - The second holds a private and a public transfer, a call of the Child instance's public
+//!   function, a public transaction that consumes the first block's first L1-to-L2 message, and two
+//!   transactions that send one L2-to-L1 message each, one from a private function and one from a
+//!   public one. It appends no L1-to-L2 message.
+//! - The third is empty, and appends one L1-to-L2 message.
+//!
+//! The epoch starts from an inbox rolling hash of one message, which a block before it appended.
 
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
@@ -25,7 +34,7 @@ use avm_sim_guest::{GuestError, GuestInput, codec};
 use avm_sim_tests::{check_parity, load_inputs, public_tx_fixtures, testdata_dir};
 
 /// The digest of the committed fixture's output.
-const DIGEST: &str = "8fe707ee378a565847b9a973a4b67ce1a218b0964722947d87dd10967a3d24a7";
+const DIGEST: &str = "eca9e95b5db0e125e30c7ede5eca73463f64d516b5786d25ef7af17ec606da6f";
 
 fn fixture_dir() -> PathBuf {
     testdata_dir().join("epoch")
@@ -118,9 +127,9 @@ fn field(v: &serde_json::Value) -> String {
 fn the_fixture_runs_to_its_pinned_digest() {
     let outcome = run(&fixture()).expect("the fixture runs");
     assert_eq!(hex(&outcome.digest), DIGEST);
-    assert_eq!((outcome.private_txs, outcome.public_txs), (3, 3));
+    assert_eq!((outcome.private_txs, outcome.public_txs), (5, 5));
     assert_eq!(outcome.transition.reverted_txs, 0);
-    assert_eq!(outcome.output.checkpoint_header_hashes.len(), 2);
+    assert_eq!(outcome.output.checkpoint_header_hashes.len(), 3);
     assert_eq!(outcome.digest, outcome.output.digest());
 }
 
@@ -318,8 +327,8 @@ fn an_input_of_more_than_32_checkpoints_is_rejected() {
     assert_eq!(read(33).err(), Some(EpochError::Input("more checkpoints than an epoch holds")));
 }
 
-/// The committed fixture with the transactions of its last block changed by `change`, loaded with
-/// the witness the change needs.
+/// The committed fixture with the transactions of its last block with transactions changed by
+/// `change`, loaded with the witness the change needs.
 fn with_last_block_txs(name: &str, change: impl FnOnce(&mut Vec<serde_json::Value>)) -> Vec<Frame> {
     let dir = std::env::temp_dir().join(format!("avm-sim-epoch-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("creates");
@@ -330,11 +339,12 @@ fn with_last_block_txs(name: &str, change: impl FnOnce(&mut Vec<serde_json::Valu
     }
     let mut variant = json(&fixture_dir());
     let checkpoints = variant["checkpoints"].as_array_mut().expect("checkpoints");
-    let last = checkpoints.last_mut().expect("a checkpoint")["blocks"]
-        .as_array_mut()
-        .expect("blocks")
-        .last_mut()
-        .expect("a block");
+    let last = checkpoints
+        .iter_mut()
+        .flat_map(|c| c["blocks"].as_array_mut().expect("blocks"))
+        .filter(|b| !b["txs"].as_array().expect("txs").is_empty())
+        .last()
+        .expect("a block with transactions");
     change(last["txs"].as_array_mut().expect("txs"));
     std::fs::write(dir.join("fixture.json"), variant.to_string()).expect("writes");
 
@@ -367,12 +377,14 @@ fn a_block_after_a_private_only_transactions_expiration_is_rejected() {
         txs.retain(|t| t["kind"] == "private");
     });
     let h = header(&frames);
-    let last = h.blocks().count() - 1;
-    let in_last = h.txs().count() - h.blocks().last().expect("a block").txs.len();
+    let blocks: Vec<_> = h.blocks().collect();
+    let last = blocks.iter().rposition(|b| !b.txs.is_empty()).expect("a block with transactions");
+    let in_last = blocks[..last].iter().map(|b| b.txs.len()).sum::<usize>();
+    let in_next = in_last + blocks[last].txs.len();
     let mut at = PUBLIC_VK + 1;
     let mut expirations = Vec::new();
     for (i, (_, kind)) in h.txs().enumerate() {
-        if i >= in_last {
+        if (in_last..in_next).contains(&i) {
             let Frame::Bytes(bytes) = &frames[at] else { panic!("public inputs are bytes") };
             let fields: Vec<Fr> = bytes
                 .chunks(32)
@@ -542,8 +554,10 @@ fn a_wrong_witness_is_rejected() {
         Some(EpochError::Tree(TreeError::WitnessMismatch(MerkleTreeId::Archive)))
     );
 
+    // After the archive's path to the previous block's header and the siblings of the L1-to-L2
+    // message tree's first append, the first nullifier's low leaf index.
     let mut frames = fixture();
-    witness(&mut frames)[4 + 30 * 4] = 1 << 40;
+    witness(&mut frames)[4 + 30 * 4 + 36 * 4] = 1 << 40;
     assert_eq!(
         run(&frames).err(),
         Some(EpochError::Tree(TreeError::InvalidLowLeaf(MerkleTreeId::NullifierTree)))
