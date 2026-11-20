@@ -1,8 +1,10 @@
 //! The epoch program on the committed fixture of `testdata/epoch`, made by
-//! `scripts/gen_epoch_fixture.sh`: two checkpoints of one block of a private-only and a public
-//! transaction each, with real tx base proofs, the node's block and checkpoint headers and blob
-//! fields, the versioned hashes of the blobs L1 saw, witnesses of the world state the epoch starts
-//! from, and the blobs' commitments and KZG proofs.
+//! `scripts/gen_epoch_fixture.sh`: two checkpoints of one block each, with a private and a public
+//! transfer each, the first also a transaction that publishes the Child contract's class and
+//! deploys an instance of it, the second a call of that instance's public function, with real tx
+//! base proofs, the node's block and checkpoint headers and blob fields, the versioned hashes of
+//! the blobs L1 saw, witnesses of the world state the epoch starts from, and the blobs'
+//! commitments and KZG proofs.
 
 use std::path::{Path, PathBuf};
 
@@ -21,7 +23,7 @@ use avm_sim_guest::{GuestInput, codec};
 use avm_sim_tests::testdata_dir;
 
 /// The digest of the committed fixture's output.
-const DIGEST: &str = "717997868464021d15d8c3777a8005017f3336e8374ac7208b3b6114f3fe9b80";
+const DIGEST: &str = "8fe707ee378a565847b9a973a4b67ce1a218b0964722947d87dd10967a3d24a7";
 
 fn fixture_dir() -> PathBuf {
     testdata_dir().join("epoch")
@@ -114,7 +116,7 @@ fn field(v: &serde_json::Value) -> String {
 fn the_fixture_runs_to_its_pinned_digest() {
     let outcome = run(&fixture()).expect("the fixture runs");
     assert_eq!(hex(&outcome.digest), DIGEST);
-    assert_eq!((outcome.private_txs, outcome.public_txs), (2, 2));
+    assert_eq!((outcome.private_txs, outcome.public_txs), (3, 3));
     assert_eq!(outcome.transition.reverted_txs, 0);
     assert_eq!(outcome.output.checkpoint_header_hashes.len(), 2);
     assert_eq!(outcome.digest, outcome.output.digest());
@@ -334,7 +336,7 @@ fn the_output_depends_on_the_transactions() {
     assert!(!loaded.mismatches.is_empty(), "the variant's last block cannot be the node's");
     let outcome = run(&loaded.frames).expect("the variant runs");
     let original = run(&fixture()).expect("the fixture runs");
-    assert_eq!(outcome.public_txs, 1);
+    assert_eq!(outcome.public_txs, original.public_txs - 1);
     assert_ne!(outcome.output.new_archive_root, original.output.new_archive_root);
     assert_ne!(outcome.digest, original.digest);
     let _ = std::fs::remove_dir_all(&dir);
