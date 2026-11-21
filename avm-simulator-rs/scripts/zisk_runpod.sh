@@ -10,7 +10,7 @@
 #                        [--number-threads-witness <n>] [--asm [--unlock-mapped-memory]] [-v...]
 #
 # setup installs, as root or with sudo, everything proving needs, wrapped proofs included, and can
-# be run again after an interruption: the apt packages (OpenMPI, GMP, libsodium, both OpenMP
+# be run again after an interruption: the apt packages (OpenMPI, GMP and its headers, libsodium, both OpenMP
 # runtimes, curl, time, and tmux, htop, sysstat and rsync, to watch a run and copy its logs); rustup
 # with the minimal profile, into which ziskup links ZisK's Rust
 # toolchain; ZisK 1.4.0-alpha's GPU release with its proving key in ~/.zisk, through the tag's
@@ -52,7 +52,8 @@ source "$here/runpod_lib.sh"
 zisk_version=1.4.0-alpha
 ziskup_url=https://raw.githubusercontent.com/0xPolygonHermez/zisk/v$zisk_version/ziskup/ziskup
 # ziskemu links LLVM's OpenMP (libomp5), the provers GNU's (libgomp1).
-packages=(libopenmpi-dev libgmp10 libsodium23 libgomp1 libomp5 curl ca-certificates time
+# libgmp-dev: --asm compiles ZisK's assembly emulator on the machine, which links -lgmp -lgmpxx.
+packages=(libopenmpi-dev libgmp10 libgmp-dev libsodium23 libgomp1 libomp5 curl ca-certificates time
   tmux htop sysstat rsync)
 tool=$here/bin/avm-sim-zisk
 
