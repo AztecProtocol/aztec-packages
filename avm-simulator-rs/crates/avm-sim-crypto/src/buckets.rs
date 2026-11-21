@@ -47,24 +47,40 @@ const BATCH: usize = 1024;
 /// Additions waiting for their inverses, each into a different bucket.
 #[cfg(not(zkvm = "zisk"))]
 struct Batch<'a> {
+    /// [`BATCH`] slots, the first `len` of them waiting.
     pending: Vec<Pending<'a>>,
+    len: usize,
     /// For each bucket, the number of the batch its waiting addition is in, if it has one.
     marks: Vec<u32>,
     number: u32,
+    /// The inverse of the difference of the addition being made.
+    dx_inverse: Multiplier,
+    /// The slope of the addition being made.
+    slope: Multiplier,
 }
 
 /// The addition of `±q` into bucket `index`, waiting in a [`Batch`]. Field elements are kept as
-/// their limbs, which the additions compute on directly ([`sub`], [`add_mod`], [`mul`]).
+/// their limbs, which the additions compute on directly ([`sub`], [`add_mod`], [`mul_assign`]).
 #[cfg(not(zkvm = "zisk"))]
+#[derive(Clone, Copy)]
 struct Pending<'a> {
-    index: usize,
-    q: &'a Point,
-    negate: bool,
     /// `q.x` less the bucket's x-coordinate, which is not zero.
-    dx: [u64; 4],
+    dx: Multiplier,
     /// The product of the batch's differences up to this one.
-    prefix: [u64; 4],
+    prefix: Multiplier,
+    q: &'a Point,
+    index: usize,
+    negate: bool,
 }
+
+/// A field element's limbs followed by Fr's modulus, as SP1's multiplication precompile reads the
+/// operand it multiplies by: the modulus is written once, where the multiplier is kept, and a
+/// multiplication ([`mul_assign`]) only passes two pointers.
+#[cfg(not(zkvm = "zisk"))]
+type Multiplier = [[u64; 4]; 2];
+
+#[cfg(not(zkvm = "zisk"))]
+const MULTIPLIER: Multiplier = [[0; 4], Fr::MODULUS_LIMBS];
 
 impl<'a, A: Advisor> Buckets<'a, A> {
     /// `count` buckets with empty sums.
@@ -78,7 +94,23 @@ impl<'a, A: Advisor> Buckets<'a, A> {
             #[cfg(zkvm = "zisk")]
             points: core::marker::PhantomData,
             #[cfg(not(zkvm = "zisk"))]
-            batch: Batch { pending: Vec::with_capacity(BATCH), marks: vec![0; count], number: 1 },
+            batch: Batch {
+                pending: vec![
+                    Pending {
+                        dx: MULTIPLIER,
+                        prefix: MULTIPLIER,
+                        q: &OFFSET,
+                        index: 0,
+                        negate: false
+                    };
+                    BATCH
+                ],
+                len: 0,
+                marks: vec![0; count],
+                number: 1,
+                dx_inverse: MULTIPLIER,
+                slope: MULTIPLIER,
+            },
         }
     }
 
@@ -106,14 +138,21 @@ impl<'a, A: Advisor> Buckets<'a, A> {
         if b.x == q.x {
             return self.same_x(index, q, negate, true);
         }
-        let dx = sub(q.x.limbs(), b.x.limbs());
-        let prefix = match self.batch.pending.last() {
-            Some(last) => mul(&last.prefix, &dx),
-            None => dx,
-        };
-        self.batch.pending.push(Pending { index, q, negate, dx, prefix });
-        self.batch.marks[index] = self.batch.number;
-        if self.batch.pending.len() == BATCH {
+        let batch = &mut self.batch;
+        let (before, from) = batch.pending.split_at_mut(batch.len);
+        let Some(p) = from.first_mut() else { unreachable!("a full batch is made at once") };
+        p.dx[0] = sub(q.x.limbs(), b.x.limbs());
+        match before.last() {
+            Some(last) => {
+                p.prefix[0] = last.prefix[0];
+                mul_assign(&mut p.prefix[0], &p.dx);
+            }
+            None => p.prefix[0] = p.dx[0],
+        }
+        (p.q, p.index, p.negate) = (q, index, negate);
+        batch.marks[index] = batch.number;
+        batch.len += 1;
+        if batch.len == BATCH {
             self.flush();
         }
     }
@@ -123,24 +162,22 @@ impl<'a, A: Advisor> Buckets<'a, A> {
     /// is the inverse of its own.
     #[cfg(not(zkvm = "zisk"))]
     fn flush(&mut self) {
-        let pending = core::mem::take(&mut self.batch.pending);
-        if let Some(last) = pending.last() {
-            // The differences are not zero, so their product has an inverse.
-            let product = Fr::from_canonical_limbs(last.prefix).unwrap_or(Fr::ZERO);
-            let inverse = product.inverse_advised(&self.advisor).unwrap_or(Fr::ZERO);
-            let mut inverse = inverse.to_canonical_limbs();
-            for (k, p) in pending.iter().enumerate().rev() {
-                let dx_inverse = match k.checked_sub(1) {
-                    Some(before) => mul(&inverse, &pending[before].prefix),
-                    None => inverse,
-                };
-                inverse = mul(&inverse, &p.dx);
-                chord(&mut self.sums[p.index], p.q, p.negate, &dx_inverse);
+        let batch = &mut self.batch;
+        let pending = &batch.pending[..core::mem::take(&mut batch.len)];
+        batch.number = batch.number.wrapping_add(1);
+        let Some(last) = pending.last() else { return };
+        // The differences are not zero, so their product has an inverse.
+        let product = Fr::from_canonical_limbs(last.prefix[0]).unwrap_or(Fr::ZERO);
+        let inverse = product.inverse_advised(&self.advisor).unwrap_or(Fr::ZERO);
+        let mut inverse = inverse.to_canonical_limbs();
+        for (k, p) in pending.iter().enumerate().rev() {
+            batch.dx_inverse[0] = inverse;
+            if let Some(before) = k.checked_sub(1) {
+                mul_assign(&mut batch.dx_inverse[0], &pending[before].prefix);
+                mul_assign(&mut inverse, &p.dx);
             }
+            chord(&mut self.sums[p.index], p.q, p.negate, &batch.dx_inverse, &mut batch.slope);
         }
-        self.batch.pending = pending;
-        self.batch.pending.clear();
-        self.batch.number = self.batch.number.wrapping_add(1);
     }
 
     /// [`Buckets::add`] of `q1` into bucket `index1` and of `q2` into bucket `index2`. In ZisK, two
@@ -241,27 +278,31 @@ impl<'a, A: Advisor> Buckets<'a, A> {
 /// `(q.y + b.y) / dx`, which leaves `x` as it is and turns `slope·(b.x - x)` into `slope·(x - b.x)`.
 #[cfg(not(zkvm = "zisk"))]
 #[inline(always)]
-fn chord(b: &mut Point, q: &Point, negate: bool, dx_inverse: &[u64; 4]) {
+fn chord(b: &mut Point, q: &Point, negate: bool, dx_inverse: &Multiplier, slope: &mut Multiplier) {
     let (bx, by) = (*b.x.limbs(), *b.y.limbs());
     let (qx, qy) = (q.x.limbs(), q.y.limbs());
-    let dy = if negate { add_mod(qy, &by) } else { sub(qy, &by) };
-    let slope = mul(&dy, dx_inverse);
-    let x = sub(&sub(&mul(&slope, &slope), &bx), qx);
-    let run = if negate { sub(&x, &bx) } else { sub(&bx, &x) };
-    *b.y.limbs_mut() = sub(&mul(&slope, &run), &by);
+    slope[0] = if negate { add_mod(qy, &by) } else { sub(qy, &by) };
+    mul_assign(&mut slope[0], dx_inverse);
+    let mut square = slope[0];
+    mul_assign(&mut square, slope);
+    let x = sub(&sub(&square, &bx), qx);
+    let mut run = if negate { sub(&x, &bx) } else { sub(&bx, &x) };
+    mul_assign(&mut run, slope);
+    *b.y.limbs_mut() = sub(&run, &by);
     *b.x.limbs_mut() = x;
 }
 
-/// `a·b mod p` for canonical limbs: SP1's precompile there, Fr's multiplication elsewhere.
+/// `*x = x·y mod p`, for canonical limbs: SP1's precompile in place there, Fr's multiplication
+/// elsewhere.
 #[cfg(not(zkvm = "zisk"))]
 #[inline(always)]
-fn mul(a: &[u64; 4], b: &[u64; 4]) -> [u64; 4] {
+fn mul_assign(x: &mut [u64; 4], y: &Multiplier) {
     #[cfg(zkvm = "sp1")]
-    return crate::sp1::mul_mod(a, b, &Fr::MODULUS_LIMBS);
+    crate::sp1::mul_mod_in_place(x, y);
     #[cfg(not(zkvm = "sp1"))]
     {
         let canonical = |v: &[u64; 4]| Fr::from_canonical_limbs(*v).unwrap_or(Fr::ZERO);
-        (canonical(a) * canonical(b)).to_canonical_limbs()
+        *x = (canonical(x) * canonical(&y[0])).to_canonical_limbs();
     }
 }
 
@@ -392,7 +433,9 @@ mod tests {
                 let (x, y) = (a.limbs(), b.limbs());
                 assert_eq!(sub(x, y), (a - b).to_canonical_limbs());
                 assert_eq!(add_mod(x, y), (a + b).to_canonical_limbs());
-                assert_eq!(mul(x, y), (a * b).to_canonical_limbs());
+                let mut product = *x;
+                mul_assign(&mut product, &[*y, Fr::MODULUS_LIMBS]);
+                assert_eq!(product, (a * b).to_canonical_limbs());
             }
         }
     }

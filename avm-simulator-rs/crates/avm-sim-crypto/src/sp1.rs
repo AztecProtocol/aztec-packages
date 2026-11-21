@@ -84,6 +84,14 @@ pub(crate) fn bn254_double(p: &[u64; 8]) -> [u64; 8] {
     out
 }
 
+/// `*x = *x * y mod m` in place, where `y_and_modulus` holds `y` then `m`, as the precompile reads
+/// them. SP1 constrains the result to be below `m`.
+pub(crate) fn mul_mod_in_place(x: &mut [u64; 4], y_and_modulus: &[[u64; 4]; 2]) {
+    // SAFETY: `x` is valid for reading and writing 32 bytes and `y_and_modulus` for reading 64, and
+    // both are aligned to 8 bytes, which is all the syscall accesses.
+    unsafe { syscall_uint256_mulmod(x, y_and_modulus.as_ptr()) };
+}
+
 /// `a * b mod m`. SP1 constrains the result to be below `m`.
 pub(crate) fn mul_mod(a: &[u64; 4], b: &[u64; 4], m: &[u64; 4]) -> [u64; 4] {
     let mut x = *a;
