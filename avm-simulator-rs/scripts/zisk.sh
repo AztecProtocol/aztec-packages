@@ -27,6 +27,9 @@
 # directories with a `proof`, `public_inputs` and `vk`, as gen_honk_vectors.sh writes them.
 # --program epoch runs the epoch program (epoch.rs) on the fixture directory of --epoch, as
 # gen_epoch_fixture.sh writes it, and compares the digest of its output with a native run's.
+# execute --steps-only, for these programs, reports only the steps and the emulation time from
+# ziskemu's metrics, which emulate about twice as fast as its statistics (precompile counts, free
+# calls and the cost estimate).
 # --program ipa runs the IPA check's program (ipa.rs) on the IPA claims and IPA proofs of the tx
 # base proofs of --ipa (directories with a `proof`, as for --honk): one claim with avm_sim_ipa's
 # verify, several as one combination with verify_combined, or, with --ipa-fold, through their fold

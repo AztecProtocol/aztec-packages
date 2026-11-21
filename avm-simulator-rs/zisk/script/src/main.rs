@@ -120,6 +120,11 @@ struct ExecuteArgs {
     ipa: IpaArgs,
     #[command(flatten)]
     guest: GuestArgs,
+    /// For the programs that commit a digest (--chonk, --honk, --epoch, --ipa): only the steps
+    /// and the emulation time, from ziskemu's metrics, without its statistics (precompile counts,
+    /// free calls and cost), which take about twice as long to emulate.
+    #[arg(long = "steps-only")]
+    steps_only: bool,
 }
 
 #[derive(Args)]
@@ -295,6 +300,8 @@ struct EmulatorReport {
     precompiles: Vec<(String, u64)>,
     /// Free calls (advice computed by the emulator, and checks that the input is ready).
     fcalls: u64,
+    /// The emulation's time, from ziskemu's metrics.
+    emulation_ms: f64,
 }
 
 impl EmulatorReport {
@@ -306,6 +313,22 @@ impl EmulatorReport {
 /// The number at the start of `text`, written with thousands separators.
 fn parse_count(text: &str) -> Option<u64> {
     text.split_whitespace().next()?.replace(',', "").parse().ok()
+}
+
+/// The steps and the emulation time of ziskemu's metrics (`-m`), whose last line holds
+/// `steps=<n> duration=<seconds>`.
+fn parse_metrics(stdout: &str) -> Result<EmulatorReport> {
+    let field = |name: &str| {
+        stdout.split_whitespace().find_map(|f| f.strip_prefix(name)).map(str::to_string)
+    };
+    Ok(EmulatorReport {
+        steps: field("steps=").and_then(|s| s.parse().ok()).context("no steps in the metrics")?,
+        emulation_ms: field("duration=")
+            .and_then(|d| d.parse::<f64>().ok())
+            .context("no duration in the metrics")?
+            * 1e3,
+        ..EmulatorReport::default()
+    })
 }
 
 fn parse_report(stdout: &str) -> Result<EmulatorReport> {
@@ -621,7 +644,7 @@ fn corpus(args: &CorpusArgs) -> Result<bool> {
 
 fn execute(args: &ExecuteArgs) -> Result<bool> {
     if let Some(batch) = proofs::from_args(&args.input, &args.ipa)? {
-        return Ok(proofs::execute(&batch, &args.guest)?.1);
+        return Ok(proofs::execute(&batch, &args.guest, !args.steps_only)?.1);
     }
     let (name, inputs) = load_batch(&args.input)?;
     let execution = execute_input(&inputs, &args.guest)?;
@@ -673,7 +696,7 @@ fn prove(args: &ProveArgs) -> Result<bool> {
         (prepared.clone(), None)
     } else {
         let public_values_match = if let Some(batch) = proofs::from_args(&args.input, &args.ipa)? {
-            proofs::execute(&batch, &args.guest)?.1
+            proofs::execute(&batch, &args.guest, true)?.1
         } else {
             let (name, inputs) = load_batch(&args.input)?;
             let execution = execute_input(&inputs, &args.guest)?;

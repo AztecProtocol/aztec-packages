@@ -137,7 +137,7 @@ pub fn vkey(args: &VkeyArgs) -> Result<bool> {
         return Ok(true);
     };
     let batch = crate::proofs::load_epoch(fixture)?;
-    let (_, matched) = crate::proofs::execute(&batch, &args.guest)?;
+    let (_, matched) = crate::proofs::execute(&batch, &args.guest, true)?;
     if !matched {
         return Ok(false);
     }

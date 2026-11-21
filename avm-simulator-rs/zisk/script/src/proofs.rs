@@ -12,7 +12,8 @@ use avm_sim_epoch::input::{EpochInput, Frame, FrameReader};
 use avm_sim_guest::advice::InPlace;
 
 use crate::{
-    GuestArgs, InputArgs, IpaArgs, outputs_match, parse_report, read, run, write_zisk_input,
+    GuestArgs, InputArgs, IpaArgs, outputs_match, parse_metrics, parse_report, read, run,
+    write_zisk_input,
 };
 
 /// The program a batch is for.
@@ -217,8 +218,10 @@ pub fn native_digest(batch: &Batch) -> (Result<[u8; 32]>, f64) {
 
 /// Executes the program on the batch in ziskemu, prints its cost and compares its public output
 /// with the native digest; returns the input file and whether they are equal. A batch the native
-/// verifier rejects must make the program fail; that is the expected outcome then.
-pub fn execute(batch: &Batch, guest: &GuestArgs) -> Result<(PathBuf, bool)> {
+/// verifier rejects must make the program fail; that is the expected outcome then. With `stats`,
+/// the cost is ziskemu's statistics (steps, precompile counts, free calls and its cost estimate);
+/// without, its metrics (steps and the emulation time), which it emulates about twice as fast.
+pub fn execute(batch: &Batch, guest: &GuestArgs, stats: bool) -> Result<(PathBuf, bool)> {
     let input_file = write_input(batch, &guest.work_dir)?;
     let (digest, native_ms) = native_digest(batch);
     let digest = match digest {
@@ -249,31 +252,36 @@ pub fn execute(batch: &Batch, guest: &GuestArgs) -> Result<(PathBuf, bool)> {
     };
     let outputs_file = guest.work_dir.join("outputs.bin");
     let start = Instant::now();
-    let stats = run(Command::new("ziskemu")
+    let printed = run(Command::new("ziskemu")
         .arg("-e")
         .arg(&guest.elf)
         .arg("-i")
         .arg(&input_file)
-        .arg("-X")
+        .arg(if stats { "-X" } else { "-m" })
         .arg("-o")
         .arg(&outputs_file))?;
     let wall_ms = start.elapsed().as_secs_f64() * 1e3;
-    let report = parse_report(&stats)?;
+    let report = if stats { parse_report(&printed)? } else { parse_metrics(&printed)? };
     let matched = outputs_match(&read(&outputs_file)?, &digest);
     let proofs = batch.proofs.len() as u64;
     println!("input: {}", batch.name);
-    println!("native verifier: {native_ms:.1} ms; ziskemu with statistics: {wall_ms:.0} ms");
+    let run = if stats { "ziskemu with statistics" } else { "ziskemu" };
+    println!("native verifier: {native_ms:.1} ms; {run}: {wall_ms:.0} ms");
     println!(
         "steps: {} ({} per {})",
         report.steps,
         report.steps / proofs.max(1),
         batch.verifier.unit()
     );
-    let precompiles: Vec<String> =
-        report.precompiles.iter().map(|(name, n)| format!("{name} {n}")).collect();
-    println!("precompiled opcodes: {}", precompiles.join(", "));
-    println!("free calls: {}", report.fcalls);
-    println!("ZisK cost: {} variable, {} total", report.variable_cost, report.total_cost);
+    if stats {
+        let precompiles: Vec<String> =
+            report.precompiles.iter().map(|(name, n)| format!("{name} {n}")).collect();
+        println!("precompiled opcodes: {}", precompiles.join(", "));
+        println!("free calls: {}", report.fcalls);
+        println!("ZisK cost: {} variable, {} total", report.variable_cost, report.total_cost);
+    } else {
+        println!("emulation: {:.0} ms", report.emulation_ms);
+    }
     if matched {
         println!("public output: equal to the native digest");
     } else {
