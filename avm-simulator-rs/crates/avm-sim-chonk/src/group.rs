@@ -7,7 +7,7 @@
 use core::fmt::Debug;
 
 use avm_sim_crypto::advice::Advisor;
-use avm_sim_crypto::msm::msm;
+use avm_sim_crypto::msm::{msm, msm_buckets};
 use avm_sim_crypto::{Fq, Fr, G1, Point};
 
 use crate::codec::{FromChallenge, Transcriptable};
@@ -43,9 +43,11 @@ impl GroupLike for Point {
     fn neg(&self) -> Point {
         Point::neg(self)
     }
+    /// By the bucket method when it has many terms ([`msm_buckets`]), whose additions in ZisK are
+    /// the chord as multiply-adds; equal points are not merged first.
     fn batch_mul(points: &[Point], scalars: &[Fq], advisor: &dyn Advisor) -> Point {
         crate::stats::msm::<Point>(points.len());
-        msm(points, scalars, advisor)
+        msm_buckets(points, scalars, advisor)
     }
 }
 

@@ -472,11 +472,19 @@ pub fn shplonk_batch_claim<C: Curve>(
     let mut inverse_vanishing_evals: Vec<C::Fr> =
         claims.iter().map(|c| z.clone() - &c.challenge).collect();
     batch_invert(&mut inverse_vanishing_evals, advisor);
+    // The claims on one commitment come one after another (a sumcheck round's univariate at 0, 1
+    // and its challenge; the small IPA's claims on its grand sum): one MSM term for all of them.
     for ((c, nu_pow), inv) in claims.iter().zip(&nu_pows).zip(&inverse_vanishing_evals) {
         let factor = nu_pow.clone() * inv;
-        commitments.push(c.commitment.clone());
-        scalars.push(C::Fr::zero() - &factor);
-        identity_scalar += factor * &c.evaluation;
+        identity_scalar += factor.clone() * &c.evaluation;
+        if commitments.last() == Some(&c.commitment) {
+            if let Some(last) = scalars.last_mut() {
+                *last -= &factor;
+            }
+        } else {
+            commitments.push(c.commitment.clone());
+            scalars.push(C::Fr::zero() - &factor);
+        }
     }
     commitments.push(g1_identity);
     scalars.push(identity_scalar);
