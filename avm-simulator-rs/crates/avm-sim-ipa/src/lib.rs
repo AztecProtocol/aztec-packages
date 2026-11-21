@@ -11,6 +11,7 @@
 
 extern crate alloc;
 
+mod msm;
 mod srs;
 
 use alloc::vec::Vec;
@@ -20,7 +21,7 @@ use avm_sim_chonk::codec::Transcriptable;
 use avm_sim_chonk::field::batch_invert;
 use avm_sim_chonk::transcript::Transcript;
 use avm_sim_crypto::advice::Advisor;
-use avm_sim_crypto::msm::{msm, msm_unmerged};
+use avm_sim_crypto::msm::msm;
 use avm_sim_crypto::{Fq, Fr, Point, sha256};
 
 /// The number of rounds of an IPA proof, `log2` of the SRS's size (bb `CONST_ECCVM_LOG_N`).
@@ -183,10 +184,10 @@ fn zeros() -> alloc::boxed::Box<[Fq; N]> {
     alloc::vec![Fq::ZERO; N].into_boxed_slice().try_into().unwrap_or_else(|_| unreachable!())
 }
 
-/// `<scalars, SRS>`: the multi-scalar multiplication of the `2^15` SRS points, a fixed-base MSM.
-/// The field inverses of the affine additions come through `advisor`.
+/// `<scalars, SRS>`: the multi-scalar multiplication of the `2^15` SRS points, a fixed-base MSM,
+/// by the bucket method. The field inverses of the affine additions come through `advisor`.
 pub fn srs_msm(scalars: &[Fq; N], advisor: &dyn Advisor) -> Point {
-    msm_unmerged(srs::points(), scalars, advisor)
+    msm::msm(srs::points(), scalars, advisor)
 }
 
 /// bb `IPA::reduce_verify`: whether `proof` ([`PROOF_FIELDS`] fields) proves `claim`.
