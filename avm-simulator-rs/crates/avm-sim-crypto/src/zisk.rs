@@ -405,6 +405,107 @@ impl BucketAdd {
     }
 }
 
+/// The values of [`RisingProduct`] and the parameters of each of its calls.
+#[repr(C)]
+struct RisingScratch {
+    /// The product, in one slot or the other: each call reads it from one and writes it to the
+    /// other, so that no call's result is one of its operands.
+    products: [[u64; 4]; 2],
+    /// The next shift `k + i`, not reduced.
+    shift: [u64; 4],
+    /// `k + i + y`, for a factor with an addend.
+    term: [u64; 4],
+    /// `products[j]·shift → products[1 - j]`.
+    shift_calls: [Params; 2],
+    /// `y·1 + shift → term`, with `y` set by each call.
+    term_call: Params,
+    /// `products[j]·term → products[1 - j]`.
+    term_calls: [Params; 2],
+}
+
+/// `crate::rising::RisingProduct` as ZisK's multiply-adds modulo Fr's `p`, with their parameters
+/// kept in memory: a factor `k + i` is one call whose parameters are all written once, here.
+pub(crate) struct RisingProduct {
+    scratch: Box<RisingScratch>,
+    /// The slot of `products` that holds the product.
+    current: usize,
+}
+
+impl RisingProduct {
+    /// The empty product, with the shift `k`, below `2^256 - 2^64`.
+    pub(crate) fn new(k: [u64; 4]) -> RisingProduct {
+        let call = |a: *const [u64; 4],
+                    b: *const [u64; 4],
+                    c: *const [u64; 4],
+                    d: *mut [u64; 4]| {
+            Params { a, b, c, module: &FR_MODULUS, d }
+        };
+        let (null, null_mut) = (ptr::null(), ptr::null_mut());
+        let mut scratch = Box::new(RisingScratch {
+            products: [ONE, [0; 4]],
+            shift: k,
+            term: [0; 4],
+            shift_calls: [call(null, null, null, null_mut), call(null, null, null, null_mut)],
+            term_call: call(null, null, null, null_mut),
+            term_calls: [call(null, null, null, null_mut), call(null, null, null, null_mut)],
+        });
+        let s = &raw mut *scratch;
+        // SAFETY: `s` points to the boxed scratch, which does not move while the box lives; only
+        // the addresses of its fields are taken.
+        unsafe {
+            let p0 = &raw mut (*s).products[0];
+            let p1 = &raw mut (*s).products[1];
+            let (shift, term) = (&raw const (*s).shift, &raw const (*s).term);
+            (*s).shift_calls = [call(p0, shift, &ZERO, p1), call(p1, shift, &ZERO, p0)];
+            (*s).term_call = call(null, &ONE, shift, &raw mut (*s).term);
+            (*s).term_calls = [call(p0, term, &ZERO, p1), call(p1, term, &ZERO, p0)];
+        }
+        RisingProduct { scratch, current: 0 }
+    }
+
+    /// Multiplies the product by the shift, then increments the shift.
+    #[inline(always)]
+    pub(crate) fn mul_next(&mut self) {
+        let s = &raw mut *self.scratch;
+        // SAFETY: the parameters point to the scratch's fields and the static constants, valid and
+        // aligned to 8 bytes for the 32 bytes the syscall reads or writes; the result's slot is
+        // not an operand.
+        unsafe { syscall_arith256_mod(&raw mut (*s).shift_calls[self.current]) };
+        self.current ^= 1;
+        increment(&mut self.scratch.shift);
+    }
+
+    /// Multiplies the product by the shift plus `y`, then increments the shift.
+    #[inline(always)]
+    pub(crate) fn mul_next_plus(&mut self, y: &[u64; 4]) {
+        let s = &raw mut *self.scratch;
+        // SAFETY: as in `mul_next`; `y` is borrowed for the call that reads it.
+        unsafe {
+            (*s).term_call.a = y;
+            syscall_arith256_mod(&raw mut (*s).term_call);
+            syscall_arith256_mod(&raw mut (*s).term_calls[self.current]);
+        }
+        self.current ^= 1;
+        increment(&mut self.scratch.shift);
+    }
+
+    /// The product, reduced: the empty product's one, or a call's result.
+    pub(crate) fn value(&self) -> &[u64; 4] {
+        &self.scratch.products[self.current]
+    }
+}
+
+/// `*limbs + 1`, for a value below `2^256 - 1`.
+#[inline(always)]
+fn increment(limbs: &mut [u64; 4]) {
+    for limb in limbs {
+        *limb = limb.wrapping_add(1);
+        if *limb != 0 {
+            return;
+        }
+    }
+}
+
 /// `a * b mod m`. ZisK constrains the result to be below `m`.
 pub(crate) fn mul_mod(a: &[u64; 4], b: &[u64; 4], m: &[u64; 4]) -> [u64; 4] {
     let mut d = MaybeUninit::<[u64; 4]>::uninit();

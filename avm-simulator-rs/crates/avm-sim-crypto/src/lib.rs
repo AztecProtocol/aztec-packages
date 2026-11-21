@@ -56,6 +56,7 @@ pub mod grumpkin;
 pub mod keccak;
 pub mod msm;
 pub mod poseidon2;
+pub mod rising;
 pub mod sha256;
 #[cfg(zkvm = "sp1")]
 mod sp1;

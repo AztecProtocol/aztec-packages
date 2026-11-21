@@ -314,6 +314,17 @@ impl Unreduced {
         Unreduced(sum)
     }
 
+    /// `self + 1`, not reduced. The sum must be below `2^256`.
+    #[cfg(zkvm = "sp1")]
+    pub(crate) fn increment(&mut self) {
+        for limb in &mut self.0 {
+            *limb = limb.wrapping_add(1);
+            if *limb != 0 {
+                return;
+            }
+        }
+    }
+
     /// `self * rhs mod p`.
     #[cfg(zkvm = "sp1")]
     pub(crate) fn mul(self, rhs: Unreduced) -> Fr {
@@ -343,6 +354,12 @@ impl Fr {
 /// The limbs of field elements where they are, for a precompile or a computation on limbs to read
 /// or, for a result below the modulus, write.
 impl Fr {
+    /// Builds a field element from the limbs of a value ZisK's precompile constrains to be below
+    /// the modulus.
+    pub(crate) const fn from_reduced_limbs(limbs: [u64; 4]) -> Fr {
+        Fr(limbs)
+    }
+
     pub(crate) fn limbs(&self) -> &[u64; 4] {
         &self.0
     }
@@ -405,45 +422,6 @@ impl Advice for Fr {
             *limb = u64::from_le_bytes(chunk.try_into().ok()?);
         }
         Fr::from_canonical_limbs(limbs)
-    }
-}
-
-impl Fr {
-    /// `self · (a + b)`.
-    #[cfg(not(mul_mod_precompile))]
-    pub fn mul_sum(self, a: Fr, b: Fr) -> Fr {
-        self * (a + b)
-    }
-
-    /// `self · (a + b)`. The precompile reduces any operands below `2^256`, so the sum, below
-    /// `2p`, is not reduced first, which saves most of the addition's cost.
-    #[cfg(zkvm = "sp1")]
-    pub fn mul_sum(self, a: Fr, b: Fr) -> Fr {
-        a.unreduced().add(b).mul(self.unreduced())
-    }
-
-    /// `self · (a + b)`, with the sum unreduced as in SP1.
-    #[cfg(zkvm = "zisk")]
-    pub fn mul_sum(self, a: Fr, b: Fr) -> Fr {
-        Fr(mul_mod_limbs(&self.0, a.unreduced().add(b).limbs()))
-    }
-
-    /// `self · (a + b + c)`.
-    #[cfg(not(mul_mod_precompile))]
-    pub fn mul_sum3(self, a: Fr, b: Fr, c: Fr) -> Fr {
-        self * (a + b + c)
-    }
-
-    /// `self · (a + b + c)`, with the sum, below `3p`, unreduced as in [`Fr::mul_sum`].
-    #[cfg(zkvm = "sp1")]
-    pub fn mul_sum3(self, a: Fr, b: Fr, c: Fr) -> Fr {
-        a.unreduced().add(b).add(c).mul(self.unreduced())
-    }
-
-    /// `self · (a + b + c)`, with the sum, below `3p`, unreduced as in [`Fr::mul_sum`].
-    #[cfg(zkvm = "zisk")]
-    pub fn mul_sum3(self, a: Fr, b: Fr, c: Fr) -> Fr {
-        Fr(mul_mod_limbs(&self.0, a.unreduced().add(b).add(c).limbs()))
     }
 }
 
