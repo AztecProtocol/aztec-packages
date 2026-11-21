@@ -7,6 +7,7 @@
 use alloc::vec::Vec;
 
 use avm_sim_crypto::advice::Advisor;
+use avm_sim_crypto::rising::RisingProduct;
 use avm_sim_crypto::{Fr, G1};
 
 use crate::VerifyError;
@@ -49,6 +50,43 @@ pub fn compute_public_input_delta<F: FieldLike>(
         }
     }
     numerator.div(&denominator, advisor)
+}
+
+/// [`compute_public_input_delta`]:
+/// `Π_i (γ + x_i + β·(SEPARATOR + offset + i)) / Π_i (γ + x_i - β·(offset + 1 + i))`.
+///
+/// With `g = γ/β` and `y_i = x_i/β`, the `i`-th factors are `β·(k_n + i + y_i)` and
+/// `-β·(k_d + i - y_i)`, where `k_n = g + SEPARATOR + offset` and `k_d = offset + 1 - g`. The
+/// powers of `β` cancel but for the sign `(-1)^n`, and most public inputs are zero padding, whose
+/// factors are then consecutive shifts `k + i` ([`RisingProduct`]): one multiplication each,
+/// without an addition. A zero `β` takes bb's formula as it is.
+pub fn public_input_delta(
+    public_inputs: &[Fr],
+    beta: Fr,
+    gamma: Fr,
+    offset: Fr,
+    advisor: &dyn Advisor,
+) -> Fr {
+    if beta.is_zero() {
+        return compute_public_input_delta(public_inputs, &beta, &gamma, &offset, advisor);
+    }
+    let beta_inverse = beta.invert(advisor);
+    let g = gamma * beta_inverse;
+    let mut numerator =
+        RisingProduct::new(g + Fr::from_u64(PERMUTATION_ARGUMENT_VALUE_SEPARATOR) + offset);
+    let mut denominator = RisingProduct::new(offset + Fr::ONE - g);
+    for x in public_inputs {
+        if x.is_zero() {
+            numerator.mul_next();
+            denominator.mul_next();
+        } else {
+            let y = *x * beta_inverse;
+            numerator.mul_next_plus(&y);
+            denominator.mul_next_plus(&-y);
+        }
+    }
+    let delta = numerator.value().div(&denominator.value(), advisor);
+    if public_inputs.len() % 2 == 0 { delta } else { -delta }
 }
 
 /// bb `OinkVerifier::verify` for the hiding kernel, whose MegaZK flavor has no lookup or memory
@@ -96,14 +134,45 @@ pub fn verify_oink(
         recv(t, &mut comms, b.inverses)?;
     }
 
-    params.public_input_delta = compute_public_input_delta(
+    params.public_input_delta = public_input_delta(
         &public_inputs,
-        &params.beta,
-        &params.gamma,
-        &vk.pub_inputs_offset,
+        params.beta,
+        params.gamma,
+        vk.pub_inputs_offset,
         advisor,
     );
     recv(t, &mut comms, Ent::z_perm)?;
 
     Ok(OinkOutput { public_inputs, commitments: comms.to_vec(), params })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use avm_sim_crypto::advice::InPlace;
+
+    #[test]
+    fn public_input_delta_is_bbs() {
+        let fr = |b: u8| Fr::from_be_bytes_reduce(&[b; 32]);
+        let (beta, gamma, offset) = (fr(0x5a), fr(0xa5), Fr::from_u64(1));
+        let mut inputs = alloc::vec![Fr::ZERO; 9];
+        inputs[2] = fr(0x17);
+        inputs[3] = Fr::ONE;
+        inputs[8] = -Fr::ONE;
+        for n in [0, 1, 2, 7, 9] {
+            let inputs = &inputs[..n];
+            for (beta, gamma) in [(beta, gamma), (Fr::ZERO, gamma), (beta, Fr::ZERO)] {
+                assert_eq!(
+                    public_input_delta(inputs, beta, gamma, offset, &InPlace),
+                    compute_public_input_delta(inputs, &beta, &gamma, &offset, &InPlace),
+                    "{n} inputs, beta {beta}, gamma {gamma}"
+                );
+            }
+        }
+        // A zero factor in the denominator: bb's division by zero gives zero.
+        let x = -(gamma - beta * (offset + Fr::ONE));
+        let inputs = [x, Fr::ZERO];
+        assert_eq!(public_input_delta(&inputs, beta, gamma, offset, &InPlace), Fr::ZERO);
+        assert_eq!(compute_public_input_delta(&inputs, &beta, &gamma, &offset, &InPlace), Fr::ZERO);
+    }
 }
