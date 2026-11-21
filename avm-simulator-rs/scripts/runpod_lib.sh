@@ -73,6 +73,58 @@ function runpod_cgroup {
   if [ -r "$path/memory.current" ]; then echo "$path"; else echo /sys/fs/cgroup; fi
 }
 
+# 2 if the container's cgroups are v2 (one hierarchy, runpod_cgroup), 1 if they are v1 (a directory
+# per controller in /sys/fs/cgroup, already scoped to the container), as on a RunPod pod.
+function runpod_cgroup_version {
+  if [ -e /sys/fs/cgroup/cgroup.controllers ]; then echo 2; else echo 1; fi
+}
+
+# Prints the container's memory limit in bytes, or "none".
+function runpod_mem_limit {
+  local file=/sys/fs/cgroup/memory/memory.limit_in_bytes
+  if [ "$(runpod_cgroup_version)" -eq 2 ]; then file=$(runpod_cgroup)/memory.max; fi
+  awk '{ print ($1 == "max" || $1 > 1e15) ? "none" : $1 }' "$file" 2>/dev/null || echo none
+}
+
+# Prints the container's CPU quota in CPUs (a decimal), or "none". nproc ignores it: it counts the
+# host's CPUs the container may run on.
+function runpod_cpu_limit {
+  local quota=max period=100000
+  if [ "$(runpod_cgroup_version)" -eq 2 ]; then
+    read -r quota period <"$(runpod_cgroup)/cpu.max" 2>/dev/null || true
+  else
+    quota=$(cat /sys/fs/cgroup/cpu/cpu.cfs_quota_us 2>/dev/null || echo -1)
+    period=$(cat /sys/fs/cgroup/cpu/cpu.cfs_period_us 2>/dev/null || echo 100000)
+  fi
+  awk -v q="$quota" -v p="$period" 'BEGIN { if (q == "max" || q <= 0) print "none"; else printf "%.1f\n", q / p }'
+}
+
+# Prints the number of CPUs to run threads on: those nproc counts, or the quota's whole CPUs if fewer.
+function runpod_cpus {
+  local n limit
+  n=$(nproc)
+  limit=$(runpod_cpu_limit)
+  awk -v n="$n" -v l="$limit" 'BEGIN { c = (l == "none") ? n : int(l); if (c < 1) c = 1; print (c < n) ? c : n }'
+}
+
+# Prints the value of the counter $1 in the container's memory.events (v2) or memory.oom_control
+# (v1), 0 if there is none. oom_kill counts the processes the kernel killed for the container's
+# memory since it started.
+function runpod_cgroup_event {
+  local file=/sys/fs/cgroup/memory/memory.oom_control
+  if [ "$(runpod_cgroup_version)" -eq 2 ]; then file=$(runpod_cgroup)/memory.events; fi
+  awk -v k="$1" '$1 == k { v = $2 } END { print v + 0 }' "$file" 2>/dev/null || echo 0
+}
+
+# Whether the container's memory files, which the samples read, are readable.
+function runpod_cgroup_readable {
+  if [ "$(runpod_cgroup_version)" -eq 2 ]; then
+    [ -r "$(runpod_cgroup)/memory.current" ] && [ -r "$(runpod_cgroup)/memory.stat" ]
+  else
+    [ -r /sys/fs/cgroup/memory/memory.usage_in_bytes ] && [ -r /sys/fs/cgroup/memory/memory.stat ]
+  fi
+}
+
 # Whether the version $2 is $1 or newer.
 function runpod_version_at_least {
   printf '%s\n' "$1" "$2" | sort -V -C
@@ -87,19 +139,18 @@ function runpod_df {
 # assembly emulator and SP1's executor map their memory), free disk and the GPU. Fails below glibc
 # 2.39, which the host tools built on the dev host (Ubuntu 24.04) need.
 function runpod_info {
-  local glibc cg
+  local glibc limit
   echo "OS: $(. /etc/os-release && echo "$PRETTY_NAME")"
   glibc=$(ldd --version | awk 'NR == 1 { print $NF }')
   echo "glibc: $glibc"
+  limit=$(runpod_cpu_limit)
   echo "CPU: $(lscpu | awk -F': *' '/^Model name/ && m == "" { m = $2 } END { print m }')," \
-    "$(nproc) CPUs available"
+    "$(nproc) CPUs visible, CPU quota: $limit (cgroup v$(runpod_cgroup_version)), threads: $(runpod_cpus)"
   awk '/^MemTotal/ { t = $2 } /^MemAvailable/ { a = $2 }
-    END { printf "RAM: %.1f GB total, %.1f GB available\n", t * 1024 / 1e9, a * 1024 / 1e9 }' \
+    END { printf "RAM: %.1f GB visible (the host'"'"'s), %.1f GB available\n", t * 1024 / 1e9, a * 1024 / 1e9 }' \
     /proc/meminfo
-  cg=$(runpod_cgroup)
-  if [ -r "$cg/memory.max" ]; then
-    echo "container memory limit: $(awk '{ print ($1 == "max") ? "none" : sprintf("%.1f GB", $1 / 1e9) }' "$cg/memory.max")"
-  fi
+  limit=$(runpod_mem_limit)
+  echo "container memory limit: $(awk -v l="$limit" 'BEGIN { if (l == "none") print "none"; else printf "%.1f GB (the page cache and /dev/shm count)\n", l / 1e9 }')"
   echo "/dev/shm: $(runpod_df /dev/shm)"
   echo "disk of $HOME: $(runpod_df "$HOME")"
   if command -v nvidia-smi >/dev/null; then
@@ -128,16 +179,10 @@ function runpod_logged {
   "$@" 2>&1 | tee -a "$dir/log"
 }
 
-# Prints the value of the counter $2 in the container's memory.events ($1 is its cgroup directory),
-# 0 if there is none. oom_kill counts the processes the kernel killed for the container's memory
-# since it started.
-function runpod_cgroup_event {
-  awk -v k="$2" '$1 == k { v = $2 } END { print v + 0 }' "$1/memory.events" 2>/dev/null || echo 0
-}
-
 # Appends to the file $1 the state of the machine: the GPU (all of nvidia-smi -q with a second
 # argument "full"), the disk, the sizes of what the proving keys and runs wrote, the container's
-# memory.events, and the kernel's last messages, where an out-of-memory kill is recorded.
+# memory counters (memory.events, or memory.oom_control and memory.failcnt on v1), and the kernel's
+# last messages, where an out-of-memory kill is recorded.
 function runpod_snapshot {
   local file=$1 mode=${2:-brief}
   {
@@ -149,8 +194,14 @@ function runpod_snapshot {
     df -h / "$HOME" || true
     echo "-- sizes"
     du -sh "$HOME/.zisk" "$HOME/.sp1" "$HOME/work" 2>/dev/null || true
-    echo "-- memory.events"
-    cat "$(runpod_cgroup)/memory.events" 2>&1 || true
+    echo "-- container memory"
+    if [ "$(runpod_cgroup_version)" -eq 2 ]; then
+      cat "$(runpod_cgroup)/memory.events" 2>&1 || true
+    else
+      for f in memory.oom_control memory.failcnt memory.usage_in_bytes memory.max_usage_in_bytes; do
+        echo "$f: $(tr '\n' ' ' <"/sys/fs/cgroup/memory/$f" 2>&1)"
+      done
+    fi
     echo "-- dmesg"
     dmesg 2>&1 | tail -n 30 || true
   } >>"$file" 2>&1
@@ -182,27 +233,36 @@ function runpod_sample_gpu {
   done
 }
 
-# Writes, until killed, the samples of the container's cgroup $2 (v2) into the directory $1, every
-# 500 ms, in files with the Unix time first:
-#   mem.csv   bytes in use, bytes of anonymous and shared memory
+# Writes, until killed, the samples of the container's cgroups (v1 or v2) into the directory $1,
+# every 500 ms, in files with the Unix time first:
+#   mem.csv   bytes in use (with the page cache), bytes of anonymous and shared memory
 #   cpu.csv   CPU time used in microseconds (all, user, system), throttled periods
 #   disk.csv  bytes used on the filesystem of $HOME (every 2 s), bytes read and written by the
 #             container's block I/O
-# The files of a counter the cgroup does not have are left out.
+# The columns of a counter the cgroup does not have are 0.
 function runpod_sample_cgroup {
-  local dir=$1 cg=$2 tick=0 used=0 t k v w f cur anon usage user system throttled rb wb
+  local dir=$1 version tick=0 used=0 t k v w dev op n f cur anon usage user system throttled rb wb
+  local memfile cpudir=/sys/fs/cgroup/cpu,cpuacct iofile=/sys/fs/cgroup/blkio/blkio.throttle.io_service_bytes
+  local memcur=/sys/fs/cgroup/memory/memory.usage_in_bytes memstat=/sys/fs/cgroup/memory/memory.stat
   local -a fields
+  version=$(runpod_cgroup_version)
+  if [ "$version" -eq 2 ]; then
+    memcur=$(runpod_cgroup)/memory.current
+    memstat=$(runpod_cgroup)/memory.stat
+    cpudir=$(runpod_cgroup)
+    iofile=$(runpod_cgroup)/io.stat
+  fi
   while :; do
     t=${EPOCHREALTIME/,/.}
     t=${t%????}
-    cur=$(<"$cg/memory.current")
+    cur=$(<"$memcur")
     anon=0
     while read -r k v; do
-      case $k in anon | shmem) anon=$((anon + v)) ;; esac
-    done <"$cg/memory.stat"
+      case $k in anon | rss | shmem) anon=$((anon + v)) ;; esac
+    done <"$memstat"
     echo "$t,$cur,$anon" >>"$dir/mem.csv"
-    if [ -r "$cg/cpu.stat" ]; then
-      usage=0 user=0 system=0 throttled=0
+    usage=0 user=0 system=0 throttled=0
+    if [ "$version" -eq 2 ] && [ -r "$cpudir/cpu.stat" ]; then
       while read -r k v; do
         case $k in
           usage_usec) usage=$v ;;
@@ -210,13 +270,24 @@ function runpod_sample_cgroup {
           system_usec) system=$v ;;
           nr_throttled) throttled=$v ;;
         esac
-      done <"$cg/cpu.stat"
-      echo "$t,$usage,$user,$system,$throttled" >>"$dir/cpu.csv"
+      done <"$cpudir/cpu.stat"
+    elif [ "$version" -eq 1 ] && [ -r "$cpudir/cpuacct.usage" ]; then
+      usage=$(($(<"$cpudir/cpuacct.usage") / 1000))
+      while read -r k v; do
+        case $k in
+          user) user=$((v * 10000)) ;;
+          system) system=$((v * 10000)) ;;
+        esac
+      done <"$cpudir/cpuacct.stat"
+      while read -r k v; do
+        case $k in nr_throttled) throttled=$v ;; esac
+      done <"$cpudir/cpu.stat"
     fi
+    echo "$t,$usage,$user,$system,$throttled" >>"$dir/cpu.csv"
     if [ $((tick % 4)) -eq 0 ]; then
       used=$(df --output=used -B1 "$HOME" | awk 'NR == 2 { print $1 }')
       rb=0 wb=0
-      if [ -r "$cg/io.stat" ]; then
+      if [ -r "$iofile" ] && [ "$version" -eq 2 ]; then
         while read -ra fields; do
           for w in "${fields[@]}"; do
             case $w in
@@ -224,7 +295,14 @@ function runpod_sample_cgroup {
               wbytes=*) wb=$((wb + ${w#wbytes=})) ;;
             esac
           done
-        done <"$cg/io.stat"
+        done <"$iofile"
+      elif [ -r "$iofile" ]; then
+        while read -r dev op n; do
+          case $op in
+            Read) rb=$((rb + n)) ;;
+            Write) wb=$((wb + n)) ;;
+          esac
+        done <"$iofile"
       fi
       echo "$t,$used,$rb,$wb" >>"$dir/disk.csv"
     fi
@@ -299,21 +377,20 @@ function runpod_stages {
 # row for the whole run; runpod_stages prints the table of stages. The cgroup's memory.peak would
 # hold the peak since the container started, not this run's.
 function runpod_measured {
-  local dir=$1 cg pids=() status=0 t0 t1 oom0 oom1 ts stamper
+  local dir=$1 pids=() status=0 t0 t1 oom0 oom1 ts stamper
   shift
-  cg=$(runpod_cgroup)
   printf -v t0 '%(%s)T' -1
-  oom0=$(runpod_cgroup_event "$cg" oom_kill)
+  oom0=$(runpod_cgroup_event oom_kill)
   runpod_snapshot "$dir/before.txt" full
   if command -v nvidia-smi >/dev/null; then
     runpod_sample_gpu "$dir/gpu.csv" &
     pids+=($!)
   fi
-  if [ -r "$cg/memory.current" ] && [ -r "$cg/memory.stat" ]; then
-    runpod_sample_cgroup "$dir" "$cg" &
+  if runpod_cgroup_readable; then
+    runpod_sample_cgroup "$dir" &
     pids+=($!)
   else
-    echo "no cgroup v2 memory files in $cg: the container's memory, CPU and disk are not sampled" | tee -a "$dir/log"
+    echo "no readable cgroup memory files: the container's memory, CPU and disk are not sampled" | tee -a "$dir/log"
   fi
   if command -v pidstat >/dev/null; then
     stdbuf -oL pidstat -h -u -r -d 5 >"$dir/pidstat.log" 2>&1 &
@@ -332,7 +409,7 @@ function runpod_measured {
   wait "${pids[@]}" 2>/dev/null || true
   printf -v t1 '%(%s)T' -1
   runpod_snapshot "$dir/after.txt"
-  oom1=$(runpod_cgroup_event "$cg" oom_kill)
+  oom1=$(runpod_cgroup_event oom_kill)
   {
     if [ -s "$dir/mem.csv" ]; then
       awk -F, '{ if ($2 > used) used = $2; if ($3 > anon) anon = $3 }

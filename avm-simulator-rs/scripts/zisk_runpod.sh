@@ -21,7 +21,8 @@
 # about 115 GB.
 #
 # info prints the machine: OS and glibc (it fails below 2.39, which the host tool needs), CPUs,
-# memory and the container's limit, /dev/shm, free disk, the GPU, and the ZisK build installed.
+# memory and the container's limits (the CPU quota, which nproc ignores, and the memory limit),
+# /dev/shm, free disk, the GPU, and the ZisK build installed.
 #
 # execute runs the epoch program on the fixture directory of --epoch in ZisK's emulator, compares
 # its public output with a native run's, and compares its steps with those BUILD_INFO records from
@@ -31,7 +32,7 @@
 # commands use the guest built without DMA (elf/epoch-no-dma.elf); --dma uses
 # the default build (elf/epoch.elf), whose DMA precompiles add segments to every proof. The other
 # options go to `avm-sim-zisk prove` (see zisk/README.md). RAYON_NUM_THREADS and OMP_NUM_THREADS
-# are the number of CPUs.
+# are the CPUs the container's quota allows.
 #
 # ZisK's files for an epoch go in ~/work/zisk-<epoch>[-dma]. Each run prints info first and writes
 # its log in a directory of its own, ~/work/runs/zisk-<epoch>[-dma]-<start time>. prove also
@@ -184,7 +185,7 @@ case "$cmd" in
       elf=$here/elf/epoch-no-dma.elf
       label=zisk-$(basename "$epoch")
     fi
-    threads=$(nproc)
+    threads=$(runpod_cpus)
     export RAYON_NUM_THREADS=$threads OMP_NUM_THREADS=$threads
     dir=$(runpod_run_dir "$label")
     runpod_logged "$dir" info
