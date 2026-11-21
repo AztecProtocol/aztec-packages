@@ -2,7 +2,7 @@
 # Gathers on the dev host everything a GPU machine needs to prove the epoch program with ZisK
 # through zisk_runpod.sh, into a directory and a tarball of it.
 #
-#   zisk_runpod_prepare.sh [-o <dir>]
+#   zisk_runpod_prepare.sh [-o <dir>] [--no-asm-check]
 #
 # It builds the host tool and the epoch program's ELF with zisk.sh, the default build (with DMA)
 # and fat LTO. zisk.sh rebuilds the guest only when one of its sources is newer than its ELF (about
@@ -22,6 +22,11 @@
 # this host's ZisK tools and compares the output with that one. So the machine proves the input
 # file as it is, without loading or checking the epoch, and packs it into <dir>.tar.gz, the file
 # to copy.
+# Before it touches <dir>, it runs ZisK's program-setup on the ELF: the assembly generation and
+# build that `zisk_runpod.sh prove --asm` starts with, which fails for an ELF whose initialised
+# data is over 2^22 words. It needs libgmp-dev (the emulator links -lgmp -lgmpxx) and removes the
+# files it writes in ~/.zisk/cache, which are about 2 GB for each ELF. --no-asm-check skips it, for
+# a tarball whose proofs will run without --asm.
 # ZisK's GPU release and proving key are not in it: zisk_runpod.sh setup downloads them on the
 # machine.
 set -euo pipefail
@@ -38,8 +43,10 @@ function usage {
 }
 
 out=$root/target/zisk-runpod
+asm_check=1
 while [ $# -gt 0 ]; do
   case "$1" in
+    --no-asm-check) asm_check=0 ;;
     -o)
       out=$(realpath -m "${2:?-o needs a directory}")
       shift
@@ -51,8 +58,33 @@ done
 
 runpod_check_epochs "$root" "${epochs[@]}"
 runpod_check_output "$out"
+if [ "$asm_check" -eq 1 ] \
+  && ! echo 'int main(void) { return 0; }' | gcc -x c - -lgmp -lgmpxx -o /dev/null 2>/dev/null; then
+  echo "cannot link -lgmp -lgmpxx, which ZisK's assembly emulator needs: install libgmp-dev (or pass --no-asm-check)" >&2
+  exit 1
+fi
 
 "$root/scripts/zisk.sh" build --program epoch
+
+if [ "$asm_check" -eq 1 ]; then
+  echo "setting up the assembly emulator for the ELF (zisk_runpod.sh prove --asm)"
+  mkdir -p "$root/target/zisk-work" "$HOME/.zisk/cache"
+  asm_log=$root/target/zisk-work/asm-setup.log
+  cache_before=$(mktemp)
+  ls "$HOME/.zisk/cache" | sort >"$cache_before"
+  asm_status=0
+  cargo-zisk-dev program-setup -e "$root/zisk/program/target/epoch-default.elf" >"$asm_log" 2>&1 \
+    || asm_status=$?
+  ls "$HOME/.zisk/cache" | sort | comm -13 "$cache_before" - | while read -r file; do
+    rm -f "$HOME/.zisk/cache/$file"
+  done
+  rm -f "$cache_before"
+  if [ "$asm_status" -ne 0 ]; then
+    sed 's/\x1b\[[0-9;]*m//g' "$asm_log" | grep -a -E -A3 'panicked|rror' | tail -n 12 | sed 's/^/  /' >&2
+    echo "the assembly emulator's setup failed for the ELF (full log: $asm_log); proofs with --asm would fail" >&2
+    exit 1
+  fi
+fi
 
 runpod_new_output "$out"
 mkdir -p "$out/bin" "$out/elf" "$out/inputs"
