@@ -185,9 +185,10 @@ fn zeros() -> alloc::boxed::Box<[Fq; N]> {
 }
 
 /// `<scalars, SRS>`: the multi-scalar multiplication of the `2^15` SRS points, a fixed-base MSM,
-/// by the bucket method. The field inverses of the affine additions come through `advisor`.
+/// by the bucket method over the compiled-in tables of the points' multiples. The field inverses
+/// of the affine additions come through `advisor`.
 pub fn srs_msm(scalars: &[Fq; N], advisor: &dyn Advisor) -> Point {
-    msm::msm(srs::points(), scalars, advisor)
+    msm::msm(srs::table(), scalars, advisor)
 }
 
 /// bb `IPA::reduce_verify`: whether `proof` ([`PROOF_FIELDS`] fields) proves `claim`.
@@ -351,7 +352,7 @@ mod tests {
 
     /// `<scalars, SRS>` with arkworks.
     fn reference(scalars: &[Fq; N]) -> Point {
-        let bases: Vec<_> = srs::points().iter().map(to_ark).collect();
+        let bases: Vec<_> = srs::table().iter().map(|entries| to_ark(&entries[0])).collect();
         let scalars: Vec<_> = scalars.iter().map(ark_scalar).collect();
         from_ark(ark_grumpkin::Projective::msm(&bases, &scalars).unwrap_or_default().into_affine())
     }
@@ -368,14 +369,22 @@ mod tests {
     }
 
     #[test]
-    fn srs_points_are_on_the_curve() {
-        assert!(srs::points().iter().all(|p| p.is_on_curve() && !p.is_infinity()));
+    fn the_table_holds_the_points_multiples() {
+        let table = srs::table();
+        assert!(table.iter().flatten().all(|p| p.is_on_curve() && !p.is_infinity()));
         // The first point of bb's file.
         assert_eq!(
-            srs::points()[0].x.to_be_bytes()[..4],
+            table[0][0].x.to_be_bytes()[..4],
             [0x12, 0xf2, 0x6f, 0x06],
             "the points are read in the file's order"
         );
+        let step = ark_grumpkin::Fr::from(1u64 << msm::WINDOW);
+        for i in [0, 1, 12345, N - 1] {
+            for j in 1..msm::TABLE_WINDOWS {
+                let expected = (to_ark(&table[i][j - 1]) * step).into_affine();
+                assert_eq!(table[i][j], from_ark(expected), "entry ({i}, {j})");
+            }
+        }
     }
 
     #[test]
@@ -396,7 +405,7 @@ mod tests {
         assert_eq!(srs_msm(&scalars, &InPlace), Point::INFINITY);
         // One term.
         scalars[5] = Fq::ONE;
-        assert_eq!(srs_msm(&scalars, &InPlace), srs::points()[5]);
+        assert_eq!(srs_msm(&scalars, &InPlace), srs::table()[5][0]);
         // All one, all the largest scalar, and a repeated scalar with zeros between.
         for value in [Fq::ONE, largest] {
             let all =

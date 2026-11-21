@@ -320,6 +320,9 @@ name = "avm-sim-ipa-srs"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "ark-ec",
+ "ark-ff",
+ "ark-grumpkin",
  "avm-sim-crypto",
 ]
 

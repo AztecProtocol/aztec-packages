@@ -7,8 +7,11 @@
 //! `barretenberg/cpp/src/barretenberg/srs/factories/grumpkin_crs_data.hpp`). This tool checks it,
 //! checks that every point is on the curve, and writes into the output directory:
 //!
-//! - `points.bin`: the points in the order of the file, each as `x` then `y`, each coordinate as
-//!   four little-endian 64-bit limbs, little-endian: the layout of `avm_sim_crypto::Point`;
+//! - `table.bin`: for each point `P` in the order of the file, its multiples `2^(WINDOW·j)·P` for
+//!   `j < TABLE_WINDOWS`, in order of `j`, each as `x` then `y`, each coordinate as four
+//!   little-endian 64-bit limbs, little-endian: the layout of `avm_sim_crypto::Point`. With signed
+//!   digits of `WINDOW` bits, every digit of the MSM's scalars then adds a table entry to a bucket
+//!   without doublings (see `avm-sim-ipa`'s `msm`);
 //! - `manifest`: what was written ([`manifest`]), last, so that an interrupted run leaves no valid
 //!   directory. `avm-sim-ipa`'s build script compares it with the manifest it expects.
 //!
@@ -17,12 +20,18 @@
 use std::path::Path;
 
 use anyhow::{Context, Result, bail, ensure};
+use ark_ec::{AffineRepr, CurveGroup};
+use ark_ff::{AdditiveGroup, BigInteger, PrimeField};
 use avm_sim_crypto::{Fr, Point, sha256};
 
 /// The number of SRS points the IPA uses, `2^15`.
 const POINTS: usize = 1 << 15;
-/// The bytes of one point in bb's file.
+/// The bytes of one point in bb's file and in the table.
 const POINT_BYTES: usize = 64;
+/// The bits of the MSM's digits: the table's entries are `2^WINDOW` apart.
+const WINDOW: usize = 16;
+/// The multiples of each point in the table.
+const TABLE_WINDOWS: usize = 16;
 
 /// The SHA-256 of the first `2^15` points of bb's file.
 const CHUNK_SHA256: [u8; 32] = [
@@ -31,10 +40,13 @@ const CHUNK_SHA256: [u8; 32] = [
 ];
 
 /// The manifest of the output. `avm-sim-ipa`'s build script expects exactly this text: change the
-/// format line whenever the output changes.
+/// format line whenever the output changes in another way.
 fn manifest() -> String {
     let hash: String = CHUNK_SHA256.iter().map(|b| format!("{b:02x}")).collect();
-    format!("avm-sim-ipa-srs format 1\nsource sha256 {hash}\npoints {POINTS}\n")
+    format!(
+        "avm-sim-ipa-srs format 2\nsource sha256 {hash}\npoints {POINTS}\nwindow {WINDOW}\n\
+         table windows {TABLE_WINDOWS}\n"
+    )
 }
 
 /// The points of the file's first chunk, checked.
@@ -67,7 +79,45 @@ fn read_points(path: &Path) -> Result<Vec<Point>> {
         .collect()
 }
 
-/// The points as `points.bin` holds them.
+fn to_ark(p: &Point) -> ark_grumpkin::Projective {
+    let coordinate = |v: Fr| ark_grumpkin::Fq::from_be_bytes_mod_order(&v.to_be_bytes());
+    ark_grumpkin::Affine::new(coordinate(p.x), coordinate(p.y)).into_group()
+}
+
+fn from_ark(p: &ark_grumpkin::Affine) -> Result<Point> {
+    let (x, y) = p.xy().context("a multiple of an SRS point is the point at infinity")?;
+    let coordinate = |v: ark_grumpkin::Fq| {
+        let bytes: [u8; 32] = v
+            .into_bigint()
+            .to_bytes_be()
+            .try_into()
+            .map_err(|_| anyhow::anyhow!("not 32 bytes"))?;
+        Fr::from_be_bytes_canonical(&bytes).context("not canonical")
+    };
+    Ok(Point::new(coordinate(x)?, coordinate(y)?))
+}
+
+/// The table: for each point, its multiples `2^(WINDOW·j)·P` for `j < TABLE_WINDOWS`.
+fn table(points: &[Point]) -> Result<Vec<Point>> {
+    let mut multiples: Vec<ark_grumpkin::Projective> = points.iter().map(to_ark).collect();
+    let mut table = vec![Point::INFINITY; points.len() * TABLE_WINDOWS];
+    for j in 0..TABLE_WINDOWS {
+        if j > 0 {
+            for m in &mut multiples {
+                for _ in 0..WINDOW {
+                    m.double_in_place();
+                }
+            }
+        }
+        let affine = ark_grumpkin::Projective::normalize_batch(&multiples);
+        for (i, p) in affine.iter().enumerate() {
+            table[i * TABLE_WINDOWS + j] = from_ark(p)?;
+        }
+    }
+    Ok(table)
+}
+
+/// Points as `table.bin` holds them.
 fn points_bytes(points: &[Point]) -> Vec<u8> {
     let mut out = Vec::with_capacity(points.len() * POINT_BYTES);
     for p in points {
@@ -94,10 +144,16 @@ fn main() -> Result<()> {
         return Ok(());
     }
     let points = read_points(Path::new(source))?;
+    let table = table(&points)?;
     std::fs::create_dir_all(out).with_context(|| format!("cannot create {}", out.display()))?;
     let _ = std::fs::remove_file(&manifest_path);
-    write(&out.join("points.bin"), &points_bytes(&points))?;
+    let _ = std::fs::remove_file(out.join("points.bin"));
+    write(&out.join("table.bin"), &points_bytes(&table))?;
     write(&manifest_path, manifest().as_bytes())?;
-    println!("wrote {} points to {}", points.len(), out.display());
+    println!(
+        "wrote {} points' tables of {TABLE_WINDOWS} multiples to {}",
+        points.len(),
+        out.display()
+    );
     Ok(())
 }

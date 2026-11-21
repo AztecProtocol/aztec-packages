@@ -13,6 +13,9 @@ path = "src/main.rs"
 [dependencies]
 avm-sim-crypto.workspace = true
 anyhow.workspace = true
+ark-ec.workspace = true
+ark-ff.workspace = true
+ark-grumpkin.workspace = true
 
 [lints]
 workspace = true
