@@ -19,6 +19,7 @@ avm-sim-honk = { path = "../../crates/avm-sim-honk", features = ["host"] }
 avm-sim-epoch = { path = "../../crates/avm-sim-epoch", features = ["host"] }
 avm-sim-core = { path = "../../crates/avm-sim-core" }
 avm-sim-guest = { path = "../../crates/avm-sim-guest" }
+avm-sim-ipa = { path = "../../crates/avm-sim-ipa" }
 avm-sim-wire = { path = "../../crates/avm-sim-wire" }
 anyhow = "1.0"
 bincode = "1.3.3"

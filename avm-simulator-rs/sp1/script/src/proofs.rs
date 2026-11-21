@@ -1,6 +1,6 @@
 //! Runs of the programs that commit a digest: the Chonk verifier's (`../program/src/bin/chonk.rs`),
-//! the Keccak UltraHonk verifier's (`../program/src/bin/honk.rs`) and the epoch program
-//! (`../program/src/bin/epoch.rs`).
+//! the Keccak UltraHonk verifier's (`../program/src/bin/honk.rs`), the epoch program
+//! (`../program/src/bin/epoch.rs`) and the IPA check's (`../program/src/bin/ipa.rs`).
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -20,6 +20,7 @@ use crate::{Mode, prove_elf};
 pub enum Verifier {
     Chonk,
     Honk,
+    Ipa,
 }
 
 impl Verifier {
@@ -28,6 +29,7 @@ impl Verifier {
         match self {
             Verifier::Chonk => Elf::Static(include_bytes!(env!("AVM_SIM_SP1_CHONK_ELF"))),
             Verifier::Honk => Elf::Static(include_bytes!(env!("AVM_SIM_SP1_HONK_ELF"))),
+            Verifier::Ipa => Elf::Static(include_bytes!(env!("AVM_SIM_SP1_IPA_ELF"))),
         }
     }
 
@@ -36,6 +38,8 @@ impl Verifier {
         match self {
             Verifier::Chonk => &["vk", "proof"],
             Verifier::Honk => &["vk", "public_inputs", "proof"],
+            // The tx base proof, from which `execute` extracts the claim and the IPA proof.
+            Verifier::Ipa => &["proof"],
         }
     }
 
@@ -43,6 +47,10 @@ impl Verifier {
     fn native_digest(self, proofs: &[Vec<Vec<u8>>]) -> Result<[u8; 32], String> {
         let pairing = ArkworksPairing::new();
         let digest = match self {
+            Verifier::Ipa => {
+                let encoded: Vec<&[u8]> = proofs.iter().map(|f| f[0].as_slice()).collect();
+                avm_sim_ipa::verify_encoded(&encoded, &InPlace)
+            }
             Verifier::Chonk => {
                 let encoded: Vec<(&[u8], &[u8])> =
                     proofs.iter().map(|f| (f[0].as_slice(), f[1].as_slice())).collect();
@@ -76,12 +84,24 @@ pub struct HonkArgs {
     dirs: Vec<PathBuf>,
 }
 
+#[derive(Args)]
+pub struct IpaArgs {
+    /// Tx base proofs, each a directory with the `proof` (as for --honk), whose IPA claims and IPA
+    /// proofs are checked: one alone, several as one batch.
+    #[arg(long = "ipa", num_args = 1.., required = true)]
+    dirs: Vec<PathBuf>,
+}
+
 pub fn execute_chonk(args: &ChonkArgs) -> Result<bool> {
     execute(Verifier::Chonk, &args.dirs)
 }
 
 pub fn execute_honk(args: &HonkArgs) -> Result<bool> {
     execute(Verifier::Honk, &args.dirs)
+}
+
+pub fn execute_ipa(args: &IpaArgs) -> Result<bool> {
+    execute(Verifier::Ipa, &args.dirs)
 }
 
 #[derive(Args)]
@@ -256,7 +276,18 @@ fn execute(verifier: Verifier, dirs: &[PathBuf]) -> Result<bool> {
             let path = dir.join(name);
             std::fs::read(&path).with_context(|| format!("cannot read {}", path.display()))
         };
-        proofs.push(verifier.files().iter().map(read).collect::<Result<Vec<_>>>()?);
+        let files = verifier.files().iter().map(read).collect::<Result<Vec<_>>>()?;
+        proofs.push(match verifier {
+            // The claim and the IPA proof, as the program reads them.
+            Verifier::Ipa => files
+                .iter()
+                .map(|proof| {
+                    avm_sim_ipa::encode_tx_base_proof(proof)
+                        .map_err(|e| anyhow!("{}: {e:?}", dir.display()))
+                })
+                .collect::<Result<Vec<_>>>()?,
+            _ => files,
+        });
     }
     let given: Vec<String> = dirs.iter().map(|d| d.display().to_string()).collect();
     println!("input: {} ({} proofs)", given.join(" "), proofs.len());

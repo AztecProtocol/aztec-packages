@@ -60,6 +60,9 @@ enum Command {
     /// default, `cuda` with the `cuda` feature), verifies the proof and compares its public values
     /// with a native run's digest.
     EpochProve(proofs::EpochProveArgs),
+    /// Executes the IPA check's program on the IPA claims of tx base proofs in SP1's executor (no
+    /// proof) and compares its public values with a native run's digest.
+    IpaExecute(proofs::IpaArgs),
 }
 
 #[derive(Args)]
@@ -496,6 +499,7 @@ fn main() -> ExitCode {
         Command::EpochExecute(args) => proofs::execute_epoch(args),
         Command::EpochVkey(args) => proofs::vkey_epoch(args),
         Command::EpochProve(args) => proofs::prove_epoch(args),
+        Command::IpaExecute(args) => proofs::execute_ipa(args),
     };
     match outcome {
         Ok(true) => ExitCode::SUCCESS,
