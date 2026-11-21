@@ -1,12 +1,12 @@
 //! Sums of Grumpkin points in buckets, for the bucket method of multi-scalar multiplication.
 //!
-//! Every bucket starts at the same point `R` ([`OFFSET`]) instead of the point at infinity, so that
-//! adding a point to a bucket never meets the point at infinity. In ZisK an addition is then the
-//! chord of two points with the special cases left to the advice: when the bucket's point and the
-//! added one have the same x-coordinate, the inverse of their difference does not exist and the
-//! check of the advised one fails. Only then does [`Buckets::add`] look at the points: equal, the
-//! bucket is doubled; opposite, it would be the point at infinity, so it is put back to `R` and its
-//! weight counted, which [`Buckets::weighted_sum`] subtracts with the other offsets.
+//! A bucket is empty until its first point, which it takes as it is; it is filled from then on, so
+//! that an addition into it is of two finite points and never meets the point at infinity. In
+//! ZisK an addition is then the chord of two points with the special cases left to the advice:
+//! when the bucket's point and the added one have the same x-coordinate, the inverse of their
+//! difference does not exist and the check of the advised one fails. Only then does
+//! [`Buckets::add`] look at the points: equal, the bucket is doubled; opposite, the bucket is
+//! empty again.
 //!
 //! Elsewhere an addition waits in a batch of additions into different buckets, whose inverses all
 //! come from one advised inverse, of the product of their x-differences (Montgomery's trick). An
@@ -18,22 +18,16 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use crate::Fr;
+use crate::Point;
 use crate::advice::Advisor;
 #[cfg(not(zkvm = "zisk"))]
 use crate::limbs::{add_mod, sub_mod};
-use crate::msm::msm;
-use crate::{Fq, Point};
 
-/// The point every bucket starts at: Grumpkin's generator.
-pub const OFFSET: Point = Point::GENERATOR;
-
-/// Buckets of sums of points, each holding [`OFFSET`] besides its sum. The points added live as
-/// long as `'a`.
+/// Buckets of sums of points, each empty until its first point. The points added live as long as
+/// `'a`.
 pub struct Buckets<'a, A: Advisor> {
-    sums: Vec<Point>,
-    /// The sum of the weights (index + 1) of the buckets put back to [`OFFSET`] after their sum
-    /// became `-OFFSET`.
-    restarts: u64,
+    /// The buckets' sums, `None` while empty.
+    sums: Vec<Option<Point>>,
     advisor: A,
     #[cfg(zkvm = "zisk")]
     chord: crate::zisk::BucketAdd,
@@ -160,8 +154,7 @@ impl<'a, A: Advisor> Buckets<'a, A> {
     /// `count` buckets with empty sums.
     pub fn new(count: usize, advisor: A) -> Self {
         Buckets {
-            sums: vec![OFFSET; count],
-            restarts: 0,
+            sums: vec![None; count],
             advisor,
             #[cfg(zkvm = "zisk")]
             chord: crate::zisk::BucketAdd::new(),
@@ -169,7 +162,7 @@ impl<'a, A: Advisor> Buckets<'a, A> {
             points: core::marker::PhantomData,
             #[cfg(not(zkvm = "zisk"))]
             batch: Batch {
-                inverses: Inverses::new(BATCH, (&OFFSET, 0, false)),
+                inverses: Inverses::new(BATCH, (&Point::INFINITY, 0, false)),
                 marks: vec![0; count],
                 number: 1,
             },
@@ -182,8 +175,10 @@ impl<'a, A: Advisor> Buckets<'a, A> {
     #[inline(always)]
     pub fn add(&mut self, index: usize, q: &'a Point, negate: bool) {
         let advisor = &self.advisor;
-        let added =
-            self.chord.add(&mut self.sums[index], q, negate, |dx| Fr::advised_inverse(dx, advisor));
+        let added = match &mut self.sums[index] {
+            Some(b) => self.chord.add(b, q, negate, |dx| Fr::advised_inverse(dx, advisor)),
+            None => return self.fill(index, q, negate),
+        };
         if let Err(same_x) = added {
             self.same_x(index, q, negate, same_x);
         }
@@ -197,7 +192,8 @@ impl<'a, A: Advisor> Buckets<'a, A> {
         if self.batch.marks[index] == self.batch.number {
             self.flush();
         }
-        let b = &self.sums[index];
+        // An empty bucket has no addition waiting in the batch.
+        let Some(b) = &self.sums[index] else { return self.fill(index, q, negate) };
         if b.x == q.x {
             return self.same_x(index, q, negate, true);
         }
@@ -218,8 +214,10 @@ impl<'a, A: Advisor> Buckets<'a, A> {
         let Some((len, mut inverse)) = inverses.start(&self.advisor) else { return };
         for k in (0..len).rev() {
             let (q, index, negate) = inverses.step(k, &mut inverse);
-            let b = &mut self.sums[index];
-            chord(b, q, negate, &inverses.dx_inverse, &mut inverses.slope);
+            // A bucket with a waiting addition is filled.
+            if let Some(b) = &mut self.sums[index] {
+                chord(b, q, negate, &inverses.dx_inverse, &mut inverses.slope);
+            }
         }
     }
 
@@ -239,7 +237,7 @@ impl<'a, A: Advisor> Buckets<'a, A> {
         #[cfg(zkvm = "zisk")]
         {
             let advisor = &self.advisor;
-            if let Ok([b1, b2]) = self.sums.get_disjoint_mut([index1, index2])
+            if let Ok([Some(b1), Some(b2)]) = self.sums.get_disjoint_mut([index1, index2])
                 && self
                     .chord
                     .add_two(b1, q1, negate1, b2, q2, negate2, |v| Fr::advised_inverse(v, advisor))
@@ -251,6 +249,12 @@ impl<'a, A: Advisor> Buckets<'a, A> {
         self.add(index2, q2, negate2);
     }
 
+    /// Bucket `index`, empty, takes `q`, or `-q` if `negate`.
+    #[inline(always)]
+    fn fill(&mut self, index: usize, q: &Point, negate: bool) {
+        self.sums[index] = Some(if negate { q.neg() } else { *q });
+    }
+
     /// The addition of [`Buckets::add`] when the advised inverse was rejected, which is right only
     /// when the bucket's point and the added one have the same x-coordinate (`same_x`).
     #[cold]
@@ -260,42 +264,31 @@ impl<'a, A: Advisor> Buckets<'a, A> {
             panic!("advice rejected");
         }
         let q = if negate { q.neg() } else { *q };
-        let b = &mut self.sums[index];
-        if b.y == q.y {
-            *b = b.double(&self.advisor);
-        } else {
-            self.restart(index);
+        let bucket = &mut self.sums[index];
+        match bucket {
+            Some(b) if b.y == q.y => *b = b.double(&self.advisor),
+            _ => *bucket = None,
         }
     }
 
-    /// Puts bucket `index`, whose sum became `-OFFSET`, back to [`OFFSET`].
-    fn restart(&mut self, index: usize) {
-        self.sums[index] = OFFSET;
-        self.restarts += index as u64 + 1;
-    }
-
-    /// `Σ_b (b + 1)·S_b`, where `S_b` is what was added to bucket `b`: the buckets' weighted sum,
-    /// less the offsets.
+    /// `Σ_b (b + 1)·S_b`, where `S_b` is what was added to bucket `b`.
     pub fn weighted_sum(mut self) -> Point {
         #[cfg(not(zkvm = "zisk"))]
         self.flush();
         let sums = core::mem::take(&mut self.sums);
-        let sum = self.bucket_sum(&sums);
-        // Bucket `b` holds `OFFSET` once, and again for each restart.
-        let count = sums.len() as u64;
-        let offsets = Fq::from_u64(count * (count + 1) / 2 + self.restarts);
-        let advisor: &dyn Advisor = &self.advisor;
-        let offset = msm(&[OFFSET], &[offsets], advisor).neg();
-        sum.add(&offset, advisor)
+        self.bucket_sum(&sums)
     }
 
-    /// `Σ_b (b + 1)·points[b]`: the sum of the running sums of the points from the top.
+    /// `Σ_b (b + 1)·buckets[b]`, empty buckets as the point at infinity: the sum of the running
+    /// sums of the buckets from the top.
     #[cfg(zkvm = "zisk")]
-    fn bucket_sum(&mut self, points: &[Point]) -> Point {
+    fn bucket_sum(&mut self, buckets: &[Option<Point>]) -> Point {
         let mut running = None;
         let mut sum = None;
-        for point in points.iter().rev() {
-            self.accumulate(&mut running, point);
+        for bucket in buckets.iter().rev() {
+            if let Some(point) = bucket {
+                self.accumulate(&mut running, point);
+            }
             if let Some(running) = &running {
                 self.accumulate(&mut sum, running);
             }
@@ -303,18 +296,18 @@ impl<'a, A: Advisor> Buckets<'a, A> {
         sum.unwrap_or(Point::INFINITY)
     }
 
-    /// `Σ_b (b + 1)·points[b]`, by rows of [`ROW`] points. With `b = j·ROW + s`, it is
-    /// `ROW·Σ_s W_s + Σ_s (s + 1)·T_s`, where the running sums of column `s` from the top,
-    /// `R_s(t) = Σ_{j >= t} points[j·ROW + s]`, give `W_s = Σ_{t >= 1} R_s(t)` and `T_s = R_s(0)`.
-    /// Each row is added into its columns' running sums in one batch, and the running sums into
-    /// the `W_s` in another.
+    /// `Σ_b (b + 1)·buckets[b]`, empty buckets as the point at infinity, by rows of [`ROW`]
+    /// buckets. With `b = j·ROW + s`, it is `ROW·Σ_s W_s + Σ_s (s + 1)·T_s`, where the running sums
+    /// of column `s` from the top, `R_s(t) = Σ_{j >= t} buckets[j·ROW + s]`, give
+    /// `W_s = Σ_{t >= 1} R_s(t)` and `T_s = R_s(0)`. Each row is added into its columns' running
+    /// sums in one batch, and the running sums into the `W_s` in another.
     #[cfg(not(zkvm = "zisk"))]
-    fn bucket_sum(&mut self, points: &[Point]) -> Point {
-        let columns = ROW.min(points.len());
-        let mut running = vec![Point::INFINITY; columns];
-        let mut sums = vec![Point::INFINITY; columns];
+    fn bucket_sum(&mut self, buckets: &[Option<Point>]) -> Point {
+        let columns = ROW.min(buckets.len());
+        let mut running = vec![None; columns];
+        let mut sums = vec![None; columns];
         let mut pointwise = Pointwise { inverses: Inverses::new(columns, 0) };
-        for (j, row) in points.chunks(ROW).enumerate().rev() {
+        for (j, row) in buckets.chunks(ROW).enumerate().rev() {
             pointwise.add(&mut running, row, &self.advisor);
             if j > 0 {
                 pointwise.add(&mut sums, &running, &self.advisor);
@@ -322,8 +315,12 @@ impl<'a, A: Advisor> Buckets<'a, A> {
         }
         let (mut columns_sum, mut running_sum, mut weighted) = (None, None, None);
         for (sum, running) in sums.iter().zip(&running).rev() {
-            self.accumulate(&mut columns_sum, sum);
-            self.accumulate(&mut running_sum, running);
+            if let Some(sum) = sum {
+                self.accumulate(&mut columns_sum, sum);
+            }
+            if let Some(running) = running {
+                self.accumulate(&mut running_sum, running);
+            }
             if let Some(running_sum) = &running_sum {
                 self.accumulate(&mut weighted, running_sum);
             }
@@ -368,26 +365,33 @@ struct Pointwise {
 #[cfg(not(zkvm = "zisk"))]
 impl Pointwise {
     /// `targets[s] += addends[s]` for each `s` below the length of `addends`, for points of the
-    /// curve. The additions of finite points with different x-coordinates are made together, with
-    /// one advised inverse; the others at once.
-    fn add(&mut self, targets: &mut [Point], addends: &[Point], advisor: &dyn Advisor) {
+    /// curve, `None` the point at infinity. The additions of finite points with different
+    /// x-coordinates are made together, with one advised inverse; the others at once.
+    fn add(
+        &mut self,
+        targets: &mut [Option<Point>],
+        addends: &[Option<Point>],
+        advisor: &dyn Advisor,
+    ) {
         for (s, (target, q)) in targets.iter_mut().zip(addends).enumerate() {
-            if q.is_infinity() {
-                continue;
-            }
-            if target.is_infinity() {
-                *target = *q;
-            } else if target.x == q.x {
-                *target = target.add(q, advisor);
-            } else {
-                self.inverses.push(sub_mod(q.x.limbs(), target.x.limbs(), P), s);
+            let Some(q) = q else { continue };
+            match target {
+                None => *target = Some(*q),
+                Some(t) if t.x == q.x => {
+                    let sum = t.add(q, advisor);
+                    *target = (!sum.is_infinity()).then_some(sum);
+                }
+                Some(t) => self.inverses.push(sub_mod(q.x.limbs(), t.x.limbs(), P), s),
             }
         }
         let inverses = &mut self.inverses;
         let Some((len, mut inverse)) = inverses.start(advisor) else { return };
         for k in (0..len).rev() {
             let s = inverses.step(k, &mut inverse);
-            chord(&mut targets[s], &addends[s], false, &inverses.dx_inverse, &mut inverses.slope);
+            // Both are finite where an addition waits.
+            if let (Some(t), Some(q)) = (&mut targets[s], &addends[s]) {
+                chord(t, q, false, &inverses.dx_inverse, &mut inverses.slope);
+            }
         }
     }
 }
@@ -428,7 +432,9 @@ fn mul_assign(x: &mut [u64; 4], y: &Multiplier) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Fq;
     use crate::advice::InPlace;
+    use crate::msm::msm;
 
     fn multiple(k: u64) -> Point {
         msm(&[Point::GENERATOR], &[Fq::from_u64(k)], &InPlace)
@@ -436,6 +442,7 @@ mod tests {
 
     #[test]
     fn weighted_sums_of_points_and_special_cases() {
+        let g = Point::GENERATOR;
         let p = multiple(7);
         let q = multiple(11);
         let mut buckets = Buckets::new(3, InPlace);
@@ -444,15 +451,18 @@ mod tests {
         buckets.add(0, &q, false);
         buckets.add(0, &q, true);
         buckets.add(0, &q, false);
-        // Bucket 1: -OFFSET, which cancels the bucket's offset (it restarts), then OFFSET, equal to
-        // the restarted bucket (it doubles), then p: a sum of p.
-        buckets.add(1, &OFFSET, true);
-        buckets.add(1, &OFFSET, false);
+        // Bucket 1: -g, then g, its opposite (the bucket is empty again), then g twice (the
+        // second is equal to the bucket, which doubles), then p: a sum of 2g + p.
+        buckets.add(1, &g, true);
+        buckets.add(1, &g, false);
+        buckets.add(1, &g, false);
+        buckets.add(1, &g, false);
         buckets.add(1, &p, false);
-        // Bucket 2: OFFSET, equal to the bucket (it doubles).
-        buckets.add(2, &OFFSET, false);
-        // 1·(p + q) + 2·p + 3·OFFSET, in multiples of the generator, which OFFSET is.
-        assert_eq!(buckets.weighted_sum(), multiple(18 + 2 * 7 + 3));
+        // Bucket 2: g twice (it doubles).
+        buckets.add(2, &g, false);
+        buckets.add(2, &g, false);
+        // 1·(p + q) + 2·(2g + p) + 3·2g, in multiples of the generator g.
+        assert_eq!(buckets.weighted_sum(), multiple(18 + 2 * 9 + 3 * 2));
     }
 
     #[test]
@@ -468,8 +478,8 @@ mod tests {
             let value = (k as i64 + 1) * (k as i64 + 1) + 3;
             expected += if negate { -weight * value } else { weight * value };
         }
-        buckets.add(3, &OFFSET, false);
-        buckets.add(2, &OFFSET, true);
+        buckets.add(3, &Point::GENERATOR, false);
+        buckets.add(2, &Point::GENERATOR, true);
         expected += 4 - 3;
         let expected = if expected < 0 {
             multiple(expected.unsigned_abs()).neg()
@@ -503,13 +513,13 @@ mod tests {
 
     #[test]
     fn weighted_sums_over_several_rows() {
-        // Three rows and a partial one, the top. Bucket b holds OFFSET + (b + 2)·G, except bucket
+        // Three rows and a partial one, the top. Bucket b holds (b + 2)·G, except bucket
         // 2·ROW + 1, which holds the opposite of bucket 3·ROW + 1, so that their column's running
         // sum is the point at infinity after it.
         let count = 3 * ROW + 5;
         let cancelling = 2 * ROW + 1;
         let values: Vec<i64> = (0..count as i64)
-            .map(|b| if b == cancelling as i64 { -(3 * ROW as i64 + 5) } else { b + 2 })
+            .map(|b| if b == cancelling as i64 { -(3 * ROW as i64 + 3) } else { b + 2 })
             .collect();
         let points: Vec<Point> = values
             .iter()
