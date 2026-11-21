@@ -92,23 +92,19 @@ pub(crate) fn keccakf1600(state: &mut [u64; 25]) {
     unsafe { syscall_keccak_f(state) };
 }
 
-/// `p + q` on BN254's G1, each point as `x` then `y` in little-endian limbs: finite points on the
-/// curve, with canonical coordinates, neither equal nor opposite.
-pub(crate) fn bn254_add(p: &[u64; 8], q: &[u64; 8]) -> [u64; 8] {
-    let mut out = *p;
-    // SAFETY: both pointers are valid and aligned to 8 bytes for the 64 bytes the syscall reads or,
-    // for `out`, writes; the caller meets the syscall's conditions on the points.
-    unsafe { syscall_bn254_curve_add(&mut out, q) };
-    out
+/// `*p = *p + *q` on BN254's G1, in place: finite points on the curve, neither equal nor opposite.
+pub(crate) fn bn254_add(p: &mut crate::G1, q: &crate::G1) {
+    // SAFETY: `G1` is `repr(C)` of two `Fq`, each `repr(transparent)` over `[u64; 4]`, so a point
+    // is laid out as the syscall's `x` then `y`, four little-endian limbs each, aligned to 8 bytes;
+    // the syscall writes canonical coordinates, as `Fq` requires; the caller meets its conditions
+    // on the points.
+    unsafe { syscall_bn254_curve_add(ptr::from_mut(p).cast(), ptr::from_ref(q).cast()) };
 }
 
-/// `2 * p` on BN254's G1, for a finite point on the curve with canonical coordinates.
-pub(crate) fn bn254_double(p: &[u64; 8]) -> [u64; 8] {
-    let mut out = *p;
-    // SAFETY: the pointer is valid and aligned to 8 bytes for the 64 bytes the syscall reads and
-    // writes; the caller meets the syscall's conditions on the point.
-    unsafe { syscall_bn254_curve_dbl(&mut out) };
-    out
+/// `*p = 2 * *p` on BN254's G1, in place, for a finite point on the curve.
+pub(crate) fn bn254_double(p: &mut crate::G1) {
+    // SAFETY: as in `bn254_add`.
+    unsafe { syscall_bn254_curve_dbl(ptr::from_mut(p).cast()) };
 }
 
 /// ZisK's precompile modulo one value, with its parameters kept in memory between calls: a call

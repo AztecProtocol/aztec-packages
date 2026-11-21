@@ -13,7 +13,11 @@ use crate::advice::{Advice, Advisor};
 /// limbs. Multiplication is the zkVM's 256-bit modular multiplication precompile with this field's
 /// modulus in SP1 guests built with the `sp1` feature and ZisK guests built with the `zisk`
 /// feature, and arkworks' Montgomery multiplication everywhere else.
+///
+/// It is laid out as its four limbs (`repr(transparent)`), as the zkVMs' precompiles read and
+/// write them.
 #[derive(Clone, Copy, Eq, Default)]
+#[repr(transparent)]
 pub struct Fq([u64; 4]);
 
 impl PartialEq for Fq {
@@ -48,7 +52,7 @@ impl Fq {
 
     /// Builds a field element from the limbs of a value a zkVM's precompile constrains to be
     /// below the modulus.
-    #[cfg(mul_mod_precompile)]
+    #[cfg(zkvm = "sp1")]
     pub(crate) const fn from_reduced_limbs(limbs: [u64; 4]) -> Fq {
         Fq(limbs)
     }

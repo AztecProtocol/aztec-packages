@@ -13,7 +13,12 @@ use crate::{Fq, Fr};
 const B: Fq = Fq::from_canonical_limbs_const([3, 0, 0, 0]);
 
 /// An affine G1 point; the point at infinity is `(0, 0)`.
+///
+/// It is laid out as `x` then `y`, each as its four little-endian limbs (`repr(C)` of two
+/// `repr(transparent)` fields): the layout of the zkVMs' curve precompiles, which ZisK's update in
+/// place.
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+#[repr(C)]
 pub struct G1 {
     pub x: Fq,
     pub y: Fq,
@@ -37,7 +42,13 @@ impl G1 {
     /// the precompiles, the zkVM's curve addition, which takes neither equal nor opposite points
     /// nor the point at infinity: those cases are handled here first.
     pub fn add(&self, other: &G1, advisor: &dyn Advisor) -> G1 {
-        #[cfg(any(zkvm = "zisk", zkvm = "sp1"))]
+        #[cfg(zkvm = "zisk")]
+        {
+            let mut sum = *self;
+            sum.add_assign(other, advisor);
+            sum
+        }
+        #[cfg(zkvm = "sp1")]
         {
             if self.is_infinity() {
                 return *other;
@@ -60,7 +71,13 @@ impl G1 {
     /// `2 * self`, for a point on the curve, which this does not check. In a zkVM guest with the
     /// precompiles, the zkVM's curve doubling.
     pub fn double(&self, advisor: &dyn Advisor) -> G1 {
-        #[cfg(any(zkvm = "zisk", zkvm = "sp1"))]
+        #[cfg(zkvm = "zisk")]
+        {
+            let mut twice = *self;
+            twice.double_assign(advisor);
+            twice
+        }
+        #[cfg(zkvm = "sp1")]
         {
             let _ = advisor;
             // A point with `y = 0` would have order two, which G1 has not.
@@ -76,8 +93,52 @@ impl G1 {
         }
     }
 
+    /// `*self = *self + other`, as [`G1::add`]. In ZisK the point is updated in place, by the
+    /// precompile itself.
+    pub fn add_assign(&mut self, other: &G1, advisor: &dyn Advisor) {
+        #[cfg(zkvm = "zisk")]
+        {
+            if other.is_infinity() {
+                return;
+            }
+            if self.is_infinity() {
+                *self = *other;
+            } else if self.x == other.x {
+                if self.y == other.y {
+                    self.double_assign(advisor);
+                } else {
+                    *self = G1::INFINITY;
+                }
+            } else {
+                precompile::bn254_add(self, other);
+            }
+        }
+        #[cfg(not(zkvm = "zisk"))]
+        {
+            *self = self.add(other, advisor);
+        }
+    }
+
+    /// `*self = 2 * *self`, as [`G1::double`], in place in ZisK.
+    pub fn double_assign(&mut self, advisor: &dyn Advisor) {
+        #[cfg(zkvm = "zisk")]
+        {
+            let _ = advisor;
+            // A point with `y = 0` would have order two, which G1 has not.
+            if self.is_infinity() || self.y.is_zero() {
+                *self = G1::INFINITY;
+            } else {
+                precompile::bn254_double(self);
+            }
+        }
+        #[cfg(not(zkvm = "zisk"))]
+        {
+            *self = self.double(advisor);
+        }
+    }
+
     /// The coordinates in the precompiles' layout: `x` then `y`, little-endian limbs.
-    #[cfg(any(zkvm = "zisk", zkvm = "sp1"))]
+    #[cfg(zkvm = "sp1")]
     fn words(&self) -> [u64; 8] {
         let mut words = [0u64; 8];
         words[..4].copy_from_slice(&self.x.to_canonical_limbs());
@@ -86,7 +147,7 @@ impl G1 {
     }
 
     /// A point from a precompile's result, whose coordinates the zkVM constrains to be canonical.
-    #[cfg(any(zkvm = "zisk", zkvm = "sp1"))]
+    #[cfg(zkvm = "sp1")]
     fn from_words(words: &[u64; 8]) -> G1 {
         let [x0, x1, x2, x3, y0, y1, y2, y3] = *words;
         G1 {
@@ -112,6 +173,12 @@ impl MsmPoint for G1 {
     }
     fn double(&self, advisor: &dyn Advisor) -> G1 {
         G1::double(self, advisor)
+    }
+    fn add_assign(&mut self, other: &G1, advisor: &dyn Advisor) {
+        G1::add_assign(self, other, advisor);
+    }
+    fn double_assign(&mut self, advisor: &dyn Advisor) {
+        G1::double_assign(self, advisor);
     }
     fn neg(&self) -> G1 {
         G1::neg(self)
