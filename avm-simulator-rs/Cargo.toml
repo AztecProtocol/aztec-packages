@@ -11,6 +11,8 @@ members = [
   "crates/avm-sim-cli",
   "crates/avm-sim-tests",
   "crates/avm-sim-kzg",
+  "crates/avm-sim-ipa",
+  "crates/avm-sim-ipa-srs",
   "zisk/script",
 ]
 # The SP1 program and host tool are standalone workspaces with their own toolchain (sp1/README.md),
@@ -27,6 +29,8 @@ default-members = [
   "crates/avm-sim-cli",
   "crates/avm-sim-tests",
   "crates/avm-sim-kzg",
+  "crates/avm-sim-ipa",
+  "crates/avm-sim-ipa-srs",
   "zisk/script",
 ]
 
@@ -45,6 +49,7 @@ avm-sim-core = { path = "crates/avm-sim-core" }
 avm-sim-guest = { path = "crates/avm-sim-guest" }
 avm-sim-wire = { path = "crates/avm-sim-wire" }
 avm-sim-kzg = { path = "crates/avm-sim-kzg" }
+avm-sim-ipa = { path = "crates/avm-sim-ipa" }
 
 ark-bn254 = { version = "0.6.0", default-features = false, features = ["scalar_field"] }
 ark-grumpkin = { version = "0.6.0", default-features = false }

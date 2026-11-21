@@ -305,6 +305,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "avm-sim-ipa"
+version = "0.1.0"
+dependencies = [
+ "ark-ec",
+ "ark-ff",
+ "ark-grumpkin",
+ "avm-sim-chonk",
+ "avm-sim-crypto",
+]
+
+[[package]]
+name = "avm-sim-ipa-srs"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "avm-sim-crypto",
+]
+
+[[package]]
 name = "avm-sim-kzg"
 version = "0.1.0"
 dependencies = [
@@ -328,6 +347,7 @@ dependencies = [
  "avm-sim-epoch",
  "avm-sim-guest",
  "avm-sim-honk",
+ "avm-sim-ipa",
  "avm-sim-kzg",
  "avm-sim-wire",
  "serde_json",

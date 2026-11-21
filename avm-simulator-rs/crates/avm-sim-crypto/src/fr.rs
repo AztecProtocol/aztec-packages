@@ -17,7 +17,11 @@ use crate::advice::{Advice, Advisor, Request};
 ///
 /// `Fr` intentionally does not implement `Ord`: use [`Fr::lt`], [`Fr::gt`] or [`FrKey`] for numeric
 /// comparisons and ordered collections.
+///
+/// It is laid out as its four limbs (`repr(transparent)`), so that data compiled into a program
+/// can be read in place as field elements.
 #[derive(Clone, Copy, Eq, Default)]
+#[repr(transparent)]
 pub struct Fr([u64; 4]);
 
 /// Compares the limbs directly: the derived comparison of the array calls `memcmp`, which costs

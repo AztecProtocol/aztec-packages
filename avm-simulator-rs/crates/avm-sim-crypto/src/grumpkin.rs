@@ -13,7 +13,10 @@ const B: Fr = Fr::from_canonical_limbs_const([
 ]);
 
 /// An affine Grumpkin point in the AVM's representation: the point at infinity is `(0, 0)`.
+///
+/// It is laid out as `x` then `y` (`repr(C)`), each as [`Fr`]'s four little-endian limbs.
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug, serde::Serialize, serde::Deserialize)]
+#[repr(C)]
 pub struct Point {
     pub x: Fr,
     pub y: Fr,

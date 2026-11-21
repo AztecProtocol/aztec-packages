@@ -1,0 +1,18 @@
+[package]
+name = "avm-sim-ipa-srs"
+description = "Writes the Grumpkin SRS data that avm-sim-ipa compiles in, from bb's SRS file."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "avm-sim-ipa-srs"
+path = "src/main.rs"
+
+[dependencies]
+avm-sim-crypto.workspace = true
+anyhow.workspace = true
+
+[lints]
+workspace = true

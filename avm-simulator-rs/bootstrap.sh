@@ -11,6 +11,7 @@ function build {
   echo_header "avm-simulator-rs build"
   artifact=avm-simulator-rs-$hash.tar.gz
   if ! cache_download $artifact; then
+    denoise "./scripts/gen_ipa_srs.sh"
     denoise "cargo build --release --locked"
     denoise "cargo fmt --check"
     denoise "cargo clippy --locked --all-targets"

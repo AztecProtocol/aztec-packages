@@ -1,0 +1,435 @@
+//! The IPA check of Grumpkin opening claims over the first `2^15` points of bb's Grumpkin SRS, for
+//! the AVM simulator's zkVM guests: bb's `IPA<curve::Grumpkin>::reduce_verify` ([`verify`]) and
+//! `batch_verify_accumulators` ([`verify_batch`]), in
+//! `barretenberg/cpp/src/barretenberg/commitment_schemes/ipa/ipa.hpp`.
+//!
+//! A tx base proof defers one such claim: its public inputs carry the claim and the proof ends
+//! with the claim's IPA proof ([`encode_tx_base_proof`]). The costly part of the check is the
+//! multi-scalar multiplication over the SRS ([`srs_msm`]), whose points are compiled in (see
+//! `srs`).
+#![no_std]
+
+extern crate alloc;
+
+mod srs;
+
+use alloc::vec::Vec;
+
+use avm_sim_chonk::VerifyError;
+use avm_sim_chonk::codec::Transcriptable;
+use avm_sim_chonk::field::batch_invert;
+use avm_sim_chonk::transcript::Transcript;
+use avm_sim_crypto::advice::Advisor;
+use avm_sim_crypto::msm::{msm, msm_unmerged};
+use avm_sim_crypto::{Fq, Fr, Point, sha256};
+
+/// The number of rounds of an IPA proof, `log2` of the SRS's size (bb `CONST_ECCVM_LOG_N`).
+pub const LOG_N: usize = 15;
+/// The number of SRS points, the length of the committed vectors.
+pub const N: usize = 1 << LOG_N;
+/// The fields of a claim: its challenge and its evaluation, two limbs each, then its commitment's
+/// coordinates.
+pub const CLAIM_FIELDS: usize = 6;
+/// The fields of an IPA proof: `L_j` and `R_j` for each round (two fields each), `G_0` and `a_0`.
+pub const PROOF_FIELDS: usize = 4 * LOG_N + 4;
+/// The bytes of a claim with its proof as the guests receive them ([`decode`]).
+pub const ENCODED_BYTES: usize = (CLAIM_FIELDS + PROOF_FIELDS) * 32;
+
+/// An opening claim (bb `OpeningClaim<curve::Grumpkin>`): the polynomial `commitment` commits to
+/// evaluates to `evaluation` at `challenge`. Both are in Grumpkin's scalar field, BN254's base
+/// field.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Claim {
+    pub challenge: Fq,
+    pub evaluation: Fq,
+    pub commitment: Point,
+}
+
+impl Claim {
+    /// The claim as a tx base proof's public inputs carry it: the challenge and the evaluation as
+    /// two limbs each (split at bit 136), then the commitment's coordinates. Rejects limbs out of
+    /// range, values not below their modulus and a commitment not on the curve.
+    pub fn from_fields(fields: &[Fr; CLAIM_FIELDS]) -> Result<Claim, VerifyError> {
+        Ok(Claim {
+            challenge: Fq::from_fields(&fields[0..2])?,
+            evaluation: Fq::from_fields(&fields[2..4])?,
+            commitment: Point::from_fields(&fields[4..6])?,
+        })
+    }
+
+    /// The fields [`Claim::from_fields`] reads.
+    pub fn to_fields(&self) -> [Fr; CLAIM_FIELDS] {
+        let mut fields = Vec::with_capacity(CLAIM_FIELDS);
+        self.challenge.to_fields(&mut fields);
+        self.evaluation.to_fields(&mut fields);
+        self.commitment.to_fields(&mut fields);
+        core::array::from_fn(|i| fields[i])
+    }
+}
+
+/// What a proof's transcript gives (bb `read_inner_product_transcript_data`): every check but the
+/// SRS's MSM can be made from it.
+struct Reduction {
+    /// The auxiliary generator `U = u·G`.
+    aux_generator: Point,
+    /// `C_0 = C + v·U + Σ (u_j^-1·L_j + u_j·R_j)`.
+    c_zero: Point,
+    /// The challenge polynomial at the claim's challenge.
+    b_zero: Fq,
+    /// The round challenges' inverses, which define the challenge polynomial.
+    challenges_inv: [Fq; LOG_N],
+    /// The prover's `G_0`, the commitment to the challenge polynomial that [`srs_msm`] checks.
+    g_zero: Point,
+    a_zero: Fq,
+}
+
+impl Reduction {
+    /// bb's check `C_0 == a_0·G_0 + a_0·b_0·U`, with the prover's `G_0`.
+    fn relation_holds(&self, advisor: &dyn Advisor) -> bool {
+        let right = msm(
+            &[self.g_zero, self.aux_generator],
+            &[self.a_zero, self.a_zero * self.b_zero],
+            advisor,
+        );
+        right == self.c_zero
+    }
+}
+
+/// bb `add_claim_to_hash_buffer` and `read_inner_product_transcript_data`: runs the proof's
+/// transcript, which starts empty, and computes what the checks need.
+fn reduce(claim: &Claim, proof: &[Fr], advisor: &dyn Advisor) -> Result<Reduction, VerifyError> {
+    if proof.len() != PROOF_FIELDS {
+        return Err(VerifyError::Malformed("IPA proof length"));
+    }
+    let mut t = Transcript::from_proof(proof);
+    t.add_to_hash_buffer("IPA:commitment", &claim.commitment);
+    t.add_to_hash_buffer("IPA:challenge", &claim.challenge);
+    t.add_to_hash_buffer("IPA:evaluation", &claim.evaluation);
+    let generator_challenge: Fq = t.challenge("IPA:generator_challenge");
+    if generator_challenge.is_zero() {
+        return Err(VerifyError::Rejected("IPA generator challenge is zero"));
+    }
+    let aux_generator = msm(&[Point::GENERATOR], &[generator_challenge], advisor);
+
+    let mut points = Vec::with_capacity(2 + 2 * LOG_N);
+    points.push(claim.commitment);
+    points.push(aux_generator);
+    let mut challenges = [Fq::ZERO; LOG_N];
+    for challenge in &mut challenges {
+        points.push(t.receive::<Point>("IPA:L")?);
+        points.push(t.receive::<Point>("IPA:R")?);
+        let [c] = t.short_challenges::<Fq>(&["IPA:round_challenge"])[..] else {
+            unreachable!("one label, one challenge")
+        };
+        if c.is_zero() {
+            return Err(VerifyError::Rejected("IPA round challenge is zero"));
+        }
+        *challenge = c;
+    }
+    let g_zero: Point = t.receive("IPA:G_0")?;
+    let a_zero: Fq = t.receive("IPA:a_0")?;
+    t.enforce_proof_fully_consumed()?;
+
+    let mut challenges_inv = challenges;
+    batch_invert(&mut challenges_inv, advisor);
+    let mut scalars = Vec::with_capacity(points.len());
+    scalars.push(Fq::ONE);
+    scalars.push(claim.evaluation);
+    for (inverse, challenge) in challenges_inv.iter().zip(&challenges) {
+        scalars.push(*inverse);
+        scalars.push(*challenge);
+    }
+    Ok(Reduction {
+        aux_generator,
+        c_zero: msm(&points, &scalars, advisor),
+        b_zero: evaluate_challenge_poly(&challenges_inv, claim.challenge),
+        challenges_inv,
+        g_zero,
+        a_zero,
+    })
+}
+
+/// bb `evaluate_challenge_poly`: `Π_i (1 + u_{k-1-i}^-1·r^(2^i))`.
+fn evaluate_challenge_poly(challenges_inv: &[Fq; LOG_N], r: Fq) -> Fq {
+    let mut value = Fq::ONE;
+    let mut power = r;
+    for (i, inverse) in challenges_inv.iter().rev().enumerate() {
+        value *= Fq::ONE + *inverse * power;
+        if i + 1 < LOG_N {
+            power = power.square();
+        }
+    }
+    value
+}
+
+/// bb `construct_poly_from_u_challenges_inv`, times `scale`: the coefficients of
+/// `scale·Π_i (1 + u_{k-1-i}^-1·X^(2^i))`, so coefficient `j` is `scale` times the product of the
+/// `u_{k-1-b}^-1` over the bits `b` set in `j`.
+fn challenge_poly(challenges_inv: &[Fq; LOG_N], scale: Fq, s: &mut [Fq; N]) {
+    s[0] = scale;
+    let mut len = 1;
+    for inverse in challenges_inv {
+        // From the top down, so that `s[j]` is read before `s[2j]` and `s[2j + 1]` are written.
+        for j in (0..len).rev() {
+            s[2 * j + 1] = s[j] * *inverse;
+            s[2 * j] = s[j];
+        }
+        len *= 2;
+    }
+}
+
+/// A vector of `N` zeros on the heap.
+fn zeros() -> alloc::boxed::Box<[Fq; N]> {
+    alloc::vec![Fq::ZERO; N].into_boxed_slice().try_into().unwrap_or_else(|_| unreachable!())
+}
+
+/// `<scalars, SRS>`: the multi-scalar multiplication of the `2^15` SRS points, a fixed-base MSM.
+/// The field inverses of the affine additions come through `advisor`.
+pub fn srs_msm(scalars: &[Fq; N], advisor: &dyn Advisor) -> Point {
+    msm_unmerged(srs::points(), scalars, advisor)
+}
+
+/// bb `IPA::reduce_verify`: whether `proof` ([`PROOF_FIELDS`] fields) proves `claim`.
+pub fn verify(claim: &Claim, proof: &[Fr], advisor: &dyn Advisor) -> Result<(), VerifyError> {
+    let reduction = reduce(claim, proof, advisor)?;
+    let mut s = zeros();
+    challenge_poly(&reduction.challenges_inv, Fq::ONE, &mut s);
+    if srs_msm(&s, advisor) != reduction.g_zero {
+        return Err(VerifyError::Rejected("IPA G_0 is not the challenge polynomial's commitment"));
+    }
+    if !reduction.relation_holds(advisor) {
+        return Err(VerifyError::Rejected("IPA C_0 != a_0·G_0 + a_0·b_0·U"));
+    }
+    Ok(())
+}
+
+/// bb `IPA::batch_verify_accumulators` of the proofs' accumulators: each proof is checked as in
+/// [`verify`] but with its `G_0` taken as given, then one challenge `rho`, drawn from a transcript
+/// of every proof's round challenges' inverses and `G_0`, combines them into one MSM:
+/// `<Σ rho^i·s_i, SRS> == Σ rho^i·G_0,i`.
+pub fn verify_batch(claims: &[(Claim, &[Fr])], advisor: &dyn Advisor) -> Result<(), VerifyError> {
+    if claims.is_empty() {
+        return Ok(());
+    }
+    let reductions = claims
+        .iter()
+        .map(|(claim, proof)| reduce(claim, proof, advisor))
+        .collect::<Result<Vec<_>, _>>()?;
+    if !reductions.iter().all(|r| r.relation_holds(advisor)) {
+        return Err(VerifyError::Rejected("IPA C_0 != a_0·G_0 + a_0·b_0·U"));
+    }
+
+    let mut t = Transcript::new();
+    for r in &reductions {
+        for inverse in &r.challenges_inv {
+            t.add_to_hash_buffer("IPA:batch_u", inverse);
+        }
+        t.add_to_hash_buffer("IPA:batch_U", &r.g_zero);
+    }
+    let rho: Fq = t.challenge("IPA:batch_rho");
+
+    let mut combined = zeros();
+    let mut scaled = zeros();
+    let mut powers = Vec::with_capacity(reductions.len());
+    let mut power = Fq::ONE;
+    for (i, r) in reductions.iter().enumerate() {
+        if i == 0 {
+            challenge_poly(&r.challenges_inv, power, &mut combined);
+        } else {
+            challenge_poly(&r.challenges_inv, power, &mut scaled);
+            for (c, s) in combined.iter_mut().zip(scaled.iter()) {
+                *c += *s;
+            }
+        }
+        powers.push(power);
+        power *= rho;
+    }
+    let g_zeros: Vec<Point> = reductions.iter().map(|r| r.g_zero).collect();
+    if srs_msm(&combined, advisor) != msm(&g_zeros, &powers, advisor) {
+        return Err(VerifyError::Rejected("IPA combined G_0 is not the combined commitment"));
+    }
+    Ok(())
+}
+
+/// A claim with its proof as the guests receive them: the claim's [`CLAIM_FIELDS`] fields
+/// ([`Claim::from_fields`]), then the proof's [`PROOF_FIELDS`], each as 32 big-endian bytes, as bb
+/// writes fields.
+pub fn decode(bytes: &[u8]) -> Result<(Claim, Vec<Fr>), VerifyError> {
+    if bytes.len() != ENCODED_BYTES {
+        return Err(VerifyError::Malformed("encoded IPA claim length"));
+    }
+    let (words, _) = bytes.as_chunks::<32>();
+    let fields = words
+        .iter()
+        .map(|w| {
+            Fr::from_be_bytes_canonical(w).ok_or(VerifyError::Malformed("field not canonical"))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let (claim, proof) = fields.split_at(CLAIM_FIELDS);
+    let claim = Claim::from_fields(&core::array::from_fn(|i| claim[i]))?;
+    Ok((claim, proof.to_vec()))
+}
+
+/// The SHA-256 of the claims' fields ([`Claim::to_fields`]), in order, each as 32 big-endian
+/// bytes: what the guests commit for the claims they verified.
+pub fn digest(claims: &[Claim]) -> [u8; 32] {
+    let mut bytes = Vec::with_capacity(claims.len() * CLAIM_FIELDS * 32);
+    for claim in claims {
+        for field in claim.to_fields() {
+            bytes.extend_from_slice(&field.to_be_bytes());
+        }
+    }
+    sha256(&bytes)
+}
+
+/// Verifies encoded claims ([`decode`]) and returns their [`digest`]: one claim with [`verify`],
+/// several with [`verify_batch`].
+pub fn verify_encoded(encoded: &[&[u8]], advisor: &dyn Advisor) -> Result<[u8; 32], VerifyError> {
+    let decoded = encoded.iter().map(|bytes| decode(bytes)).collect::<Result<Vec<_>, _>>()?;
+    match decoded.as_slice() {
+        [(claim, proof)] => verify(claim, proof, advisor)?,
+        _ => {
+            let claims: Vec<(Claim, &[Fr])> =
+                decoded.iter().map(|(claim, proof)| (*claim, proof.as_slice())).collect();
+            verify_batch(&claims, advisor)?
+        }
+    }
+    let claims: Vec<Claim> = decoded.iter().map(|(claim, _)| *claim).collect();
+    Ok(digest(&claims))
+}
+
+/// Where a tx base proof file (bb's `proof` of a rollup circuit with `RollupIO`) holds its IPA
+/// claim: `RollupIO`'s public inputs start the file, the pairing points (8 fields) then the claim.
+const TX_BASE_CLAIM_START: usize = 8;
+
+/// The claim and the IPA proof of a tx base proof file, encoded as [`decode`] reads them: the
+/// claim from the file's `RollupIO` public inputs, the proof from its last [`PROOF_FIELDS`] fields.
+pub fn encode_tx_base_proof(proof_file: &[u8]) -> Result<Vec<u8>, VerifyError> {
+    let (words, rest) = proof_file.as_chunks::<32>();
+    if !rest.is_empty() || words.len() < TX_BASE_CLAIM_START + CLAIM_FIELDS + PROOF_FIELDS {
+        return Err(VerifyError::Malformed("tx base proof length"));
+    }
+    let claim = &words[TX_BASE_CLAIM_START..TX_BASE_CLAIM_START + CLAIM_FIELDS];
+    let proof = &words[words.len() - PROOF_FIELDS..];
+    Ok(claim.iter().chain(proof).flatten().copied().collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ark_ec::{AffineRepr, CurveGroup, VariableBaseMSM};
+    use ark_ff::{BigInteger, PrimeField};
+    use avm_sim_crypto::advice::InPlace;
+
+    fn to_ark(p: &Point) -> ark_grumpkin::Affine {
+        if p.is_infinity() {
+            ark_grumpkin::Affine::zero()
+        } else {
+            let coordinate = |v: Fr| ark_grumpkin::Fq::from_be_bytes_mod_order(&v.to_be_bytes());
+            ark_grumpkin::Affine::new_unchecked(coordinate(p.x), coordinate(p.y))
+        }
+    }
+
+    fn from_ark(p: ark_grumpkin::Affine) -> Point {
+        match p.xy() {
+            Some((x, y)) => {
+                let coordinate = |v: ark_grumpkin::Fq| {
+                    let bytes: [u8; 32] =
+                        v.into_bigint().to_bytes_be().try_into().unwrap_or_default();
+                    Fr::from_be_bytes_canonical(&bytes).unwrap_or_default()
+                };
+                Point::new(coordinate(x), coordinate(y))
+            }
+            None => Point::INFINITY,
+        }
+    }
+
+    fn ark_scalar(s: &Fq) -> ark_grumpkin::Fr {
+        ark_grumpkin::Fr::from_be_bytes_mod_order(&s.to_be_bytes())
+    }
+
+    /// `<scalars, SRS>` with arkworks.
+    fn reference(scalars: &[Fq; N]) -> Point {
+        let bases: Vec<_> = srs::points().iter().map(to_ark).collect();
+        let scalars: Vec<_> = scalars.iter().map(ark_scalar).collect();
+        from_ark(ark_grumpkin::Projective::msm(&bases, &scalars).unwrap_or_default().into_affine())
+    }
+
+    /// A deterministic sequence of field elements.
+    fn pseudo_random(seed: u64) -> impl FnMut() -> Fq {
+        let mut state = sha256(&seed.to_le_bytes());
+        move || {
+            state = sha256(&state);
+            let mut bytes = state;
+            bytes[0] &= 0x1f;
+            Fq::from_be_bytes_canonical(&bytes).unwrap_or_default()
+        }
+    }
+
+    #[test]
+    fn srs_points_are_on_the_curve() {
+        assert!(srs::points().iter().all(|p| p.is_on_curve() && !p.is_infinity()));
+        // The first point of bb's file.
+        assert_eq!(
+            srs::points()[0].x.to_be_bytes()[..4],
+            [0x12, 0xf2, 0x6f, 0x06],
+            "the points are read in the file's order"
+        );
+    }
+
+    #[test]
+    fn srs_msm_matches_arkworks_on_random_scalars() {
+        let mut next = pseudo_random(1);
+        let mut scalars = zeros();
+        for s in scalars.iter_mut() {
+            *s = next();
+        }
+        assert_eq!(srs_msm(&scalars, &InPlace), reference(&scalars));
+    }
+
+    #[test]
+    fn srs_msm_edge_cases() {
+        let largest = -Fq::ONE;
+        let mut scalars = zeros();
+        // All zero.
+        assert_eq!(srs_msm(&scalars, &InPlace), Point::INFINITY);
+        // One term.
+        scalars[5] = Fq::ONE;
+        assert_eq!(srs_msm(&scalars, &InPlace), srs::points()[5]);
+        // All one, all the largest scalar, and a repeated scalar with zeros between.
+        for value in [Fq::ONE, largest] {
+            let all =
+                alloc::vec![value; N].into_boxed_slice().try_into().unwrap_or_else(|_| zeros());
+            assert_eq!(srs_msm(&all, &InPlace), reference(&all));
+        }
+        let mut next = pseudo_random(2);
+        let repeated = next();
+        let mut sparse = zeros();
+        for (i, s) in sparse.iter_mut().enumerate() {
+            *s = match i % 3 {
+                0 => repeated,
+                1 => Fq::ZERO,
+                _ => largest,
+            };
+        }
+        assert_eq!(srs_msm(&sparse, &InPlace), reference(&sparse));
+    }
+
+    #[test]
+    fn challenge_poly_matches_its_evaluation() {
+        let mut next = pseudo_random(3);
+        let challenges_inv: [Fq; LOG_N] = core::array::from_fn(|_| next());
+        let r = next();
+        let mut s = zeros();
+        challenge_poly(&challenges_inv, Fq::ONE, &mut s);
+        let mut value = Fq::ZERO;
+        for c in s.iter().rev() {
+            value = value * r + *c;
+        }
+        assert_eq!(value, evaluate_challenge_poly(&challenges_inv, r));
+        let scale = next();
+        let mut scaled = zeros();
+        challenge_poly(&challenges_inv, scale, &mut scaled);
+        assert!(scaled.iter().zip(s.iter()).all(|(a, b)| *a == scale * *b));
+    }
+}
