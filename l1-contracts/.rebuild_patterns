@@ -3,6 +3,8 @@
 ^protocol/constants-codegen/
 ^noir-projects/fnd/noir-protocol-circuits/crates/types/src/constants\.nr$
 ^l1-contracts/test/.*\.sol$
+^l1-contracts/test/fixtures/
+^l1-contracts/test/vendor/
 ^l1-contracts/script/.*\.sol$
 ^l1-contracts/lib/.*
 ^l1-contracts/bootstrap.sh

@@ -2,54 +2,19 @@
 // Copyright 2026 Aztec Labs.
 pragma solidity >=0.8.27;
 
-import {DecoderBase} from "@test/base/DecoderBase.sol";
 import {ProvenCheckpointFees} from "@aztec/core/interfaces/IRollup.sol";
 import {Errors} from "@aztec/core/libraries/Errors.sol";
 import {BlobLib} from "@aztec/core/libraries/rollup/BlobLib.sol";
 import {EpochOutput} from "@aztec/core/libraries/rollup/EpochProofLib.sol";
-import {ProposedHeader, ProposedHeaderLib} from "@aztec/core/libraries/rollup/ProposedHeaderLib.sol";
+import {ProposedHeaderLib} from "@aztec/core/libraries/rollup/ProposedHeaderLib.sol";
+import {EpochProgramFixtureBase} from "./EpochProgramFixtureBase.sol";
 import {EpochProgramWrapper} from "./EpochProgramWrapper.sol";
 
 /**
  * Tests L1's rebuild of the epoch program's output on the program's own values, exported from the committed epoch
  * fixture by `avm-sim` into test/fixtures/epoch_program.json.
  */
-contract EpochProgramTest is DecoderBase {
-  // Members in alphabetical order, as the JSON cheatcodes decode objects by sorted keys.
-  struct EpochProgramFixture {
-    EpochProgramCheckpoint[] checkpoints;
-    bytes32 digest;
-    bytes encoding;
-    EpochProgramOutput output;
-  }
-
-  struct EpochProgramCheckpoint {
-    AlphabeticalHeader header;
-    bytes32 headerHash;
-  }
-
-  struct EpochProgramOutput {
-    bytes blobD;
-    bytes blobE;
-    bytes32 chainId;
-    bytes32[] checkpointHeaderHashes;
-    bytes32 endInboxRollingHash;
-    EpochProgramFee[] fees;
-    bytes32 newArchiveRoot;
-    bytes32 outHash;
-    bytes32 previousArchiveRoot;
-    bytes32 previousInboxRollingHash;
-    bytes32 protocolContractsHash;
-    bytes32 proverId;
-    bytes32 version;
-    bytes32 vkTreeRoot;
-  }
-
-  struct EpochProgramFee {
-    bytes32 amount;
-    bytes32 coinbase;
-  }
-
+contract EpochProgramTest is EpochProgramFixtureBase {
   bytes internal constant POINT_AT_INFINITY =
     hex"c00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000";
 
@@ -125,47 +90,6 @@ contract EpochProgramTest is DecoderBase {
     vm.assume(length != 96);
     vm.expectRevert(abi.encodeWithSelector(Errors.Rollup__InvalidBlobInputsLength.selector, 96, length));
     wrapper.validateBlobOpening(new bytes(length));
-  }
-
-  function _loadFixture() internal view returns (EpochProgramFixture memory) {
-    string memory path = string.concat(vm.projectRoot(), "/test/fixtures/epoch_program.json");
-    return abi.decode(vm.parseJson(vm.readFile(path)), (EpochProgramFixture));
-  }
-
-  /**
-   * @dev The output as proof submission assembles it: header hashes as L1 stores them at propose, coinbase and fees
-   *      from the headers, the prover id as an address and the version within L1's uint32.
-   */
-  function _epochOutput(EpochProgramFixture memory _fixture) internal pure returns (EpochOutput memory output) {
-    EpochProgramOutput memory programOutput = _fixture.output;
-    uint256 n = _fixture.checkpoints.length;
-
-    assertEq(uint256(programOutput.proverId) >> 160, 0, "prover id is not an address");
-    assertLe(uint256(programOutput.version), type(uint32).max, "version does not fit in uint32");
-
-    bytes32[] memory headerHashes = new bytes32[](n);
-    ProvenCheckpointFees[] memory fees = new ProvenCheckpointFees[](n);
-    for (uint256 i = 0; i < n; i++) {
-      ProposedHeader memory header = fromAlphabeticalHeader(_fixture.checkpoints[i].header);
-      headerHashes[i] = ProposedHeaderLib.hash(header);
-      fees[i] = ProvenCheckpointFees({coinbase: header.coinbase, accumulatedFees: header.accumulatedFees});
-    }
-
-    output = EpochOutput({
-      chainId: uint256(programOutput.chainId),
-      version: uint256(programOutput.version),
-      vkTreeRoot: programOutput.vkTreeRoot,
-      protocolContractsHash: programOutput.protocolContractsHash,
-      proverId: address(uint160(uint256(programOutput.proverId))),
-      previousArchive: programOutput.previousArchiveRoot,
-      endArchive: programOutput.newArchiveRoot,
-      checkpointHeaderHashes: headerHashes,
-      fees: fees,
-      outHash: programOutput.outHash,
-      previousInboxRollingHash: programOutput.previousInboxRollingHash,
-      endInboxRollingHash: programOutput.endInboxRollingHash,
-      blobInputs: bytes.concat(programOutput.blobD, programOutput.blobE)
-    });
   }
 
   /**
