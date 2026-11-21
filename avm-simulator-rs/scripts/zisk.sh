@@ -14,7 +14,7 @@
 #   zisk.sh build|execute|prove|profile --program chonk ... --chonk <dir>...
 #   zisk.sh build|execute|prove|profile --program honk ... --honk <dir>...
 #   zisk.sh build|execute|prove|profile --program epoch ... --epoch <dir>
-#   zisk.sh build|execute|prove|profile --program ipa ... --ipa <dir>... [--ipa-fold]
+#   zisk.sh build|execute|prove|profile --program ipa ... --ipa <dir>... [--ipa-fold [--ipa-slopes]]
 #   zisk.sh vkey [--program epoch --epoch <dir> [-o keys.json]] [--proving-key <dir>]
 #
 # Every command takes the CPU options, which apply to builds too, and --thin-lto.
@@ -34,9 +34,10 @@
 # base proofs of --ipa (directories with a `proof`, as for --honk): one claim with avm_sim_ipa's
 # verify, several as one combination with verify_combined, or, with --ipa-fold, through their fold
 # with verify_folded, the host proving the folded claim (on --ipa-fold-threads threads, 8 by
-# default); it commits a digest of the claims. Its SRS data comes from scripts/gen_ipa_srs.sh,
-# which the build runs first. Each program builds alone
-# (`cargo-zisk build --bin`).
+# default); it commits a digest of the claims. With --ipa-slopes the host also records the slopes
+# of the SRS MSM's bucket additions, which the program's additions take instead of inverses; the
+# epoch fixture always carries them. Its SRS data comes from scripts/gen_ipa_srs.sh, which the
+# build runs first. Each program builds alone (`cargo-zisk build --bin`).
 #
 # The guest (zisk/program) builds with ZisK's toolchain through `cargo-zisk build`; the host tool
 # (zisk/script, crate avm-sim-zisk) is a member of the main workspace and drives ZisK's
