@@ -49,14 +49,19 @@ fn signed_digits(limbs: [u64; 4]) -> [i32; WINDOWS] {
 }
 
 /// `Σ scalars[i]·P_i`, for scalars below `2^254`, where `table[i]` holds `P_i`'s multiples.
-pub fn msm(table: &[[Point; TABLE_WINDOWS]], scalars: &[Fq], advisor: &dyn Advisor) -> Point {
+pub fn msm<A: Advisor + ?Sized>(
+    table: &[[Point; TABLE_WINDOWS]],
+    scalars: &[Fq],
+    advisor: &A,
+) -> Point {
+    let dynamic: &dyn Advisor = &advisor;
     let digits: Vec<[i32; WINDOWS]> =
         scalars.iter().map(|s| signed_digits(s.to_canonical_limbs())).collect();
     let mut acc = Point::INFINITY;
     for pass in (0..PASSES).rev() {
         if !acc.is_infinity() {
             for _ in 0..WINDOW * TABLE_WINDOWS {
-                acc = acc.double(advisor);
+                acc = acc.double(dynamic);
             }
         }
         let mut buckets = Buckets::new(BUCKETS, advisor);
@@ -67,7 +72,7 @@ pub fn msm(table: &[[Point; TABLE_WINDOWS]], scalars: &[Fq], advisor: &dyn Advis
                 }
             }
         }
-        acc = acc.add(&buckets.weighted_sum(), advisor);
+        acc = acc.add(&buckets.weighted_sum(), dynamic);
     }
     acc
 }

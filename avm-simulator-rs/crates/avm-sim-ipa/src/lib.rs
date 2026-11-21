@@ -187,19 +187,23 @@ fn zeros() -> alloc::boxed::Box<[Fq; N]> {
 /// `<scalars, SRS>`: the multi-scalar multiplication of the `2^15` SRS points, a fixed-base MSM,
 /// by the bucket method over the compiled-in tables of the points' multiples. The field inverses
 /// of the affine additions come through `advisor`.
-pub fn srs_msm(scalars: &[Fq; N], advisor: &dyn Advisor) -> Point {
+pub fn srs_msm<A: Advisor + ?Sized>(scalars: &[Fq; N], advisor: &A) -> Point {
     msm::msm(srs::table(), scalars, advisor)
 }
 
 /// bb `IPA::reduce_verify`: whether `proof` ([`PROOF_FIELDS`] fields) proves `claim`.
-pub fn verify(claim: &Claim, proof: &[Fr], advisor: &dyn Advisor) -> Result<(), VerifyError> {
-    let reduction = reduce(claim, proof, advisor)?;
+pub fn verify<A: Advisor + ?Sized>(
+    claim: &Claim,
+    proof: &[Fr],
+    advisor: &A,
+) -> Result<(), VerifyError> {
+    let reduction = reduce(claim, proof, &advisor)?;
     let mut s = zeros();
     challenge_poly(&reduction.challenges_inv, Fq::ONE, &mut s);
     if srs_msm(&s, advisor) != reduction.g_zero {
         return Err(VerifyError::Rejected("IPA G_0 is not the challenge polynomial's commitment"));
     }
-    if !reduction.relation_holds(advisor) {
+    if !reduction.relation_holds(&advisor) {
         return Err(VerifyError::Rejected("IPA C_0 != a_0·G_0 + a_0·b_0·U"));
     }
     Ok(())
@@ -209,15 +213,19 @@ pub fn verify(claim: &Claim, proof: &[Fr], advisor: &dyn Advisor) -> Result<(), 
 /// [`verify`] but with its `G_0` taken as given, then one challenge `rho`, drawn from a transcript
 /// of every proof's round challenges' inverses and `G_0`, combines them into one MSM:
 /// `<Σ rho^i·s_i, SRS> == Σ rho^i·G_0,i`.
-pub fn verify_batch(claims: &[(Claim, &[Fr])], advisor: &dyn Advisor) -> Result<(), VerifyError> {
+pub fn verify_batch<A: Advisor + ?Sized>(
+    claims: &[(Claim, &[Fr])],
+    advisor: &A,
+) -> Result<(), VerifyError> {
+    let dynamic: &dyn Advisor = &advisor;
     if claims.is_empty() {
         return Ok(());
     }
     let reductions = claims
         .iter()
-        .map(|(claim, proof)| reduce(claim, proof, advisor))
+        .map(|(claim, proof)| reduce(claim, proof, dynamic))
         .collect::<Result<Vec<_>, _>>()?;
-    if !reductions.iter().all(|r| r.relation_holds(advisor)) {
+    if !reductions.iter().all(|r| r.relation_holds(dynamic)) {
         return Err(VerifyError::Rejected("IPA C_0 != a_0·G_0 + a_0·b_0·U"));
     }
 
@@ -247,7 +255,7 @@ pub fn verify_batch(claims: &[(Claim, &[Fr])], advisor: &dyn Advisor) -> Result<
         power *= rho;
     }
     let g_zeros: Vec<Point> = reductions.iter().map(|r| r.g_zero).collect();
-    if srs_msm(&combined, advisor) != msm(&g_zeros, &powers, advisor) {
+    if srs_msm(&combined, advisor) != msm(&g_zeros, &powers, dynamic) {
         return Err(VerifyError::Rejected("IPA combined G_0 is not the combined commitment"));
     }
     Ok(())
@@ -286,7 +294,10 @@ pub fn digest(claims: &[Claim]) -> [u8; 32] {
 
 /// Verifies encoded claims ([`decode`]) and returns their [`digest`]: one claim with [`verify`],
 /// several with [`verify_batch`].
-pub fn verify_encoded(encoded: &[&[u8]], advisor: &dyn Advisor) -> Result<[u8; 32], VerifyError> {
+pub fn verify_encoded<A: Advisor + ?Sized>(
+    encoded: &[&[u8]],
+    advisor: &A,
+) -> Result<[u8; 32], VerifyError> {
     let decoded = encoded.iter().map(|bytes| decode(bytes)).collect::<Result<Vec<_>, _>>()?;
     match decoded.as_slice() {
         [(claim, proof)] => verify(claim, proof, advisor)?,
