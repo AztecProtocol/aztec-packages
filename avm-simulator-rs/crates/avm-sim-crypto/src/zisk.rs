@@ -32,6 +32,19 @@ struct Params {
     d: *mut [u64; 4],
 }
 
+impl Params {
+    /// The parameters of a call modulo Fr's `p`, for a block kept in memory whose null pointers
+    /// are set before each call.
+    fn fr(a: *const [u64; 4], b: *const [u64; 4], c: *const [u64; 4], d: *mut [u64; 4]) -> Params {
+        Params { a, b, c, module: &FR_MODULUS, d }
+    }
+
+    /// The parameters of a call modulo Fr's `p` whose pointers are all set later.
+    fn fr_unset() -> Params {
+        Params::fr(ptr::null(), ptr::null(), ptr::null(), ptr::null_mut())
+    }
+}
+
 unsafe extern "C" {
     /// Sets `*d = (*a * *b + *c) mod *module`, all little-endian. `a`, `b` and `c` may be any
     /// 256-bit values; `d` is reduced.
@@ -190,12 +203,6 @@ pub(crate) struct BucketAdd(Box<BucketScratch>);
 
 impl BucketAdd {
     pub(crate) fn new() -> BucketAdd {
-        let call = |a: *const [u64; 4],
-                    b: *const [u64; 4],
-                    c: *const [u64; 4],
-                    d: *mut [u64; 4]| {
-            Params { a, b, c, module: &FR_MODULUS, d }
-        };
         let (null, null_mut) = (ptr::null(), ptr::null_mut());
         let mut scratch = Box::new(BucketScratch {
             dx: [0; 4],
@@ -209,69 +216,74 @@ impl BucketAdd {
             dx2: [0; 4],
             product: [0; 4],
             product_inverse: [0; 4],
-            dx_call: call(null, null, null, null_mut),
-            check_call: call(null, null, null, null_mut),
-            y_difference_call: call(null, null, null, null_mut),
-            slope_call: call(null, null, null, null_mut),
-            sum_call: call(null, null, null, null_mut),
-            x_call: call(null, null, null, null_mut),
-            run_call: call(null, null, null, null_mut),
-            minus_qy_call: call(null, null, null, null_mut),
-            y_call: call(null, null, null, null_mut),
-            dx2_call: call(null, null, null, null_mut),
-            product_call: call(null, null, null, null_mut),
-            product_check_call: call(null, null, null, null_mut),
-            inverse1_call: call(null, null, null, null_mut),
-            inverse2_call: call(null, null, null, null_mut),
-            sum2_call: call(null, null, null, null_mut),
+            dx_call: Params::fr_unset(),
+            check_call: Params::fr_unset(),
+            y_difference_call: Params::fr_unset(),
+            slope_call: Params::fr_unset(),
+            sum_call: Params::fr_unset(),
+            x_call: Params::fr_unset(),
+            run_call: Params::fr_unset(),
+            minus_qy_call: Params::fr_unset(),
+            y_call: Params::fr_unset(),
+            dx2_call: Params::fr_unset(),
+            product_call: Params::fr_unset(),
+            product_check_call: Params::fr_unset(),
+            inverse1_call: Params::fr_unset(),
+            inverse2_call: Params::fr_unset(),
+            sum2_call: Params::fr_unset(),
         });
         let s = &raw mut *scratch;
         // SAFETY: `s` points to the boxed scratch, which does not move while the box lives; only
         // the addresses of its fields are taken.
         unsafe {
-            (*s).dx_call = call(null, &MINUS_ONE, null, &raw mut (*s).dx);
-            (*s).check_call =
-                call(&raw const (*s).inverse, &raw const (*s).dx, &MINUS_ONE, &raw mut (*s).check);
-            (*s).y_difference_call = call(null, null, null, &raw mut (*s).y_difference);
-            (*s).slope_call = call(
+            (*s).dx_call = Params::fr(null, &MINUS_ONE, null, &raw mut (*s).dx);
+            (*s).check_call = Params::fr(
+                &raw const (*s).inverse,
+                &raw const (*s).dx,
+                &MINUS_ONE,
+                &raw mut (*s).check,
+            );
+            (*s).y_difference_call = Params::fr(null, null, null, &raw mut (*s).y_difference);
+            (*s).slope_call = Params::fr(
                 &raw const (*s).y_difference,
                 &raw const (*s).inverse,
                 &ZERO,
                 &raw mut (*s).minus_slope,
             );
-            (*s).sum_call = call(null, &MINUS_TWO, &raw const (*s).dx, &raw mut (*s).sum);
-            (*s).x_call = call(
+            (*s).sum_call = Params::fr(null, &MINUS_TWO, &raw const (*s).dx, &raw mut (*s).sum);
+            (*s).x_call = Params::fr(
                 &raw const (*s).minus_slope,
                 &raw const (*s).minus_slope,
                 &raw const (*s).sum,
                 null_mut,
             );
-            (*s).run_call = call(null, &MINUS_ONE, null, &raw mut (*s).run);
-            (*s).minus_qy_call = call(null, &MINUS_ONE, &ZERO, &raw mut (*s).minus_qy);
-            (*s).y_call = call(&raw const (*s).minus_slope, &raw const (*s).run, null, null_mut);
+            (*s).run_call = Params::fr(null, &MINUS_ONE, null, &raw mut (*s).run);
+            (*s).minus_qy_call = Params::fr(null, &MINUS_ONE, &ZERO, &raw mut (*s).minus_qy);
+            (*s).y_call =
+                Params::fr(&raw const (*s).minus_slope, &raw const (*s).run, null, null_mut);
             // Two additions with one inverse: of `dx·dx2`, checked, then each difference's.
-            (*s).dx2_call = call(null, &MINUS_ONE, null, &raw mut (*s).dx2);
+            (*s).dx2_call = Params::fr(null, &MINUS_ONE, null, &raw mut (*s).dx2);
             (*s).product_call =
-                call(&raw const (*s).dx, &raw const (*s).dx2, &ZERO, &raw mut (*s).product);
-            (*s).product_check_call = call(
+                Params::fr(&raw const (*s).dx, &raw const (*s).dx2, &ZERO, &raw mut (*s).product);
+            (*s).product_check_call = Params::fr(
                 &raw const (*s).product_inverse,
                 &raw const (*s).product,
                 &MINUS_ONE,
                 &raw mut (*s).check,
             );
-            (*s).inverse1_call = call(
+            (*s).inverse1_call = Params::fr(
                 &raw const (*s).product_inverse,
                 &raw const (*s).dx2,
                 &ZERO,
                 &raw mut (*s).inverse,
             );
-            (*s).inverse2_call = call(
+            (*s).inverse2_call = Params::fr(
                 &raw const (*s).product_inverse,
                 &raw const (*s).dx,
                 &ZERO,
                 &raw mut (*s).inverse,
             );
-            (*s).sum2_call = call(null, &MINUS_TWO, &raw const (*s).dx2, &raw mut (*s).sum);
+            (*s).sum2_call = Params::fr(null, &MINUS_TWO, &raw const (*s).dx2, &raw mut (*s).sum);
         }
         BucketAdd(scratch)
     }
@@ -430,20 +442,14 @@ pub(crate) struct RisingProduct {
 impl RisingProduct {
     /// The empty product, with the shift `k`, below `2^256 - 2^64`.
     pub(crate) fn new(k: [u64; 4]) -> RisingProduct {
-        let call = |a: *const [u64; 4],
-                    b: *const [u64; 4],
-                    c: *const [u64; 4],
-                    d: *mut [u64; 4]| {
-            Params { a, b, c, module: &FR_MODULUS, d }
-        };
-        let (null, null_mut) = (ptr::null(), ptr::null_mut());
+        let null = ptr::null();
         let mut scratch = Box::new(RisingScratch {
             products: [ONE, [0; 4]],
             shift: k,
             term: [0; 4],
-            shift_calls: [call(null, null, null, null_mut), call(null, null, null, null_mut)],
-            term_call: call(null, null, null, null_mut),
-            term_calls: [call(null, null, null, null_mut), call(null, null, null, null_mut)],
+            shift_calls: [Params::fr_unset(), Params::fr_unset()],
+            term_call: Params::fr_unset(),
+            term_calls: [Params::fr_unset(), Params::fr_unset()],
         });
         let s = &raw mut *scratch;
         // SAFETY: `s` points to the boxed scratch, which does not move while the box lives; only
@@ -452,9 +458,9 @@ impl RisingProduct {
             let p0 = &raw mut (*s).products[0];
             let p1 = &raw mut (*s).products[1];
             let (shift, term) = (&raw const (*s).shift, &raw const (*s).term);
-            (*s).shift_calls = [call(p0, shift, &ZERO, p1), call(p1, shift, &ZERO, p0)];
-            (*s).term_call = call(null, &ONE, shift, &raw mut (*s).term);
-            (*s).term_calls = [call(p0, term, &ZERO, p1), call(p1, term, &ZERO, p0)];
+            (*s).shift_calls = [Params::fr(p0, shift, &ZERO, p1), Params::fr(p1, shift, &ZERO, p0)];
+            (*s).term_call = Params::fr(null, &ONE, shift, &raw mut (*s).term);
+            (*s).term_calls = [Params::fr(p0, term, &ZERO, p1), Params::fr(p1, term, &ZERO, p0)];
         }
         RisingProduct { scratch, current: 0 }
     }
