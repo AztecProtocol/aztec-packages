@@ -4,6 +4,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use crate::advice::Advisor;
+use crate::buckets::{BucketPoint, Buckets};
 
 /// An affine point that [`msm`] can multiply.
 pub trait MsmPoint: Copy + PartialEq {
@@ -22,12 +23,6 @@ pub trait MsmPoint: Copy + PartialEq {
     /// `*self = 2 * *self`, as [`MsmPoint::add_assign`].
     fn double_assign(&mut self, advisor: &dyn Advisor) {
         *self = self.double(advisor);
-    }
-    /// `*self = *self + other`, as [`MsmPoint::add_assign`], for two points that are not the
-    /// identity, which a point can then skip checking; whether the sum is not the identity.
-    fn add_finite_assign(&mut self, other: &Self, advisor: &dyn Advisor) -> bool {
-        self.add_assign(other, advisor);
-        !self.is_identity()
     }
     fn neg(&self) -> Self;
     /// The canonical integer of a scalar as little-endian 64-bit limbs.
@@ -103,7 +98,11 @@ fn bucket_window(n: usize) -> Option<u32> {
 /// digit's magnitude; the sum of the buckets weighted by their magnitudes then joins the result,
 /// which is doubled `c` times between windows. That is `⌈256 / c⌉ · (n + 2^c)` additions for `n`
 /// terms, with neither tables of multiples nor an ordering of the digits, which are read in place.
-pub fn msm_buckets<P: MsmPoint>(points: &[P], scalars: &[P::Scalar], advisor: &dyn Advisor) -> P {
+pub fn msm_buckets<P: BucketPoint>(
+    points: &[P],
+    scalars: &[P::Scalar],
+    advisor: &dyn Advisor,
+) -> P {
     let terms: Vec<(P, P::Scalar)> = points
         .iter()
         .zip(scalars)
@@ -124,7 +123,7 @@ pub const fn signed_digit_windows(c: u32) -> usize {
 
 /// The bucket method (see [`msm_buckets`]) with windows of `c` bits, on terms without the
 /// identity.
-fn buckets<P: MsmPoint>(terms: &[(P, P::Scalar)], c: u32, advisor: &dyn Advisor) -> P {
+fn buckets<P: BucketPoint>(terms: &[(P, P::Scalar)], c: u32, advisor: &dyn Advisor) -> P {
     let n = terms.len();
     let windows = signed_digit_windows(c);
     // The digits window by window, those of a window in term order.
@@ -134,38 +133,20 @@ fn buckets<P: MsmPoint>(terms: &[(P, P::Scalar)], c: u32, advisor: &dyn Advisor)
         signed_digits(&P::scalar_limbs(scalar), c, |j, digit| digits[j * n + i] = digit as i16);
     }
     let negations: Vec<P> = terms.iter().map(|(point, _)| point.neg()).collect();
-    let mut buckets = vec![P::IDENTITY; 1 << (c - 1)];
-    // Which buckets hold a point other than the identity: an addition into one of them is then of
-    // two such points, which the point need not check ([`MsmPoint::add_finite_assign`]), and an
-    // empty bucket takes its first point as it is.
-    let mut filled = vec![false; buckets.len()];
+    let mut buckets = Buckets::new(1 << (c - 1), advisor);
     let mut acc = P::IDENTITY;
     for window in digits.chunks_exact(n).rev() {
         for _ in 0..c {
             acc.double_assign(advisor);
         }
-        filled.fill(false);
         for ((digit, (point, _)), negation) in window.iter().zip(terms).zip(&negations) {
-            let (k, q) = match *digit {
-                0 => continue,
-                d if d > 0 => (d as usize - 1, point),
-                d => (d.unsigned_abs() as usize - 1, negation),
-            };
-            if filled[k] {
-                filled[k] = buckets[k].add_finite_assign(q, advisor);
-            } else {
-                buckets[k] = *q;
-                filled[k] = true;
+            match *digit {
+                0 => {}
+                d if d > 0 => buckets.add(d as usize - 1, point, false),
+                d => buckets.add(d.unsigned_abs() as usize - 1, negation, false),
             }
         }
-        // Σ k·B_k as the sum of the running sums from the top bucket down.
-        let mut running = P::IDENTITY;
-        for (bucket, filled) in buckets.iter().zip(&filled).rev() {
-            if *filled {
-                running.add_assign(bucket, advisor);
-            }
-            acc.add_assign(&running, advisor);
-        }
+        acc.add_assign(&buckets.weighted_sum(), advisor);
     }
     acc
 }
@@ -383,6 +364,48 @@ mod tests {
             msm(&points[..2], &scalars[..2], &InPlace)
         );
         assert_eq!(msm_buckets::<G1>(&[], &[], &InPlace), G1::INFINITY);
+    }
+
+    /// `Σ scalars[i]·points[i]` on Grumpkin, by arkworks.
+    fn grumpkin_reference(points: &[Point], scalars: &[Fq]) -> Point {
+        let bases: Vec<_> = points
+            .iter()
+            .map(|p| match p.is_infinity() {
+                true => ark_grumpkin::Affine::zero(),
+                false => ark_grumpkin::Affine::new_unchecked(p.x.to_ark(), p.y.to_ark()),
+            })
+            .collect();
+        let scalars: Vec<_> = scalars.iter().map(|s| s.to_ark()).collect();
+        let sum = ark_grumpkin::Projective::msm(&bases, &scalars).unwrap_or_default().into_affine();
+        match sum.xy() {
+            Some((x, y)) => Point { x: Fr::from_ark(x), y: Fr::from_ark(y) },
+            None => Point::INFINITY,
+        }
+    }
+
+    #[test]
+    fn bucket_msm_matches_arkworks_on_grumpkin() {
+        let multiple = |k: u64| msm(&[Point::GENERATOR], &[Fq::from_u64(k)], &InPlace);
+        let fq = |bytes: &[u8; 32]| {
+            let mut bytes = *bytes;
+            bytes[0] &= 0x1f;
+            Fq::from_be_bytes_canonical(&bytes).unwrap_or_default()
+        };
+        // Enough terms for the bucket method, with equal and opposite points, the point at
+        // infinity, and zero, one and the largest scalars.
+        let mut points: Vec<Point> = (0..250).map(|k| multiple(3 * k + 1)).collect();
+        let mut scalars: Vec<Fq> = (0..250u8).map(|k| fq(&[k.wrapping_mul(37) | 1; 32])).collect();
+        points.extend([multiple(4), multiple(4), multiple(4).neg(), Point::INFINITY, multiple(9)]);
+        scalars.extend([fq(&[0x77; 32]), fq(&[0x77; 32]), fq(&[0x77; 32]), Fq::ONE, Fq::ZERO]);
+        points.extend([multiple(10), multiple(13)]);
+        scalars.extend([-Fq::ONE, Fq::from_u64(1 << 40)]);
+        assert!(bucket_window(points.len()).is_some());
+        assert_eq!(msm_buckets(&points, &scalars, &InPlace), grumpkin_reference(&points, &scalars));
+        // Terms that cancel.
+        let p = multiple(11);
+        let cancelling = [vec![p; 150], vec![p.neg(); 150]].concat();
+        let s = fq(&[0x33; 32]);
+        assert_eq!(msm_buckets(&cancelling, &[s; 300], &InPlace), Point::INFINITY);
     }
 
     #[test]

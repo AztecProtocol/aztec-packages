@@ -3,6 +3,7 @@
 use crate::advice::Advisor;
 #[cfg(not(any(zkvm = "zisk", zkvm = "sp1")))]
 use crate::affine;
+use crate::buckets::{BucketAdder, BucketPoint, SameX};
 use crate::msm::MsmPoint;
 #[cfg(zkvm = "sp1")]
 use crate::sp1 as precompile;
@@ -137,30 +138,6 @@ impl G1 {
         }
     }
 
-    /// `*self = *self + other`, as [`G1::add_assign`], for two points other than the point at
-    /// infinity, so that ZisK's path checks only whether their x-coordinates are equal; whether
-    /// the sum is not the point at infinity.
-    pub fn add_finite_assign(&mut self, other: &G1, advisor: &dyn Advisor) -> bool {
-        #[cfg(zkvm = "zisk")]
-        {
-            if self.x != other.x {
-                precompile::bn254_add(self, other);
-            } else if self.y == other.y {
-                // G1 has no point of order two, so the double is finite.
-                self.double_assign(advisor);
-            } else {
-                *self = G1::INFINITY;
-                return false;
-            }
-            true
-        }
-        #[cfg(not(zkvm = "zisk"))]
-        {
-            self.add_assign(other, advisor);
-            !self.is_infinity()
-        }
-    }
-
     /// The coordinates in the precompiles' layout: `x` then `y`, little-endian limbs.
     #[cfg(zkvm = "sp1")]
     fn words(&self) -> [u64; 8] {
@@ -204,9 +181,6 @@ impl MsmPoint for G1 {
     fn double_assign(&mut self, advisor: &dyn Advisor) {
         G1::double_assign(self, advisor);
     }
-    fn add_finite_assign(&mut self, other: &G1, advisor: &dyn Advisor) -> bool {
-        G1::add_finite_assign(self, other, advisor)
-    }
     fn neg(&self) -> G1 {
         G1::neg(self)
     }
@@ -215,6 +189,47 @@ impl MsmPoint for G1 {
     }
     fn add_scalars(a: &Fr, b: &Fr) -> Fr {
         *a + *b
+    }
+}
+
+impl BucketPoint for G1 {
+    type Adder<'a> = G1Adder;
+}
+
+/// G1's additions into buckets: the zkVM's curve addition, which takes two finite points with
+/// different x-coordinates (in ZisK in place, by the precompile itself), or the affine chord.
+pub struct G1Adder;
+
+impl<'a> BucketAdder<'a, G1> for G1Adder {
+    fn new(_count: usize) -> Self {
+        G1Adder
+    }
+
+    #[inline(always)]
+    fn add<A: Advisor>(
+        &mut self,
+        b: &mut G1,
+        q: &G1,
+        negate: bool,
+        advisor: &A,
+    ) -> Result<(), SameX> {
+        if b.x == q.x {
+            return Err(SameX);
+        }
+        #[cfg(zkvm = "zisk")]
+        {
+            let _ = advisor;
+            if negate {
+                precompile::bn254_add(b, &q.neg());
+            } else {
+                precompile::bn254_add(b, q);
+            }
+        }
+        #[cfg(not(zkvm = "zisk"))]
+        {
+            *b = if negate { b.add(&q.neg(), advisor) } else { b.add(q, advisor) };
+        }
+        Ok(())
     }
 }
 
@@ -253,12 +268,5 @@ pub(crate) mod tests {
         assert_eq!(g.add(&g.neg(), &InPlace), G1::INFINITY);
         assert_eq!(g.add(&G1::INFINITY, &InPlace), g);
         assert_eq!(G1::INFINITY.add(&g, &InPlace), g);
-        let mut p = multiple(5);
-        assert!(p.add_finite_assign(&multiple(7), &InPlace));
-        assert_eq!(p, multiple(12));
-        assert!(p.add_finite_assign(&multiple(12), &InPlace));
-        assert_eq!(p, multiple(24));
-        assert!(!p.add_finite_assign(&multiple(24).neg(), &InPlace));
-        assert_eq!(p, G1::INFINITY);
     }
 }
