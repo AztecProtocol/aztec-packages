@@ -5,7 +5,7 @@ use core::ops::{Add, AddAssign, Mul, MulAssign, Neg, Sub, SubAssign};
 
 use ark_ff::{BigInt, BigInteger, Field, MontConfig, PrimeField};
 
-use crate::advice::{Advice, Advisor, Request};
+use crate::advice::{Advice, Advisor};
 
 /// An element of the BN254 scalar field (the AVM's native field, `FF` in C++).
 ///
@@ -194,17 +194,24 @@ impl Fr {
         self.to_ark().inverse().map(Fr::from_ark)
     }
 
-    /// The inverse, computed through `advisor` and checked with one multiplication; `None` for
-    /// zero.
+    /// The inverse, computed through `advisor` ([`Advisor::inverse_mod`]) and checked with one
+    /// multiplication; `None` for zero.
+    ///
+    /// # Panics
+    ///
+    /// If the advised inverse is not canonical or not the inverse, as [`advise`](crate::advice::advise)
+    /// does.
     pub fn inverse_advised(&self, advisor: &dyn Advisor) -> Option<Fr> {
         if self.is_zero() {
             return None;
         }
         let x = *self;
-        Some(crate::advice!(advisor,
-                            request: Request::InverseMod { value: &x.0, modulus: &Fr::MODULUS_LIMBS },
-                            compute: x.inverse().unwrap_or(Fr::ZERO),
-                            check: |inverse| *inverse * x == Fr::ONE))
+        let limbs = advisor
+            .inverse_mod(&x.0, &Fr::MODULUS_LIMBS, &mut || x.inverse().unwrap_or(Fr::ZERO).0);
+        match Fr::from_canonical_limbs(limbs) {
+            Some(inverse) if inverse * x == Fr::ONE => Some(inverse),
+            _ => panic!("advice rejected"),
+        }
     }
 
     pub fn square(&self) -> Fr {

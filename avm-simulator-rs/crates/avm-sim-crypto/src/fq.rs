@@ -5,7 +5,7 @@ use core::ops::{Add, AddAssign, Mul, MulAssign, Neg, Sub, SubAssign};
 
 use ark_ff::{BigInt, Field, MontConfig, PrimeField};
 
-use crate::advice::{Advice, Advisor, Request};
+use crate::advice::{Advice, Advisor};
 
 /// An element of the BN254 base field.
 ///
@@ -89,17 +89,24 @@ impl Fq {
         self.to_ark().inverse().map(Fq::from_ark)
     }
 
-    /// The inverse, computed through `advisor` and checked with one multiplication; `None` for
-    /// zero.
+    /// The inverse, computed through `advisor` ([`Advisor::inverse_mod`]) and checked with one
+    /// multiplication; `None` for zero.
+    ///
+    /// # Panics
+    ///
+    /// If the advised inverse is not canonical or not the inverse, as [`advise`](crate::advice::advise)
+    /// does.
     pub fn inverse_advised(&self, advisor: &dyn Advisor) -> Option<Fq> {
         if self.is_zero() {
             return None;
         }
         let x = *self;
-        Some(crate::advice!(advisor,
-                            request: Request::InverseMod { value: &x.0, modulus: &Fq::MODULUS_LIMBS },
-                            compute: x.inverse().unwrap_or(Fq::ZERO),
-                            check: |inverse| *inverse * x == Fq::ONE))
+        let limbs = advisor
+            .inverse_mod(&x.0, &Fq::MODULUS_LIMBS, &mut || x.inverse().unwrap_or(Fq::ZERO).0);
+        match Fq::from_canonical_limbs(limbs) {
+            Some(inverse) if inverse * x == Fq::ONE => Some(inverse),
+            _ => panic!("advice rejected"),
+        }
     }
 
     pub fn square(&self) -> Fq {

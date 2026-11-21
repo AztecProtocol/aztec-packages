@@ -21,4 +21,17 @@ impl Advisor for FreeCalls {
             _ => compute(out),
         }
     }
+
+    /// Without an inverse, zero, which the caller's check rejects.
+    fn inverse_mod(
+        &self,
+        value: &[u64; 4],
+        modulus: &[u64; 4],
+        _compute: &mut dyn FnMut() -> [u64; 4],
+    ) -> [u64; 4] {
+        match fcall_uint256_inv_mod(value, modulus) {
+            ModInvResult::Inverse(inverse) => inverse,
+            ModInvResult::NoInverse { .. } => [0; 4],
+        }
+    }
 }

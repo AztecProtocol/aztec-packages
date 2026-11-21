@@ -36,6 +36,31 @@ pub trait Advisor {
     /// encoding into its argument; the advisor may run it anywhere, compute the value some other
     /// way, or obtain the bytes from elsewhere. The caller checks whatever ends up in `out`.
     fn advise(&self, request: Request<'_>, out: &mut [u8], compute: &mut dyn FnMut(&mut [u8]));
+
+    /// The inverse of `value` modulo `modulus`, both as little-endian 64-bit limbs, unchecked: the
+    /// caller must check it and reject a wrong value, as [`advise`] does. `compute` gives the
+    /// honest inverse.
+    ///
+    /// By default it is [`Request::InverseMod`] through [`Advisor::advise`]. An advisor that
+    /// computes inverses natively answers here directly, without `advise`'s buffers and encoding.
+    fn inverse_mod(
+        &self,
+        value: &[u64; 4],
+        modulus: &[u64; 4],
+        compute: &mut dyn FnMut() -> [u64; 4],
+    ) -> [u64; 4] {
+        let mut bytes = [0u8; 32];
+        self.advise(Request::InverseMod { value, modulus }, &mut bytes, &mut |out| {
+            for (chunk, limb) in out.chunks_exact_mut(8).zip(compute()) {
+                chunk.copy_from_slice(&limb.to_le_bytes());
+            }
+        });
+        let mut limbs = [0u64; 4];
+        for (limb, chunk) in limbs.iter_mut().zip(bytes.as_chunks::<8>().0) {
+            *limb = u64::from_le_bytes(*chunk);
+        }
+        limbs
+    }
 }
 
 /// Runs every computation in place.
