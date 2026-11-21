@@ -208,7 +208,7 @@ pub fn reduce(
     for i in 1..NUM_SUBRELATIONS {
         alphas[i] = alphas[i - 1] * alpha;
     }
-    let sumcheck = verify_sumcheck(&mut t, log_n, &params, &alphas, &gate_challenges, advisor)?;
+    let sumcheck = verify_sumcheck(&mut t, log_n, &params, &alphas, &gate_challenges)?;
     if !sumcheck.verified {
         return Err(VerifyError::Rejected("sumcheck"));
     }
