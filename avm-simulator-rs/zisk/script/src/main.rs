@@ -89,6 +89,19 @@ struct InputArgs {
     prepared_input: Option<PathBuf>,
 }
 
+/// How the IPA check's program checks several claims (`--ipa`).
+#[derive(Args)]
+struct IpaArgs {
+    /// Check the claims through their fold (`avm_sim_ipa::verify_folded`): the host folds them,
+    /// proves the folded claim and passes its IPA proof to the program, which checks the fold.
+    /// Without it, several claims are checked as one combination (`avm_sim_ipa::verify_combined`).
+    #[arg(long = "ipa-fold")]
+    fold: bool,
+    /// The threads of the folded claim's prover.
+    #[arg(long = "ipa-fold-threads", default_value_t = 8)]
+    fold_threads: usize,
+}
+
 #[derive(Args)]
 struct GuestArgs {
     /// The guest ELF, as `cargo-zisk build --release` builds it from `zisk/program`.
@@ -103,6 +116,8 @@ struct GuestArgs {
 struct ExecuteArgs {
     #[command(flatten)]
     input: InputArgs,
+    #[command(flatten)]
+    ipa: IpaArgs,
     #[command(flatten)]
     guest: GuestArgs,
 }
@@ -122,6 +137,8 @@ struct CorpusArgs {
 struct ProveArgs {
     #[command(flatten)]
     input: InputArgs,
+    #[command(flatten)]
+    ipa: IpaArgs,
     #[command(flatten)]
     guest: GuestArgs,
     /// Aggregate the proofs of the execution's segments into one final proof
@@ -162,6 +179,8 @@ struct ProveArgs {
 struct ProfileArgs {
     #[command(flatten)]
     input: InputArgs,
+    #[command(flatten)]
+    ipa: IpaArgs,
     #[command(flatten)]
     guest: GuestArgs,
     /// LLVM's symbolizer, which maps each executed address to its function, line and inlined calls.
@@ -601,7 +620,7 @@ fn corpus(args: &CorpusArgs) -> Result<bool> {
 }
 
 fn execute(args: &ExecuteArgs) -> Result<bool> {
-    if let Some(batch) = proofs::from_args(&args.input)? {
+    if let Some(batch) = proofs::from_args(&args.input, &args.ipa)? {
         return Ok(proofs::execute(&batch, &args.guest)?.1);
     }
     let (name, inputs) = load_batch(&args.input)?;
@@ -653,7 +672,7 @@ fn prove(args: &ProveArgs) -> Result<bool> {
             .with_context(|| format!("cannot create {}", args.guest.work_dir.display()))?;
         (prepared.clone(), None)
     } else {
-        let public_values_match = if let Some(batch) = proofs::from_args(&args.input)? {
+        let public_values_match = if let Some(batch) = proofs::from_args(&args.input, &args.ipa)? {
             proofs::execute(&batch, &args.guest)?.1
         } else {
             let (name, inputs) = load_batch(&args.input)?;
@@ -728,7 +747,7 @@ fn prove(args: &ProveArgs) -> Result<bool> {
 }
 
 fn profile(args: &ProfileArgs) -> Result<bool> {
-    let (name, input_file) = if let Some(batch) = proofs::from_args(&args.input)? {
+    let (name, input_file) = if let Some(batch) = proofs::from_args(&args.input, &args.ipa)? {
         let input_file = proofs::write_input(&batch, &args.guest.work_dir)?;
         (batch.name, input_file)
     } else {

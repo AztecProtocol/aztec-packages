@@ -8,7 +8,10 @@ use avm_sim_crypto::Fr;
 use avm_sim_crypto::advice::InPlace;
 use avm_sim_honk::HonkVk;
 use avm_sim_honk::codec::words;
-use avm_sim_ipa::{CLAIM_FIELDS, encode_tx_base_proof, verify_encoded};
+use avm_sim_ipa::{
+    CLAIM_FIELDS, Claim, decode, encode_proof, encode_tx_base_proof, verify_encoded,
+    verify_encoded_folded,
+};
 use avm_sim_tests::{read, testdata_dir};
 
 fn epoch_fixture_dir() -> PathBuf {
@@ -153,4 +156,63 @@ fn batches_accept_valid_sets_and_reject_one_bad_member() {
     let mut bad_l = items[..2].to_vec();
     negate_point(&mut bad_l[0], L_7);
     assert!(verifies(&bad_l).is_err(), "a batch with a changed L_j is accepted");
+}
+
+/// The claims and IPA proofs of encoded items.
+fn decoded(items: &[Vec<u8>]) -> Vec<(Claim, Vec<Fr>)> {
+    items.iter().map(|item| decode(item).expect("decodes")).collect()
+}
+
+fn claims(decoded: &[(Claim, Vec<Fr>)]) -> Vec<(Claim, &[Fr])> {
+    decoded.iter().map(|(claim, proof)| (*claim, proof.as_slice())).collect()
+}
+
+/// The IPA proof of the items' fold, as the host makes it, encoded.
+fn folded_proof(items: &[Vec<u8>]) -> Result<Vec<u8>, String> {
+    let decoded = decoded(items);
+    avm_sim_ipa::prover::prove_folded(&claims(&decoded), 4)
+        .map(|proof| encode_proof(&proof))
+        .map_err(|e| format!("{e:?}"))
+}
+
+fn verifies_folded(items: &[Vec<u8>], proof: &[u8]) -> Result<[u8; 32], String> {
+    let items: Vec<&[u8]> = items.iter().map(Vec::as_slice).collect();
+    verify_encoded_folded(&items, proof, &InPlace).map_err(|e| format!("{e:?}"))
+}
+
+#[test]
+fn bbs_batch_check_accepts_the_claims_and_rejects_a_bad_member() {
+    let decoded = decoded(&encoded(&proof_dirs()));
+    avm_sim_ipa::verify_batch(&claims(&decoded), &InPlace).expect("the claims verify");
+    let mut bad = decoded[..3].to_vec();
+    let g_0_y = G_0 + 1 - CLAIM_FIELDS;
+    bad[1].1[g_0_y] = -bad[1].1[g_0_y];
+    assert!(avm_sim_ipa::verify_batch(&claims(&bad), &InPlace).is_err(), "a changed G_0");
+}
+
+#[test]
+fn folded_claims_verify_and_reject_a_bad_member_or_proof() {
+    let items = encoded(&proof_dirs());
+    let proof = folded_proof(&items).expect("the claims fold");
+    let digest = verifies_folded(&items, &proof).expect("the fold verifies");
+    assert_eq!(Ok(digest), verifies(&items), "both methods commit the same digest");
+
+    let one = folded_proof(&items[..1]).expect("one claim folds");
+    verifies_folded(&items[..1], &one).expect("one claim's fold verifies");
+    assert!(verifies_folded(&items, &one).is_err(), "another fold's proof is accepted");
+    let mut bad_proof = proof.clone();
+    flip_low_bit(&mut bad_proof, 4 * 15 + 2);
+    assert!(verifies_folded(&items, &bad_proof).is_err(), "a changed folded a_0 is accepted");
+
+    for (what, tamper) in [
+        ("a_0", (|i| flip_low_bit(i, A_0)) as Tamper),
+        ("G_0", |i| negate_point(i, G_0)),
+        ("L_j", |i| negate_point(i, L_7)),
+        ("the evaluation", |i| flip_low_bit(i, EVALUATION)),
+    ] {
+        let mut bad = items[..3].to_vec();
+        tamper(&mut bad[1]);
+        assert!(folded_proof(&bad).is_err(), "a fold with a changed {what} is proven");
+        assert!(verifies_folded(&bad, &proof).is_err(), "a fold with a changed {what} verifies");
+    }
 }

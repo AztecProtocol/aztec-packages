@@ -1,7 +1,9 @@
 //! The IPA check as a ZisK program (`avm_sim_ipa`). It reads the number of claims, then each claim
-//! with its IPA proof (`avm_sim_ipa::decode`), verifies them, one with `avm_sim_ipa::verify` and
-//! several as one batch with `avm_sim_ipa::verify_batch`, and commits the claims' digest
-//! (`avm_sim_ipa::digest`) as its public output. A claim that does not verify panics, so no valid
+//! with its IPA proof (`avm_sim_ipa::decode`), then the IPA proof of the claims' fold, which may be
+//! empty. It verifies the claims, through their fold with `avm_sim_ipa::verify_folded` if that
+//! proof is given, else one with `avm_sim_ipa::verify` and several as one combination with
+//! `avm_sim_ipa::verify_combined`, and commits the claims' digest (`avm_sim_ipa::digest`) as its
+//! public output. A claim that does not verify panics, so no valid
 //! proof of the execution exists.
 //!
 //! The SRS points are compiled in. Field inverses come from ZisK's free calls, as in the other
@@ -22,7 +24,12 @@ fn main() {
     let count = ziskos::io::read_slice();
     let count = u64::from_le_bytes(count.try_into().expect("the number of claims is not 8 bytes"));
     let claims: Vec<&[u8]> = (0..count).map(|_| ziskos::io::read_slice()).collect();
-    let digest = avm_sim_ipa::verify_encoded(&claims, &FreeCalls)
-        .unwrap_or_else(|e| panic!("IPA verification failed: {e:?}"));
+    let folded_proof = ziskos::io::read_slice();
+    let digest = if folded_proof.is_empty() {
+        avm_sim_ipa::verify_encoded(&claims, &FreeCalls)
+    } else {
+        avm_sim_ipa::verify_encoded_folded(&claims, folded_proof, &FreeCalls)
+    }
+    .unwrap_or_else(|e| panic!("IPA verification failed: {e:?}"));
     ziskos::io::commit_slice(&digest);
 }

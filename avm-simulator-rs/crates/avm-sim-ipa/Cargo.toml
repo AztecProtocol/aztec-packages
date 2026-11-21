@@ -9,6 +9,9 @@ publish.workspace = true
 [dependencies]
 avm-sim-chonk.workspace = true
 avm-sim-crypto.workspace = true
+ark-ec = { workspace = true, optional = true }
+ark-ff = { workspace = true, optional = true }
+ark-grumpkin = { workspace = true, optional = true }
 
 [dev-dependencies]
 ark-ec.workspace = true
@@ -19,6 +22,8 @@ ark-grumpkin.workspace = true
 # The zkVMs' precompiles (see avm-sim-crypto).
 sp1 = ["avm-sim-chonk/sp1"]
 zisk = ["avm-sim-chonk/zisk"]
+# The IPA prover of folded claims (`prover`), for the host tools and tests.
+host = ["dep:ark-ec", "dep:ark-ff", "dep:ark-grumpkin"]
 
 # The workspace forbids unsafe code; here it is denied instead, so that the `srs` module alone can
 # read the compiled-in SRS data in place.

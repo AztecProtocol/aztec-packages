@@ -11,7 +11,9 @@ use avm_sim_chonk::host::ArkworksPairing;
 use avm_sim_epoch::input::{EpochInput, Frame, FrameReader};
 use avm_sim_guest::advice::InPlace;
 
-use crate::{GuestArgs, InputArgs, outputs_match, parse_report, read, run, write_zisk_input};
+use crate::{
+    GuestArgs, InputArgs, IpaArgs, outputs_match, parse_report, read, run, write_zisk_input,
+};
 
 /// The program a batch is for.
 #[derive(Clone, Copy)]
@@ -62,10 +64,12 @@ pub struct Batch {
     pub proofs: Vec<Vec<Vec<u8>>>,
     /// An epoch's input.
     pub epoch: Vec<Frame>,
+    /// For the IPA check: the IPA proof of the claims' fold, if they are checked through it.
+    pub folded_proof: Option<Vec<u8>>,
 }
 
 /// The batch of `--chonk`, `--honk`, `--epoch` or `--ipa`, if one is given.
-pub fn from_args(input: &InputArgs) -> Result<Option<Batch>> {
+pub fn from_args(input: &InputArgs, ipa: &IpaArgs) -> Result<Option<Batch>> {
     if !input.chonk.is_empty() {
         load(Verifier::Chonk, &input.chonk).map(Some)
     } else if !input.honk.is_empty() {
@@ -73,7 +77,11 @@ pub fn from_args(input: &InputArgs) -> Result<Option<Batch>> {
     } else if let Some(fixture) = &input.epoch {
         load_epoch(fixture).map(Some)
     } else if !input.ipa.is_empty() {
-        load(Verifier::Ipa, &input.ipa).map(Some)
+        let mut batch = load(Verifier::Ipa, &input.ipa)?;
+        if ipa.fold {
+            batch.folded_proof = Some(prove_folded(&batch, ipa.fold_threads)?);
+        }
+        Ok(Some(batch))
     } else {
         Ok(None)
     }
@@ -86,7 +94,13 @@ pub fn load_epoch(fixture: &Path) -> Result<Batch> {
         .map_err(|e| anyhow!("bad epoch input: {e:?}"))?;
     let txs = input.txs.len();
     let name = format!("{} ({txs} transactions)", fixture.display());
-    Ok(Batch { verifier: Verifier::Epoch, name, proofs: vec![Vec::new(); txs], epoch })
+    Ok(Batch {
+        verifier: Verifier::Epoch,
+        name,
+        proofs: vec![Vec::new(); txs],
+        epoch,
+        folded_proof: None,
+    })
 }
 
 /// The vectors of `dirs`, each with the verifier's files; for the IPA check, each with its tx base
@@ -109,11 +123,32 @@ pub fn load(verifier: Verifier, dirs: &[PathBuf]) -> Result<Batch> {
         .collect::<Result<Vec<Vec<_>>>>()?;
     let given: Vec<String> = dirs.iter().map(|d| d.display().to_string()).collect();
     let name = format!("{} ({} proofs)", given.join(" "), proofs.len());
-    Ok(Batch { verifier, name, proofs, epoch: Vec::new() })
+    Ok(Batch { verifier, name, proofs, epoch: Vec::new(), folded_proof: None })
+}
+
+/// The IPA proof of the fold of an IPA batch's claims, encoded as the program reads it; prints the
+/// time it took.
+fn prove_folded(batch: &Batch, threads: usize) -> Result<Vec<u8>> {
+    let decoded = batch
+        .proofs
+        .iter()
+        .map(|files| avm_sim_ipa::decode(&files[0]))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| anyhow!("a claim does not decode: {e:?}"))?;
+    let claims: Vec<_> = decoded.iter().map(|(claim, proof)| (*claim, proof.as_slice())).collect();
+    let start = Instant::now();
+    let proof = avm_sim_ipa::prover::prove_folded(&claims, threads)
+        .map_err(|e| anyhow!("the claims do not fold: {e:?}"))?;
+    println!(
+        "folded claim's IPA proof: {:.0} ms on {threads} threads",
+        start.elapsed().as_secs_f64() * 1e3
+    );
+    Ok(avm_sim_ipa::encode_proof(&proof))
 }
 
 /// Writes the program's input: the number of proofs as 8 little-endian bytes, then each proof's
-/// files; or an epoch's frames.
+/// files, and for the IPA check the IPA proof of the claims' fold, empty if they are not checked
+/// through it; or an epoch's frames.
 pub fn write_input(batch: &Batch, work_dir: &Path) -> Result<PathBuf> {
     let count = (batch.proofs.len() as u64).to_le_bytes();
     let epoch: Vec<Vec<u8>> = batch.epoch.iter().map(Frame::to_bytes).collect();
@@ -124,6 +159,9 @@ pub fn write_input(batch: &Batch, work_dir: &Path) -> Result<PathBuf> {
         frames.push(&count);
         for files in &batch.proofs {
             frames.extend(files.iter().map(Vec::as_slice));
+        }
+        if let Verifier::Ipa = batch.verifier {
+            frames.push(batch.folded_proof.as_deref().unwrap_or_default());
         }
     }
     std::fs::create_dir_all(work_dir)
@@ -166,7 +204,11 @@ pub fn native_digest(batch: &Batch) -> (Result<[u8; 32]>, f64) {
             .map_err(|e| format!("{e:?}")),
         Verifier::Ipa => {
             let encoded: Vec<&[u8]> = batch.proofs.iter().map(|f| f[0].as_slice()).collect();
-            avm_sim_ipa::verify_encoded(&encoded, &InPlace).map_err(|e| format!("{e:?}"))
+            match &batch.folded_proof {
+                Some(proof) => avm_sim_ipa::verify_encoded_folded(&encoded, proof, &InPlace),
+                None => avm_sim_ipa::verify_encoded(&encoded, &InPlace),
+            }
+            .map_err(|e| format!("{e:?}"))
         }
     };
     let digest = digest.map_err(|e| anyhow!("the native verifier rejects the batch: {e}"));

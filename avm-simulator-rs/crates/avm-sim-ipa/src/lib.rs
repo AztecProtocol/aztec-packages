@@ -6,12 +6,18 @@
 //! A tx base proof defers one such claim: its public inputs carry the claim and the proof ends
 //! with the claim's IPA proof ([`encode_tx_base_proof`]). The costly part of the check is the
 //! multi-scalar multiplication over the SRS ([`srs_msm`]), whose points are compiled in (see
-//! `srs`).
+//! `srs`). Several claims share one: [`verify_batch`] and [`verify_combined`] still add each
+//! claim's `2^15`-coefficient challenge polynomial into its scalars, while [`verify_folded`] checks
+//! one claim that folds them all, whose IPA proof the host makes ([`prover`], feature `host`).
 #![no_std]
 
 extern crate alloc;
+#[cfg(feature = "host")]
+extern crate std;
 
 mod msm;
+#[cfg(feature = "host")]
+pub mod prover;
 mod srs;
 
 use alloc::vec::Vec;
@@ -21,7 +27,7 @@ use avm_sim_chonk::codec::Transcriptable;
 use avm_sim_chonk::field::batch_invert;
 use avm_sim_chonk::transcript::Transcript;
 use avm_sim_crypto::advice::Advisor;
-use avm_sim_crypto::msm::msm;
+use avm_sim_crypto::msm::{msm, msm_buckets};
 use avm_sim_crypto::{Fq, Fr, Point, sha256};
 
 /// The number of rounds of an IPA proof, `log2` of the SRS's size (bb `CONST_ECCVM_LOG_N`).
@@ -96,9 +102,23 @@ impl Reduction {
     }
 }
 
-/// bb `add_claim_to_hash_buffer` and `read_inner_product_transcript_data`: runs the proof's
-/// transcript, which starts empty, and computes what the checks need.
-fn reduce(claim: &Claim, proof: &[Fr], advisor: &dyn Advisor) -> Result<Reduction, VerifyError> {
+/// What a proof's transcript gives, before any check: its challenges and the prover's messages.
+struct Rounds {
+    /// The challenge of the auxiliary generator `U = u·G`.
+    generator_challenge: Fq,
+    /// Each round's `L_j` and `R_j`.
+    points: [[Point; 2]; LOG_N],
+    challenges: [Fq; LOG_N],
+    /// The round challenges' inverses, which define the challenge polynomial.
+    challenges_inv: [Fq; LOG_N],
+    /// The prover's `G_0`, the commitment to the challenge polynomial.
+    g_zero: Point,
+    a_zero: Fq,
+}
+
+/// bb `add_claim_to_hash_buffer` and the transcript part of `read_inner_product_transcript_data`:
+/// runs the proof's transcript, which starts empty.
+fn read_rounds(claim: &Claim, proof: &[Fr], advisor: &dyn Advisor) -> Result<Rounds, VerifyError> {
     if proof.len() != PROOF_FIELDS {
         return Err(VerifyError::Malformed("IPA proof length"));
     }
@@ -110,15 +130,10 @@ fn reduce(claim: &Claim, proof: &[Fr], advisor: &dyn Advisor) -> Result<Reductio
     if generator_challenge.is_zero() {
         return Err(VerifyError::Rejected("IPA generator challenge is zero"));
     }
-    let aux_generator = msm(&[Point::GENERATOR], &[generator_challenge], advisor);
-
-    let mut points = Vec::with_capacity(2 + 2 * LOG_N);
-    points.push(claim.commitment);
-    points.push(aux_generator);
+    let mut points = [[Point::INFINITY; 2]; LOG_N];
     let mut challenges = [Fq::ZERO; LOG_N];
-    for challenge in &mut challenges {
-        points.push(t.receive::<Point>("IPA:L")?);
-        points.push(t.receive::<Point>("IPA:R")?);
+    for (round, challenge) in points.iter_mut().zip(&mut challenges) {
+        *round = [t.receive::<Point>("IPA:L")?, t.receive::<Point>("IPA:R")?];
         let [c] = t.short_challenges::<Fq>(&["IPA:round_challenge"])[..] else {
             unreachable!("one label, one challenge")
         };
@@ -133,21 +148,96 @@ fn reduce(claim: &Claim, proof: &[Fr], advisor: &dyn Advisor) -> Result<Reductio
 
     let mut challenges_inv = challenges;
     batch_invert(&mut challenges_inv, advisor);
-    let mut scalars = Vec::with_capacity(points.len());
-    scalars.push(Fq::ONE);
-    scalars.push(claim.evaluation);
-    for (inverse, challenge) in challenges_inv.iter().zip(&challenges) {
-        scalars.push(*inverse);
-        scalars.push(*challenge);
+    Ok(Rounds { generator_challenge, points, challenges, challenges_inv, g_zero, a_zero })
+}
+
+/// bb `add_claim_to_hash_buffer` and `read_inner_product_transcript_data`: runs the proof's
+/// transcript, which starts empty, and computes what the checks need.
+fn reduce(claim: &Claim, proof: &[Fr], advisor: &dyn Advisor) -> Result<Reduction, VerifyError> {
+    let rounds = read_rounds(claim, proof, advisor)?;
+    let aux_generator = msm(&[Point::GENERATOR], &[rounds.generator_challenge], advisor);
+    let mut points = Vec::with_capacity(2 + 2 * LOG_N);
+    let mut scalars = Vec::with_capacity(2 + 2 * LOG_N);
+    points.extend([claim.commitment, aux_generator]);
+    scalars.extend([Fq::ONE, claim.evaluation]);
+    for ([l, r], (inverse, challenge)) in
+        rounds.points.iter().zip(rounds.challenges_inv.iter().zip(&rounds.challenges))
+    {
+        points.extend([*l, *r]);
+        scalars.extend([*inverse, *challenge]);
     }
     Ok(Reduction {
         aux_generator,
         c_zero: msm(&points, &scalars, advisor),
-        b_zero: evaluate_challenge_poly(&challenges_inv, claim.challenge),
-        challenges_inv,
-        g_zero,
-        a_zero,
+        b_zero: evaluate_challenge_poly(&rounds.challenges_inv, claim.challenge),
+        challenges_inv: rounds.challenges_inv,
+        g_zero: rounds.g_zero,
+        a_zero: rounds.a_zero,
     })
+}
+
+/// The terms of one multi-scalar multiplication that adds up weighted checks of several claims.
+struct Terms {
+    points: Vec<Point>,
+    scalars: Vec<Fq>,
+    /// The scalar of Grumpkin's generator `G`, which every claim's `U = u·G` adds to.
+    generator: Fq,
+}
+
+impl Terms {
+    fn new(claims: usize) -> Terms {
+        let capacity = claims * (2 + 2 * LOG_N) + 1;
+        Terms {
+            points: Vec::with_capacity(capacity),
+            scalars: Vec::with_capacity(capacity),
+            generator: Fq::ZERO,
+        }
+    }
+
+    /// Adds `weight·(C + Σ (u_j^-1·L_j + u_j·R_j) + (v − a_0·b_0)·U − a_0·G_0)`, which is zero
+    /// when bb's check `C_0 == a_0·G_0 + a_0·b_0·U` holds, and `g_zero_weight·G_0`.
+    fn add_claim(&mut self, claim: &Claim, rounds: &Rounds, weight: Fq, g_zero_weight: Fq) {
+        self.points.push(claim.commitment);
+        self.scalars.push(weight);
+        for ([l, r], (inverse, challenge)) in
+            rounds.points.iter().zip(rounds.challenges_inv.iter().zip(&rounds.challenges))
+        {
+            self.points.extend([*l, *r]);
+            self.scalars.extend([weight * *inverse, weight * *challenge]);
+        }
+        self.points.push(rounds.g_zero);
+        self.scalars.push(g_zero_weight - weight * rounds.a_zero);
+        let b_zero = evaluate_challenge_poly(&rounds.challenges_inv, claim.challenge);
+        self.generator +=
+            weight * (claim.evaluation - rounds.a_zero * b_zero) * rounds.generator_challenge;
+    }
+
+    /// The sum of the terms, by the bucket method when there are enough of them.
+    fn sum(mut self, advisor: &dyn Advisor) -> Point {
+        self.points.push(Point::GENERATOR);
+        self.scalars.push(self.generator);
+        msm_buckets(&self.points, &self.scalars, advisor)
+    }
+}
+
+/// Each claim's transcript ([`read_rounds`]).
+fn read_all(claims: &[(Claim, &[Fr])], advisor: &dyn Advisor) -> Result<Vec<Rounds>, VerifyError> {
+    claims.iter().map(|(claim, proof)| read_rounds(claim, proof, advisor)).collect()
+}
+
+/// A transcript of what the claims' own transcripts do not bind: every claim's round challenges'
+/// inverses, which stand for all it hashed, then its `G_0` and `a_0` (bb's batch rehash, with
+/// `a_0`).
+fn rehash(rounds: &[Rounds]) -> Transcript<'static> {
+    let mut t = Transcript::new();
+    for r in rounds {
+        for inverse in &r.challenges_inv {
+            t.add_to_hash_buffer("IPA:batch_u", inverse);
+        }
+        t.add_to_hash_buffer("IPA:batch_U", &r.g_zero);
+        t.add_to_hash_buffer("IPA:batch_a_0", &r.a_zero);
+    }
+    t
 }
 
 /// bb `evaluate_challenge_poly`: `Π_i (1 + u_{k-1-i}^-1·r^(2^i))`.
@@ -261,6 +351,150 @@ pub fn verify_batch<A: Advisor + ?Sized>(
     Ok(())
 }
 
+/// Every check bb's verifier makes of each claim, as one random linear combination: with `rho`
+/// drawn from a transcript of every claim's round challenges' inverses, `G_0` and `a_0`
+/// ([`rehash`]), claim `i`'s `C_0 == a_0·G_0 + a_0·b_0·U` is weighted by `rho^(2i)` and its
+/// `G_0 == <s_i, SRS>` by `rho^(2i + 1)`, and the sum is checked as
+/// `Σ rho^(2i)·(C_i + Σ (u_j^-1·L_j + u_j·R_j) + (v_i − a_0·b_0)·U_i − a_0·G_0,i) + rho^(2i+1)·G_0,i
+/// == <Σ rho^(2i+1)·s_i, SRS>`: one MSM over the proofs' points and one over the SRS. Each claim
+/// still adds its challenge polynomial's `2^15` coefficients into the SRS's scalars.
+pub fn verify_combined<A: Advisor + ?Sized>(
+    claims: &[(Claim, &[Fr])],
+    advisor: &A,
+) -> Result<(), VerifyError> {
+    let dynamic: &dyn Advisor = &advisor;
+    if claims.is_empty() {
+        return Ok(());
+    }
+    let rounds = read_all(claims, dynamic)?;
+    let rho: Fq = rehash(&rounds).challenge("IPA:batch_rho");
+
+    let mut terms = Terms::new(claims.len());
+    let mut combined = zeros();
+    let mut scaled = zeros();
+    let mut weight = Fq::ONE;
+    for (i, ((claim, _), r)) in claims.iter().zip(&rounds).enumerate() {
+        let g_zero_weight = weight * rho;
+        terms.add_claim(claim, r, weight, g_zero_weight);
+        if i == 0 {
+            challenge_poly(&r.challenges_inv, g_zero_weight, &mut combined);
+        } else {
+            challenge_poly(&r.challenges_inv, g_zero_weight, &mut scaled);
+            for (c, s) in combined.iter_mut().zip(scaled.iter()) {
+                *c += *s;
+            }
+        }
+        weight = g_zero_weight * rho;
+    }
+    if terms.sum(dynamic) != srs_msm(&combined, advisor) {
+        return Err(VerifyError::Rejected("IPA claims' combined check"));
+    }
+    Ok(())
+}
+
+/// Claims folded into one (bb `IPA::accumulate`, for any number of claims): the claim
+/// `Σ alpha^i·G_0,i` opens at `r` to `Σ alpha^i·s_i(r)`, where `s_i` is claim `i`'s challenge
+/// polynomial and `G_0,i` its prover's commitment to it. An IPA proof of the folded claim checks
+/// every `G_0,i == <s_i, SRS>`; the rest of each claim's check is made by [`fold`].
+pub struct Folded {
+    pub claim: Claim,
+    alpha: Fq,
+    challenges_inv: Vec<[Fq; LOG_N]>,
+}
+
+impl Folded {
+    /// The coefficients of `Σ alpha^i·s_i`, the polynomial that the folded claim opens.
+    pub fn polynomial(&self) -> alloc::boxed::Box<[Fq; N]> {
+        let mut combined = zeros();
+        let mut scaled = zeros();
+        let mut power = Fq::ONE;
+        for (i, challenges_inv) in self.challenges_inv.iter().enumerate() {
+            if i == 0 {
+                challenge_poly(challenges_inv, power, &mut combined);
+            } else {
+                challenge_poly(challenges_inv, power, &mut scaled);
+                for (c, s) in combined.iter_mut().zip(scaled.iter()) {
+                    *c += *s;
+                }
+            }
+            power *= self.alpha;
+        }
+        combined
+    }
+}
+
+/// Folds the claims into one ([`Folded`]), after checking each claim's `C_0 == a_0·G_0 + a_0·b_0·U`
+/// with its prover's `G_0`, all as one random linear combination. `rho` (the combination's),
+/// `alpha` and `r` are drawn from a transcript of every claim's round challenges' inverses, `G_0`
+/// and `a_0` ([`rehash`]), so after every `G_0`. Each claim costs its transcript, its points in
+/// one MSM and an evaluation of its challenge polynomial, but none of the SRS.
+pub fn fold<A: Advisor + ?Sized>(
+    claims: &[(Claim, &[Fr])],
+    advisor: &A,
+) -> Result<Folded, VerifyError> {
+    let dynamic: &dyn Advisor = &advisor;
+    if claims.is_empty() {
+        return Err(VerifyError::Malformed("no IPA claims to fold"));
+    }
+    let rounds = read_all(claims, dynamic)?;
+    let mut t = rehash(&rounds);
+    let rho: Fq = t.challenge("IPA:batch_rho");
+    let alpha: Fq = t.challenge("IPA:alpha");
+    let r: Fq = t.challenge("IPA:r");
+
+    let mut terms = Terms::new(claims.len());
+    let mut weight = Fq::ONE;
+    let mut power = Fq::ONE;
+    let mut powers = Vec::with_capacity(claims.len());
+    let mut evaluation = Fq::ZERO;
+    for ((claim, _), rd) in claims.iter().zip(&rounds) {
+        terms.add_claim(claim, rd, weight, Fq::ZERO);
+        evaluation += power * evaluate_challenge_poly(&rd.challenges_inv, r);
+        powers.push(power);
+        weight *= rho;
+        power *= alpha;
+    }
+    if !terms.sum(dynamic).is_infinity() {
+        return Err(VerifyError::Rejected("IPA C_0 != a_0·G_0 + a_0·b_0·U"));
+    }
+    let g_zeros: Vec<Point> = rounds.iter().map(|r| r.g_zero).collect();
+    Ok(Folded {
+        claim: Claim {
+            challenge: r,
+            evaluation,
+            commitment: msm_buckets(&g_zeros, &powers, dynamic),
+        },
+        alpha,
+        challenges_inv: rounds.iter().map(|r| r.challenges_inv).collect(),
+    })
+}
+
+/// The claims checked through their fold: [`fold`], then [`verify`] of the folded claim with
+/// `proof`, its IPA proof ([`PROOF_FIELDS`] fields), which the claims' prover makes from
+/// [`Folded::polynomial`].
+pub fn verify_folded<A: Advisor + ?Sized>(
+    claims: &[(Claim, &[Fr])],
+    proof: &[Fr],
+    advisor: &A,
+) -> Result<(), VerifyError> {
+    let folded = fold(claims, advisor)?;
+    verify(&folded.claim, proof, advisor)
+}
+
+/// Fields as bb writes them, 32 big-endian bytes each.
+fn fields(bytes: &[u8]) -> Result<Vec<Fr>, VerifyError> {
+    let (words, rest) = bytes.as_chunks::<32>();
+    if !rest.is_empty() {
+        return Err(VerifyError::Malformed("length is not a multiple of 32 bytes"));
+    }
+    words
+        .iter()
+        .map(|w| {
+            Fr::from_be_bytes_canonical(w).ok_or(VerifyError::Malformed("field not canonical"))
+        })
+        .collect()
+}
+
 /// A claim with its proof as the guests receive them: the claim's [`CLAIM_FIELDS`] fields
 /// ([`Claim::from_fields`]), then the proof's [`PROOF_FIELDS`], each as 32 big-endian bytes, as bb
 /// writes fields.
@@ -268,16 +502,23 @@ pub fn decode(bytes: &[u8]) -> Result<(Claim, Vec<Fr>), VerifyError> {
     if bytes.len() != ENCODED_BYTES {
         return Err(VerifyError::Malformed("encoded IPA claim length"));
     }
-    let (words, _) = bytes.as_chunks::<32>();
-    let fields = words
-        .iter()
-        .map(|w| {
-            Fr::from_be_bytes_canonical(w).ok_or(VerifyError::Malformed("field not canonical"))
-        })
-        .collect::<Result<Vec<_>, _>>()?;
+    let fields = fields(bytes)?;
     let (claim, proof) = fields.split_at(CLAIM_FIELDS);
     let claim = Claim::from_fields(&core::array::from_fn(|i| claim[i]))?;
     Ok((claim, proof.to_vec()))
+}
+
+/// An IPA proof's fields as [`decode_proof`] reads them: 32 big-endian bytes each.
+pub fn encode_proof(proof: &[Fr]) -> Vec<u8> {
+    proof.iter().flat_map(Fr::to_be_bytes).collect()
+}
+
+/// An IPA proof of [`PROOF_FIELDS`] fields, each as 32 big-endian bytes.
+pub fn decode_proof(bytes: &[u8]) -> Result<Vec<Fr>, VerifyError> {
+    if bytes.len() != PROOF_FIELDS * 32 {
+        return Err(VerifyError::Malformed("encoded IPA proof length"));
+    }
+    fields(bytes)
 }
 
 /// The SHA-256 of the claims' fields ([`Claim::to_fields`]), in order, each as 32 big-endian
@@ -293,22 +534,42 @@ pub fn digest(claims: &[Claim]) -> [u8; 32] {
 }
 
 /// Verifies encoded claims ([`decode`]) and returns their [`digest`]: one claim with [`verify`],
-/// several with [`verify_batch`].
+/// several with [`verify_combined`].
 pub fn verify_encoded<A: Advisor + ?Sized>(
     encoded: &[&[u8]],
     advisor: &A,
 ) -> Result<[u8; 32], VerifyError> {
-    let decoded = encoded.iter().map(|bytes| decode(bytes)).collect::<Result<Vec<_>, _>>()?;
-    match decoded.as_slice() {
+    let decoded = decode_all(encoded)?;
+    let claims: Vec<(Claim, &[Fr])> =
+        decoded.iter().map(|(claim, proof)| (*claim, proof.as_slice())).collect();
+    match claims.as_slice() {
         [(claim, proof)] => verify(claim, proof, advisor)?,
-        _ => {
-            let claims: Vec<(Claim, &[Fr])> =
-                decoded.iter().map(|(claim, proof)| (*claim, proof.as_slice())).collect();
-            verify_batch(&claims, advisor)?
-        }
+        _ => verify_combined(&claims, advisor)?,
     }
+    Ok(digest_of(&decoded))
+}
+
+/// Verifies encoded claims ([`decode`]) through their fold ([`verify_folded`]), with
+/// `folded_proof` the folded claim's IPA proof ([`decode_proof`]), and returns their [`digest`].
+pub fn verify_encoded_folded<A: Advisor + ?Sized>(
+    encoded: &[&[u8]],
+    folded_proof: &[u8],
+    advisor: &A,
+) -> Result<[u8; 32], VerifyError> {
+    let decoded = decode_all(encoded)?;
+    let claims: Vec<(Claim, &[Fr])> =
+        decoded.iter().map(|(claim, proof)| (*claim, proof.as_slice())).collect();
+    verify_folded(&claims, &decode_proof(folded_proof)?, advisor)?;
+    Ok(digest_of(&decoded))
+}
+
+fn decode_all(encoded: &[&[u8]]) -> Result<Vec<(Claim, Vec<Fr>)>, VerifyError> {
+    encoded.iter().map(|bytes| decode(bytes)).collect()
+}
+
+fn digest_of(decoded: &[(Claim, Vec<Fr>)]) -> [u8; 32] {
     let claims: Vec<Claim> = decoded.iter().map(|(claim, _)| *claim).collect();
-    Ok(digest(&claims))
+    digest(&claims)
 }
 
 /// Where a tx base proof file (bb's `proof` of a rollup circuit with `RollupIO`) holds its IPA
