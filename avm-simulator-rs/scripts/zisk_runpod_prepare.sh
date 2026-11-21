@@ -24,9 +24,10 @@
 # to copy.
 # Before it touches <dir>, it runs ZisK's program-setup on the ELF: the assembly generation and
 # build that `zisk_runpod.sh prove --asm` starts with, which fails for an ELF whose initialised
-# data is over 2^22 words. It needs libgmp-dev (the emulator links -lgmp -lgmpxx) and removes the
-# files it writes in ~/.zisk/cache, which are about 2 GB for each ELF. --no-asm-check skips it, for
-# a tarball whose proofs will run without --asm.
+# data is over 2^22 words. It first counts those words itself, from the program headers, and stops
+# at once if there are too many. It needs libgmp-dev (the emulator links -lgmp -lgmpxx) and removes
+# the files it writes in ~/.zisk/cache, which are about 2 GB for each ELF. --no-asm-check skips
+# both, for a tarball whose proofs will run without --asm.
 # ZisK's GPU release and proving key are not in it: zisk_runpod.sh setup downloads them on the
 # machine.
 set -euo pipefail
@@ -41,6 +42,20 @@ function usage {
   sed -n '2,/^set -euo/p' "${BASH_SOURCE[0]}" | sed '$d' | sed 's/^# \{0,1\}//' >&2
   exit 1
 }
+
+# The 8-byte words of an ELF's initialised data: the file bytes of its loadable segments that are
+# not executable, each rounded up to a word. ZisK's assembly emulator keeps 64 MiB of memory-ops
+# trace for them, 16 bytes per word.
+function init_data_words {
+  local type filesiz rest words=0
+  while read -r type _ _ _ filesiz _ rest; do
+    if [ "$type" = LOAD ] && [[ ${rest% *} != *E* ]]; then
+      words=$((words + (filesiz + 7) / 8))
+    fi
+  done < <(readelf -lW "$1")
+  echo "$words"
+}
+max_init_data_words=$((1 << 22))
 
 out=$root/target/zisk-runpod
 asm_check=1
@@ -67,6 +82,12 @@ fi
 "$root/scripts/zisk.sh" build --program epoch
 
 if [ "$asm_check" -eq 1 ]; then
+  init_words=$(init_data_words "$root/zisk/program/target/epoch-default.elf")
+  echo "the ELF's initialised data: $init_words words, of the $max_init_data_words the assembly emulator accepts"
+  if [ "$init_words" -gt "$max_init_data_words" ]; then
+    echo "the ELF's initialised data is over $max_init_data_words words: proofs with --asm would fail in ROM_SETUP" >&2
+    exit 1
+  fi
   echo "setting up the assembly emulator for the ELF (zisk_runpod.sh prove --asm)"
   mkdir -p "$root/target/zisk-work" "$HOME/.zisk/cache"
   asm_log=$root/target/zisk-work/asm-setup.log
