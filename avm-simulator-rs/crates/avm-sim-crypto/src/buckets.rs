@@ -46,15 +46,8 @@ impl<A: Advisor> Buckets<A> {
     #[cfg(zkvm = "zisk")]
     #[inline(always)]
     pub fn add(&mut self, index: usize, q: &Point, negate: bool) {
-        use crate::Fr;
-
         let advisor = &self.advisor;
-        let added = self.chord.add(&mut self.sums[index], q, negate, |dx| {
-            advisor.inverse_mod(dx, &Fr::MODULUS_LIMBS, &mut || {
-                let dx = Fr::from_canonical_limbs(*dx).unwrap_or(Fr::ZERO);
-                dx.inverse().unwrap_or(Fr::ZERO).to_canonical_limbs()
-            })
-        });
+        let added = self.chord.add(&mut self.sums[index], q, negate, |dx| inverse_of(advisor, dx));
         if let Err(same_x) = added {
             self.same_x(index, q, negate, same_x);
         }
@@ -97,19 +90,55 @@ impl<A: Advisor> Buckets<A> {
 
     /// `Σ_b (b + 1)·S_b`, where `S_b` is what was added to bucket `b`: the sum of the running sums
     /// of the buckets from the top, less the offsets.
-    pub fn weighted_sum(self) -> Point {
-        let advisor: &dyn Advisor = &self.advisor;
-        let mut running = Point::INFINITY;
-        let mut sum = Point::INFINITY;
-        for bucket in self.sums.iter().rev() {
-            running = running.add(bucket, advisor);
-            sum = sum.add(&running, advisor);
+    pub fn weighted_sum(mut self) -> Point {
+        let sums = core::mem::take(&mut self.sums);
+        let mut running = None;
+        let mut sum = None;
+        for bucket in sums.iter().rev() {
+            self.accumulate(&mut running, bucket);
+            if let Some(running) = &running {
+                self.accumulate(&mut sum, running);
+            }
         }
         // Bucket `b` holds `OFFSET` once, and again for each restart.
-        let count = self.sums.len() as u64;
+        let count = sums.len() as u64;
         let offsets = Fq::from_u64(count * (count + 1) / 2 + self.restarts);
-        sum.add(&msm(&[OFFSET], &[offsets], advisor).neg(), advisor)
+        let advisor: &dyn Advisor = &self.advisor;
+        let offset = msm(&[OFFSET], &[offsets], advisor).neg();
+        sum.unwrap_or(Point::INFINITY).add(&offset, advisor)
     }
+
+    /// `*acc += q`, for a point of the curve `q` and a sum `acc` that is the point at infinity when
+    /// `None`. In ZisK it is the chord unless the points have the same x-coordinate.
+    #[inline(always)]
+    fn accumulate(&mut self, acc: &mut Option<Point>, q: &Point) {
+        let Some(a) = acc else {
+            *acc = Some(*q);
+            return;
+        };
+        #[cfg(zkvm = "zisk")]
+        {
+            let advisor = &self.advisor;
+            match self.chord.add(a, q, false, |dx| inverse_of(advisor, dx)) {
+                Ok(()) => return,
+                Err(false) => panic!("advice rejected"),
+                Err(true) => {}
+            }
+        }
+        let sum = a.add(q, &self.advisor);
+        *acc = (!sum.is_infinity()).then_some(sum);
+    }
+}
+
+/// The inverse of `dx` modulo Fr's modulus from `advisor`, unchecked.
+#[cfg(zkvm = "zisk")]
+#[inline(always)]
+fn inverse_of<A: Advisor>(advisor: &A, dx: &[u64; 4]) -> [u64; 4] {
+    use crate::Fr;
+    advisor.inverse_mod(dx, &Fr::MODULUS_LIMBS, &mut || {
+        let dx = Fr::from_canonical_limbs(*dx).unwrap_or(Fr::ZERO);
+        dx.inverse().unwrap_or(Fr::ZERO).to_canonical_limbs()
+    })
 }
 
 #[cfg(test)]
