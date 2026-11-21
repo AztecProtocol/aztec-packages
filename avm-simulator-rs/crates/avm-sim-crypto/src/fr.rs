@@ -356,6 +356,7 @@ impl Fr {
 impl Fr {
     /// Builds a field element from the limbs of a value ZisK's precompile constrains to be below
     /// the modulus.
+    #[cfg(zkvm = "zisk")]
     pub(crate) const fn from_reduced_limbs(limbs: [u64; 4]) -> Fr {
         Fr(limbs)
     }
