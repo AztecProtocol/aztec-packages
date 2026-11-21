@@ -66,11 +66,20 @@ pub fn msm<A: Advisor + ?Sized>(
         }
         let mut buckets = Buckets::new(BUCKETS, advisor);
         for (entries, digits) in table.iter().zip(&digits) {
-            for (entry, digit) in entries.iter().zip(&digits[pass * TABLE_WINDOWS..]) {
-                if *digit != 0 {
-                    buckets.add(digit.unsigned_abs() as usize - 1, entry, *digit < 0);
-                }
+            // The windows of a point one after the other, without a loop: constant offsets into the
+            // table and the digits.
+            macro_rules! windows {
+                ($($k:literal)*) => {$(
+                    if let (Some(entry), Some(&digit)) =
+                        (entries.get($k), digits.get(pass * TABLE_WINDOWS + $k))
+                        && digit != 0
+                    {
+                        buckets.add(digit.unsigned_abs() as usize - 1, entry, digit < 0);
+                    }
+                )*};
             }
+            const { assert!(TABLE_WINDOWS <= 16) };
+            windows!(0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15);
         }
         acc = acc.add(&buckets.weighted_sum(), dynamic);
     }
