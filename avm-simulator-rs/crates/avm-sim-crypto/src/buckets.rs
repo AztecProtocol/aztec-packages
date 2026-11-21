@@ -53,16 +53,17 @@ struct Batch<'a> {
     number: u32,
 }
 
-/// The addition of `±q` into bucket `index`, waiting in a [`Batch`].
+/// The addition of `±q` into bucket `index`, waiting in a [`Batch`]. Field elements are kept as
+/// their limbs, which the additions compute on directly ([`sub`], [`add_mod`], [`mul`]).
 #[cfg(not(zkvm = "zisk"))]
 struct Pending<'a> {
     index: usize,
     q: &'a Point,
     negate: bool,
     /// `q.x` less the bucket's x-coordinate, which is not zero.
-    dx: Fr,
+    dx: [u64; 4],
     /// The product of the batch's differences up to this one.
-    prefix: Fr,
+    prefix: [u64; 4],
 }
 
 impl<'a, A: Advisor> Buckets<'a, A> {
@@ -105,9 +106,9 @@ impl<'a, A: Advisor> Buckets<'a, A> {
         if b.x == q.x {
             return self.same_x(index, q, negate, true);
         }
-        let dx = q.x - b.x;
+        let dx = sub(q.x.limbs(), b.x.limbs());
         let prefix = match self.batch.pending.last() {
-            Some(last) => last.prefix * dx,
+            Some(last) => mul(&last.prefix, &dx),
             None => dx,
         };
         self.batch.pending.push(Pending { index, q, negate, dx, prefix });
@@ -125,14 +126,16 @@ impl<'a, A: Advisor> Buckets<'a, A> {
         let pending = core::mem::take(&mut self.batch.pending);
         if let Some(last) = pending.last() {
             // The differences are not zero, so their product has an inverse.
-            let mut inverse = last.prefix.inverse_advised(&self.advisor).unwrap_or(Fr::ZERO);
+            let product = Fr::from_canonical_limbs(last.prefix).unwrap_or(Fr::ZERO);
+            let inverse = product.inverse_advised(&self.advisor).unwrap_or(Fr::ZERO);
+            let mut inverse = inverse.to_canonical_limbs();
             for (k, p) in pending.iter().enumerate().rev() {
                 let dx_inverse = match k.checked_sub(1) {
-                    Some(before) => inverse * pending[before].prefix,
+                    Some(before) => mul(&inverse, &pending[before].prefix),
                     None => inverse,
                 };
-                inverse *= p.dx;
-                chord(&mut self.sums[p.index], p.q, p.negate, dx_inverse);
+                inverse = mul(&inverse, &p.dx);
+                chord(&mut self.sums[p.index], p.q, p.negate, &dx_inverse);
             }
         }
         self.batch.pending = pending;
@@ -234,14 +237,79 @@ impl<'a, A: Advisor> Buckets<'a, A> {
 }
 
 /// `*b += q`, or `*b -= q` if `negate`, for points with different x-coordinates, given the inverse
-/// of `q.x - b.x`: the chord through them.
+/// of `q.x - b.x`: the chord through them. For `-q` the slope is computed negated, as
+/// `(q.y + b.y) / dx`, which leaves `x` as it is and turns `slope·(b.x - x)` into `slope·(x - b.x)`.
 #[cfg(not(zkvm = "zisk"))]
-fn chord(b: &mut Point, q: &Point, negate: bool, dx_inverse: Fr) {
-    let qy = if negate { -q.y } else { q.y };
-    let slope = (qy - b.y) * dx_inverse;
-    let x = slope.square() - b.x - q.x;
-    b.y = slope * (b.x - x) - b.y;
-    b.x = x;
+#[inline(always)]
+fn chord(b: &mut Point, q: &Point, negate: bool, dx_inverse: &[u64; 4]) {
+    let (bx, by) = (*b.x.limbs(), *b.y.limbs());
+    let (qx, qy) = (q.x.limbs(), q.y.limbs());
+    let dy = if negate { add_mod(qy, &by) } else { sub(qy, &by) };
+    let slope = mul(&dy, dx_inverse);
+    let x = sub(&sub(&mul(&slope, &slope), &bx), qx);
+    let run = if negate { sub(&x, &bx) } else { sub(&bx, &x) };
+    *b.y.limbs_mut() = sub(&mul(&slope, &run), &by);
+    *b.x.limbs_mut() = x;
+}
+
+/// `a·b mod p` for canonical limbs: SP1's precompile there, Fr's multiplication elsewhere.
+#[cfg(not(zkvm = "zisk"))]
+#[inline(always)]
+fn mul(a: &[u64; 4], b: &[u64; 4]) -> [u64; 4] {
+    #[cfg(zkvm = "sp1")]
+    return crate::sp1::mul_mod(a, b, &Fr::MODULUS_LIMBS);
+    #[cfg(not(zkvm = "sp1"))]
+    {
+        let canonical = |v: &[u64; 4]| Fr::from_canonical_limbs(*v).unwrap_or(Fr::ZERO);
+        (canonical(a) * canonical(b)).to_canonical_limbs()
+    }
+}
+
+/// `a - b mod p` for canonical limbs: the difference with its borrow, plus `p` if it borrowed.
+#[cfg(not(zkvm = "zisk"))]
+#[inline(always)]
+fn sub(a: &[u64; 4], b: &[u64; 4]) -> [u64; 4] {
+    let mut difference = [0u64; 4];
+    let mut borrow = false;
+    for ((d, x), y) in difference.iter_mut().zip(a).zip(b) {
+        let (t, b1) = x.overflowing_sub(*y);
+        let (t, b2) = t.overflowing_sub(u64::from(borrow));
+        *d = t;
+        borrow = b1 | b2;
+    }
+    if borrow {
+        let mut carry = false;
+        for (d, m) in difference.iter_mut().zip(Fr::MODULUS_LIMBS) {
+            let (t, c1) = d.overflowing_add(m);
+            let (t, c2) = t.overflowing_add(u64::from(carry));
+            *d = t;
+            carry = c1 | c2;
+        }
+    }
+    difference
+}
+
+/// `a + b mod p` for canonical limbs: the sum, below `2p < 2^256`, less `p` unless that borrows.
+#[cfg(not(zkvm = "zisk"))]
+#[inline(always)]
+fn add_mod(a: &[u64; 4], b: &[u64; 4]) -> [u64; 4] {
+    let mut sum = [0u64; 4];
+    let mut carry = false;
+    for ((s, x), y) in sum.iter_mut().zip(a).zip(b) {
+        let (t, c1) = x.overflowing_add(*y);
+        let (t, c2) = t.overflowing_add(u64::from(carry));
+        *s = t;
+        carry = c1 | c2;
+    }
+    let mut reduced = [0u64; 4];
+    let mut borrow = false;
+    for ((r, s), m) in reduced.iter_mut().zip(sum).zip(Fr::MODULUS_LIMBS) {
+        let (t, b1) = s.overflowing_sub(m);
+        let (t, b2) = t.overflowing_sub(u64::from(borrow));
+        *r = t;
+        borrow = b1 | b2;
+    }
+    if borrow { sum } else { reduced }
 }
 
 /// The inverse of `dx` modulo Fr's modulus from `advisor`, unchecked.
@@ -307,6 +375,26 @@ mod tests {
             multiple(expected as u64)
         };
         assert_eq!(buckets.weighted_sum(), expected);
+    }
+
+    #[test]
+    fn limb_arithmetic_matches_the_field() {
+        let values = [
+            Fr::ZERO,
+            Fr::ONE,
+            -Fr::ONE,
+            Fr::from_u64(u64::MAX),
+            Fr::from_be_bytes_reduce(&[0xa5; 32]),
+            Fr::from_be_bytes_reduce(&[0x5a; 64]),
+        ];
+        for a in values {
+            for b in values {
+                let (x, y) = (a.limbs(), b.limbs());
+                assert_eq!(sub(x, y), (a - b).to_canonical_limbs());
+                assert_eq!(add_mod(x, y), (a + b).to_canonical_limbs());
+                assert_eq!(mul(x, y), (a * b).to_canonical_limbs());
+            }
+        }
     }
 
     #[test]

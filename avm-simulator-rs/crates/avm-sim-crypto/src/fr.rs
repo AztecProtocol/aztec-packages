@@ -340,9 +340,8 @@ impl Fr {
     }
 }
 
-/// The limbs of field elements where they are, for ZisK's precompile to read or, for a result
-/// below the modulus, write.
-#[cfg(zkvm = "zisk")]
+/// The limbs of field elements where they are, for a precompile or a computation on limbs to read
+/// or, for a result below the modulus, write.
 impl Fr {
     pub(crate) fn limbs(&self) -> &[u64; 4] {
         &self.0
