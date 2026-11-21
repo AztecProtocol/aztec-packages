@@ -128,6 +128,20 @@ impl Keccak256Lanes {
         }
         let (mut lanes, rest) = data.as_chunks::<8>();
         while !lanes.is_empty() {
+            if self.filled == 0 {
+                // Whole blocks, each XORed in as a run of fixed length, which the compiler unrolls.
+                let (blocks, tail) = lanes.as_chunks::<{ RATE / 8 }>();
+                for block in blocks {
+                    for (s, lane) in self.state.iter_mut().zip(block) {
+                        *s ^= u64::from_le_bytes(*lane);
+                    }
+                    keccakf1600(&mut self.state);
+                }
+                lanes = tail;
+                if lanes.is_empty() {
+                    break;
+                }
+            }
             // The lanes up to the end of the block, XORed in one run.
             let start = self.filled / 8;
             let (now, later) = lanes.split_at((RATE / 8 - start).min(lanes.len()));
@@ -276,6 +290,23 @@ mod tests {
         }
         assert_eq!(lanes.finalize(), keccak256(&data));
         assert_eq!(blocks.finalize(), keccak256(&data));
+    }
+
+    #[test]
+    fn whole_blocks_after_a_partial_one() {
+        let data: alloc::vec::Vec<u8> = (0..2000u32).map(|i| (i * 7 + 3) as u8).collect();
+        for pieces in [&[32, 1000, 64, 3, 136, 765][..], &[136, 1864], &[5, 131, 1864], &[2000]] {
+            let mut lanes = Keccak256Lanes::new();
+            let mut blocks = Keccak256Blocks::new();
+            let mut rest = &data[..];
+            for n in pieces {
+                let (piece, after) = rest.split_at(*n);
+                lanes.update(piece);
+                blocks.update(piece);
+                rest = after;
+            }
+            assert_eq!(lanes.finalize(), blocks.finalize(), "{pieces:?}");
+        }
     }
 
     const ZERO_STATE_OUTPUT: [u64; 25] = [
