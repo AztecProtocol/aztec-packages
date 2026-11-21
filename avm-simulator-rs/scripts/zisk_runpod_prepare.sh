@@ -14,6 +14,9 @@
 #   elf/epoch.elf                  the epoch program
 #   inputs/epoch-72.input.bin      the epoch's ZisK input file (6 MB), made from corpus/epoch-72,
 #                                  which gen_epoch_fixture.sh writes
+#   asm-cache/*.bin                the four binaries of ZisK's assembly emulator for the ELF (360 MB,
+#                                  125 MB in the tarball), which zisk_runpod.sh prove --asm puts in
+#                                  ~/.zisk/cache so the prover doesn't build them (ROM_SETUP)
 #   BUILD_INFO                     the commit, whether the tree was dirty, each file's sha256,
 #                                  ZisK's version, and the epoch's steps and public output's sha256
 #
@@ -25,9 +28,11 @@
 # Before it touches <dir>, it runs ZisK's program-setup on the ELF: the assembly generation and
 # build that `zisk_runpod.sh prove --asm` starts with, which fails for an ELF whose initialised
 # data is over 2^22 words. It first counts those words itself, from the program headers, and stops
-# at once if there are too many. It needs libgmp-dev (the emulator links -lgmp -lgmpxx) and removes
-# the files it writes in ~/.zisk/cache, which are about 2 GB for each ELF. --no-asm-check skips
-# both, for a tarball whose proofs will run without --asm.
+# at once if there are too many. It needs libgmp-dev (the emulator links -lgmp -lgmpxx). Of the
+# files it writes in ~/.zisk/cache (2 GB for each ELF) it moves the emulator's binaries into the
+# tarball's asm-cache and removes the rest: the prover only looks for the binaries, and makes the
+# ROM trace file again in a second. --no-asm-check skips the count, program-setup and asm-cache, for
+# a tarball whose proofs will run without --asm.
 # ZisK's GPU release and proving key are not in it: zisk_runpod.sh setup downloads them on the
 # machine.
 set -euo pipefail
@@ -91,13 +96,20 @@ if [ "$asm_check" -eq 1 ]; then
   echo "setting up the assembly emulator for the ELF (zisk_runpod.sh prove --asm)"
   mkdir -p "$root/target/zisk-work" "$HOME/.zisk/cache"
   asm_log=$root/target/zisk-work/asm-setup.log
+  asm_stage=$root/target/zisk-work/asm-cache
+  rm -rf -- "${asm_stage:?}"
+  mkdir -p "$asm_stage"
   cache_before=$(mktemp)
   ls "$HOME/.zisk/cache" | sort >"$cache_before"
   asm_status=0
   cargo-zisk-dev program-setup -e "$root/zisk/program/target/epoch-default.elf" >"$asm_log" 2>&1 \
     || asm_status=$?
   ls "$HOME/.zisk/cache" | sort | comm -13 "$cache_before" - | while read -r file; do
-    rm -f "$HOME/.zisk/cache/$file"
+    if [ "$asm_status" -eq 0 ] && [[ $file =~ ^[0-9a-f]{64}-[a-z]+\.bin$ ]]; then
+      mv "$HOME/.zisk/cache/$file" "$asm_stage/"
+    else
+      rm -f -- "${HOME:?}/.zisk/cache/$file"
+    fi
   done
   rm -f "$cache_before"
   if [ "$asm_status" -ne 0 ]; then
@@ -105,6 +117,11 @@ if [ "$asm_check" -eq 1 ]; then
     echo "the assembly emulator's setup failed for the ELF (full log: $asm_log); proofs with --asm would fail" >&2
     exit 1
   fi
+  if [ -z "$(ls -A "$asm_stage")" ]; then
+    echo "program-setup wrote no emulator binaries (<hash>-<target>.bin) in ~/.zisk/cache; see $asm_log" >&2
+    exit 1
+  fi
+  echo "the emulator's binaries: $(ls "$asm_stage" | wc -l) files, $(du -sh "$asm_stage" | cut -f1)"
 fi
 
 runpod_new_output "$out"
@@ -113,6 +130,10 @@ cp "$root/scripts/zisk_runpod.sh" "$root/scripts/runpod_lib.sh" "$root/scripts/r
   "$root/scripts/runpod_watchlog.sh" "$out/"
 cp "$root/target/release/avm-sim-zisk" "$out/bin/"
 cp "$root/zisk/program/target/epoch-default.elf" "$out/elf/epoch.elf"
+if [ "$asm_check" -eq 1 ]; then
+  mkdir -p "$out/asm-cache"
+  mv "$asm_stage"/* "$out/asm-cache/"
+fi
 steps=()
 outputs=()
 for epoch in "${epochs[@]}"; do
@@ -141,7 +162,8 @@ done
 {
   runpod_build_info "$root"
   echo "zisk $zisk_version ($(cargo-zisk-dev --version) on the dev host)"
-  (cd "$out" && sha256sum bin/avm-sim-zisk elf/epoch.elf inputs/*.input.bin) | sed 's/^/sha256 /'
+  (cd "$out" && files=(bin/avm-sim-zisk elf/epoch.elf inputs/*.input.bin) \
+    && { [ ! -d asm-cache ] || files+=(asm-cache/*); } && sha256sum "${files[@]}") | sed 's/^/sha256 /'
   printf '%s\n' "${steps[@]}" "${outputs[@]}"
 } >"$out/BUILD_INFO"
 

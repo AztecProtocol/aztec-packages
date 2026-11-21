@@ -35,6 +35,11 @@
 # (elf/epoch.elf), built with DMA. The other options go to `avm-sim-zisk prove` (see
 # zisk/README.md). RAYON_NUM_THREADS and OMP_NUM_THREADS are the CPUs the container's quota allows.
 #
+# prove --asm first copies the bundle's asm-cache (the assembly emulator's binaries for elf/epoch.elf,
+# built on the dev host by zisk_runpod_prepare.sh) into ~/.zisk/cache without overwriting, where the
+# prover looks for them: with them it skips ROM_SETUP, which takes about a minute and a half here. A
+# bundle without asm-cache (prepared with --no-asm-check) makes the prover build them.
+#
 # ZisK's files for an epoch go in ~/work/zisk-<epoch>. Each run prints info first and writes
 # its log in a directory of its own, ~/work/runs/zisk-<epoch>-<start time>. prove also
 # also writes there log.timed (the log with the time of each line), the samples every 500 ms of the
@@ -88,6 +93,18 @@ done
 
 function as_root {
   if [ "$(id -u)" -eq 0 ]; then "$@"; else sudo "$@"; fi
+}
+
+# Puts the bundle's assembly emulator binaries in ZisK's cache, keeping any file already there.
+function install_asm_cache {
+  local cache=$HOME/.zisk/cache
+  if [ ! -d "$here/asm-cache" ]; then
+    echo "asm-cache: none in this bundle, so the prover builds the assembly emulator (ROM_SETUP)"
+    return 0
+  fi
+  mkdir -p "$cache"
+  cp --update=none "$here"/asm-cache/* "$cache"/
+  echo "asm-cache: $(find "$here/asm-cache" -type f | wc -l) files ($(du -sh "$here/asm-cache" | cut -f1)) of the bundle are in $cache"
 }
 
 function timestamped {
@@ -208,6 +225,9 @@ case "$cmd" in
     else
       tool_args=(--elf "$elf" --prepared-input "$input" --work-dir "$HOME/work/$label")
       [ "$cpu" -eq 1 ] || tool_args+=(--gpu)
+      if [[ " ${args[*]} " == *" --asm "* ]]; then
+        install_asm_cache | tee -a "$dir/log"
+      fi
       runpod_measured "$dir" "$tool" prove "${tool_args[@]}" "${args[@]}" || status=$?
     fi
     check_steps "$dir/log" || status=1
