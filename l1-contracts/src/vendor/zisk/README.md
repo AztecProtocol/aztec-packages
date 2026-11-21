@@ -18,4 +18,5 @@ verifying key has the digest `0xe9eb2c78fc2cff7c38c459927e3afd00189a06af869a597c
 `verifyProof` takes the proof as 211 words and one public input, and returns whether it accepts.
 
 ZisK's wrapper of this contract, `zisk-contracts/blake3/ZiskVerifier.sol`, is AGPL-3.0 and is not
-copied here.
+copied here. `src/core/verifiers/ZiskEpochVerifier.sol` computes the public input as the wrapper
+does, and calls this contract.

@@ -19,3 +19,16 @@ repository uses is in `src/vendor/sp1/`.
 
 `ISP1Verifier.sol` is a second copy of `src/vendor/sp1/ISP1Verifier.sol`, because
 `v6.0.0/SP1VerifierPlonk.sol` imports it from its parent directory.
+
+## The sample proof
+
+`plonk-fixture.json` is the sample PLONK proof of SP1's project template, for the `v6.0.0` verifier:
+a proof of the template's Fibonacci program, with its program key (`vkey`), its public values (the
+ABI encoding of `n`, `a` and `b`) and the proof bytes.
+
+- **Repository:** https://github.com/succinctlabs/sp1-project-template, commit
+  `d1b0924587efd7f4b6c2797d6fdd8282da71d088`
+- **Path:** `contracts/src/fixtures/plonk-fixture.json`, unedited
+- **Licence:** MIT (`LICENSE-MIT`, Copyright (c) 2024 Succinct Labs)
+
+`sp1-contracts`' `contracts/test/SP1VerifierPlonkV6.t.sol` holds the same proof.
