@@ -68,23 +68,23 @@ impl AffineField for Fr {
 }
 
 #[cfg(zkvm = "zisk")]
-const ZERO: [u64; 4] = [0; 4];
+pub(crate) const ZERO: [u64; 4] = [0; 4];
 #[cfg(zkvm = "zisk")]
 const TWO: [u64; 4] = [2, 0, 0, 0];
 #[cfg(zkvm = "zisk")]
 const THREE: [u64; 4] = [3, 0, 0, 0];
 /// `p - 1`, which a multiply-add's product negates by.
 #[cfg(zkvm = "zisk")]
-const MINUS_ONE: [u64; 4] =
+pub(crate) const MINUS_ONE: [u64; 4] =
     [Fr::MODULUS_LIMBS[0] - 1, Fr::MODULUS_LIMBS[1], Fr::MODULUS_LIMBS[2], Fr::MODULUS_LIMBS[3]];
 /// `p - 2`.
 #[cfg(zkvm = "zisk")]
-const MINUS_TWO: [u64; 4] =
+pub(crate) const MINUS_TWO: [u64; 4] =
     [Fr::MODULUS_LIMBS[0] - 2, Fr::MODULUS_LIMBS[1], Fr::MODULUS_LIMBS[2], Fr::MODULUS_LIMBS[3]];
 
 /// `a·b + c mod p`, in one call.
 #[cfg(zkvm = "zisk")]
-fn mul_add(a: &[u64; 4], b: &[u64; 4], c: &[u64; 4]) -> Fr {
+pub(crate) fn mul_add(a: &[u64; 4], b: &[u64; 4], c: &[u64; 4]) -> Fr {
     Fr::mul_add_unreduced(a, b, c)
 }
 

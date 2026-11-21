@@ -48,6 +48,7 @@ macro_rules! borrowed_operand_ops {
 pub mod advice;
 mod affine;
 pub mod bls12_381;
+pub mod buckets;
 mod fq;
 mod fr;
 mod g1;

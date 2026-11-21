@@ -8,10 +8,10 @@
 //! doublings. The buckets' weighted sum `Σ_b b·B_b` is formed with two running sums. A table of
 //! fewer windows than the digits takes several passes, combined by doublings.
 
-use alloc::vec;
 use alloc::vec::Vec;
 
 use avm_sim_crypto::advice::Advisor;
+use avm_sim_crypto::buckets::Buckets;
 use avm_sim_crypto::{Fq, Point};
 
 /// The bits of a digit.
@@ -53,33 +53,21 @@ pub fn msm(table: &[[Point; TABLE_WINDOWS]], scalars: &[Fq], advisor: &dyn Advis
     let digits: Vec<[i32; WINDOWS]> =
         scalars.iter().map(|s| signed_digits(s.to_canonical_limbs())).collect();
     let mut acc = Point::INFINITY;
-    let mut buckets = vec![Point::INFINITY; BUCKETS];
     for pass in (0..PASSES).rev() {
         if !acc.is_infinity() {
             for _ in 0..WINDOW * TABLE_WINDOWS {
                 acc = acc.double(advisor);
             }
         }
-        buckets.fill(Point::INFINITY);
+        let mut buckets = Buckets::new(BUCKETS, advisor);
         for (entries, digits) in table.iter().zip(&digits) {
             for (entry, digit) in entries.iter().zip(&digits[pass * TABLE_WINDOWS..]) {
-                if *digit > 0 {
-                    let bucket = &mut buckets[*digit as usize - 1];
-                    *bucket = bucket.add(entry, advisor);
-                } else if *digit < 0 {
-                    let bucket = &mut buckets[digit.unsigned_abs() as usize - 1];
-                    *bucket = bucket.add(&entry.neg(), advisor);
+                if *digit != 0 {
+                    buckets.add(digit.unsigned_abs() as usize - 1, entry, *digit < 0);
                 }
             }
         }
-        // Σ_b b·B_b, as the sum of the running sums of the buckets from the top.
-        let mut running = Point::INFINITY;
-        let mut sum = Point::INFINITY;
-        for bucket in buckets.iter().rev() {
-            running = running.add(bucket, advisor);
-            sum = sum.add(&running, advisor);
-        }
-        acc = acc.add(&sum, advisor);
+        acc = acc.add(&buckets.weighted_sum(), advisor);
     }
     acc
 }
@@ -87,6 +75,7 @@ pub fn msm(table: &[[Point; TABLE_WINDOWS]], scalars: &[Fq], advisor: &dyn Advis
 #[cfg(test)]
 mod tests {
     use super::*;
+    use alloc::vec;
 
     #[test]
     fn signed_digits_recompose() {

@@ -63,6 +63,24 @@ pub trait Advisor {
     }
 }
 
+/// An advisor by reference, so that code generic over its advisor takes either one or a reference
+/// to one, `&dyn Advisor` included.
+impl<T: Advisor + ?Sized> Advisor for &T {
+    fn advise(&self, request: Request<'_>, out: &mut [u8], compute: &mut dyn FnMut(&mut [u8])) {
+        (**self).advise(request, out, compute);
+    }
+
+    #[inline(always)]
+    fn inverse_mod(
+        &self,
+        value: &[u64; 4],
+        modulus: &[u64; 4],
+        compute: &mut dyn FnMut() -> [u64; 4],
+    ) -> [u64; 4] {
+        (**self).inverse_mod(value, modulus, compute)
+    }
+}
+
 /// Runs every computation in place.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct InPlace;
