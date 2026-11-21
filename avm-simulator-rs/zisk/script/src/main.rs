@@ -39,8 +39,9 @@ enum Action {
     /// Executes every input of a directory (`*.bin`, except `*.cpp_result.bin`) as `execute`
     /// does, and writes one CSV row per input.
     Corpus(CorpusArgs),
-    /// Proves the guest on its inputs with ZisK's CPU prover, verifies the proof and compares the
-    /// public outputs of an emulator run with the native guest's summary.
+    /// Proves the guest on its inputs with ZisK's prover, on the CPU or with `--gpu` on the GPU,
+    /// verifies the proof and compares the public outputs of an emulator run with the native
+    /// guest's summary.
     Prove(ProveArgs),
     /// Executes the guest in ZisK's emulator with the count of every instruction, and prints where
     /// the steps go: by function, by part of `Machine::step` (fetch and opcodes), by source line
@@ -133,6 +134,15 @@ struct ProveArgs {
     /// is 8). Without aggregation only.
     #[arg(long = "number-threads-witness", conflicts_with = "aggregate")]
     number_threads_witness: Option<usize>,
+    /// ZisK's `--gpu`: prove on the GPU. Only ZisK's GPU build (`ziskup --gpu`) has it.
+    #[arg(long)]
+    gpu: bool,
+    /// ZisK's `--asm`: execute with the assembly emulator instead of the Rust one.
+    #[arg(long)]
+    asm: bool,
+    /// ZisK's `--unlock-mapped-memory`: unlock the memory map of the ROM file. With `--asm` only.
+    #[arg(long = "unlock-mapped-memory", requires = "asm")]
+    unlock_mapped_memory: bool,
     /// ZisK's `-v`, repeated: more of the prover's log, with the time of each step.
     #[arg(short = 'v', action = clap::ArgAction::Count)]
     verbose: u8,
@@ -659,6 +669,15 @@ fn prove(args: &ProveArgs) -> Result<bool> {
     }
     if let Some(threads) = args.number_threads_witness {
         command.arg("--number-threads-witness").arg(threads.to_string());
+    }
+    if args.gpu {
+        command.arg("--gpu");
+    }
+    if args.asm {
+        command.arg("--asm");
+    }
+    if args.unlock_mapped_memory {
+        command.arg("--unlock-mapped-memory");
     }
     if args.verbose > 0 {
         command.arg(format!("-{}", "v".repeat(usize::from(args.verbose))));

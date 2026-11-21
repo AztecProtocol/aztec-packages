@@ -1,0 +1,179 @@
+#!/usr/bin/env bash
+# Proves the epoch program with ZisK's GPU prover on a RunPod pod, or any x86_64 machine with Ubuntu
+# 24.04 and an NVIDIA GPU. It runs from the directory zisk_runpod_prepare.sh writes on the dev host,
+# which holds this script, the host tool, the guest's ELFs and the epochs.
+#
+#   zisk_runpod.sh setup
+#   zisk_runpod.sh info
+#   zisk_runpod.sh execute --epoch <dir> [--dma]
+#   zisk_runpod.sh prove --epoch <dir> [--dma] [--cpu] [--minimal-memory]
+#                        [--number-threads-witness <n>] [--asm [--unlock-mapped-memory]] [-v...]
+#
+# setup installs, as root or with sudo, what ZisK's GPU release and this script need, and can be
+# run again after an interruption: the apt packages (OpenMPI, GMP, libsodium, both OpenMP runtimes,
+# curl, time);
+# rustup with the minimal profile, into which ziskup links ZisK's Rust toolchain; and ZisK
+# 1.4.0-alpha's GPU release with its proving key in ~/.zisk, through the tag's ziskup, which then
+# writes the const trees of the segment circuits (check-setup --no-aggregation --gpu). Each line of
+# ziskup's output is timestamped, so the log gives the time of the download, the unpacking and
+# check-setup. The container disk holds it all, about 60 GB.
+#
+# info prints the machine: OS and glibc (it fails below 2.39, which the host tool needs), CPUs,
+# memory and the container's limit, /dev/shm, free disk, the GPU, and the ZisK build installed.
+#
+# execute runs the epoch program on the fixture directory of --epoch in ZisK's emulator, compares
+# its public output with a native run's, and compares its steps with those BUILD_INFO records from
+# the dev host. prove then proves every segment without aggregation and verifies the proofs, on the
+# GPU unless --cpu is given. Both use the guest built without DMA (elf/epoch-no-dma.elf); --dma uses
+# the default build (elf/epoch.elf), whose DMA precompiles add segments to every proof. The other
+# options go to `avm-sim-zisk prove` (see zisk/README.md). RAYON_NUM_THREADS and OMP_NUM_THREADS
+# are the number of CPUs.
+#
+# ZisK's files for an epoch go in ~/work/zisk-<epoch>[-dma]. Each run prints info first and writes
+# its log in a directory of its own, ~/work/runs/zisk-<epoch>[-dma]-<start time>. prove also
+# samples the GPU and the container's memory there every 500 ms (gpu.csv, mem.csv) and prints, after
+# the run, the wall time, the largest process, the peaks and the GPU's mean utilization.
+set -euo pipefail
+# Input paths are relative to the caller's directory, so the script does not cd.
+here=$(dirname "$(realpath "${BASH_SOURCE[0]}")")
+source "$here/runpod_lib.sh"
+
+zisk_version=1.4.0-alpha
+ziskup_url=https://raw.githubusercontent.com/0xPolygonHermez/zisk/v$zisk_version/ziskup/ziskup
+# ziskemu links LLVM's OpenMP (libomp5), the provers GNU's (libgomp1).
+packages=(libopenmpi-dev libgmp10 libsodium23 libgomp1 libomp5 curl ca-certificates time)
+tool=$here/bin/avm-sim-zisk
+
+if [ -f "$HOME/.cargo/env" ]; then
+  source "$HOME/.cargo/env"
+fi
+export PATH=$HOME/.zisk/bin:$PATH
+
+function usage {
+  sed -n '2,/^set -euo/p' "${BASH_SOURCE[0]}" | sed '$d' | sed 's/^# \{0,1\}//' >&2
+  exit 1
+}
+
+[ $# -ge 1 ] || usage
+cmd=$1
+shift
+
+epoch=
+dma=0
+cpu=0
+args=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --epoch)
+      epoch=${2:?--epoch needs a directory}
+      shift
+      ;;
+    --dma) dma=1 ;;
+    --cpu) cpu=1 ;;
+    *) args+=("$1") ;;
+  esac
+  shift
+done
+
+function as_root {
+  if [ "$(id -u)" -eq 0 ]; then "$@"; else sudo "$@"; fi
+}
+
+function timestamped {
+  while IFS= read -r line; do printf '%s %s\n' "$(date +%T)" "$line"; done
+}
+
+function info {
+  runpod_info
+  if command -v cargo-zisk-dev >/dev/null; then
+    local build=CPU
+    if cargo-zisk-dev prove --help | grep -- '--gpu' >/dev/null; then build=GPU; fi
+    echo "ZisK: $(cargo-zisk-dev --version), $build build"
+  else
+    echo "ZisK: not installed (run setup)"
+  fi
+}
+
+function setup {
+  local missing=() package start
+  start=$(date +%s)
+  for package in "${packages[@]}"; do
+    dpkg -s "$package" >/dev/null 2>&1 || missing+=("$package")
+  done
+  if [ ${#missing[@]} -gt 0 ]; then
+    echo "installing ${missing[*]}"
+    as_root apt-get update
+    as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      "${missing[@]}"
+  fi
+  if ! command -v rustup >/dev/null; then
+    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+    source "$HOME/.cargo/env"
+  fi
+  # ziskup re-run after an interruption skips the binaries it already installed.
+  if [ ! -f "$HOME/.zisk/.runpod-setup-done" ]; then
+    local ziskup
+    ziskup=$(mktemp)
+    curl -fsSL "$ziskup_url" -o "$ziskup"
+    bash "$ziskup" --version "$zisk_version" --gpu -y 2>&1 | timestamped
+    rm -f "$ziskup"
+    touch "$HOME/.zisk/.runpod-setup-done"
+  fi
+  echo "setup: $(($(date +%s) - start)) s"
+  info
+}
+
+# Compares the steps in the log $1 with BUILD_INFO's for the epoch and ELF of this run.
+function check_steps {
+  local log=$1 key steps expected
+  key="steps $(basename "$epoch") $variant"
+  steps=$(sed -n 's/^steps: \([0-9]*\).*/\1/p' "$log" | tail -n 1)
+  expected=$(awk -v k="$key" 'index($0, k " ") == 1 { print $NF }' "$here/BUILD_INFO" 2>/dev/null)
+  if [ -z "$expected" ]; then
+    echo "steps: BUILD_INFO has none for $key" | tee -a "$log"
+  elif [ "$steps" = "$expected" ]; then
+    echo "steps: equal to BUILD_INFO's ($expected)" | tee -a "$log"
+  else
+    echo "steps: ${steps:-none}, DIFFER from BUILD_INFO's $expected" | tee -a "$log"
+    return 1
+  fi
+}
+
+case "$cmd" in
+  setup)
+    dir=$(runpod_run_dir zisk-setup)
+    runpod_logged "$dir" setup
+    ;;
+  info)
+    info
+    ;;
+  execute | prove)
+    [ -n "$epoch" ] || usage
+    if [ "$dma" -eq 1 ]; then
+      variant=dma
+      elf=$here/elf/epoch.elf
+      label=zisk-$(basename "$epoch")-dma
+    else
+      variant=no-dma
+      elf=$here/elf/epoch-no-dma.elf
+      label=zisk-$(basename "$epoch")
+    fi
+    threads=$(nproc)
+    export RAYON_NUM_THREADS=$threads OMP_NUM_THREADS=$threads
+    dir=$(runpod_run_dir "$label")
+    runpod_logged "$dir" info
+    tool_args=(--elf "$elf" --epoch "$epoch" --work-dir "$HOME/work/$label")
+    status=0
+    if [ "$cmd" = execute ]; then
+      runpod_logged "$dir" "$tool" execute "${tool_args[@]}" || status=$?
+    else
+      [ "$cpu" -eq 1 ] || tool_args+=(--gpu)
+      runpod_measured "$dir" "$tool" prove "${tool_args[@]}" "${args[@]}" || status=$?
+    fi
+    check_steps "$dir/log" || status=1
+    exit "$status"
+    ;;
+  *)
+    usage
+    ;;
+esac

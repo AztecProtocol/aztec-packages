@@ -149,6 +149,12 @@ at about three times the cost. See `scripts/zisk.sh` for the CPU and memory limi
 pinned to a CPU list by default, and `--cpu-quota n` instead lets it run on any CPU with at most n
 CPUs' worth of time.
 
+`prove` also passes three of ZisK's options through: `--gpu` proves on the GPU, which only ZisK's
+GPU build has (`ziskup --gpu`); `--asm` executes with the assembly emulator instead of the Rust
+one; and `--unlock-mapped-memory`, with `--asm` only, unlocks the memory map of the ROM file.
+`scripts/zisk_runpod.sh` runs the tool with `--gpu` on a GPU machine, and
+`scripts/zisk_runpod_prepare.sh` gathers what it needs there (see the scripts' headers).
+
 ## Proving
 
 ZisK proves segments of fixed sizes, compiled into its binaries and its proving key (`pil/zisk.pil`

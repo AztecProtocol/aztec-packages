@@ -56,6 +56,10 @@ enum Command {
     /// Prints the epoch program's verification key hash and the public values it commits on an
     /// epoch fixture (an execution, no proof), as SP1's verifier contract takes them.
     EpochVkey(proofs::EpochVkeyArgs),
+    /// Proves the epoch program on an epoch fixture with the prover `SP1_PROVER` selects (`cpu` by
+    /// default, `cuda` with the `cuda` feature), verifies the proof and compares its public values
+    /// with a native run's digest.
+    EpochProve(proofs::EpochProveArgs),
 }
 
 #[derive(Args)]
@@ -381,10 +385,11 @@ fn corpus(args: &CorpusArgs) -> Result<bool> {
 fn print_context() {
     let parallelism = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(0);
     eprintln!(
-        "avm-sim-sp1: available parallelism {parallelism}, allocator {}, profiling {}, public \
-         values {PUBLIC_VALUES}",
+        "avm-sim-sp1: available parallelism {parallelism}, allocator {}, profiling {}, cuda {}, \
+         public values {PUBLIC_VALUES}",
         if cfg!(feature = "bump") { "bump" } else { "default" },
         if cfg!(feature = "profiling") { "on" } else { "off" },
+        if cfg!(feature = "cuda") { "on" } else { "off" },
     );
 }
 
@@ -402,18 +407,32 @@ fn prove(args: &ProveArgs) -> Result<bool> {
         .map_err(|e| anyhow!("cannot encode the input: {e:?}"))?;
     let native_values = native_public_values(&bytes)?;
     println!("input: {} ({} bytes as a guest input)", path.display(), bytes.len());
+    let mut stdin = SP1Stdin::new();
+    stdin.write_vec(bytes);
+    let what = format!("guest's {PUBLIC_VALUES}");
+    prove_elf(elf(), stdin, &native_values, args.mode, args.output.as_deref(), &what)
+}
 
+/// Proves `elf` on `stdin` with the prover `SP1_PROVER` selects, verifies the proof, prints the
+/// time of each step and the proof's size, and saves it to `output`. Returns whether its public
+/// values are `expected`, the native run's `what`.
+fn prove_elf(
+    elf: Elf,
+    stdin: SP1Stdin,
+    expected: &[u8],
+    mode: Mode,
+    output: Option<&Path>,
+    what: &str,
+) -> Result<bool> {
     let start = Instant::now();
     let client = ProverClient::from_env();
     println!("prover creation: {:.1} s", start.elapsed().as_secs_f64());
     let start = Instant::now();
-    let pk = client.setup(elf()).map_err(|e| anyhow!("setup failed: {e}"))?;
+    let pk = client.setup(elf).map_err(|e| anyhow!("setup failed: {e}"))?;
     println!("setup: {:.1} s", start.elapsed().as_secs_f64());
     println!("verification key hash: {}", pk.verifying_key().bytes32());
 
-    let mut stdin = SP1Stdin::new();
-    stdin.write_vec(bytes);
-    let mode = match args.mode {
+    let mode = match mode {
         Mode::Core => SP1ProofMode::Core,
         Mode::Compressed => SP1ProofMode::Compressed,
     };
@@ -435,20 +454,17 @@ fn prove(args: &ProveArgs) -> Result<bool> {
         }
         _ => println!("proof: {proof_bytes} bytes"),
     }
-    if let Some(output) = &args.output {
+    if let Some(output) = output {
         proof.save(output).with_context(|| format!("cannot write {}", output.display()))?;
         println!("saved to {}", output.display());
     }
 
     let public_values = proof.public_values.as_slice();
-    if public_values == native_values.as_slice() {
-        println!(
-            "public values: {} bytes, equal to the native guest's {PUBLIC_VALUES}",
-            public_values.len()
-        );
+    if public_values == expected {
+        println!("public values: {} bytes, equal to the native {what}", public_values.len());
         Ok(true)
     } else {
-        println!("public values: DIFFER from the native guest's {PUBLIC_VALUES}");
+        println!("public values: DIFFER from the native {what}");
         Ok(false)
     }
 }
@@ -474,6 +490,7 @@ fn main() -> ExitCode {
         Command::HonkExecute(args) => proofs::execute_honk(args),
         Command::EpochExecute(args) => proofs::execute_epoch(args),
         Command::EpochVkey(args) => proofs::vkey_epoch(args),
+        Command::EpochProve(args) => proofs::prove_epoch(args),
     };
     match outcome {
         Ok(true) => ExitCode::SUCCESS,

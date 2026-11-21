@@ -2,7 +2,7 @@
 //! the Keccak UltraHonk verifier's (`../program/src/bin/honk.rs`) and the epoch program
 //! (`../program/src/bin/epoch.rs`).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use anyhow::{Context, Result, anyhow, bail};
@@ -12,6 +12,8 @@ use avm_sim_guest::advice::InPlace;
 use clap::Args;
 use sp1_sdk::blocking::{LightProver, Prover, ProverClient};
 use sp1_sdk::{Elf, ExecutionReport, HashableKey, ProvingKey, SP1Stdin};
+
+use crate::{Mode, prove_elf};
 
 /// The verifier a batch is for.
 #[derive(Clone, Copy)]
@@ -89,19 +91,26 @@ pub struct EpochArgs {
     dir: PathBuf,
 }
 
-/// Executes the epoch program on the fixture of `args` in SP1's executor and compares its public
-/// values with the native run's digest.
-pub fn execute_epoch(args: &EpochArgs) -> Result<bool> {
-    let frames = avm_sim_epoch::fixture::load(&args.dir).map_err(|e| anyhow!(e))?;
+/// An epoch fixture as the epoch program takes it, with the native run's result.
+struct Epoch {
+    /// The fixture's frames, in the order the program reads them.
+    stdin: SP1Stdin,
+    txs: usize,
+    /// The digest the native run commits.
+    digest: [u8; 32],
+    native_ms: f64,
+}
+
+/// Loads the epoch fixture of `dir` and runs the epoch program on it natively.
+fn load_epoch(dir: &Path) -> Result<Epoch> {
+    let frames = avm_sim_epoch::fixture::load(dir).map_err(|e| anyhow!(e))?;
     let txs = EpochInput::read(&mut FrameReader::new(&frames))
         .map_err(|e| anyhow!("bad epoch input: {e:?}"))?
         .txs
         .len();
-    println!("input: {} ({txs} transactions)", args.dir.display());
-
     let vks = avm_sim_epoch::tx_base_vks().map_err(|e| anyhow!("a tx base VK: {e:?}"))?;
     let start = Instant::now();
-    let native = avm_sim_epoch::run_frames(
+    let digest = avm_sim_epoch::run_frames(
         &mut FrameReader::new(&frames),
         &vks,
         &ArkworksPairing::new(),
@@ -109,14 +118,21 @@ pub fn execute_epoch(args: &EpochArgs) -> Result<bool> {
     )
     .map_err(|e| anyhow!("the native run rejects the epoch: {e:?}"))?;
     let native_ms = start.elapsed().as_secs_f64() * 1e3;
-
     let mut stdin = SP1Stdin::new();
     for frame in &frames {
         stdin.write_vec(frame.to_bytes());
     }
+    Ok(Epoch { stdin, txs, digest, native_ms })
+}
+
+/// Executes the epoch program on the fixture of `args` in SP1's executor and compares its public
+/// values with the native run's digest.
+pub fn execute_epoch(args: &EpochArgs) -> Result<bool> {
+    let epoch = load_epoch(&args.dir)?;
+    println!("input: {} ({} transactions)", args.dir.display(), epoch.txs);
     let client = LightProver::new();
     let start = Instant::now();
-    let result = client.execute(epoch_elf(), stdin).calculate_gas(true).run();
+    let result = client.execute(epoch_elf(), epoch.stdin).calculate_gas(true).run();
     let execute_ms = start.elapsed().as_secs_f64() * 1e3;
     let (public_values, report) = result.map_err(|e| anyhow!("SP1 execution failed: {e}"))?;
     if report.exit_code != 0 {
@@ -124,13 +140,13 @@ pub fn execute_epoch(args: &EpochArgs) -> Result<bool> {
         return Ok(false);
     }
     let cycles = report.total_instruction_count();
-    println!("native run: {native_ms:.1} ms; SP1 executor: {execute_ms:.0} ms");
-    println!("cycles: {cycles} ({} per transaction)", cycles / txs.max(1) as u64);
+    println!("native run: {:.1} ms; SP1 executor: {execute_ms:.0} ms", epoch.native_ms);
+    println!("cycles: {cycles} ({} per transaction)", cycles / epoch.txs.max(1) as u64);
     for (stage, c) in &report.cycle_tracker {
         println!("  {stage}: {c} cycles");
     }
     print_syscalls_and_gas(&report);
-    let matched = public_values.as_slice() == native.as_slice();
+    let matched = public_values.as_slice() == epoch.digest.as_slice();
     if matched {
         println!("public values: equal to the native digest");
     } else {
@@ -158,20 +174,7 @@ fn hex(bytes: &[u8]) -> String {
 /// setup of the program, and the public values the program commits on the fixture of `args`, from
 /// an execution in SP1's executor; with `-o`, writes them as JSON. No proof is made.
 pub fn vkey_epoch(args: &EpochVkeyArgs) -> Result<bool> {
-    let frames = avm_sim_epoch::fixture::load(&args.dir).map_err(|e| anyhow!(e))?;
-    let vks = avm_sim_epoch::tx_base_vks().map_err(|e| anyhow!("a tx base VK: {e:?}"))?;
-    let digest = avm_sim_epoch::run_frames(
-        &mut FrameReader::new(&frames),
-        &vks,
-        &ArkworksPairing::new(),
-        &InPlace,
-    )
-    .map_err(|e| anyhow!("the native run rejects the epoch: {e:?}"))?;
-
-    let mut stdin = SP1Stdin::new();
-    for frame in &frames {
-        stdin.write_vec(frame.to_bytes());
-    }
+    let Epoch { stdin, digest, .. } = load_epoch(&args.dir)?;
     let light = LightProver::new();
     let (public_values, report) = light
         .execute(epoch_elf(), stdin)
@@ -211,6 +214,31 @@ pub fn vkey_epoch(args: &EpochVkeyArgs) -> Result<bool> {
         println!("written to {}", path.display());
     }
     Ok(true)
+}
+
+#[derive(Args)]
+pub struct EpochProveArgs {
+    /// An epoch fixture directory, as `scripts/gen_epoch_fixture.sh` writes it.
+    #[arg(long = "epoch", required = true)]
+    dir: PathBuf,
+    #[arg(long, value_enum, default_value = "core")]
+    mode: Mode,
+    /// Where to save the proof with its public values.
+    #[arg(short = 'o', long = "output")]
+    output: Option<PathBuf>,
+}
+
+/// Proves the epoch program on the fixture of `args` with the prover `SP1_PROVER` selects,
+/// verifies the proof and compares its public values with the native run's digest.
+pub fn prove_epoch(args: &EpochProveArgs) -> Result<bool> {
+    let epoch = load_epoch(&args.dir)?;
+    println!(
+        "input: {} ({} transactions); native run: {:.1} ms",
+        args.dir.display(),
+        epoch.txs,
+        epoch.native_ms
+    );
+    prove_elf(epoch_elf(), epoch.stdin, &epoch.digest, args.mode, args.output.as_deref(), "digest")
 }
 
 /// The epoch program, as `build.rs` built it.

@@ -102,6 +102,7 @@ The host reports the cycles of each stage when it is built with `sp1-sdk`'s `pro
 ../scripts/sp1.sh prove --avm-inputs <file> [--mode core|compressed] [--full-output] [--shard-log2 <n>] [--cpus 32|64] [--max-memory-gb <n>]
 ../scripts/sp1.sh vkey
 ../scripts/sp1.sh vkey --program epoch --epoch ../testdata/epoch [-o keys.json]
+../scripts/sp1.sh prove --program epoch --epoch <dir> [--mode core|compressed] [-o proof.bin] [--shard-log2 <n>] [--cpus 32|64] [--max-memory-gb <n>]
 ```
 
 Every command that takes an input accepts `--avm-inputs` (msgpack `AvmProvingInputs`, the input of
@@ -122,7 +123,9 @@ Every command that takes an input accepts `--avm-inputs` (msgpack `AvmProvingInp
   sharding settings, the load average before the run, the time of each step (creating SP1's prover,
   key setup, proving, verification) and the wall time and peak memory after it. Creating the CPU
   prover takes about 20 s, paid by every run.
-  `SP1_PROVER=mock` checks the plumbing without proving.
+  `SP1_PROVER=mock` checks the plumbing without proving. With `--program epoch --epoch <dir>` it
+  proves the epoch program on the fixture (the tool's `epoch-prove`) and compares the public values
+  with the native run's digest.
 - `vkey` prints the verification key hash of the embedded guest, the program key SP1's verifier
   contract takes. With `--program epoch --epoch <dir>` it prints the epoch program's, computed by
   the light node and by the CPU prover, which must agree, and the public values the program commits
@@ -146,6 +149,12 @@ of the cycles (0.9% of the simulation's; at most 6.8% on one input) while SP1's 
 CPU prover takes about 30 s to start. The `profiling` feature, on by default, makes SP1's executor
 use its portable backend instead of the native x86_64 one, about 25% slower; `--no-profiling`
 builds the tool without it in `script/target/no-profiling`, and `prove` always uses that build.
+
+That build also has the `cuda` feature, which lets `SP1_PROVER=cuda` prove on an NVIDIA GPU: the
+SDK starts Succinct's prebuilt `sp1-gpu-server` (`~/.sp1/bin`, version 6.10.0) and talks to it over
+a Unix socket. The feature builds without CUDA; the server needs the CUDA 12 runtime and a GPU of at
+least 20 GB. `scripts/sp1_runpod_prepare.sh` gathers the tool and the epochs for a GPU machine, and
+`scripts/sp1_runpod.sh` sets that machine up and proves there (see the scripts' headers).
 
 ### Proving memory
 

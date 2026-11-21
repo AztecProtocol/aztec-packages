@@ -14,6 +14,8 @@
 #   sp1.sh execute --program chonk --chonk <dir>... [--no-profiling]
 #   sp1.sh execute --program honk --honk <dir>... [--no-profiling]
 #   sp1.sh execute --program epoch --epoch <dir> [--no-profiling]
+#   sp1.sh prove --program epoch --epoch <dir> [--mode core|compressed] [-o proof.bin]
+#                [--shard-log2 <n>] [--cpus 32|64 | --cpu-list <list>] [--max-memory-gb <n>]
 #
 # --program chonk executes the Chonk verifier's program (program/src/bin/chonk.rs) instead of the
 # AVM simulator's, on the Chonk proofs of --chonk: directories with a `proof` and a `vk`, as
@@ -22,8 +24,8 @@
 # UltraHonk verifier's program (honk.rs) on the rollup proofs of --honk: directories with a
 # `proof`, `public_inputs` and `vk`, as gen_honk_vectors.sh writes them. --program epoch executes
 # the epoch program (epoch.rs) on the fixture directory of --epoch, as gen_epoch_fixture.sh writes
-# it, and compares the digest of its output with a native run's. All the programs are built
-# together.
+# it, and compares the digest of its output with a native run's; prove --program epoch proves it
+# (the tool's epoch-prove). All the programs are built together.
 #
 # vkey prints the verification key hash of the guest, `vk.bytes32()` of SP1's setup of its ELF: the
 # program key SP1's verifier contract takes. With --program epoch --epoch <dir> it prints the epoch
@@ -44,7 +46,8 @@
 #
 # The host tool is built with sp1-sdk's `profiling` feature by default, which fills the per-stage
 # cycle counts but runs SP1's executor about 25% slower. --no-profiling builds it without, in a
-# separate target directory; prove always uses that build.
+# separate target directory, and with the `cuda` feature, which lets SP1_PROVER=cuda prove on a
+# GPU through sp1-gpu-server (sp1_runpod.sh); prove always uses that build.
 #
 # prove runs under `taskset`: --cpus 32 (the default) is 0-15,96-111 (16 cores with both threads,
 # NUMA node 0), --cpus 64 is 0-31,96-127 (32 cores with both threads), --cpu-list any other set;
@@ -138,11 +141,12 @@ done
 
 target_dir=$sp1_dir/script/target
 cargo_args=(--release --locked)
+features=()
 if [ "$profiling" -eq 0 ]; then
   target_dir=$target_dir/no-profiling
   cargo_args+=(--no-default-features --target-dir "$target_dir")
+  features+=(cuda)
 fi
-features=()
 [ "$bump" -eq 0 ] || features+=(bump)
 [ "$full_output" -eq 0 ] || features+=(full-output)
 [ ${#features[@]} -eq 0 ] || cargo_args+=(--features "$(IFS=,; echo "${features[*]}")")
@@ -182,6 +186,8 @@ function check {
   done
   (cd "$sp1_dir/program" && cargo clippy --locked --all-targets -- -D warnings) || failed=1
   (cd "$sp1_dir/script" && cargo clippy --release --locked --all-targets -- -D warnings) || failed=1
+  (cd "$sp1_dir/script" && cargo clippy --release --locked --all-targets --no-default-features \
+    --features cuda --target-dir "$sp1_dir/script/target/no-profiling" -- -D warnings) || failed=1
 
   # The guest has its own lockfile, so it could resolve a shared crate to another version. Compare
   # avm-sim-guest's subtree in both lockfiles, package by package. The guest's subtree can have
@@ -233,6 +239,14 @@ case "$cmd" in
     check
     ;;
   prove)
+    case "$program" in
+      avm) prove_cmd=prove ;;
+      epoch) prove_cmd=epoch-prove ;;
+      *)
+        echo "prove takes --program avm or epoch" >&2
+        exit 1
+        ;;
+    esac
     build
     export ELEMENT_THRESHOLD=${ELEMENT_THRESHOLD:-$((48 << shard_log2))}
     export HEIGHT_THRESHOLD=${HEIGHT_THRESHOLD:-$((1 << shard_log2))}
@@ -245,7 +259,7 @@ case "$cmd" in
     echo "SP1 worker counts: ${workers:-defaults}"
     echo "memory limit: $max_memory_gb GB"
     /usr/bin/time -f "wall %e s, peak memory %M KB, user %U s, system %S s" \
-      taskset -c "$cpu_list" "$tool" prove "${args[@]}" &
+      taskset -c "$cpu_list" "$tool" "$prove_cmd" "${args[@]}" &
     prover=$!
     watch_memory "$prover" "$max_memory_gb" &
     status=0
