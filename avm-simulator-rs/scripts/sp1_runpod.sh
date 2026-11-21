@@ -4,7 +4,7 @@
 # writes on the dev host, which holds this script, the host tool (with the epoch program) and the
 # epochs.
 #
-#   sp1_runpod.sh setup
+#   sp1_runpod.sh setup [--no-circuits]
 #   sp1_runpod.sh info
 #   sp1_runpod.sh execute --epoch <dir>
 #   sp1_runpod.sh prove --epoch <dir> [--mode core|compressed|plonk|groth16] [-o proof.bin] [--cpu]
@@ -20,8 +20,9 @@
 # LD_LIBRARY_PATH. It then checks that the server finds every library; downloads SP1's PLONK and
 # Groth16 circuit artifacts (v6.1.0, 2.3 GB and 6.2 GB) into ~/.sp1/circuits/plonk and
 # ~/.sp1/circuits/groth16, where the server would otherwise download them on the first proof of
-# each kind; and remounts a /dev/shm under 8 GB, where SP1's executor maps the guest's memory, to
-# half the RAM if it can.
+# each kind, unless --no-circuits is given (core and compressed proofs don't use them, and they
+# were 317 of setup's 336 seconds on a 3090 pod); and remounts a /dev/shm under 8 GB, where SP1's
+# executor maps the guest's memory, to half the RAM if it can.
 #
 # info prints the machine as zisk_runpod.sh's does, plus the CUDA version of the driver (it fails
 # below 12.8), the libcudart.so.12 the server loads, whether /tmp allows executables (SP1's
@@ -87,6 +88,7 @@ shift
 
 epoch=
 cpu=0
+circuits=1
 verbose=0
 args=()
 while [ $# -gt 0 ]; do
@@ -96,6 +98,7 @@ while [ $# -gt 0 ]; do
       shift
       ;;
     --cpu) cpu=1 ;;
+    --no-circuits) circuits=0 ;;
     -v) verbose=1 ;;
     -vv) verbose=2 ;;
     *) args+=("$1") ;;
@@ -150,7 +153,7 @@ function info {
     if [ -f "${!dir}/.complete" ]; then
       echo "$kind circuit artifacts: ${!dir}"
     else
-      echo "$kind circuit artifacts: missing (run setup)"
+      echo "$kind circuit artifacts: missing (run setup without --no-circuits for ${kind} proofs)"
     fi
   done
   if [ -n "${driver_cuda:-}" ] && ! runpod_version_at_least 12.8 "$driver_cuda"; then
@@ -211,8 +214,12 @@ function setup {
     export LD_LIBRARY_PATH=$cudart/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
   fi
   rm -rf "$tmp"
-  install_circuit plonk "$plonk_dir"
-  install_circuit groth16 "$groth16_dir"
+  if [ "$circuits" -eq 1 ]; then
+    install_circuit plonk "$plonk_dir"
+    install_circuit groth16 "$groth16_dir"
+  else
+    echo "not installing SP1's PLONK and Groth16 circuit artifacts (--no-circuits): only core and compressed proofs will work"
+  fi
   # SP1's executor maps the guest's memory in /dev/shm: 1.5 GB for epoch-32, more than 2 GB for
   # epoch-72, and the server may run several executors. A tmpfs takes memory only as it fills.
   local shm_kb ram_kb
