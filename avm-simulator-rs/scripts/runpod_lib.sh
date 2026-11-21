@@ -354,7 +354,7 @@ function runpod_stages {
     while IFS=$'\t' read -r t line; do
       starts+=("$t")
       labels+=("$line")
-    done < <(awk -v re="$pattern" '{ t = $1; sub(/^[0-9]+ [0-9:]+ /, ""); if ($0 ~ re) print t "\t" $0 }' "$dir/log.timed")
+    done < <(awk -v re="$pattern" '{ t = $1; sub(/^[0-9]+ [0-9:]+ /, ""); if ($0 ~ re) { sub(/^[0-9TZ:.-]+ [a-z_:]+ [A-Z]+: /, ""); print t "\t" $0 } }' "$dir/log.timed")
     for i in "${!starts[@]}"; do
       runpod_window "$dir" "${starts[$i]}" "${starts[$((i + 1))]:-$last}" "${labels[$i]}"
     done
