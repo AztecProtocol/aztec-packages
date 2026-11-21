@@ -303,26 +303,13 @@ pub(crate) struct Unreduced([u64; 4]);
 impl Unreduced {
     /// `self + x`, not reduced. The sum must be below `2^256`.
     pub(crate) fn add(self, x: Fr) -> Unreduced {
-        let mut sum = [0u64; 4];
-        let mut carry = false;
-        for ((s, a), b) in sum.iter_mut().zip(self.0).zip(x.0) {
-            let (t, c1) = a.overflowing_add(b);
-            let (t, c2) = t.overflowing_add(u64::from(carry));
-            *s = t;
-            carry = c1 | c2;
-        }
-        Unreduced(sum)
+        Unreduced(crate::limbs::add(&self.0, &x.0).0)
     }
 
     /// `self + 1`, not reduced. The sum must be below `2^256`.
     #[cfg(zkvm = "sp1")]
     pub(crate) fn increment(&mut self) {
-        for limb in &mut self.0 {
-            *limb = limb.wrapping_add(1);
-            if *limb != 0 {
-                return;
-            }
-        }
+        crate::limbs::increment(&mut self.0);
     }
 
     /// `self * rhs mod p`.

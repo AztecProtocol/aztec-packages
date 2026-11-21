@@ -468,7 +468,7 @@ impl RisingProduct {
         // not an operand.
         unsafe { syscall_arith256_mod(&raw mut (*s).shift_calls[self.current]) };
         self.current ^= 1;
-        increment(&mut self.scratch.shift);
+        crate::limbs::increment(&mut self.scratch.shift);
     }
 
     /// Multiplies the product by the shift plus `y`, then increments the shift.
@@ -482,23 +482,12 @@ impl RisingProduct {
             syscall_arith256_mod(&raw mut (*s).term_calls[self.current]);
         }
         self.current ^= 1;
-        increment(&mut self.scratch.shift);
+        crate::limbs::increment(&mut self.scratch.shift);
     }
 
     /// The product, reduced: the empty product's one, or a call's result.
     pub(crate) fn value(&self) -> &[u64; 4] {
         &self.scratch.products[self.current]
-    }
-}
-
-/// `*limbs + 1`, for a value below `2^256 - 1`.
-#[inline(always)]
-fn increment(limbs: &mut [u64; 4]) {
-    for limb in limbs {
-        *limb = limb.wrapping_add(1);
-        if *limb != 0 {
-            return;
-        }
     }
 }
 

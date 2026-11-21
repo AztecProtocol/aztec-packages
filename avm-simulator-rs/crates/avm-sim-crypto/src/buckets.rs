@@ -20,6 +20,8 @@ use alloc::vec::Vec;
 #[cfg(not(zkvm = "zisk"))]
 use crate::Fr;
 use crate::advice::Advisor;
+#[cfg(not(zkvm = "zisk"))]
+use crate::limbs::{add_mod, sub_mod};
 use crate::msm::msm;
 use crate::{Fq, Point};
 
@@ -65,7 +67,7 @@ struct Batch<'a> {
 /// (Montgomery's trick): from the last difference back, that inverse times the product of the
 /// differences before one is the inverse of its own. Each difference comes with the addition it is
 /// for, a `T`. Field elements are kept as their limbs, which the additions compute on directly
-/// ([`sub`], [`add_mod`], [`mul_assign`]).
+/// ([`sub_mod`], [`add_mod`], [`mul_assign`]).
 #[cfg(not(zkvm = "zisk"))]
 struct Inverses<T> {
     /// The slots of the differences, the first `len` in use.
@@ -94,6 +96,10 @@ type Multiplier = [[u64; 4]; 2];
 
 #[cfg(not(zkvm = "zisk"))]
 const MULTIPLIER: Multiplier = [[0; 4], Fr::MODULUS_LIMBS];
+
+/// The modulus of Grumpkin's coordinates, Fr's.
+#[cfg(not(zkvm = "zisk"))]
+const P: &[u64; 4] = &Fr::MODULUS_LIMBS;
 
 #[cfg(not(zkvm = "zisk"))]
 impl<T: Copy> Inverses<T> {
@@ -196,7 +202,7 @@ impl<'a, A: Advisor> Buckets<'a, A> {
             return self.same_x(index, q, negate, true);
         }
         let batch = &mut self.batch;
-        batch.inverses.push(sub(q.x.limbs(), b.x.limbs()), (q, index, negate));
+        batch.inverses.push(sub_mod(q.x.limbs(), b.x.limbs(), P), (q, index, negate));
         batch.marks[index] = batch.number;
         if batch.inverses.len() == BATCH {
             self.flush();
@@ -372,7 +378,7 @@ impl Pointwise {
             } else if target.x == q.x {
                 *target = target.add(q, advisor);
             } else {
-                self.inverses.push(sub(q.x.limbs(), target.x.limbs()), s);
+                self.inverses.push(sub_mod(q.x.limbs(), target.x.limbs(), P), s);
             }
         }
         let inverses = &mut self.inverses;
@@ -392,14 +398,14 @@ impl Pointwise {
 fn chord(b: &mut Point, q: &Point, negate: bool, dx_inverse: &Multiplier, slope: &mut Multiplier) {
     let (bx, by) = (*b.x.limbs(), *b.y.limbs());
     let (qx, qy) = (q.x.limbs(), q.y.limbs());
-    slope[0] = if negate { add_mod(qy, &by) } else { sub(qy, &by) };
+    slope[0] = if negate { add_mod(qy, &by, P) } else { sub_mod(qy, &by, P) };
     mul_assign(&mut slope[0], dx_inverse);
     let mut square = slope[0];
     mul_assign(&mut square, slope);
-    let x = sub(&sub(&square, &bx), qx);
-    let mut run = if negate { sub(&x, &bx) } else { sub(&bx, &x) };
+    let x = sub_mod(&sub_mod(&square, &bx, P), qx, P);
+    let mut run = if negate { sub_mod(&x, &bx, P) } else { sub_mod(&bx, &x, P) };
     mul_assign(&mut run, slope);
-    *b.y.limbs_mut() = sub(&run, &by);
+    *b.y.limbs_mut() = sub_mod(&run, &by, P);
     *b.x.limbs_mut() = x;
 }
 
@@ -415,53 +421,6 @@ fn mul_assign(x: &mut [u64; 4], y: &Multiplier) {
         let canonical = |v: &[u64; 4]| Fr::from_canonical_limbs(*v).unwrap_or(Fr::ZERO);
         *x = (canonical(x) * canonical(&y[0])).to_canonical_limbs();
     }
-}
-
-/// `a - b mod p` for canonical limbs: the difference with its borrow, plus `p` if it borrowed.
-#[cfg(not(zkvm = "zisk"))]
-#[inline(always)]
-fn sub(a: &[u64; 4], b: &[u64; 4]) -> [u64; 4] {
-    let mut difference = [0u64; 4];
-    let mut borrow = false;
-    for ((d, x), y) in difference.iter_mut().zip(a).zip(b) {
-        let (t, b1) = x.overflowing_sub(*y);
-        let (t, b2) = t.overflowing_sub(u64::from(borrow));
-        *d = t;
-        borrow = b1 | b2;
-    }
-    if borrow {
-        let mut carry = false;
-        for (d, m) in difference.iter_mut().zip(Fr::MODULUS_LIMBS) {
-            let (t, c1) = d.overflowing_add(m);
-            let (t, c2) = t.overflowing_add(u64::from(carry));
-            *d = t;
-            carry = c1 | c2;
-        }
-    }
-    difference
-}
-
-/// `a + b mod p` for canonical limbs: the sum, below `2p < 2^256`, less `p` unless that borrows.
-#[cfg(not(zkvm = "zisk"))]
-#[inline(always)]
-fn add_mod(a: &[u64; 4], b: &[u64; 4]) -> [u64; 4] {
-    let mut sum = [0u64; 4];
-    let mut carry = false;
-    for ((s, x), y) in sum.iter_mut().zip(a).zip(b) {
-        let (t, c1) = x.overflowing_add(*y);
-        let (t, c2) = t.overflowing_add(u64::from(carry));
-        *s = t;
-        carry = c1 | c2;
-    }
-    let mut reduced = [0u64; 4];
-    let mut borrow = false;
-    for ((r, s), m) in reduced.iter_mut().zip(sum).zip(Fr::MODULUS_LIMBS) {
-        let (t, b1) = s.overflowing_sub(m);
-        let (t, b2) = t.overflowing_sub(u64::from(borrow));
-        *r = t;
-        borrow = b1 | b2;
-    }
-    if borrow { sum } else { reduced }
 }
 
 /// The inverse of `dx` modulo Fr's modulus from `advisor`, unchecked.
@@ -542,8 +501,8 @@ mod tests {
         for a in values {
             for b in values {
                 let (x, y) = (a.limbs(), b.limbs());
-                assert_eq!(sub(x, y), (a - b).to_canonical_limbs());
-                assert_eq!(add_mod(x, y), (a + b).to_canonical_limbs());
+                assert_eq!(sub_mod(x, y, P), (a - b).to_canonical_limbs());
+                assert_eq!(add_mod(x, y, P), (a + b).to_canonical_limbs());
                 let mut product = *x;
                 mul_assign(&mut product, &[*y, Fr::MODULUS_LIMBS]);
                 assert_eq!(product, (a * b).to_canonical_limbs());

@@ -54,6 +54,7 @@ mod fr;
 mod g1;
 pub mod grumpkin;
 pub mod keccak;
+mod limbs;
 pub mod msm;
 pub mod poseidon2;
 pub mod rising;
