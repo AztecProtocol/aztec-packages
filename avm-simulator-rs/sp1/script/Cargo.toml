@@ -24,6 +24,9 @@ avm-sim-wire = { path = "../../crates/avm-sim-wire" }
 anyhow = "1.0"
 bincode = "1.3.3"
 clap = { version = "4.5", features = ["derive"] }
+# Held while proving: sp1-cuda spawns a task when it drops the proving key and the client, which
+# panics outside a Tokio runtime.
+tokio = { version = "1", default-features = false, features = ["rt-multi-thread"] }
 
 [build-dependencies]
 sp1-build = "=6.10.0"

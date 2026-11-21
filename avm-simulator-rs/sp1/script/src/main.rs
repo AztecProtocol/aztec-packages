@@ -431,6 +431,12 @@ fn prove_elf(
     output: Option<&Path>,
     what: &str,
 ) -> Result<bool> {
+    // Declared first, so it drops after the proving key and the client, whose destructors spawn a
+    // task: outside a Tokio runtime sp1-cuda panics there, after the proof is done.
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .build()
+        .context("cannot start a Tokio runtime")?;
+    let _entered = runtime.enter();
     let start = Instant::now();
     let client = ProverClient::from_env();
     println!("prover creation: {:.1} s", start.elapsed().as_secs_f64());

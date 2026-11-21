@@ -404,6 +404,7 @@ dependencies = [
  "clap",
  "sp1-build",
  "sp1-sdk",
+ "tokio",
 ]
 
 [[package]]
