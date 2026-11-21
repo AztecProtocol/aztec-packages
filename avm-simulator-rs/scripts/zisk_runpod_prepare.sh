@@ -2,7 +2,7 @@
 # Gathers on the dev host everything a GPU machine needs to prove the epoch program with ZisK
 # through zisk_runpod.sh, into a directory and a tarball of it.
 #
-#   zisk_runpod_prepare.sh [-o <dir>] [--no-asm-check]
+#   zisk_runpod_prepare.sh [-o <dir>] [--no-asm-check] [--keep-dir]
 #
 # It builds the host tool and the epoch program's ELF with zisk.sh, the default build (with DMA)
 # and fat LTO. zisk.sh rebuilds the guest only when one of its sources is newer than its ELF (about
@@ -24,7 +24,8 @@
 # native run's and writes the input file and the output, then executes the files it ships with
 # this host's ZisK tools and compares the output with that one. So the machine proves the input
 # file as it is, without loading or checking the epoch, and packs it into <dir>.tar.gz, the file
-# to copy.
+# to copy. It then removes <dir>, which holds the same files unpacked (380 MB), unless --keep-dir
+# is given; the tarball is what gets reused.
 # Before it touches <dir>, it runs ZisK's program-setup on the ELF: the assembly generation and
 # build that `zisk_runpod.sh prove --asm` starts with, which fails for an ELF whose initialised
 # data is over 2^22 words. It first counts those words itself, from the program headers, and stops
@@ -64,9 +65,11 @@ max_init_data_words=$((1 << 22))
 
 out=$root/target/zisk-runpod
 asm_check=1
+keep_dir=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --no-asm-check) asm_check=0 ;;
+    --keep-dir) keep_dir=1 ;;
     -o)
       out=$(realpath -m "${2:?-o needs a directory}")
       shift
@@ -168,3 +171,6 @@ done
 } >"$out/BUILD_INFO"
 
 runpod_pack "$out" zisk_runpod.sh
+if [ "$keep_dir" -eq 0 ] && [ -f "$out/.runpod-prepare" ]; then
+  rm -rf -- "${out:?}"
+fi
