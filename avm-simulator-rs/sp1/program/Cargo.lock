@@ -223,6 +223,7 @@ dependencies = [
  "avm-sim-crypto",
  "avm-sim-guest",
  "avm-sim-honk",
+ "avm-sim-ipa",
  "serde",
 ]
 

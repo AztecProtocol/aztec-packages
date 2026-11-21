@@ -300,9 +300,11 @@ pub fn load_with_report(dir: &Path) -> Result<Loaded, String> {
                 .transpose()
         })
         .collect::<Result<Vec<_>, String>>()?;
+    let ipa_proof = ipa_proof(&proofs)?;
     let frames = input::frames(
         &header,
         public_inputs.into_iter().zip(proofs).zip(encoded).map(|((p, q), s)| (p, q, s)),
+        ipa_proof,
         recorder.stream,
     )
     .map_err(|e| format!("{e:?}"))?;
@@ -313,6 +315,24 @@ pub fn load_with_report(dir: &Path) -> Result<Loaded, String> {
         mismatches,
         has_blobs: blobs.is_some(),
     })
+}
+
+/// The IPA proof of the fold of the tx base proofs' IPA claims ([`avm_sim_ipa::prover`]), encoded
+/// as the input carries it; empty without transactions.
+fn ipa_proof(proofs: &[Vec<u8>]) -> Result<Vec<u8>, String> {
+    if proofs.is_empty() {
+        return Ok(Vec::new());
+    }
+    let decoded = proofs
+        .iter()
+        .map(|proof| avm_sim_ipa::encode_tx_base_proof(proof).and_then(|e| avm_sim_ipa::decode(&e)))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| format!("a tx base proof's IPA claim: {e:?}"))?;
+    let claims: Vec<_> = decoded.iter().map(|(claim, proof)| (*claim, proof.as_slice())).collect();
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(8));
+    let proof = avm_sim_ipa::prover::prove_folded(&claims, threads)
+        .map_err(|e| format!("the tx base proofs' IPA claims do not fold: {e:?}"))?;
+    Ok(avm_sim_ipa::encode_proof(&proof))
 }
 
 /// Records the trees' witness: from each public transaction's AVM hints, and the start state.

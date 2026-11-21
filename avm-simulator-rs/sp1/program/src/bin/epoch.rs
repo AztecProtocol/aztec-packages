@@ -1,6 +1,7 @@
 //! The epoch program as an SP1 program (`avm_sim_epoch`). It reads the epoch's input frame by frame
-//! (`avm_sim_epoch::input`), verifies the tx base proofs against the compiled-in tx base VKs, ties
-//! the public transactions to their kernels, runs the state transition on the world-state trees and
+//! (`avm_sim_epoch::input`), verifies the tx base proofs against the compiled-in tx base VKs and
+//! their IPA claims through their fold, whose IPA proof the input carries, ties the public
+//! transactions to their kernels, runs the state transition on the world-state trees and
 //! the archive, opens the checkpoints' blobs, and commits the output's Keccak-256 digest as its
 //! public values. A rejected epoch panics, so no valid proof of the execution exists.
 //!

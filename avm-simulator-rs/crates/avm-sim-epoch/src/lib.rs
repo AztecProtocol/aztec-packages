@@ -4,7 +4,8 @@
 //!
 //! 1. verifies every transaction's tx base proof (`noir/crates/tx_base_{private,public}`, Keccak
 //!    UltraHonk rollup proofs) against the tx base VK of its kind, with one pairing check for all
-//!    ([`avm_sim_honk::batch::verify_with_vks`]). The IPA claims are dropped, unchecked;
+//!    ([`avm_sim_honk::batch::verify_with_vks`]), and their IPA claims through their fold
+//!    ([`avm_sim_ipa::verify_folded`]), whose IPA proof the input carries;
 //! 2. reads each kernel output from its verified public inputs ([`kernel`]);
 //! 3. checks each block's chain id and version, and each kernel's chain id, version, VK tree root
 //!    and protocol contracts hash, against the epoch's constants;
@@ -42,8 +43,6 @@
 //! no VK hash: the program's identity, which a verifier of its proofs holds, pins the tx bases.
 //! The kernels the tx bases verify are pinned by the VK tree root, which every kernel's constants
 //! must hold.
-//!
-//! **What it does not do yet.** The IPA claims of the tx base proofs are not checked.
 //!
 //! **What it assumes**, and L1 checks (see [`output`]): the epoch starts at the first
 //! checkpoint of an L1 epoch, since the out hash's tree starts empty, and its
@@ -84,7 +83,8 @@ use avm_sim_crypto::advice::Advisor;
 use avm_sim_crypto::bls12_381::G1;
 use avm_sim_crypto::{Fr, poseidon2};
 use avm_sim_guest::GuestError;
-use avm_sim_honk::{HonkVk, VerifyError};
+use avm_sim_honk::{HonkVk, Reduced, VerifyError};
+use avm_sim_ipa::Claim;
 
 use blobs::{Accumulator, Challenges, blobs_hash};
 use checkpoint::CheckpointHeader;
@@ -159,11 +159,11 @@ pub fn tx_base_vks() -> Result<[HonkVk; 2], EpochError> {
 
 /// Runs the epoch program on `input`, with `vks` the private and the public tx base VKs: the
 /// compiled-in ones ([`tx_base_vks`]) in the zkVM programs.
-pub fn run(
+pub fn run<A: Advisor>(
     input: &EpochInput<'_>,
     vks: &[HonkVk; 2],
     pairing: &dyn KzgPairingCheck,
-    advisor: &dyn Advisor,
+    advisor: &A,
 ) -> Result<Outcome, EpochError> {
     let header = &input.header;
     let constants = &header.constants;
@@ -178,6 +178,7 @@ pub fn run(
         .map(|((_, kind), tx)| (kind.vk_index(), tx.public_inputs, tx.proof))
         .collect();
     let reduced = avm_sim_honk::batch::verify_with_vks(vks, &proofs, pairing, advisor)?;
+    check_ipa_claims(&reduced, input.ipa_proof, advisor)?;
 
     for block in header.blocks() {
         let gv = &block.global_variables;
@@ -300,6 +301,41 @@ pub fn run(
     })
 }
 
+/// Checks the tx base proofs' IPA claims through their fold ([`avm_sim_ipa::verify_folded`]), with
+/// `proof` the folded claim's IPA proof ([`avm_sim_ipa::decode_proof`]); without proofs, `proof`
+/// must be empty.
+fn check_ipa_claims<A: Advisor>(
+    reduced: &[Reduced],
+    proof: &[u8],
+    advisor: &A,
+) -> Result<(), EpochError> {
+    if reduced.is_empty() {
+        return match proof {
+            [] => Ok(()),
+            _ => Err(EpochError::Input("an IPA proof without IPA claims")),
+        };
+    }
+    let proofs = reduced
+        .iter()
+        .map(|r| r.ipa_proof.iter().map(avm_sim_honk::codec::fr).collect::<Result<Vec<_>, _>>())
+        .collect::<Result<Vec<_>, _>>()?;
+    let claims: Vec<(Claim, &[Fr])> = reduced
+        .iter()
+        .zip(&proofs)
+        .map(|(r, proof)| {
+            let c = &r.rollup_io.ipa_claim;
+            let claim = Claim {
+                challenge: c.challenge,
+                evaluation: c.evaluation,
+                commitment: c.commitment,
+            };
+            (claim, proof.as_slice())
+        })
+        .collect();
+    avm_sim_ipa::verify_folded(&claims, &avm_sim_ipa::decode_proof(proof)?, advisor)?;
+    Ok(())
+}
+
 #[derive(Default)]
 struct Counts {
     private: usize,
@@ -321,11 +357,11 @@ fn check_protocol_contracts(contracts: &ProtocolContracts, hash: Fr) -> Result<u
 }
 
 /// [`run`] on an input read from `frames`, returning the digest.
-pub fn run_frames<'a>(
+pub fn run_frames<'a, A: Advisor>(
     frames: &mut impl input::Frames<'a>,
     vks: &[HonkVk; 2],
     pairing: &dyn KzgPairingCheck,
-    advisor: &dyn Advisor,
+    advisor: &A,
 ) -> Result<[u8; 32], EpochError> {
     Ok(run(&EpochInput::read(frames)?, vks, pairing, advisor)?.digest)
 }

@@ -1,5 +1,6 @@
 //! The epoch program's input: a header, then each transaction's tx base public inputs and proof
-//! and, for a public one, its simulation input, then the trees' witness.
+//! and, for a public one, its simulation input, then the IPA proof of the fold of the tx base
+//! proofs' IPA claims, then the trees' witness.
 //!
 //! The input is a sequence of frames, which the zkVM programs read one by one where their zkVM puts
 //! them, without copies:
@@ -10,7 +11,10 @@
 //!    (`avm_sim_guest::encode_input`, made in order for the whole epoch with one
 //!    `BatchBytecodes`), as words: its contract DB's answers, and no world-state DB answers, since
 //!    the program simulates it on its own trees;
-//! 3. the witness of the world-state trees and the archive for the whole epoch, as words, in the
+//! 3. the IPA proof of the fold of the tx base proofs' IPA claims (`avm_sim_ipa::fold`), which the
+//!    host makes (`avm_sim_ipa::prover`), as bb writes fields (bytes); empty for an epoch without
+//!    transactions;
+//! 4. the witness of the world-state trees and the archive for the whole epoch, as words, in the
 //!    order the program asks for it (`avm_sim_core::trees::WitnessReplay`).
 //!
 //! The tx base VKs are not part of the input: the program verifies every tx base proof against the
@@ -36,7 +40,7 @@ pub const TOO_MANY_CHECKPOINTS: EpochError =
 
 /// The version of the input's encoding, the [`Header`]'s and the frames', that this program
 /// accepts.
-pub const FORMAT_VERSION: u32 = 10;
+pub const FORMAT_VERSION: u32 = 11;
 
 /// The epoch's constants. Every transaction is checked against them.
 #[derive(Clone, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
@@ -139,6 +143,8 @@ pub struct Tx<'a> {
 pub struct EpochInput<'a> {
     pub header: Header,
     pub txs: Vec<Tx<'a>>,
+    /// The IPA proof of the fold of the tx base proofs' IPA claims.
+    pub ipa_proof: &'a [u8],
     /// The trees' witness.
     pub witness: &'a [u64],
 }
@@ -172,8 +178,9 @@ impl<'a> EpochInput<'a> {
                 },
             });
         }
+        let ipa_proof = frames.bytes().ok_or(MISSING)?;
         let witness = frames.words().ok_or(MISSING)?;
-        Ok(EpochInput { header, txs, witness })
+        Ok(EpochInput { header, txs, ipa_proof, witness })
     }
 }
 
@@ -198,6 +205,7 @@ impl Frame {
 pub fn frames(
     header: &Header,
     txs: impl IntoIterator<Item = (Vec<u8>, Vec<u8>, Option<Vec<u64>>)>,
+    ipa_proof: Vec<u8>,
     witness: Vec<u64>,
 ) -> Result<Vec<Frame>, EpochError> {
     let header =
@@ -208,6 +216,7 @@ pub fn frames(
         frames.push(Frame::Bytes(proof));
         frames.extend(simulation.map(Frame::Words));
     }
+    frames.push(Frame::Bytes(ipa_proof));
     frames.push(Frame::Words(witness));
     Ok(frames)
 }

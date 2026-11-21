@@ -283,6 +283,7 @@ dependencies = [
  "avm-sim-crypto",
  "avm-sim-guest",
  "avm-sim-honk",
+ "avm-sim-ipa",
  "avm-sim-wire",
  "serde",
  "serde_json",

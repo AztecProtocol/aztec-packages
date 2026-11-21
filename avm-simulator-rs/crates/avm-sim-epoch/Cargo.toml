@@ -12,17 +12,18 @@ avm-sim-core.workspace = true
 avm-sim-crypto.workspace = true
 avm-sim-guest.workspace = true
 avm-sim-honk.workspace = true
+avm-sim-ipa.workspace = true
 serde.workspace = true
 avm-sim-wire = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
 
 [features]
 # The zkVMs' precompiles (see avm-sim-crypto).
-sp1 = ["avm-sim-guest/sp1", "avm-sim-honk/sp1"]
-zisk = ["avm-sim-guest/zisk", "avm-sim-honk/zisk"]
-# Loading a fixture directory into an input (`fixture`), and the arkworks pairing check, for the
-# host: tests, the CLI and the zkVM host tools.
-host = ["dep:avm-sim-wire", "dep:serde_json", "avm-sim-honk/host"]
+sp1 = ["avm-sim-guest/sp1", "avm-sim-honk/sp1", "avm-sim-ipa/sp1"]
+zisk = ["avm-sim-guest/zisk", "avm-sim-honk/zisk", "avm-sim-ipa/zisk"]
+# Loading a fixture directory into an input (`fixture`), with the IPA proof of its claims' fold,
+# and the arkworks pairing check, for the host: tests, the CLI and the zkVM host tools.
+host = ["dep:avm-sim-wire", "dep:serde_json", "avm-sim-honk/host", "avm-sim-ipa/host"]
 
 [lints]
 workspace = true

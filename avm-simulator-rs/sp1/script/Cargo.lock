@@ -358,6 +358,7 @@ dependencies = [
  "avm-sim-crypto",
  "avm-sim-guest",
  "avm-sim-honk",
+ "avm-sim-ipa",
  "avm-sim-wire",
  "serde",
  "serde_json",
@@ -383,6 +384,9 @@ dependencies = [
 name = "avm-sim-ipa"
 version = "0.1.0"
 dependencies = [
+ "ark-ec",
+ "ark-ff",
+ "ark-grumpkin",
  "avm-sim-chonk",
  "avm-sim-crypto",
 ]
