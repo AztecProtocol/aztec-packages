@@ -7,7 +7,7 @@
 use core::fmt::Debug;
 
 use avm_sim_crypto::advice::Advisor;
-use avm_sim_crypto::msm::{msm, msm_buckets};
+use avm_sim_crypto::msm::msm_buckets;
 use avm_sim_crypto::{Fq, Fr, G1, Point};
 
 use crate::codec::{FromChallenge, Transcriptable};
@@ -29,9 +29,11 @@ impl GroupLike for G1 {
     fn neg(&self) -> G1 {
         G1::neg(self)
     }
+    /// By the bucket method when it has many terms ([`msm_buckets`]); equal points are not merged
+    /// first.
     fn batch_mul(points: &[G1], scalars: &[Fr], advisor: &dyn Advisor) -> G1 {
         crate::stats::msm::<G1>(points.len());
-        msm(points, scalars, advisor)
+        msm_buckets(points, scalars, advisor)
     }
 }
 
