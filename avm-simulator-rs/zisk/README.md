@@ -155,6 +155,12 @@ key, which `ziskup setup_snark` installs in `~/.zisk/provingKeySnark` (a 4.7 GB 
 unpacks to 6.8 GB), and the aggregation's const trees, which `cargo-zisk-dev check-setup` without
 `-a` writes (55 GB) and the first aggregated proof writes otherwise.
 
+`prove --prepared-input <file>` (instead of an input option) proves a ZisK input file as it is,
+`<work dir>/input.bin` as an earlier `execute` or `prove` wrote it. Nothing is loaded, run natively
+or executed in `ziskemu` first, and the public values are not checked. The file depends on the
+input alone, not on the guest, so it can be written and checked on one machine and proven on
+another.
+
 `prove` also passes three of ZisK's options through: `--gpu` proves on the GPU, which only ZisK's
 GPU build has (`ziskup --gpu`); `--asm` executes with the assembly emulator instead of the Rust
 one; and `--unlock-mapped-memory`, with `--asm` only, unlocks the memory map of the ROM file.

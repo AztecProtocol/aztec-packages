@@ -82,6 +82,11 @@ struct InputArgs {
     /// --honk), whose IPA claims and IPA proofs it checks: one alone, several as one batch.
     #[arg(long = "ipa", num_args = 1..)]
     ipa: Vec<PathBuf>,
+    /// Only for `prove`: a ZisK input file as `execute` or `prove` writes it (`<work dir>/input.bin`),
+    /// proven as it is: nothing is loaded, executed or checked. It depends on the input alone, not
+    /// on the guest, so it can be written once and checked on another machine.
+    #[arg(long = "prepared-input")]
+    prepared_input: Option<PathBuf>,
 }
 
 #[derive(Args)]
@@ -190,6 +195,9 @@ fn load_avm_inputs(path: &Path) -> Result<GuestInput<'static>> {
 /// The guest inputs of the arguments' transactions, in order, made for one batch, and a name for
 /// them.
 fn load_batch(args: &InputArgs) -> Result<(String, Vec<GuestInput<'static>>)> {
+    if args.prepared_input.is_some() {
+        bail!("--prepared-input is only for prove");
+    }
     if let Some(path) = &args.guest_input {
         let words = avm_sim_guest::codec::from_bytes(&read(path)?)
             .map_err(|e| anyhow!("cannot decode {}: {e:?}", path.display()))?;
@@ -639,20 +647,27 @@ fn proving_seconds(lines: &[String]) -> Option<f64> {
 }
 
 fn prove(args: &ProveArgs) -> Result<bool> {
-    let public_values_match = if let Some(batch) = proofs::from_args(&args.input)? {
-        proofs::execute(&batch, &args.guest)?.1
+    let (input_file, checked) = if let Some(prepared) = &args.input.prepared_input {
+        println!("input: {} (prepared: not executed or checked here)", prepared.display());
+        std::fs::create_dir_all(&args.guest.work_dir)
+            .with_context(|| format!("cannot create {}", args.guest.work_dir.display()))?;
+        (prepared.clone(), None)
     } else {
-        let (name, inputs) = load_batch(&args.input)?;
-        let execution = execute_input(&inputs, &args.guest)?;
-        println!(
-            "input: {name} ({} bytes as guest inputs), a batch of {} transactions, {} steps",
-            execution.guest_input_bytes,
-            execution.simulations(),
-            execution.report.steps
-        );
-        execution.public_values_match
+        let public_values_match = if let Some(batch) = proofs::from_args(&args.input)? {
+            proofs::execute(&batch, &args.guest)?.1
+        } else {
+            let (name, inputs) = load_batch(&args.input)?;
+            let execution = execute_input(&inputs, &args.guest)?;
+            println!(
+                "input: {name} ({} bytes as guest inputs), a batch of {} transactions, {} steps",
+                execution.guest_input_bytes,
+                execution.simulations(),
+                execution.report.steps
+            );
+            execution.public_values_match
+        };
+        (args.guest.work_dir.join("input.bin"), Some(public_values_match))
     };
-    let input_file = args.guest.work_dir.join("input.bin");
     let proof = args.guest.work_dir.join("proof");
 
     let mut command = if args.pilfflonk {
@@ -704,12 +719,12 @@ fn prove(args: &ProveArgs) -> Result<bool> {
     }
     println!("prover process: {wall:.1} s");
     println!("proofs: {}", proof.display());
-    if public_values_match {
-        println!("public values: equal to the native run's (emulator run)");
-    } else {
-        println!("public values: DIFFER from the native run's (emulator run)");
+    match checked {
+        Some(true) => println!("public values: equal to the native run's (emulator run)"),
+        Some(false) => println!("public values: DIFFER from the native run's (emulator run)"),
+        None => println!("public values: not checked (the input was prepared)"),
     }
-    Ok(public_values_match)
+    Ok(checked.unwrap_or(true))
 }
 
 fn profile(args: &ProfileArgs) -> Result<bool> {

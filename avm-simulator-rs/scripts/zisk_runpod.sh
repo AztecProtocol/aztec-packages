@@ -5,8 +5,8 @@
 #
 #   zisk_runpod.sh setup
 #   zisk_runpod.sh info
-#   zisk_runpod.sh execute --epoch <dir> [--dma]
-#   zisk_runpod.sh prove --epoch <dir> [--dma] [--cpu] [--pilfflonk] [--minimal-memory]
+#   zisk_runpod.sh execute --input <file>
+#   zisk_runpod.sh prove --input <file> [--cpu] [--pilfflonk] [--minimal-memory]
 #                        [--number-threads-witness <n>] [--asm [--unlock-mapped-memory]] [-v...]
 #
 # setup installs, as root or with sudo, everything proving needs, wrapped proofs included, and can
@@ -24,18 +24,19 @@
 # memory and the container's limits (the CPU quota, which nproc ignores, and the memory limit),
 # /dev/shm, free disk, the GPU, and the ZisK build installed.
 #
-# execute runs the epoch program on the fixture directory of --epoch in ZisK's emulator, compares
-# its public output with a native run's, and compares its steps with those BUILD_INFO records from
-# the dev host. prove then proves every segment without aggregation and verifies the proofs, on the
-# GPU unless --cpu is given; --pilfflonk instead aggregates them and wraps the final proof in the
-# pilfflonk SNARK that ZisK's Solidity verifier takes, in ~/work/zisk-<epoch>[-dma]/proof. Both
-# commands use the guest built without DMA (elf/epoch-no-dma.elf); --dma uses
-# the default build (elf/epoch.elf), whose DMA precompiles add segments to every proof. The other
-# options go to `avm-sim-zisk prove` (see zisk/README.md). RAYON_NUM_THREADS and OMP_NUM_THREADS
-# are the CPUs the container's quota allows.
+# --input is the epoch's ZisK input file, inputs/<epoch>.input.bin, which zisk_runpod_prepare.sh
+# wrote and checked on the dev host: this machine neither loads the epoch nor checks it.
 #
-# ZisK's files for an epoch go in ~/work/zisk-<epoch>[-dma]. Each run prints info first and writes
-# its log in a directory of its own, ~/work/runs/zisk-<epoch>[-dma]-<start time>. prove also
+# execute runs the epoch program on it in ZisK's emulator and compares the steps and the sha256 of
+# its public output with those BUILD_INFO records from the dev host. prove proves every segment
+# without aggregation and verifies the proofs, on the GPU unless --cpu is given; --pilfflonk
+# instead aggregates them and wraps the final proof in the pilfflonk SNARK that ZisK's Solidity
+# verifier takes, in ~/work/zisk-<epoch>/proof. Both commands use the epoch program
+# (elf/epoch.elf), built with DMA. The other options go to `avm-sim-zisk prove` (see
+# zisk/README.md). RAYON_NUM_THREADS and OMP_NUM_THREADS are the CPUs the container's quota allows.
+#
+# ZisK's files for an epoch go in ~/work/zisk-<epoch>. Each run prints info first and writes
+# its log in a directory of its own, ~/work/runs/zisk-<epoch>-<start time>. prove also
 # also writes there log.timed (the log with the time of each line), the samples every 500 ms of the
 # GPU (gpu.csv) and of the container's memory, CPU and disk (mem.csv, cpu.csv, disk.csv), each
 # process's CPU, memory and disk I/O every 5 s (pidstat.log), and the machine's state before and
@@ -69,17 +70,15 @@ function usage {
 cmd=$1
 shift
 
-epoch=
-dma=0
+input=
 cpu=0
 args=()
 while [ $# -gt 0 ]; do
   case "$1" in
-    --epoch)
-      epoch=${2:?--epoch needs a directory}
+    --input)
+      input=${2:?--input needs a file}
       shift
       ;;
-    --dma) dma=1 ;;
     --cpu) cpu=1 ;;
     *) args+=("$1") ;;
   esac
@@ -150,11 +149,13 @@ function setup {
   info
 }
 
-# Compares the steps in the log $1 with BUILD_INFO's for the epoch and ELF of this run.
+# Compares the steps in the log $1 (ziskemu's metrics or ZisK's prove summary) with BUILD_INFO's for
+# the epoch $name of this run.
 function check_steps {
   local log=$1 key steps expected
-  key="steps $(basename "$epoch") $variant"
-  steps=$(sed -n 's/^steps: \([0-9]*\).*/\1/p' "$log" | tail -n 1)
+  key="steps $name"
+  steps=$(sed -n -e 's/.*Execution completed in [0-9]*ms, steps: \([0-9]*\).*/\1/p' \
+    -e 's/.*process_rom() steps=\([0-9]*\).*/\1/p' "$log" | tail -n 1)
   expected=$(awk -v k="$key" 'index($0, k " ") == 1 { print $NF }' "$here/BUILD_INFO" 2>/dev/null)
   if [ -z "$expected" ]; then
     echo "steps: BUILD_INFO has none for $key" | tee -a "$log"
@@ -162,6 +163,22 @@ function check_steps {
     echo "steps: equal to BUILD_INFO's ($expected)" | tee -a "$log"
   else
     echo "steps: ${steps:-none}, DIFFER from BUILD_INFO's $expected" | tee -a "$log"
+    return 1
+  fi
+}
+
+# Compares the sha256 of the public output in $1/outputs.bin with BUILD_INFO's for the epoch.
+function check_outputs {
+  local dir=$1 key sum expected
+  key="outputs $name"
+  sum=$(sha256sum "$dir/outputs.bin" | cut -d' ' -f1)
+  expected=$(awk -v k="$key" 'index($0, k " ") == 1 { print $NF }' "$here/BUILD_INFO" 2>/dev/null)
+  if [ -z "$expected" ]; then
+    echo "public output: BUILD_INFO has none for $name" | tee -a "$dir/log"
+  elif [ "$sum" = "$expected" ]; then
+    echo "public output: equal to BUILD_INFO's" | tee -a "$dir/log"
+  else
+    echo "public output: DIFFERS from BUILD_INFO's" | tee -a "$dir/log"
     return 1
   fi
 }
@@ -175,25 +192,20 @@ case "$cmd" in
     info
     ;;
   execute | prove)
-    [ -n "$epoch" ] || usage
-    if [ "$dma" -eq 1 ]; then
-      variant=dma
-      elf=$here/elf/epoch.elf
-      label=zisk-$(basename "$epoch")-dma
-    else
-      variant=no-dma
-      elf=$here/elf/epoch-no-dma.elf
-      label=zisk-$(basename "$epoch")
-    fi
+    [ -n "$input" ] || usage
+    name=$(basename "$input" .input.bin)
+    elf=$here/elf/epoch.elf
+    label=zisk-$name
     threads=$(runpod_cpus)
     export RAYON_NUM_THREADS=$threads OMP_NUM_THREADS=$threads
     dir=$(runpod_run_dir "$label")
     runpod_logged "$dir" info
-    tool_args=(--elf "$elf" --epoch "$epoch" --work-dir "$HOME/work/$label")
     status=0
     if [ "$cmd" = execute ]; then
-      runpod_logged "$dir" "$tool" execute "${tool_args[@]}" || status=$?
+      runpod_logged "$dir" ziskemu -e "$elf" -i "$input" -m -o "$dir/outputs.bin" || status=$?
+      check_outputs "$dir" || status=1
     else
+      tool_args=(--elf "$elf" --prepared-input "$input" --work-dir "$HOME/work/$label")
       [ "$cpu" -eq 1 ] || tool_args+=(--gpu)
       runpod_measured "$dir" "$tool" prove "${tool_args[@]}" "${args[@]}" || status=$?
     fi

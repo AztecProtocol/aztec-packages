@@ -10,11 +10,11 @@
 #
 #   sp1_runpod.sh, runpod_lib.sh, runpod_stages.sh  the scripts the machine runs
 #   bin/avm-sim-sp1               the host tool, with the epoch program
-#   inputs/epoch-32, epoch-72     the epochs of corpus/, which gen_epoch_fixture.sh writes
+#   inputs/epoch-72               the epoch of corpus/, which gen_epoch_fixture.sh writes
 #   BUILD_INFO                    the commit, whether the tree was dirty, the tool's sha256, SP1's
 #                                 version, and the cycles of each epoch here
 #
-# It checks the directory by executing both epochs with the tool from it, which also gives
+# It checks the directory by executing the epoch with the tool from it, which also gives
 # BUILD_INFO's cycles, and packs it into <dir>.tar.gz, the file to copy. An epoch whose execution
 # does not fit this host's /dev/shm is executed with sp1.sh's default build instead. sp1-gpu-server
 # is not in the directory: sp1_runpod.sh setup downloads it on the machine.
@@ -22,7 +22,7 @@ set -euo pipefail
 # Output paths are relative to the caller's directory, so the script does not cd.
 root=$(realpath "$(dirname "${BASH_SOURCE[0]}")/..")
 source "$root/scripts/runpod_lib.sh"
-epochs=(epoch-32 epoch-72)
+epochs=(epoch-72)
 
 function usage {
   sed -n '2,/^set -euo/p' "${BASH_SOURCE[0]}" | sed '$d' | sed 's/^# \{0,1\}//' >&2
