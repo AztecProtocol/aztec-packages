@@ -145,6 +145,18 @@ fn generated_vectors_verify() {
 }
 
 #[test]
+fn the_embedded_vks_are_the_vectors() {
+    use avm_sim_chonk::verifier::EMBEDDED_VKS;
+    for ((embedded, _), flow) in EMBEDDED_VKS.iter().zip([PRIVATE_ONLY, PUBLIC]) {
+        let vk = read(&testdata_dir().join("chonk").join(flow).join("vk"));
+        assert!(
+            *embedded == vk.as_slice(),
+            "{flow}: copy its vk to crates/avm-sim-chonk/vks and its hash to EMBEDDED_VKS"
+        );
+    }
+}
+
+#[test]
 fn a_batch_is_checked_with_one_aggregated_pairing() {
     use avm_sim_chonk::pairing_points;
     let files = |flow: &str| {

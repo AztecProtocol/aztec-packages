@@ -14,6 +14,7 @@ use crate::VerifyError;
 use crate::claim::TripleIpaClaim;
 use crate::codec::Transcriptable;
 use crate::eccvm::verifier::eccvm_verify;
+use crate::field::fr_hex;
 use crate::flavor::{Ent, Layout};
 use crate::group::{GroupLike, Grumpkin, KzgPairingCheck, PairingPoints};
 use crate::joint::joint_verify;
@@ -26,6 +27,21 @@ use crate::vk::Vk;
 /// bb `HidingKernelIO::PUBLIC_INPUTS_SIZE`: pairing points, the kernel return data commitment and
 /// the four merged op-queue table commitments.
 pub const HIDING_KERNEL_PUBLIC_INPUTS_SIZE: usize = 8 + 4 + 4 * 4;
+
+/// The hiding kernel's VKs as bb's `vk` files, compiled in with their hashes: the kernel of
+/// private-only transactions and the kernel of transactions with public calls, which every Chonk
+/// proof of its kind ends with, whatever the app circuits before it (copies of the committed test
+/// vectors' `vk`, from bb at [`crate::BB_COMMIT`]).
+pub const EMBEDDED_VKS: [(&[u8], Fr); 2] = [
+    (
+        include_bytes!("../vks/private-only"),
+        fr_hex("0x15d84b93ab1f848427957fa2926e131dc36c27c470da14af6e1cad014900625f"),
+    ),
+    (
+        include_bytes!("../vks/public"),
+        fr_hex("0x0d025486a6b38c76d6065750c894ee826b92d0c874f7ab79275c9037792abac7"),
+    ),
+];
 
 /// The hiding kernel's VK and its hash, which binds every proof's transcript. Hashing a VK once
 /// serves every proof verified against it.
@@ -41,10 +57,15 @@ impl HidingVk {
         HidingVk { vk, hash }
     }
 
-    /// From bb's `vk` file: every field element as 32 big-endian bytes.
+    /// From bb's `vk` file: every field element as 32 big-endian bytes. A VK of
+    /// [`EMBEDDED_VKS`] takes its hash from there, without hashing (40 Poseidon2 permutations).
     pub fn from_bytes(bytes: &[u8]) -> Result<HidingVk, VerifyError> {
         let fields = fields_from_bytes(bytes)?;
-        Ok(HidingVk::new(Vk::from_fields(&fields, Layout::NUM_PRECOMPUTED)?))
+        let vk = Vk::from_fields(&fields, Layout::NUM_PRECOMPUTED)?;
+        Ok(match EMBEDDED_VKS.iter().find(|(embedded, _)| *embedded == bytes) {
+            Some((_, hash)) => HidingVk { vk, hash: *hash },
+            None => HidingVk::new(vk),
+        })
     }
 }
 
@@ -260,4 +281,18 @@ pub fn verify(
         return Err(VerifyError::Rejected("pairing"));
     }
     Ok(reduced)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn embedded_vks_hash_to_their_hashes() {
+        for (bytes, hash) in EMBEDDED_VKS {
+            let fields = fields_from_bytes(bytes).unwrap_or_default();
+            let vk = Vk::from_fields(&fields, Layout::NUM_PRECOMPUTED);
+            assert_eq!(vk.map(|vk| vk.hash()), Ok(hash));
+        }
+    }
 }
