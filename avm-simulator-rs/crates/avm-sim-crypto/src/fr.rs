@@ -206,12 +206,22 @@ impl Fr {
             return None;
         }
         let x = *self;
-        let limbs = advisor
-            .inverse_mod(&x.0, &Fr::MODULUS_LIMBS, &mut || x.inverse().unwrap_or(Fr::ZERO).0);
-        match Fr::from_canonical_limbs(limbs) {
+        match Fr::from_canonical_limbs(Fr::advised_inverse(&x.0, advisor)) {
             Some(inverse) if inverse * x == Fr::ONE => Some(inverse),
             _ => panic!("advice rejected"),
         }
+    }
+
+    /// The inverse of `value`, the limbs of a field element other than zero, from `advisor`
+    /// ([`Advisor::inverse_mod`]), unchecked: the caller checks it and rejects a wrong one. Every
+    /// advised inverse of this field is asked for here; generic over the advisor, so that a free
+    /// call can be inlined.
+    #[inline(always)]
+    pub(crate) fn advised_inverse<A: Advisor + ?Sized>(value: &[u64; 4], advisor: &A) -> [u64; 4] {
+        advisor.inverse_mod(value, &Fr::MODULUS_LIMBS, &mut || {
+            let value = Fr::from_canonical_limbs(*value).unwrap_or(Fr::ZERO);
+            value.inverse().unwrap_or(Fr::ZERO).0
+        })
     }
 
     pub fn square(&self) -> Fr {

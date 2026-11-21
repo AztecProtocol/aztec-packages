@@ -17,7 +17,6 @@
 use alloc::vec;
 use alloc::vec::Vec;
 
-#[cfg(not(zkvm = "zisk"))]
 use crate::Fr;
 use crate::advice::Advisor;
 #[cfg(not(zkvm = "zisk"))]
@@ -183,7 +182,8 @@ impl<'a, A: Advisor> Buckets<'a, A> {
     #[inline(always)]
     pub fn add(&mut self, index: usize, q: &'a Point, negate: bool) {
         let advisor = &self.advisor;
-        let added = self.chord.add(&mut self.sums[index], q, negate, |dx| inverse_of(advisor, dx));
+        let added =
+            self.chord.add(&mut self.sums[index], q, negate, |dx| Fr::advised_inverse(dx, advisor));
         if let Err(same_x) = added {
             self.same_x(index, q, negate, same_x);
         }
@@ -240,7 +240,9 @@ impl<'a, A: Advisor> Buckets<'a, A> {
         {
             let advisor = &self.advisor;
             if let Ok([b1, b2]) = self.sums.get_disjoint_mut([index1, index2])
-                && self.chord.add_two(b1, q1, negate1, b2, q2, negate2, |v| inverse_of(advisor, v))
+                && self
+                    .chord
+                    .add_two(b1, q1, negate1, b2, q2, negate2, |v| Fr::advised_inverse(v, advisor))
             {
                 return;
             }
@@ -345,7 +347,7 @@ impl<'a, A: Advisor> Buckets<'a, A> {
         #[cfg(zkvm = "zisk")]
         {
             let advisor = &self.advisor;
-            match self.chord.add(a, q, false, |dx| inverse_of(advisor, dx)) {
+            match self.chord.add(a, q, false, |dx| Fr::advised_inverse(dx, advisor)) {
                 Ok(()) => return,
                 Err(false) => panic!("advice rejected"),
                 Err(true) => {}
@@ -421,17 +423,6 @@ fn mul_assign(x: &mut [u64; 4], y: &Multiplier) {
         let canonical = |v: &[u64; 4]| Fr::from_canonical_limbs(*v).unwrap_or(Fr::ZERO);
         *x = (canonical(x) * canonical(&y[0])).to_canonical_limbs();
     }
-}
-
-/// The inverse of `dx` modulo Fr's modulus from `advisor`, unchecked.
-#[cfg(zkvm = "zisk")]
-#[inline(always)]
-fn inverse_of<A: Advisor>(advisor: &A, dx: &[u64; 4]) -> [u64; 4] {
-    use crate::Fr;
-    advisor.inverse_mod(dx, &Fr::MODULUS_LIMBS, &mut || {
-        let dx = Fr::from_canonical_limbs(*dx).unwrap_or(Fr::ZERO);
-        dx.inverse().unwrap_or(Fr::ZERO).to_canonical_limbs()
-    })
 }
 
 #[cfg(test)]

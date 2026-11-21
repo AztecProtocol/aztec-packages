@@ -92,9 +92,7 @@ fn mul_add(a: &[u64; 4], b: &[u64; 4], c: &[u64; 4]) -> Fr {
 /// checked with one call, `inverse·v - 1 == 0`.
 #[cfg(zkvm = "zisk")]
 fn checked_inverse(v: &Fr, advisor: &dyn Advisor) -> [u64; 4] {
-    let inverse = advisor.inverse_mod(v.limbs(), &Fr::MODULUS_LIMBS, &mut || {
-        v.inverse().unwrap_or(Fr::ZERO).to_canonical_limbs()
-    });
+    let inverse = Fr::advised_inverse(v.limbs(), advisor);
     if !mul_add(&inverse, v.limbs(), &MINUS_ONE).is_zero() {
         panic!("advice rejected");
     }
