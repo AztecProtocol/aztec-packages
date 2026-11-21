@@ -9,12 +9,12 @@
 use alloc::vec;
 use alloc::vec::Vec;
 
-use avm_sim_crypto::G1;
 use avm_sim_crypto::advice::Advisor;
+use avm_sim_crypto::{Fr, G1};
 
 use crate::VerifyError;
 use crate::field::{FieldLike, batch_invert};
-use crate::group::{Bn254, Curve, GroupLike, PairingPoints};
+use crate::group::{Bn254, Curve};
 use crate::transcript::Transcript;
 
 pub const NUM_SMALL_IPA_COMMITMENTS: usize = 3;
@@ -496,19 +496,40 @@ pub fn shplonk_batch_claim<C: Curve>(
     }
 }
 
-/// bb `KZG::reduce_verify_batch_opening_claim`: `P0 = C + z*[W]`, `P1 = -[W]`.
+/// The pairing points `P0 = C + z·[W]` and `P1 = -[W]` of a KZG opening, as the terms of `P0`:
+/// whoever checks them makes the MSM, with the terms of other openings.
+pub struct KzgTerms {
+    /// The claim's commitments but the generator `[1]`, then `[W]`, and their scalars.
+    pub points: Vec<G1>,
+    pub scalars: Vec<Fr>,
+    /// The scalar of the generator `[1]`.
+    pub generator_scalar: Fr,
+    /// KZG's quotient `[W]`.
+    pub quotient: G1,
+}
+
+/// bb `KZG::reduce_verify_batch_opening_claim` without its MSM: `P0 = C + z·[W]`, `P1 = -[W]`.
 pub fn kzg_reduce_verify_batch_opening_claim(
-    mut claim: BatchOpeningClaim<Bn254>,
+    claim: BatchOpeningClaim<Bn254>,
     t: &mut Transcript,
     expected_final_msm_size: usize,
-    advisor: &dyn Advisor,
-) -> Result<PairingPoints, VerifyError> {
+) -> Result<KzgTerms, VerifyError> {
     let w: G1 = t.receive("KZG:W")?;
-    claim.commitments.push(w);
-    claim.scalars.push(claim.evaluation_point.clone());
-    if claim.commitments.len() != expected_final_msm_size {
+    if claim.commitments.len() + 1 != expected_final_msm_size {
         return Err(VerifyError::Malformed("unexpected final MSM size"));
     }
-    let p0 = G1::batch_mul(&claim.commitments, &claim.scalars, advisor);
-    Ok(PairingPoints { p0, p1: w.neg() })
+    let mut points = Vec::with_capacity(expected_final_msm_size);
+    let mut scalars = Vec::with_capacity(expected_final_msm_size);
+    let mut generator_scalar = Fr::ZERO;
+    for (point, scalar) in claim.commitments.into_iter().zip(claim.scalars) {
+        if point == G1::GENERATOR {
+            generator_scalar += scalar;
+        } else {
+            points.push(point);
+            scalars.push(scalar);
+        }
+    }
+    points.push(w);
+    scalars.push(claim.evaluation_point);
+    Ok(KzgTerms { points, scalars, generator_scalar, quotient: w })
 }

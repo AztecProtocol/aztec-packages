@@ -146,7 +146,7 @@ fn generated_vectors_verify() {
 
 #[test]
 fn a_batch_is_checked_with_one_aggregated_pairing() {
-    use avm_sim_chonk::group::PairingPoints;
+    use avm_sim_chonk::pairing_points;
     let files = |flow: &str| {
         let dir = testdata_dir().join("chonk").join(flow);
         (read(&dir.join("vk")), read(&dir.join("proof")))
@@ -160,16 +160,28 @@ fn a_batch_is_checked_with_one_aggregated_pairing() {
     let digest = avm_sim_chonk::batch::verify_encoded(&batch, &ArkworksPairing::new(), &InPlace);
     assert!(digest.is_ok(), "{:?}", digest.err());
 
-    let pairs: Vec<PairingPoints> = [PRIVATE_ONLY, PUBLIC]
+    let vectors: Vec<(HidingVk, Vec<Fr>)> = [PRIVATE_ONLY, PUBLIC, PRIVATE_ONLY]
         .iter()
-        .map(|flow| {
-            let (vk, proof) = load(&testdata_dir().join("chonk").join(flow));
-            avm_sim_chonk::reduce(&vk, &proof, &InPlace).expect("reduces").pairing_points
-        })
+        .map(|flow| load(&testdata_dir().join("chonk").join(flow)))
         .collect();
+    let mut reduced: Vec<_> = vectors
+        .iter()
+        .map(|(vk, proof)| avm_sim_chonk::reduce(vk, proof, &InPlace).expect("reduces"))
+        .collect();
+    assert_eq!(avm_sim_chonk::batch::digest(&reduced), digest.unwrap_or_default());
+
     let pairing = ArkworksPairing::new();
-    assert!(PairingPoints::aggregate_multiple(&pairs, &InPlace).check(&pairing));
-    let mut wrong = pairs.clone();
-    wrong[1].p1 = wrong[1].p1.neg();
-    assert!(!PairingPoints::aggregate_multiple(&wrong, &InPlace).check(&pairing));
+    let check = |reduced: &[avm_sim_chonk::Reduced]| {
+        let terms: Vec<_> =
+            vectors.iter().zip(reduced).map(|((vk, _), r)| (vk, &r.pairing_terms)).collect();
+        pairing_points(&terms, &InPlace).check(&pairing)
+    };
+    assert!(check(&reduced));
+    // One proof's joint KZG quotient with the opposite sign in P1 only: no longer a valid opening.
+    reduced[1].pairing_terms.p1_scalars[2] = -reduced[1].pairing_terms.p1_scalars[2];
+    assert!(!check(&reduced));
+    reduced[1].pairing_terms.p1_scalars[2] = -reduced[1].pairing_terms.p1_scalars[2];
+    // The merge's.
+    reduced[2].pairing_terms.p1_scalars[1] = -reduced[2].pairing_terms.p1_scalars[1];
+    assert!(!check(&reduced));
 }

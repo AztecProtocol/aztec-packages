@@ -1,6 +1,7 @@
 //! Chonk verification (bb `ChonkVerifier<false>`): the hiding kernel's Oink, its IO consistency,
-//! the merge, the ECCVM and the joint MegaZK + Translator proof, each reduced to a pairing check;
-//! the TripleIPA claim the ECCVM reduces to is returned, not checked.
+//! the merge, the ECCVM and the joint MegaZK + Translator proof, each reduced to a pairing check,
+//! the three aggregated into one; the TripleIPA claim the ECCVM reduces to is returned, not
+//! checked.
 //!
 //! From bb-ref `src/chonk/verifier.rs` (`chonk_verify` without `triple_ipa_verify`).
 
@@ -14,7 +15,7 @@ use crate::claim::TripleIpaClaim;
 use crate::codec::Transcriptable;
 use crate::eccvm::verifier::eccvm_verify;
 use crate::flavor::{Ent, Layout};
-use crate::group::{Grumpkin, KzgPairingCheck, PairingPoints};
+use crate::group::{GroupLike, Grumpkin, KzgPairingCheck, PairingPoints};
 use crate::joint::joint_verify;
 use crate::merge::{MergeInputs, merge_verify};
 use crate::oink::verify_oink;
@@ -79,6 +80,27 @@ pub struct DeferredTripleIpa {
     pub proof: Vec<Fr>,
 }
 
+/// The pairing check a proof reduces to, as the terms of its two MSMs. The pairing points of the
+/// hiding kernel's public inputs `(A0, A1)`, of the merge's KZG opening `(M0, M1)` and of the joint
+/// proof's `(J0, J1)` are aggregated into `(A0 + s·M0 + s²·J0, A1 + s·M1 + s²·J1)`, where `s` is a
+/// challenge drawn after the proof's last element (bb's native verifier checks the three pairs
+/// separately); the scalars below include `s` and `s²`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PairingTerms {
+    /// The scalars of the hiding kernel VK's commitments, in VK order.
+    pub vk_scalars: [Fr; Layout::NUM_PRECOMPUTED],
+    /// The scalar of the generator `[1]`.
+    pub generator_scalar: Fr,
+    /// The proof's own points of the first MSM and their scalars.
+    pub points: Vec<G1>,
+    pub scalars: Vec<Fr>,
+    /// The second MSM: `A1 - s·[W_merge] - s²·[W_joint]`.
+    pub p1_points: [G1; 3],
+    pub p1_scalars: [Fr; 3],
+    /// The challenge `s`, which binds the proof's whole transcript.
+    pub binding: Fr,
+}
+
 /// What a proof reduces to.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Reduced {
@@ -86,10 +108,8 @@ pub struct Reduced {
     /// The kernel's output: the public inputs without the last [`HIDING_KERNEL_PUBLIC_INPUTS_SIZE`].
     pub public_inputs: Vec<Fr>,
     pub hiding_kernel_io: HidingKernelIo,
-    /// What is left to check with a pairing: the pairs of the hiding kernel's public inputs, of the
-    /// merge and of the joint proof, aggregated into one (bb's recursive Chonk verifier does the
-    /// same).
-    pub pairing_points: PairingPoints,
+    /// What is left to check with a pairing ([`pairing_points`]).
+    pub pairing_terms: PairingTerms,
     pub triple_ipa: DeferredTripleIpa,
 }
 
@@ -140,21 +160,92 @@ pub fn reduce(vk: &HidingVk, proof: &[Fr], advisor: &dyn Advisor) -> Result<Redu
     }
     t.enforce_proof_fully_consumed()?;
 
+    let s: Fr = t.challenge("pairing_point_separator");
+    let s_squared = s * s;
+    let (merge, joint_kzg) = (merge.kzg, joint.kzg);
+    let mut points = Vec::with_capacity(1 + merge.points.len() + joint_kzg.points.len());
+    let mut scalars = Vec::with_capacity(points.capacity());
+    points.push(io.pairing_points.p0);
+    scalars.push(Fr::ONE);
+    points.extend_from_slice(&merge.points);
+    scalars.extend(merge.scalars.iter().map(|scalar| *scalar * s));
+    points.extend_from_slice(&joint_kzg.points);
+    scalars.extend(joint_kzg.scalars.iter().map(|scalar| *scalar * s_squared));
+    let pairing_terms = PairingTerms {
+        vk_scalars: joint.vk_scalars.map(|scalar| scalar * s_squared),
+        generator_scalar: merge.generator_scalar * s + joint_kzg.generator_scalar * s_squared,
+        points,
+        scalars,
+        p1_points: [io.pairing_points.p1, merge.quotient, joint_kzg.quotient],
+        p1_scalars: [Fr::ONE, -s, -s_squared],
+        binding: s,
+    };
+
     let mut public_inputs = oink.public_inputs;
     public_inputs.truncate(public_inputs.len() - HIDING_KERNEL_PUBLIC_INPUTS_SIZE);
     Ok(Reduced {
         vk_hash: vk.hash,
         public_inputs,
         hiding_kernel_io: io,
-        pairing_points: PairingPoints::aggregate_multiple(
-            &[io.pairing_points, merge.pairing_points, joint.pairing_points],
-            advisor,
-        ),
+        pairing_terms,
         triple_ipa: DeferredTripleIpa {
             claim: eccvm.triple_ipa_claim,
             proof: proof.ipa_proof.to_vec(),
         },
     })
+}
+
+/// The pairing points of proofs reduced against their VKs: `Σ c_i·(P0_i, P1_i)`, with `c_0 = 1`
+/// and 127-bit `c_i` from a transcript of every proof's binding challenge, each point one MSM. The
+/// proofs share the MSM's doublings, and the proofs of one VK share its commitments' terms, as all
+/// share the generator's. One pairing check of the result stands for the checks of all the proofs.
+pub fn pairing_points(
+    proofs: &[(&HidingVk, &PairingTerms)],
+    advisor: &dyn Advisor,
+) -> PairingPoints {
+    let mut coefficients = alloc::vec![Fr::ONE];
+    if proofs.len() > 1 {
+        let mut t = Transcript::new();
+        for (_, terms) in proofs {
+            t.add_to_hash_buffer("binding", &terms.binding);
+        }
+        let labels = alloc::vec!["batch_coefficient"; proofs.len() - 1];
+        coefficients.extend(t.short_challenges::<Fr>(&labels));
+    }
+    let own_terms: usize = proofs.iter().map(|(_, terms)| terms.points.len()).sum();
+    let mut points = Vec::with_capacity(own_terms + proofs.len() * Layout::NUM_PRECOMPUTED + 1);
+    let mut scalars = Vec::with_capacity(points.capacity());
+    let mut p1_points = Vec::with_capacity(3 * proofs.len());
+    let mut p1_scalars = Vec::with_capacity(3 * proofs.len());
+    let mut vks: Vec<(&HidingVk, [Fr; Layout::NUM_PRECOMPUTED])> = Vec::new();
+    let mut generator_scalar = Fr::ZERO;
+    for ((vk, terms), c) in proofs.iter().zip(&coefficients) {
+        let slot = match vks.iter().position(|(v, _)| v.hash == vk.hash) {
+            Some(slot) => slot,
+            None => {
+                vks.push((vk, [Fr::ZERO; Layout::NUM_PRECOMPUTED]));
+                vks.len() - 1
+            }
+        };
+        for (sum, scalar) in vks[slot].1.iter_mut().zip(&terms.vk_scalars) {
+            *sum += *c * scalar;
+        }
+        generator_scalar += *c * terms.generator_scalar;
+        points.extend_from_slice(&terms.points);
+        scalars.extend(terms.scalars.iter().map(|scalar| *c * scalar));
+        p1_points.extend_from_slice(&terms.p1_points);
+        p1_scalars.extend(terms.p1_scalars.iter().map(|scalar| *c * scalar));
+    }
+    for (vk, sums) in &vks {
+        points.extend_from_slice(&vk.vk.comms);
+        scalars.extend_from_slice(sums);
+    }
+    points.push(G1::GENERATOR);
+    scalars.push(generator_scalar);
+    PairingPoints {
+        p0: G1::batch_mul(&points, &scalars, advisor),
+        p1: G1::batch_mul(&p1_points, &p1_scalars, advisor),
+    }
 }
 
 /// [`reduce`], then the pairing check.
@@ -165,7 +256,7 @@ pub fn verify(
     advisor: &dyn Advisor,
 ) -> Result<Reduced, VerifyError> {
     let reduced = reduce(vk, proof, advisor)?;
-    if !reduced.pairing_points.check(pairing) {
+    if !pairing_points(&[(vk, &reduced.pairing_terms)], advisor).check(pairing) {
         return Err(VerifyError::Rejected("pairing"));
     }
     Ok(reduced)

@@ -14,8 +14,8 @@ use avm_sim_crypto::{Fr, G1};
 
 use crate::VerifyError;
 use crate::field::FieldLike;
-use crate::group::{Bn254, PairingPoints};
-use crate::pcs::{BatchOpeningClaim, kzg_reduce_verify_batch_opening_claim};
+use crate::group::Bn254;
+use crate::pcs::{BatchOpeningClaim, KzgTerms, kzg_reduce_verify_batch_opening_claim};
 use crate::transcript::Transcript;
 
 const NUM_WIRES: usize = 4;
@@ -59,7 +59,7 @@ pub struct MergeInputs {
 }
 
 pub struct MergeOutput {
-    pub pairing_points: PairingPoints,
+    pub kzg: KzgTerms,
     pub merged_commitments: [G1; NUM_WIRES],
     /// Concatenation and degree identities hold.
     pub ok: bool,
@@ -128,9 +128,8 @@ pub fn merge_verify(
         evaluation_point: z,
         evaluation: Fr::zero(),
     };
-    let pairing_points =
-        kzg_reduce_verify_batch_opening_claim(claim, t, 3 * NUM_WIRES + 4, advisor)?;
-    Ok(MergeOutput { pairing_points, merged_commitments, ok })
+    let kzg = kzg_reduce_verify_batch_opening_claim(claim, t, 3 * NUM_WIRES + 4)?;
+    Ok(MergeOutput { kzg, merged_commitments, ok })
 }
 
 #[cfg(test)]

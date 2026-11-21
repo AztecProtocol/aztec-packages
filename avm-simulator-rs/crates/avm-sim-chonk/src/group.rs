@@ -108,29 +108,6 @@ impl PairingPoints {
         crate::stats::pairing();
         pairing.check(&self.p0, &self.p1)
     }
-
-    /// bb `PairingPoints::aggregate_multiple`: a fresh transcript absorbs every point, then
-    /// `P = P_0 + Σ c_i P_i` with short challenges `c_i`, as one MSM for each of the two points.
-    /// One pairing check of the result stands for the checks of all of them.
-    pub fn aggregate_multiple(points: &[PairingPoints], advisor: &dyn Advisor) -> PairingPoints {
-        if let [one] = points {
-            return *one;
-        }
-        let mut t = crate::transcript::Transcript::new();
-        for p in points {
-            t.add_to_hash_buffer("first_component", &p.p0);
-            t.add_to_hash_buffer("second_component", &p.p1);
-        }
-        let labels = alloc::vec!["pp_aggregation_challenge"; points.len().saturating_sub(1)];
-        let mut scalars = alloc::vec![Fr::ONE];
-        scalars.extend(t.short_challenges::<Fr>(&labels));
-        let firsts: alloc::vec::Vec<G1> = points.iter().map(|p| p.p0).collect();
-        let seconds: alloc::vec::Vec<G1> = points.iter().map(|p| p.p1).collect();
-        PairingPoints {
-            p0: G1::batch_mul(&firsts, &scalars, advisor),
-            p1: G1::batch_mul(&seconds, &scalars, advisor),
-        }
-    }
 }
 
 /// The reference string's `[1]₂` (BN254's G2 generator), as `x.c0, x.c1, y.c0, y.c1`, each the

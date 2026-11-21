@@ -2,7 +2,8 @@
 //!
 //! A batch is a list of `(VK, proof)` pairs, each as bb writes it (32 big-endian bytes per field).
 //! Each distinct VK is decoded and hashed once; the proofs are decoded and reduced one at a time,
-//! so memory holds one proof's fields at a time, and one pairing check covers them all.
+//! so memory holds one proof's fields and every proof's pairing terms at a time, and one pairing
+//! check covers them all.
 
 use alloc::vec::Vec;
 
@@ -10,12 +11,12 @@ use avm_sim_crypto::Fr;
 use avm_sim_crypto::advice::Advisor;
 use avm_sim_crypto::sha256;
 
-use crate::group::{KzgPairingCheck, PairingPoints};
+use crate::group::KzgPairingCheck;
 use crate::proof::fields_from_bytes;
-use crate::{HidingVk, Reduced, VerifyError, reduce};
+use crate::{HidingVk, Reduced, VerifyError, pairing_points, reduce};
 
-/// Verifies every proof of the batch and returns its digest ([`digest`]). The proofs' pairing
-/// points are aggregated into one pair, checked with one pairing check.
+/// Verifies every proof of the batch and returns its digest ([`digest`]). One pairing check covers
+/// all of them ([`pairing_points`]).
 pub fn verify_encoded(
     batch: &[(&[u8], &[u8])],
     pairing: &dyn KzgPairingCheck,
@@ -23,7 +24,7 @@ pub fn verify_encoded(
 ) -> Result<[u8; 32], VerifyError> {
     let mut vks: Vec<(&[u8], HidingVk)> = Vec::new();
     let mut digested = Vec::with_capacity(batch.len() * DIGESTED_BYTES);
-    let mut pairing_points = Vec::with_capacity(batch.len());
+    let mut terms = Vec::with_capacity(batch.len());
     for (vk_bytes, proof_bytes) in batch {
         let index = match vks.iter().position(|(bytes, _)| bytes == vk_bytes) {
             Some(index) => index,
@@ -35,11 +36,10 @@ pub fn verify_encoded(
         let proof = fields_from_bytes(proof_bytes)?;
         let reduced = reduce(&vks[index].1, &proof, advisor)?;
         append_digested(&reduced, &mut digested);
-        pairing_points.push(reduced.pairing_points);
+        terms.push((index, reduced.pairing_terms));
     }
-    if !pairing_points.is_empty()
-        && !PairingPoints::aggregate_multiple(&pairing_points, advisor).check(pairing)
-    {
+    let terms: Vec<_> = terms.iter().map(|(index, terms)| (&vks[*index].1, terms)).collect();
+    if !terms.is_empty() && !pairing_points(&terms, advisor).check(pairing) {
         return Err(VerifyError::Rejected("pairing"));
     }
     Ok(sha256(&digested))

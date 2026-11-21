@@ -14,9 +14,9 @@ use avm_sim_crypto::{Fq, Fr, G1};
 use crate::VerifyError;
 use crate::field::FieldLike;
 use crate::flavor::{Layout, MEGA_ZK};
-use crate::group::{Bn254, PairingPoints};
+use crate::group::Bn254;
 use crate::oink::OinkOutput;
-use crate::pcs::{ClaimBatcher, kzg_reduce_verify_batch_opening_claim, shplemini_verify};
+use crate::pcs::{ClaimBatcher, KzgTerms, kzg_reduce_verify_batch_opening_claim, shplemini_verify};
 use crate::relations::HonkConstants;
 use crate::sumcheck::{
     HonkRelations, RelationSet, alpha_powers, full_relation_value, gate_separator_factor,
@@ -33,7 +33,10 @@ use crate::translator::{
 pub const JOINT_LOG_N: usize = CONST_TRANSLATOR_LOG_N;
 
 pub struct JointVerification {
-    pub pairing_points: PairingPoints,
+    /// The KZG opening's terms, without those of the hiding kernel VK's commitments.
+    pub kzg: KzgTerms,
+    /// The scalars of the hiding kernel VK's commitments in the KZG opening, in VK order.
+    pub vk_scalars: [Fr; Layout::NUM_PRECOMPUTED],
     /// Sumcheck and Libra consistency checks.
     pub verified: bool,
 }
@@ -195,11 +198,23 @@ pub fn joint_verify<'a>(
         &round_evaluations,
         advisor,
     )?;
-    let msm_size = shplemini.claim.commitments.len() + 1;
-    let pairing_points =
-        kzg_reduce_verify_batch_opening_claim(shplemini.claim, t, msm_size, advisor)?;
+    // Shplonk's Q, then the unshifted commitments in the batcher's order: the hiding kernel VK's
+    // commitments follow the Translator's.
+    let mut claim = shplemini.claim;
+    let vk_terms = 1 + PCS_UNSHIFTED.len()..1 + PCS_UNSHIFTED.len() + Layout::NUM_PRECOMPUTED;
+    debug_assert!(
+        claim.commitments[vk_terms.clone()] == mega_oink.commitments[..Layout::NUM_PRECOMPUTED]
+    );
+    claim.commitments.drain(vk_terms.clone());
+    let mut vk_scalars = [Fr::zero(); Layout::NUM_PRECOMPUTED];
+    for (sum, scalar) in vk_scalars.iter_mut().zip(claim.scalars.drain(vk_terms)) {
+        *sum = scalar;
+    }
+    let msm_size = claim.commitments.len() + 1;
+    let kzg = kzg_reduce_verify_batch_opening_claim(claim, t, msm_size)?;
     Ok(JointVerification {
-        pairing_points,
+        kzg,
+        vk_scalars,
         verified: sumcheck_verified && shplemini.consistency_checked,
     })
 }

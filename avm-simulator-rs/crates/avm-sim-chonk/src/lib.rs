@@ -32,7 +32,10 @@ pub mod translator;
 pub mod verifier;
 pub mod vk;
 
-pub use verifier::{DeferredTripleIpa, HidingKernelIo, HidingVk, Reduced, reduce, verify};
+pub use verifier::{
+    DeferredTripleIpa, HidingKernelIo, HidingVk, PairingTerms, Reduced, pairing_points, reduce,
+    verify,
+};
 
 /// The aztec-packages commit whose Chonk proof format this verifier matches.
 pub const BB_COMMIT: &str = "764fd575e2";
