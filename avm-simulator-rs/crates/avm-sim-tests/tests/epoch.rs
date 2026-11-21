@@ -60,8 +60,8 @@ fn node_fixture() -> Vec<Frame> {
     avm_sim_epoch::fixture::load(&node_fixture_dir()).expect("the fixture loads")
 }
 
-/// The frames of the fixture: the header, each transaction's, the IPA proof of their claims' fold,
-/// then the witness.
+/// The frames of the fixture: the header, each transaction's, the IPA proof of their claims' fold
+/// and its SRS MSM's slopes, then the witness.
 fn fixture() -> Vec<Frame> {
     avm_sim_epoch::fixture::load(&fixture_dir()).expect("the fixture loads")
 }
@@ -159,8 +159,8 @@ fn the_fixture_runs_to_its_pinned_digest() {
     assert_eq!(hex(&outcome.digest), DIGEST);
     assert_eq!((outcome.private_txs, outcome.public_txs), (5, 5));
     // The header, two frames per transaction and a simulation input per public one, the IPA
-    // proof, the witness: no VK.
-    assert_eq!(frames.len(), 1 + 2 * 10 + 5 + 1 + 1);
+    // proof and slopes, the witness: no VK.
+    assert_eq!(frames.len(), 1 + 2 * 10 + 5 + 2 + 1);
     assert_eq!(outcome.transition.reverted_txs, 0);
     assert_eq!(outcome.output.checkpoint_header_hashes.len(), 3);
     assert_eq!(outcome.digest, outcome.output.digest());
@@ -1250,7 +1250,7 @@ fn the_tx_effects_root_depends_on_every_category_the_fee_the_revert_code_and_the
 #[test]
 fn a_wrong_ipa_proof_is_rejected() {
     let mut frames = fixture();
-    let at = frames.len() - 2;
+    let at = frames.len() - 3;
     let Frame::Bytes(proof) = &mut frames[at] else { panic!("the IPA proof is bytes") };
     // The low bit of `a_0`'s low limb, the 63rd of the proof's 64 fields.
     proof[32 * 62 + 31] ^= 1;

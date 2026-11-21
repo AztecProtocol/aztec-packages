@@ -27,6 +27,7 @@ use avm_sim_chonk::codec::Transcriptable;
 use avm_sim_chonk::field::batch_invert;
 use avm_sim_chonk::transcript::Transcript;
 use avm_sim_crypto::advice::Advisor;
+use avm_sim_crypto::buckets::{BucketPoint, SlopeAdder};
 use avm_sim_crypto::msm::{msm, msm_buckets};
 use avm_sim_crypto::{Fq, Fr, Point, sha256};
 
@@ -287,10 +288,15 @@ fn zeros() -> alloc::boxed::Box<[Fq; N]> {
 }
 
 /// `<scalars, SRS>`: the multi-scalar multiplication of the `2^15` SRS points, a fixed-base MSM,
-/// by the bucket method over the compiled-in tables of the points' multiples. The field inverses
-/// of the affine additions come through `advisor`.
+/// by the bucket method over the compiled-in tables of the points' multiples. The bucket additions
+/// take their slopes from `advisor` if it gives them ([`Advisor::gives_slopes`]); otherwise their
+/// field inverses come through it.
 pub fn srs_msm<A: Advisor + ?Sized>(scalars: &[Fq; N], advisor: &A) -> Point {
-    msm::msm(srs::table(), scalars, advisor)
+    if advisor.gives_slopes() {
+        msm::msm::<SlopeAdder, A>(srs::table(), scalars, advisor)
+    } else {
+        msm::msm::<<Point as BucketPoint>::Adder<'static>, A>(srs::table(), scalars, advisor)
+    }
 }
 
 /// bb `IPA::reduce_verify`: whether `proof` ([`PROOF_FIELDS`] fields) proves `claim`.

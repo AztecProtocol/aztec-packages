@@ -10,7 +10,7 @@ use ark_grumpkin::{Affine, Projective};
 use avm_sim_chonk::VerifyError;
 use avm_sim_chonk::codec::Transcriptable;
 use avm_sim_chonk::transcript::Transcript;
-use avm_sim_crypto::advice::InPlace;
+use avm_sim_crypto::advice::{InPlace, SlopeRecorder};
 use avm_sim_crypto::{Fq, Fr, Point};
 
 use crate::{Claim, LOG_N, N, PROOF_FIELDS, fold, srs};
@@ -74,6 +74,18 @@ pub fn prove(claim: &Claim, polynomial: &[Fq; N], threads: usize) -> Vec<Fr> {
 pub fn prove_folded(claims: &[(Claim, &[Fr])], threads: usize) -> Result<Vec<Fr>, VerifyError> {
     let folded = fold(claims, &InPlace)?;
     Ok(prove(&folded.claim, &folded.polynomial(), threads))
+}
+
+/// The slopes [`crate::verify_folded`] asks its advisor for when the advisor gives slopes, in
+/// order: a native run of it with [`SlopeRecorder`], for a guest to run it with the same claims and
+/// proof and a [`avm_sim_crypto::advice::SlopeTape`] of these slopes.
+pub fn folded_slopes(
+    claims: &[(Claim, &[Fr])],
+    proof: &[Fr],
+) -> Result<Vec<[u64; 4]>, VerifyError> {
+    let recorder = SlopeRecorder::new(InPlace);
+    crate::verify_folded(claims, proof, &recorder)?;
+    Ok(recorder.into_slopes())
 }
 
 /// `g_lo[i] = g_lo[i] + u_inv·g_hi[i]` for the two halves of `g`, on `threads` threads.

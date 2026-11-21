@@ -413,6 +413,121 @@ impl BucketAdd {
     }
 }
 
+/// The temporaries of [`SlopeAdd`] and the parameters of each of its calls.
+#[repr(C)]
+struct SlopeScratch {
+    slope: [u64; 4],
+    dx: [u64; 4],
+    minus_qy: [u64; 4],
+    check: [u64; 4],
+    sum: [u64; 4],
+    run: [u64; 4],
+    /// `b.x·(-1) + q.x → dx`.
+    dx_call: Params,
+    /// `q.y·(-1) → minus_qy`.
+    minus_qy_call: Params,
+    /// `slope·dx + (±q.y) → check`, which must be `b.y`.
+    check_call: Params,
+    /// `q.x·(-2) + dx → sum`, that is `-b.x - q.x`.
+    sum_call: Params,
+    /// `slope·slope + sum → b.x`.
+    x_call: Params,
+    /// `q.x·(-1) + b.x → run`, with the new `b.x`.
+    run_call: Params,
+    /// `slope·run - (±q.y) → b.y`.
+    y_call: Params,
+}
+
+/// The addition of a point into a Grumpkin bucket given the negated slope of their chord
+/// (`crate::buckets::SlopeAdder`), as ZisK's multiply-adds modulo Fr's `p`, each call with its own
+/// parameters, kept in memory with the temporaries: a call writes only the pointers to the points
+/// it reads or writes.
+pub(crate) struct SlopeAdd(Box<SlopeScratch>);
+
+impl SlopeAdd {
+    pub(crate) fn new() -> SlopeAdd {
+        let (null, null_mut) = (ptr::null(), ptr::null_mut());
+        let mut scratch = Box::new(SlopeScratch {
+            slope: [0; 4],
+            dx: [0; 4],
+            minus_qy: [0; 4],
+            check: [0; 4],
+            sum: [0; 4],
+            run: [0; 4],
+            dx_call: Params::fr_unset(),
+            minus_qy_call: Params::fr_unset(),
+            check_call: Params::fr_unset(),
+            sum_call: Params::fr_unset(),
+            x_call: Params::fr_unset(),
+            run_call: Params::fr_unset(),
+            y_call: Params::fr_unset(),
+        });
+        let s = &raw mut *scratch;
+        // SAFETY: `s` points to the boxed scratch, which does not move while the box lives; only
+        // the addresses of its fields are taken.
+        unsafe {
+            let (slope, dx, sum, run) = (
+                &raw const (*s).slope,
+                &raw const (*s).dx,
+                &raw const (*s).sum,
+                &raw const (*s).run,
+            );
+            (*s).dx_call = Params::fr(null, &MINUS_ONE, null, &raw mut (*s).dx);
+            (*s).minus_qy_call = Params::fr(null, &MINUS_ONE, &ZERO, &raw mut (*s).minus_qy);
+            (*s).check_call = Params::fr(slope, dx, null, &raw mut (*s).check);
+            (*s).sum_call = Params::fr(null, &MINUS_TWO, dx, &raw mut (*s).sum);
+            (*s).x_call = Params::fr(slope, slope, sum, null_mut);
+            (*s).run_call = Params::fr(null, &MINUS_ONE, null, &raw mut (*s).run);
+            (*s).y_call = Params::fr(slope, run, null, null_mut);
+        }
+        SlopeAdd(scratch)
+    }
+
+    /// `*b += q`, or `*b -= q` if `negate`, for points on the curve with different x-coordinates,
+    /// given `slope`, the negated slope of their chord `(b.y - (±q.y)) / (q.x - b.x)`, checked as
+    /// `slope·(q.x - b.x) + (±q.y) == b.y`: then `x = slope² - b.x - q.x` and
+    /// `y = slope·(x - q.x) - (±q.y)`. If the check fails, `b` is left as it is and it returns
+    /// `false`.
+    #[inline(always)]
+    pub(crate) fn add(&mut self, b: &mut Point, q: &Point, negate: bool, slope: &[u64; 4]) -> bool {
+        let s = &raw mut *self.0;
+        let bx = ptr::from_mut(b.x.limbs_mut());
+        let by = ptr::from_mut(b.y.limbs_mut());
+        let (qx, qy) = (ptr::from_ref(q.x.limbs()), ptr::from_ref(q.y.limbs()));
+        // SAFETY: the parameters point to the scratch's fields, the static constants and the
+        // coordinates of `b` and `q`, which the caller borrows: valid and aligned to 8 bytes for the
+        // 32 bytes the syscall reads or writes. No call's result is one of its operands. `b`'s
+        // coordinates are written only after the calls that read the old ones, and are canonical,
+        // as `Fr` requires.
+        unsafe {
+            (*s).slope = *slope;
+            (*s).dx_call.a = bx;
+            (*s).dx_call.c = qx;
+            syscall_arith256_mod(&raw mut (*s).dx_call);
+            (*s).minus_qy_call.a = qy;
+            syscall_arith256_mod(&raw mut (*s).minus_qy_call);
+            let minus_qy = &raw const (*s).minus_qy;
+            let (signed_qy, negated_qy) = if negate { (minus_qy, qy) } else { (qy, minus_qy) };
+            (*s).check_call.c = signed_qy;
+            syscall_arith256_mod(&raw mut (*s).check_call);
+            if (*s).check != *by {
+                return false;
+            }
+            (*s).sum_call.a = qx;
+            syscall_arith256_mod(&raw mut (*s).sum_call);
+            (*s).x_call.d = bx;
+            syscall_arith256_mod(&raw mut (*s).x_call);
+            (*s).run_call.a = qx;
+            (*s).run_call.c = bx;
+            syscall_arith256_mod(&raw mut (*s).run_call);
+            (*s).y_call.c = negated_qy;
+            (*s).y_call.d = by;
+            syscall_arith256_mod(&raw mut (*s).y_call);
+        }
+        true
+    }
+}
+
 /// The values of [`RisingProduct`] and the parameters of each of its calls.
 #[repr(C)]
 struct RisingScratch {

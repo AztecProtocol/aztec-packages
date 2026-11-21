@@ -1,11 +1,12 @@
 //! The IPA check against real claims: those of the tx base proofs of `testdata/honk` and of the
 //! epoch fixture (`$AVM_SIM_EPOCH_FIXTURE`, an absolute path, if set, else the committed one).
 
+use std::panic::AssertUnwindSafe;
 use std::path::PathBuf;
 
 use avm_sim_chonk::host::ArkworksPairing;
 use avm_sim_crypto::Fr;
-use avm_sim_crypto::advice::InPlace;
+use avm_sim_crypto::advice::{InPlace, SlopeTape};
 use avm_sim_honk::HonkVk;
 use avm_sim_honk::codec::words;
 use avm_sim_ipa::{
@@ -215,4 +216,23 @@ fn folded_claims_verify_and_reject_a_bad_member_or_proof() {
         assert!(folded_proof(&bad).is_err(), "a fold with a changed {what} is proven");
         assert!(verifies_folded(&bad, &proof).is_err(), "a fold with a changed {what} verifies");
     }
+}
+
+/// The slopes the host records for the fold's SRS MSM replay, and a changed one is rejected.
+#[test]
+fn recorded_slopes_replay_and_a_changed_one_is_rejected() {
+    let decoded = decoded(&encoded(&proof_dirs()));
+    let claims = claims(&decoded);
+    let proof = avm_sim_ipa::prover::prove_folded(&claims, 4).expect("the claims fold");
+    let slopes = avm_sim_ipa::prover::folded_slopes(&claims, &proof).expect("the fold verifies");
+    assert!(slopes.len() > 500_000, "one slope for each bucket addition: {}", slopes.len());
+    let tape = SlopeTape::new(InPlace, &slopes);
+    avm_sim_ipa::verify_folded(&claims, &proof, &tape).expect("the slopes replay");
+
+    let mut changed = slopes.clone();
+    changed[1000][0] ^= 1;
+    let replay = std::panic::catch_unwind(AssertUnwindSafe(|| {
+        avm_sim_ipa::verify_folded(&claims, &proof, &SlopeTape::new(InPlace, &changed))
+    }));
+    assert!(replay.is_err(), "a changed slope is accepted");
 }

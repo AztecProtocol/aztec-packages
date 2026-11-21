@@ -11,7 +11,7 @@
 use alloc::vec;
 
 use avm_sim_crypto::advice::Advisor;
-use avm_sim_crypto::buckets::Buckets;
+use avm_sim_crypto::buckets::{BucketAdder, Buckets};
 use avm_sim_crypto::msm::{signed_digit_windows, signed_digits};
 use avm_sim_crypto::{Fq, Point};
 
@@ -26,9 +26,10 @@ const PASSES: usize = WINDOWS.div_ceil(TABLE_WINDOWS);
 /// One bucket for each absolute value of a non-zero digit.
 const BUCKETS: usize = 1 << (WINDOW - 1);
 
-/// `Σ scalars[i]·P_i`, for scalars below `2^254`, where `table[i]` holds `P_i`'s multiples.
-pub fn msm<A: Advisor + ?Sized>(
-    table: &[[Point; TABLE_WINDOWS]],
+/// `Σ scalars[i]·P_i`, for scalars below `2^254`, where `table[i]` holds `P_i`'s multiples, with
+/// the bucket additions `D` makes.
+pub fn msm<'t, D: BucketAdder<'t, Point>, A: Advisor + ?Sized>(
+    table: &'t [[Point; TABLE_WINDOWS]],
     scalars: &[Fq],
     advisor: &A,
 ) -> Point {
@@ -45,7 +46,7 @@ pub fn msm<A: Advisor + ?Sized>(
                 acc = acc.double(dynamic);
             }
         }
-        let mut buckets = Buckets::new(BUCKETS, advisor);
+        let mut buckets = Buckets::<'t, Point, &A, D>::with_adder(BUCKETS, advisor);
         for (entries, digits) in table.iter().zip(&digits) {
             // A window's bucket, entry and sign, if its digit is not zero.
             let window = |k: usize| match (entries.get(k), digits.get(pass * TABLE_WINDOWS + k)) {

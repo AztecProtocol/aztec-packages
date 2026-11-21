@@ -67,6 +67,8 @@ pub struct Batch {
     pub epoch: Vec<Frame>,
     /// For the IPA check: the IPA proof of the claims' fold, if they are checked through it.
     pub folded_proof: Option<Vec<u8>>,
+    /// For the IPA check through the fold: the slopes of its SRS MSM's bucket additions, if given.
+    pub slopes: Option<Vec<u8>>,
 }
 
 /// The batch of `--chonk`, `--honk`, `--epoch` or `--ipa`, if one is given.
@@ -80,7 +82,8 @@ pub fn from_args(input: &InputArgs, ipa: &IpaArgs) -> Result<Option<Batch>> {
     } else if !input.ipa.is_empty() {
         let mut batch = load(Verifier::Ipa, &input.ipa)?;
         if ipa.fold {
-            batch.folded_proof = Some(prove_folded(&batch, ipa.fold_threads)?);
+            let (proof, slopes) = prove_folded(&batch, ipa.fold_threads, ipa.slopes)?;
+            (batch.folded_proof, batch.slopes) = (Some(proof), slopes);
         }
         Ok(Some(batch))
     } else {
@@ -101,6 +104,7 @@ pub fn load_epoch(fixture: &Path) -> Result<Batch> {
         proofs: vec![Vec::new(); txs],
         epoch,
         folded_proof: None,
+        slopes: None,
     })
 }
 
@@ -124,12 +128,12 @@ pub fn load(verifier: Verifier, dirs: &[PathBuf]) -> Result<Batch> {
         .collect::<Result<Vec<Vec<_>>>>()?;
     let given: Vec<String> = dirs.iter().map(|d| d.display().to_string()).collect();
     let name = format!("{} ({} proofs)", given.join(" "), proofs.len());
-    Ok(Batch { verifier, name, proofs, epoch: Vec::new(), folded_proof: None })
+    Ok(Batch { verifier, name, proofs, epoch: Vec::new(), folded_proof: None, slopes: None })
 }
 
-/// The IPA proof of the fold of an IPA batch's claims, encoded as the program reads it; prints the
-/// time it took.
-fn prove_folded(batch: &Batch, threads: usize) -> Result<Vec<u8>> {
+/// The IPA proof of the fold of an IPA batch's claims, and with `slopes` the slopes of the folded
+/// claim's SRS MSM, encoded as the program reads them; prints the time each took.
+fn prove_folded(batch: &Batch, threads: usize, slopes: bool) -> Result<(Vec<u8>, Option<Vec<u8>>)> {
     let decoded = batch
         .proofs
         .iter()
@@ -144,12 +148,25 @@ fn prove_folded(batch: &Batch, threads: usize) -> Result<Vec<u8>> {
         "folded claim's IPA proof: {:.0} ms on {threads} threads",
         start.elapsed().as_secs_f64() * 1e3
     );
-    Ok(avm_sim_ipa::encode_proof(&proof))
+    let slopes = if slopes {
+        let start = Instant::now();
+        let slopes = avm_sim_ipa::prover::folded_slopes(&claims, &proof)
+            .map_err(|e| anyhow!("the fold does not verify: {e:?}"))?;
+        println!(
+            "slopes: {} recorded in {:.0} ms",
+            slopes.len(),
+            start.elapsed().as_secs_f64() * 1e3
+        );
+        Some(slopes.iter().flatten().flat_map(|w| w.to_le_bytes()).collect())
+    } else {
+        None
+    };
+    Ok((avm_sim_ipa::encode_proof(&proof), slopes))
 }
 
 /// Writes the program's input: the number of proofs as 8 little-endian bytes, then each proof's
 /// files, and for the IPA check the IPA proof of the claims' fold, empty if they are not checked
-/// through it; or an epoch's frames.
+/// through it, then its SRS MSM's slopes, empty if not given; or an epoch's frames.
 pub fn write_input(batch: &Batch, work_dir: &Path) -> Result<PathBuf> {
     let count = (batch.proofs.len() as u64).to_le_bytes();
     let epoch: Vec<Vec<u8>> = batch.epoch.iter().map(Frame::to_bytes).collect();
@@ -163,6 +180,7 @@ pub fn write_input(batch: &Batch, work_dir: &Path) -> Result<PathBuf> {
         }
         if let Verifier::Ipa = batch.verifier {
             frames.push(batch.folded_proof.as_deref().unwrap_or_default());
+            frames.push(batch.slopes.as_deref().unwrap_or_default());
         }
     }
     std::fs::create_dir_all(work_dir)

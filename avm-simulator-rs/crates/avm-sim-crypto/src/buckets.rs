@@ -14,6 +14,8 @@
 //!   with their parameters in memory, with the same x-coordinate left to the advice: the inverse
 //!   of their difference then does not exist and the check of the advised one fails. Two
 //!   additions into different buckets share one advised inverse ([`Buckets::add_two`]).
+//!   With an advisor that gives slopes ([`Advisor::gives_slopes`]), an addition takes its chord's
+//!   slope instead ([`SlopeAdder`]), checked with one multiplication: no inverse at all.
 //!   Elsewhere an addition waits in a batch of additions into different buckets, whose inverses
 //!   all come from one advised inverse, of the product of their x-differences (Montgomery's
 //!   trick); the weighted sum takes the buckets by rows, and adds a whole row into the running
@@ -21,6 +23,7 @@
 
 use alloc::vec;
 use alloc::vec::Vec;
+use core::marker::PhantomData;
 
 use crate::Fr;
 use crate::Point;
@@ -141,19 +144,32 @@ fn accumulate<'a, P: MsmPoint + 'a, D: BucketAdder<'a, P> + ?Sized, A: Advisor>(
     }
 }
 
-/// Buckets of sums of points, each empty until its first point. The points added live as long as
-/// `'a`.
-pub struct Buckets<'a, P: BucketPoint + 'a, A: Advisor> {
+/// Buckets of sums of points, each empty until its first point, whose additions `D` makes: by
+/// default the curve's ([`BucketPoint::Adder`]). The points added live as long as `'a`.
+pub struct Buckets<
+    'a,
+    P: BucketPoint + 'a,
+    A: Advisor,
+    D: BucketAdder<'a, P> = <P as BucketPoint>::Adder<'a>,
+> {
     /// The buckets' sums, `None` while empty.
     sums: Vec<Option<P>>,
     advisor: A,
-    adder: P::Adder<'a>,
+    adder: D,
+    points: PhantomData<&'a P>,
 }
 
 impl<'a, P: BucketPoint + 'a, A: Advisor> Buckets<'a, P, A> {
-    /// `count` empty buckets.
+    /// `count` empty buckets, with the curve's adder.
     pub fn new(count: usize, advisor: A) -> Self {
-        Buckets { sums: vec![None; count], advisor, adder: P::Adder::new(count) }
+        Self::with_adder(count, advisor)
+    }
+}
+
+impl<'a, P: BucketPoint + 'a, A: Advisor, D: BucketAdder<'a, P>> Buckets<'a, P, A, D> {
+    /// `count` empty buckets, with the adder `D`.
+    pub fn with_adder(count: usize, advisor: A) -> Self {
+        Buckets { sums: vec![None; count], advisor, adder: D::new(count), points: PhantomData }
     }
 
     /// Adds `q`, a finite point of the curve, to bucket `index`, or subtracts it if `negate`.
@@ -257,12 +273,58 @@ impl<'a> BucketAdder<'a, Point> for GrumpkinAdder {
     }
 }
 
-/// A wrong advised inverse: no valid proof of this execution exists.
-#[cfg(zkvm = "zisk")]
+/// A wrong advised value: no valid proof of this execution exists.
 #[cold]
 #[inline(never)]
 fn advice_rejected() -> ! {
     panic!("advice rejected")
+}
+
+/// Grumpkin's additions into buckets with each addition's slope from the advisor
+/// ([`Advisor::negated_slope`]), for an advisor that gives them ([`Advisor::gives_slopes`]): the
+/// slope is checked with one multiplication, so an addition needs no inverse. In ZisK the chord is
+/// ZisK's multiply-adds with their parameters in memory ([`crate::zisk::SlopeAdd`]).
+pub struct SlopeAdder {
+    #[cfg(zkvm = "zisk")]
+    add: crate::zisk::SlopeAdd,
+}
+
+impl<'a> BucketAdder<'a, Point> for SlopeAdder {
+    fn new(_count: usize) -> Self {
+        SlopeAdder {
+            #[cfg(zkvm = "zisk")]
+            add: crate::zisk::SlopeAdd::new(),
+        }
+    }
+
+    #[inline(always)]
+    fn add<A: Advisor>(
+        &mut self,
+        b: &mut Point,
+        q: &Point,
+        negate: bool,
+        advisor: &A,
+    ) -> Result<(), SameX> {
+        if b.x == q.x {
+            return Err(SameX);
+        }
+        let slope = advisor.negated_slope(b, q, negate);
+        #[cfg(zkvm = "zisk")]
+        if !self.add.add(b, q, negate, &slope) {
+            advice_rejected();
+        }
+        #[cfg(not(zkvm = "zisk"))]
+        {
+            let Some(slope) = Fr::from_canonical_limbs(slope) else { advice_rejected() };
+            let qy = if negate { -q.y } else { q.y };
+            if slope * (q.x - b.x) + qy != b.y {
+                advice_rejected();
+            }
+            let x = slope * slope - b.x - q.x;
+            *b = Point::new(x, slope * (x - q.x) - qy);
+        }
+        Ok(())
+    }
 }
 
 /// Grumpkin's additions into buckets off ZisK: additions wait in a batch of additions into

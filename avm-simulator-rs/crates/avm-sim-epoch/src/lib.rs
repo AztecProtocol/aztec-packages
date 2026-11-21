@@ -5,7 +5,8 @@
 //! 1. verifies every transaction's tx base proof (`noir/crates/tx_base_{private,public}`, Keccak
 //!    UltraHonk rollup proofs) against the tx base VK of its kind, with one pairing check for all
 //!    ([`avm_sim_honk::batch::verify_with_vks`]), and their IPA claims through their fold
-//!    ([`avm_sim_ipa::verify_folded`]), whose IPA proof the input carries;
+//!    ([`avm_sim_ipa::verify_folded`]), whose IPA proof and the slopes of whose SRS MSM the input
+//!    carries;
 //! 2. reads each kernel output from its verified public inputs ([`kernel`]);
 //! 3. checks each block's chain id and version, and each kernel's chain id, version, VK tree root
 //!    and protocol contracts hash, against the epoch's constants;
@@ -79,7 +80,7 @@ use avm_sim_chonk::group::KzgPairingCheck;
 use avm_sim_core::constants::generated::DOM_SEP__PROTOCOL_CONTRACTS;
 use avm_sim_core::trees::TreeError;
 use avm_sim_core::types::ProtocolContracts;
-use avm_sim_crypto::advice::Advisor;
+use avm_sim_crypto::advice::{Advisor, SlopeTape};
 use avm_sim_crypto::bls12_381::G1;
 use avm_sim_crypto::{Fr, poseidon2};
 use avm_sim_guest::GuestError;
@@ -178,7 +179,7 @@ pub fn run<A: Advisor>(
         .map(|((_, kind), tx)| (kind.vk_index(), tx.public_inputs, tx.proof))
         .collect();
     let reduced = avm_sim_honk::batch::verify_with_vks(vks, &proofs, pairing, advisor)?;
-    check_ipa_claims(&reduced, input.ipa_proof, advisor)?;
+    check_ipa_claims(&reduced, input.ipa_proof, input.ipa_slopes, advisor)?;
 
     for block in header.blocks() {
         let gv = &block.global_variables;
@@ -302,11 +303,12 @@ pub fn run<A: Advisor>(
 }
 
 /// Checks the tx base proofs' IPA claims through their fold ([`avm_sim_ipa::verify_folded`]), with
-/// `proof` the folded claim's IPA proof ([`avm_sim_ipa::decode_proof`]); without proofs, `proof`
-/// must be empty.
+/// `proof` the folded claim's IPA proof ([`avm_sim_ipa::decode_proof`]) and `slopes` its SRS MSM's
+/// ([`SlopeTape`]), if any; without proofs, `proof` must be empty.
 fn check_ipa_claims<A: Advisor>(
     reduced: &[Reduced],
     proof: &[u8],
+    slopes: &[[u64; 4]],
     advisor: &A,
 ) -> Result<(), EpochError> {
     if reduced.is_empty() {
@@ -332,7 +334,12 @@ fn check_ipa_claims<A: Advisor>(
             (claim, proof.as_slice())
         })
         .collect();
-    avm_sim_ipa::verify_folded(&claims, &avm_sim_ipa::decode_proof(proof)?, advisor)?;
+    let proof = avm_sim_ipa::decode_proof(proof)?;
+    if slopes.is_empty() {
+        avm_sim_ipa::verify_folded(&claims, &proof, advisor)?;
+    } else {
+        avm_sim_ipa::verify_folded(&claims, &proof, &SlopeTape::new(advisor, slopes))?;
+    }
     Ok(())
 }
 

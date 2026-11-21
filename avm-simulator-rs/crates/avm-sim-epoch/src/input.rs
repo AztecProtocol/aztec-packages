@@ -1,6 +1,6 @@
 //! The epoch program's input: a header, then each transaction's tx base public inputs and proof
 //! and, for a public one, its simulation input, then the IPA proof of the fold of the tx base
-//! proofs' IPA claims, then the trees' witness.
+//! proofs' IPA claims and the slopes of its SRS MSM, then the trees' witness.
 //!
 //! The input is a sequence of frames, which the zkVM programs read one by one where their zkVM puts
 //! them, without copies:
@@ -14,7 +14,10 @@
 //! 3. the IPA proof of the fold of the tx base proofs' IPA claims (`avm_sim_ipa::fold`), which the
 //!    host makes (`avm_sim_ipa::prover`), as bb writes fields (bytes); empty for an epoch without
 //!    transactions;
-//! 4. the witness of the world-state trees and the archive for the whole epoch, as words, in the
+//! 4. the slopes of the bucket additions of the folded claim's SRS MSM, which the host records
+//!    (`avm_sim_ipa::prover::folded_slopes`), four limbs each (words); empty, the additions take
+//!    inverses instead;
+//! 5. the witness of the world-state trees and the archive for the whole epoch, as words, in the
 //!    order the program asks for it (`avm_sim_core::trees::WitnessReplay`).
 //!
 //! The tx base VKs are not part of the input: the program verifies every tx base proof against the
@@ -40,7 +43,7 @@ pub const TOO_MANY_CHECKPOINTS: EpochError =
 
 /// The version of the input's encoding, the [`Header`]'s and the frames', that this program
 /// accepts.
-pub const FORMAT_VERSION: u32 = 11;
+pub const FORMAT_VERSION: u32 = 12;
 
 /// The epoch's constants. Every transaction is checked against them.
 #[derive(Clone, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
@@ -145,6 +148,8 @@ pub struct EpochInput<'a> {
     pub txs: Vec<Tx<'a>>,
     /// The IPA proof of the fold of the tx base proofs' IPA claims.
     pub ipa_proof: &'a [u8],
+    /// The slopes of the bucket additions of the folded claim's SRS MSM.
+    pub ipa_slopes: &'a [[u64; 4]],
     /// The trees' witness.
     pub witness: &'a [u64],
 }
@@ -179,8 +184,12 @@ impl<'a> EpochInput<'a> {
             });
         }
         let ipa_proof = frames.bytes().ok_or(MISSING)?;
+        let (ipa_slopes, rest) = frames.words().ok_or(MISSING)?.as_chunks::<4>();
+        if !rest.is_empty() {
+            return Err(EpochError::Input("the slopes are not whole"));
+        }
         let witness = frames.words().ok_or(MISSING)?;
-        Ok(EpochInput { header, txs, ipa_proof, witness })
+        Ok(EpochInput { header, txs, ipa_proof, ipa_slopes, witness })
     }
 }
 
@@ -206,6 +215,7 @@ pub fn frames(
     header: &Header,
     txs: impl IntoIterator<Item = (Vec<u8>, Vec<u8>, Option<Vec<u64>>)>,
     ipa_proof: Vec<u8>,
+    ipa_slopes: Vec<u64>,
     witness: Vec<u64>,
 ) -> Result<Vec<Frame>, EpochError> {
     let header =
@@ -217,6 +227,7 @@ pub fn frames(
         frames.extend(simulation.map(Frame::Words));
     }
     frames.push(Frame::Bytes(ipa_proof));
+    frames.push(Frame::Words(ipa_slopes));
     frames.push(Frame::Words(witness));
     Ok(frames)
 }

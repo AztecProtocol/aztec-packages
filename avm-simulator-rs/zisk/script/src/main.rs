@@ -100,6 +100,11 @@ struct IpaArgs {
     /// The threads of the folded claim's prover.
     #[arg(long = "ipa-fold-threads", default_value_t = 8)]
     fold_threads: usize,
+    /// With --ipa-fold: the host also records the slopes of the SRS MSM's bucket additions
+    /// (`avm_sim_ipa::prover::folded_slopes`) and passes them to the program, whose bucket
+    /// additions then take them instead of inverses.
+    #[arg(long = "ipa-slopes", requires = "fold")]
+    slopes: bool,
 }
 
 #[derive(Args)]

@@ -16,8 +16,17 @@
 //!   natively when the guest asks (free calls), among them modular inverses; its advisor serves
 //!   the requests it recognizes that way (see the ZisK program in `zisk/program`).
 //!
+//! Some values are numerous enough that the host computes them all before the run instead, by
+//! running the same code natively ([`SlopeRecorder`]), and the guest reads them from its input
+//! ([`SlopeTape`]): the slopes of the IPA's bucket additions ([`Advisor::negated_slope`]).
+//!
 //! The crates of the simulator stay free of zkVM dependencies: the advisor is a trait object passed
 //! down from the program.
+
+use alloc::vec::Vec;
+use core::cell::{Cell, RefCell};
+
+use crate::{Fr, Point};
 
 /// What an advised value is, for advisors that compute the values they recognize with routines of
 /// their own instead of running the program's computation.
@@ -61,6 +70,24 @@ pub trait Advisor {
         }
         limbs
     }
+
+    /// Whether this advisor gives the slopes of Grumpkin's bucket additions
+    /// ([`Advisor::negated_slope`]), so that the bucket method takes them instead of inverses
+    /// (`crate::buckets::SlopeAdder`).
+    fn gives_slopes(&self) -> bool {
+        false
+    }
+
+    /// `(b.y - (±q.y)) / (q.x - b.x)`, the negated slope of the chord from `b` to `q`, or to `-q`
+    /// if `negate`, for finite points of Grumpkin with different x-coordinates, as canonical
+    /// limbs, unchecked: the caller must check it. By default from the advised inverse of
+    /// `q.x - b.x`.
+    fn negated_slope(&self, b: &Point, q: &Point, negate: bool) -> [u64; 4] {
+        let qy = if negate { -q.y } else { q.y };
+        let inverse = Fr::advised_inverse((q.x - b.x).limbs(), self);
+        let inverse = Fr::from_canonical_limbs(inverse).unwrap_or(Fr::ZERO);
+        ((b.y - qy) * inverse).to_canonical_limbs()
+    }
 }
 
 /// An advisor by reference, so that code generic over its advisor takes either one or a reference
@@ -79,6 +106,15 @@ impl<T: Advisor + ?Sized> Advisor for &T {
     ) -> [u64; 4] {
         (**self).inverse_mod(value, modulus, compute)
     }
+
+    fn gives_slopes(&self) -> bool {
+        (**self).gives_slopes()
+    }
+
+    #[inline(always)]
+    fn negated_slope(&self, b: &Point, q: &Point, negate: bool) -> [u64; 4] {
+        (**self).negated_slope(b, q, negate)
+    }
 }
 
 /// Runs every computation in place.
@@ -88,6 +124,98 @@ pub struct InPlace;
 impl Advisor for InPlace {
     fn advise(&self, _request: Request<'_>, out: &mut [u8], compute: &mut dyn FnMut(&mut [u8])) {
         compute(out);
+    }
+}
+
+/// An advisor that answers as `inner` does and gives slopes, keeping each, in order: a native
+/// run of the code a guest then runs with [`SlopeTape`], which then asks for the same slopes in
+/// the same order.
+pub struct SlopeRecorder<A> {
+    inner: A,
+    slopes: RefCell<Vec<[u64; 4]>>,
+}
+
+impl<A> SlopeRecorder<A> {
+    pub fn new(inner: A) -> SlopeRecorder<A> {
+        SlopeRecorder { inner, slopes: RefCell::new(Vec::new()) }
+    }
+
+    /// The slopes given, in order.
+    pub fn into_slopes(self) -> Vec<[u64; 4]> {
+        self.slopes.into_inner()
+    }
+}
+
+impl<A: Advisor> Advisor for SlopeRecorder<A> {
+    fn advise(&self, request: Request<'_>, out: &mut [u8], compute: &mut dyn FnMut(&mut [u8])) {
+        self.inner.advise(request, out, compute);
+    }
+
+    fn inverse_mod(
+        &self,
+        value: &[u64; 4],
+        modulus: &[u64; 4],
+        compute: &mut dyn FnMut() -> [u64; 4],
+    ) -> [u64; 4] {
+        self.inner.inverse_mod(value, modulus, compute)
+    }
+
+    fn gives_slopes(&self) -> bool {
+        true
+    }
+
+    fn negated_slope(&self, b: &Point, q: &Point, negate: bool) -> [u64; 4] {
+        let slope = self.inner.negated_slope(b, q, negate);
+        self.slopes.borrow_mut().push(slope);
+        slope
+    }
+}
+
+/// An advisor that answers as `inner` does, but gives the slopes of a list made ahead
+/// ([`SlopeRecorder`]), in order.
+///
+/// # Panics
+///
+/// If asked for more slopes than the list holds.
+pub struct SlopeTape<'s, A> {
+    inner: A,
+    slopes: &'s [[u64; 4]],
+    next: Cell<usize>,
+}
+
+impl<'s, A> SlopeTape<'s, A> {
+    pub fn new(inner: A, slopes: &'s [[u64; 4]]) -> SlopeTape<'s, A> {
+        SlopeTape { inner, slopes, next: Cell::new(0) }
+    }
+}
+
+impl<A: Advisor> Advisor for SlopeTape<'_, A> {
+    fn advise(&self, request: Request<'_>, out: &mut [u8], compute: &mut dyn FnMut(&mut [u8])) {
+        self.inner.advise(request, out, compute);
+    }
+
+    #[inline(always)]
+    fn inverse_mod(
+        &self,
+        value: &[u64; 4],
+        modulus: &[u64; 4],
+        compute: &mut dyn FnMut() -> [u64; 4],
+    ) -> [u64; 4] {
+        self.inner.inverse_mod(value, modulus, compute)
+    }
+
+    fn gives_slopes(&self) -> bool {
+        true
+    }
+
+    #[inline(always)]
+    fn negated_slope(&self, _b: &Point, _q: &Point, _negate: bool) -> [u64; 4] {
+        let k = self.next.get();
+        self.next.set(k + 1);
+        match self.slopes.get(k) {
+            Some(slope) => *slope,
+            None => panic!("the input's slopes ran out"),
+        }
     }
 }
 
