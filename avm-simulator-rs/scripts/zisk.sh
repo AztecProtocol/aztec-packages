@@ -14,6 +14,7 @@
 #   zisk.sh build|execute|prove|profile --program chonk ... --chonk <dir>...
 #   zisk.sh build|execute|prove|profile --program honk ... --honk <dir>...
 #   zisk.sh build|execute|prove|profile --program epoch ... --epoch <dir>
+#   zisk.sh build|execute|prove|profile --program ipa ... --ipa <dir>...
 #   zisk.sh vkey [--program epoch --epoch <dir> [-o keys.json]] [--proving-key <dir>]
 #
 # Every command takes the CPU options, which apply to builds too, and --thin-lto.
@@ -25,8 +26,12 @@
 # same with the Keccak UltraHonk verifier's program (honk.rs) on the rollup proofs of --honk:
 # directories with a `proof`, `public_inputs` and `vk`, as gen_honk_vectors.sh writes them.
 # --program epoch runs the epoch program (epoch.rs) on the fixture directory of --epoch, as
-# gen_epoch_fixture.sh writes it, and compares the digest of its output with a native run's. Each
-# program builds alone (`cargo-zisk build --bin`).
+# gen_epoch_fixture.sh writes it, and compares the digest of its output with a native run's.
+# --program ipa runs the IPA check's program (ipa.rs) on the IPA claims and IPA proofs of the tx
+# base proofs of --ipa (directories with a `proof`, as for --honk): one claim with avm_sim_ipa's
+# verify, several as one batch with verify_batch; it commits a digest of the claims. Its SRS data
+# comes from scripts/gen_ipa_srs.sh, which the build runs first. Each program builds alone
+# (`cargo-zisk build --bin`).
 #
 # The guest (zisk/program) builds with ZisK's toolchain through `cargo-zisk build`; the host tool
 # (zisk/script, crate avm-sim-zisk) is a member of the main workspace and drives ZisK's
@@ -125,9 +130,9 @@ while [ $# -gt 0 ]; do
     --program)
       program=${2:-}
       case "$program" in
-        avm | chonk | honk | epoch) ;;
+        avm | chonk | honk | epoch | ipa) ;;
         *)
-          echo "--program takes avm, chonk, honk or epoch" >&2
+          echo "--program takes avm, chonk, honk, epoch or ipa" >&2
           exit 1
           ;;
       esac
@@ -254,8 +259,10 @@ function build_guest {
   fi
 }
 
-# Builds the host tool, and the guest if it is stale.
+# Builds the host tool, and the guest if it is stale. Both link the IPA check, whose SRS data
+# gen_ipa_srs.sh writes once.
 function build {
+  "$root/scripts/gen_ipa_srs.sh"
   build_guest "$elf"
   (cd "$root" && on_cpus cargo build --release --locked -p avm-sim-zisk)
 }
@@ -370,6 +377,7 @@ case "$cmd" in
       echo "profile needs LLVM's llvm-symbolizer on the PATH" >&2
       exit 1
     fi
+    "$root/scripts/gen_ipa_srs.sh"
     build_guest "$lines_elf" line-tables-only
     (cd "$root" && on_cpus cargo build --release --locked -p avm-sim-zisk)
     exec "$tool" profile --elf "$lines_elf" --work-dir "$work_dir" --symbolizer "$llvm_symbolizer" \

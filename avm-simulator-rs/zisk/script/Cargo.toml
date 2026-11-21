@@ -16,6 +16,7 @@ avm-sim-honk = { workspace = true, features = ["host"] }
 avm-sim-epoch = { workspace = true, features = ["host"] }
 avm-sim-core.workspace = true
 avm-sim-guest.workspace = true
+avm-sim-ipa.workspace = true
 avm-sim-wire.workspace = true
 anyhow.workspace = true
 clap.workspace = true

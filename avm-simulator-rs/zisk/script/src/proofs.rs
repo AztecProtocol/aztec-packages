@@ -1,6 +1,6 @@
 //! Inputs and runs of the programs that commit a digest: the Chonk verifier's
-//! (`zisk/program/src/bin/chonk.rs`), the Keccak UltraHonk verifier's (`.../honk.rs`) and the epoch
-//! program (`.../epoch.rs`).
+//! (`zisk/program/src/bin/chonk.rs`), the Keccak UltraHonk verifier's (`.../honk.rs`), the epoch
+//! program (`.../epoch.rs`) and the IPA check's (`.../ipa.rs`).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -19,6 +19,7 @@ pub enum Verifier {
     Chonk,
     Honk,
     Epoch,
+    Ipa,
 }
 
 impl Verifier {
@@ -28,6 +29,8 @@ impl Verifier {
             Verifier::Chonk => &["vk", "proof"],
             Verifier::Honk => &["vk", "public_inputs", "proof"],
             Verifier::Epoch => &[],
+            // The tx base proof, from which `load` extracts the claim and the IPA proof.
+            Verifier::Ipa => &["proof"],
         }
     }
 
@@ -37,6 +40,7 @@ impl Verifier {
             Verifier::Chonk => "Chonk verification failed",
             Verifier::Honk => "Honk verification failed",
             Verifier::Epoch => "epoch program failed",
+            Verifier::Ipa => "IPA verification failed",
         }
     }
 
@@ -45,6 +49,7 @@ impl Verifier {
         match self {
             Verifier::Chonk | Verifier::Honk => "proof",
             Verifier::Epoch => "transaction",
+            Verifier::Ipa => "claim",
         }
     }
 }
@@ -59,7 +64,7 @@ pub struct Batch {
     pub epoch: Vec<Frame>,
 }
 
-/// The batch of `--chonk`, `--honk` or `--epoch`, if one is given.
+/// The batch of `--chonk`, `--honk`, `--epoch` or `--ipa`, if one is given.
 pub fn from_args(input: &InputArgs) -> Result<Option<Batch>> {
     if !input.chonk.is_empty() {
         load(Verifier::Chonk, &input.chonk).map(Some)
@@ -67,6 +72,8 @@ pub fn from_args(input: &InputArgs) -> Result<Option<Batch>> {
         load(Verifier::Honk, &input.honk).map(Some)
     } else if let Some(fixture) = &input.epoch {
         load_epoch(fixture).map(Some)
+    } else if !input.ipa.is_empty() {
+        load(Verifier::Ipa, &input.ipa).map(Some)
     } else {
         Ok(None)
     }
@@ -82,11 +89,23 @@ pub fn load_epoch(fixture: &Path) -> Result<Batch> {
     Ok(Batch { verifier: Verifier::Epoch, name, proofs: vec![Vec::new(); txs], epoch })
 }
 
-/// The vectors of `dirs`, each with the verifier's files.
+/// The vectors of `dirs`, each with the verifier's files; for the IPA check, each with its tx base
+/// proof's claim and IPA proof, as the program reads them.
 pub fn load(verifier: Verifier, dirs: &[PathBuf]) -> Result<Batch> {
     let proofs = dirs
         .iter()
-        .map(|dir| verifier.files().iter().map(|f| read(&dir.join(f))).collect())
+        .map(|dir| {
+            let files = verifier.files().iter().map(|f| read(&dir.join(f)));
+            match verifier {
+                Verifier::Ipa => files
+                    .map(|proof| {
+                        avm_sim_ipa::encode_tx_base_proof(&proof?)
+                            .map_err(|e| anyhow!("{}: {e:?}", dir.display()))
+                    })
+                    .collect(),
+                _ => files.collect(),
+            }
+        })
         .collect::<Result<Vec<Vec<_>>>>()?;
     let given: Vec<String> = dirs.iter().map(|d| d.display().to_string()).collect();
     let name = format!("{} ({} proofs)", given.join(" "), proofs.len());
@@ -145,6 +164,10 @@ pub fn native_digest(batch: &Batch) -> (Result<[u8; 32]>, f64) {
                 )
             })
             .map_err(|e| format!("{e:?}")),
+        Verifier::Ipa => {
+            let encoded: Vec<&[u8]> = batch.proofs.iter().map(|f| f[0].as_slice()).collect();
+            avm_sim_ipa::verify_encoded(&encoded, &InPlace).map_err(|e| format!("{e:?}"))
+        }
     };
     let digest = digest.map_err(|e| anyhow!("the native verifier rejects the batch: {e}"));
     (digest, start.elapsed().as_secs_f64() * 1e3)

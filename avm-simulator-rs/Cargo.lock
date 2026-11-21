@@ -370,6 +370,7 @@ dependencies = [
  "avm-sim-epoch",
  "avm-sim-guest",
  "avm-sim-honk",
+ "avm-sim-ipa",
  "avm-sim-wire",
  "clap",
 ]

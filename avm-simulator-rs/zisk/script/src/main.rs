@@ -77,6 +77,10 @@ struct InputArgs {
     /// writes it.
     #[arg(long = "epoch")]
     epoch: Option<PathBuf>,
+    /// For the IPA check's program: tx base proofs, each a directory with the `proof` (as for
+    /// --honk), whose IPA claims and IPA proofs it checks: one alone, several as one batch.
+    #[arg(long = "ipa", num_args = 1..)]
+    ipa: Vec<PathBuf>,
 }
 
 #[derive(Args)]

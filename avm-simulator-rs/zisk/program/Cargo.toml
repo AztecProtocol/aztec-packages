@@ -15,6 +15,7 @@ avm-sim-crypto = { path = "../../crates/avm-sim-crypto", features = ["zisk"] }
 avm-sim-chonk = { path = "../../crates/avm-sim-chonk", features = ["zisk"] }
 avm-sim-honk = { path = "../../crates/avm-sim-honk", features = ["zisk"] }
 avm-sim-epoch = { path = "../../crates/avm-sim-epoch", features = ["zisk"] }
+avm-sim-ipa = { path = "../../crates/avm-sim-ipa", features = ["zisk"] }
 
 [features]
 default = ["dlmalloc"]
