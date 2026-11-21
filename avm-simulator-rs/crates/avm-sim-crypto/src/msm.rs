@@ -70,6 +70,109 @@ pub fn msm_unmerged<P: MsmPoint>(points: &[P], scalars: &[P::Scalar], advisor: &
     straus(terms, advisor)
 }
 
+/// The cost of Straus's method per term, in the bucket method's curve additions: a scalar's
+/// width-5 non-adjacent form has about `256 / 6` non-zero digits, and its point's table of odd
+/// multiples takes eight operations. With the digit's recoding, its place in the order of the
+/// digits and its table lookup, such an operation costs about two and a half bucket additions in
+/// ZisK, where the addition itself is one precompile call (measured on the Honk verifier's MSMs
+/// of 32 and 60 terms).
+const STRAUS_COST_PER_TERM: usize = (256 / 6 + 8) * 5 / 2;
+
+/// The widest window [`msm_buckets`] considers.
+const MAX_BUCKET_WINDOW: u32 = 12;
+
+/// The window of the bucket method for `n` terms, the one with the fewest curve operations, if it
+/// costs less than Straus's method ([`STRAUS_COST_PER_TERM`]).
+fn bucket_window(n: usize) -> Option<u32> {
+    let operations = |c: u32| bucket_windows(c) * (n + (1 << c) + c as usize);
+    let c = (1..=MAX_BUCKET_WINDOW).min_by_key(|c| operations(*c))?;
+    (operations(c) < n * STRAUS_COST_PER_TERM).then_some(c)
+}
+
+/// [`msm_unmerged`] by the bucket method (Pippenger's) when that costs less than Straus's method,
+/// as it does for more than about two hundred terms.
+///
+/// Each scalar is written in signed digits of `c` bits, of magnitude at most `2^(c - 1)`. Window
+/// by window from the top, every term adds its point, or its negation, to the bucket of its
+/// digit's magnitude; the sum of the buckets weighted by their magnitudes then joins the result,
+/// which is doubled `c` times between windows. That is `⌈256 / c⌉ · (n + 2^c)` additions for `n`
+/// terms, with neither tables of multiples nor an ordering of the digits, which are read in place.
+pub fn msm_buckets<P: MsmPoint>(points: &[P], scalars: &[P::Scalar], advisor: &dyn Advisor) -> P {
+    let terms: Vec<(P, P::Scalar)> = points
+        .iter()
+        .zip(scalars)
+        .filter(|(point, _)| !point.is_identity())
+        .map(|(point, scalar)| (*point, *scalar))
+        .collect();
+    match bucket_window(terms.len()) {
+        Some(c) => buckets(&terms, c, advisor),
+        None => straus(terms, advisor),
+    }
+}
+
+/// The windows of `c` bits of a signed-digit form of an integer below `2^255`: `⌈256 / c⌉`, so
+/// that the top window takes the last carry without one of its own.
+fn bucket_windows(c: u32) -> usize {
+    256_usize.div_ceil(c as usize)
+}
+
+/// The bucket method (see [`msm_buckets`]) with windows of `c` bits, on terms without the
+/// identity.
+fn buckets<P: MsmPoint>(terms: &[(P, P::Scalar)], c: u32, advisor: &dyn Advisor) -> P {
+    let n = terms.len();
+    let windows = bucket_windows(c);
+    // The digits window by window, those of a window in term order.
+    let mut digits = vec![0i16; windows * n];
+    for (i, (_, scalar)) in terms.iter().enumerate() {
+        signed_digits(&P::scalar_limbs(scalar), c, |j, digit| digits[j * n + i] = digit);
+    }
+    let negations: Vec<P> = terms.iter().map(|(point, _)| point.neg()).collect();
+    let mut buckets = vec![P::IDENTITY; 1 << (c - 1)];
+    let mut acc = P::IDENTITY;
+    for window in digits.chunks_exact(n).rev() {
+        for _ in 0..c {
+            acc.double_assign(advisor);
+        }
+        buckets.fill(P::IDENTITY);
+        for ((digit, (point, _)), negation) in window.iter().zip(terms).zip(&negations) {
+            match *digit {
+                0 => {}
+                d if d > 0 => buckets[d as usize - 1].add_assign(point, advisor),
+                d => buckets[d.unsigned_abs() as usize - 1].add_assign(negation, advisor),
+            }
+        }
+        // Σ k·B_k as the sum of the running sums from the top bucket down.
+        let mut running = P::IDENTITY;
+        for bucket in buckets.iter().rev() {
+            running.add_assign(bucket, advisor);
+            acc.add_assign(&running, advisor);
+        }
+    }
+    acc
+}
+
+/// Calls `emit(window, digit)` for each window of `c` bits of the signed-digit form of an integer
+/// below `2^255`, from the least significant: digits in `[-2^(c - 1), 2^(c - 1))`, but the top
+/// one in `[0, 2^(c - 1)]`, with `Σ digit · 2^(c · window)` the integer.
+fn signed_digits(limbs: &[u64; 4], c: u32, mut emit: impl FnMut(usize, i16)) {
+    let mask = (1u64 << c) - 1;
+    let half = 1i64 << (c - 1);
+    let windows = bucket_windows(c);
+    let mut carry = 0i64;
+    for window in 0..windows {
+        let bit = window * c as usize;
+        let (limb, shift) = (bit / 64, bit % 64);
+        let mut bits = limbs[limb] >> shift;
+        if shift + c as usize > 64 && limb + 1 < 4 {
+            bits |= limbs[limb + 1] << (64 - shift);
+        }
+        let value = (bits & mask) as i64 + carry;
+        let digit = if value >= half && window + 1 < windows { value - (1 << c) } else { value };
+        carry = i64::from(digit != value);
+        emit(window, digit as i16);
+    }
+}
+
 /// Straus's method (see [`msm`]) on terms without the identity.
 #[inline(always)]
 fn straus<P: MsmPoint>(terms: Vec<(P, P::Scalar)>, advisor: &dyn Advisor) -> P {
@@ -229,6 +332,67 @@ mod tests {
         assert_eq!(msm::<G1>(&[], &[], &InPlace), G1::INFINITY);
         assert_eq!(msm(&[p], &[Fr::ZERO], &InPlace), G1::INFINITY);
         assert_eq!(msm(&[p], &[Fr::ONE], &InPlace), p);
+    }
+
+    #[test]
+    fn bucket_msm_matches_arkworks() {
+        // Enough terms for the bucket method, with equal and opposite points, the point at
+        // infinity, and zero, one and the largest scalars.
+        let mut points: Vec<G1> = (0..250).map(|k| multiple(3 * k + 1)).collect();
+        let mut scalars: Vec<Fr> = (0..250u8).map(|k| fr(&[k.wrapping_mul(37) | 1; 32])).collect();
+        points.extend([multiple(4), multiple(4), multiple(4).neg(), G1::INFINITY, multiple(9)]);
+        scalars.extend([fr(&[0x77; 32]), fr(&[0x77; 32]), fr(&[0x77; 32]), Fr::ONE, Fr::ZERO]);
+        points.extend([multiple(10), multiple(13), multiple(16)]);
+        scalars.extend([-Fr::ONE, Fr::ONE, Fr::from_u64(1 << 40)]);
+        assert!(bucket_window(points.len()).is_some());
+        assert_eq!(msm_buckets(&points, &scalars, &InPlace), reference(&points, &scalars));
+        // Terms that cancel.
+        let p = multiple(11);
+        let s = fr(&[0x33; 32]);
+        let cancelling = [vec![p; 150], vec![p.neg(); 150]].concat();
+        assert!(bucket_window(cancelling.len()).is_some());
+        assert_eq!(msm_buckets(&cancelling, &[s; 300], &InPlace), G1::INFINITY);
+        // Few terms: Straus's method.
+        assert_eq!(bucket_window(2), None);
+        assert_eq!(
+            msm_buckets(&points[..2], &scalars[..2], &InPlace),
+            msm(&points[..2], &scalars[..2], &InPlace)
+        );
+        assert_eq!(msm_buckets::<G1>(&[], &[], &InPlace), G1::INFINITY);
+    }
+
+    #[test]
+    fn signed_digits_recompose() {
+        for limbs in [
+            [1, 0, 0, 0],
+            [u64::MAX, u64::MAX, u64::MAX, u64::MAX >> 1],
+            [0x5555_5555_5555_5555, 0xaaaa_aaaa_aaaa_aaaa, 0, 1 << 62],
+            [0, 0, 0, 0],
+        ] {
+            for c in 1..=MAX_BUCKET_WINDOW {
+                let mut digits = Vec::new();
+                signed_digits(&limbs, c, |window, digit| digits.push((window, digit)));
+                // Σ digit · 2^(c · window), modulo r.
+                let mut sum = Fr::ZERO;
+                for (window, digit) in digits.iter().rev() {
+                    let d = Fr::from_u64(u64::from(digit.unsigned_abs()));
+                    let d = if *digit < 0 { -d } else { d };
+                    let mut power = Fr::ONE;
+                    for _ in 0..c as usize * window {
+                        power = power.double();
+                    }
+                    sum += d * power;
+                }
+                let mut be = [0u8; 32];
+                for (chunk, limb) in be.chunks_exact_mut(8).zip(limbs.iter().rev()) {
+                    chunk.copy_from_slice(&limb.to_be_bytes());
+                }
+                assert_eq!(sum, Fr::from_be_bytes_reduce(&be), "c = {c}");
+                let half = 1i16 << (c - 1);
+                assert_eq!(digits.len(), bucket_windows(c));
+                assert!(digits.iter().all(|(_, d)| -half <= *d && *d <= half), "c = {c}");
+            }
+        }
     }
 
     #[test]

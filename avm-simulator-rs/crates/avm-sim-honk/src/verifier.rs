@@ -8,7 +8,7 @@ use avm_sim_chonk::field::FieldLike;
 use avm_sim_chonk::group::{KzgPairingCheck, PairingPoints};
 use avm_sim_chonk::oink::{PERMUTATION_ARGUMENT_VALUE_SEPARATOR, compute_public_input_delta};
 use avm_sim_crypto::advice::Advisor;
-use avm_sim_crypto::msm::msm_unmerged;
+use avm_sim_crypto::msm::msm_buckets;
 use avm_sim_crypto::rising::RisingProduct;
 use avm_sim_crypto::{Fq, Fr, G1, Point};
 
@@ -307,10 +307,11 @@ pub fn pairing_points(proofs: &[(&HonkVk, &PairingTerms)], advisor: &dyn Advisor
     }
 }
 
-/// An MSM without merging the terms with equal points (`msm_unmerged`), counted in the stats.
+/// An MSM without merging the terms with equal points, by the bucket method when it has many
+/// (`msm_buckets`), counted in the stats.
 fn g1_msm(points: &[G1], scalars: &[Fr], advisor: &dyn Advisor) -> G1 {
     avm_sim_chonk::stats::msm::<G1>(points.len());
-    msm_unmerged(points, scalars, advisor)
+    msm_buckets(points, scalars, advisor)
 }
 
 /// [`reduce`], then the pairing check.
