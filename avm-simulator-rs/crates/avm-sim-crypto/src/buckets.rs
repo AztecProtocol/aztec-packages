@@ -65,6 +65,32 @@ impl<A: Advisor> Buckets<A> {
         self.sums[index] = b.add(&q, &self.advisor);
     }
 
+    /// [`Buckets::add`] of `q1` into bucket `index1` and of `q2` into bucket `index2`. In ZisK, two
+    /// different buckets take one advised inverse for both additions.
+    #[allow(clippy::too_many_arguments)]
+    #[inline(always)]
+    pub fn add_two(
+        &mut self,
+        index1: usize,
+        q1: &Point,
+        negate1: bool,
+        index2: usize,
+        q2: &Point,
+        negate2: bool,
+    ) {
+        #[cfg(zkvm = "zisk")]
+        {
+            let advisor = &self.advisor;
+            if let Ok([b1, b2]) = self.sums.get_disjoint_mut([index1, index2])
+                && self.chord.add_two(b1, q1, negate1, b2, q2, negate2, |v| inverse_of(advisor, v))
+            {
+                return;
+            }
+        }
+        self.add(index1, q1, negate1);
+        self.add(index2, q2, negate2);
+    }
+
     /// The addition of [`Buckets::add`] when the advised inverse was rejected, which is right only
     /// when the bucket's point and the added one have the same x-coordinate (`same_x`).
     #[cold]

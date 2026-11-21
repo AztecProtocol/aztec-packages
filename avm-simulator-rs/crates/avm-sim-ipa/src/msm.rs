@@ -66,20 +66,28 @@ pub fn msm<A: Advisor + ?Sized>(
         }
         let mut buckets = Buckets::new(BUCKETS, advisor);
         for (entries, digits) in table.iter().zip(&digits) {
-            // The windows of a point one after the other, without a loop: constant offsets into the
-            // table and the digits.
-            macro_rules! windows {
-                ($($k:literal)*) => {$(
-                    if let (Some(entry), Some(&digit)) =
-                        (entries.get($k), digits.get(pass * TABLE_WINDOWS + $k))
-                        && digit != 0
-                    {
-                        buckets.add(digit.unsigned_abs() as usize - 1, entry, digit < 0);
+            // A window's bucket, entry and sign, if its digit is not zero.
+            let window = |k: usize| match (entries.get(k), digits.get(pass * TABLE_WINDOWS + k)) {
+                (Some(entry), Some(&digit)) if digit != 0 => {
+                    Some((digit.unsigned_abs() as usize - 1, entry, digit < 0))
+                }
+                _ => None,
+            };
+            // The windows of a point two by two, without a loop: constant offsets into the table and
+            // the digits, and the two additions of a pair share an advised inverse.
+            macro_rules! pairs {
+                ($(($k1:literal $k2:literal))*) => {$(
+                    match (window($k1), window($k2)) {
+                        (Some((b1, q1, n1)), Some((b2, q2, n2))) => {
+                            buckets.add_two(b1, q1, n1, b2, q2, n2)
+                        }
+                        (Some((b, q, n)), None) | (None, Some((b, q, n))) => buckets.add(b, q, n),
+                        (None, None) => {}
                     }
                 )*};
             }
             const { assert!(TABLE_WINDOWS <= 16) };
-            windows!(0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15);
+            pairs!((0 1) (2 3) (4 5) (6 7) (8 9) (10 11) (12 13) (14 15));
         }
         acc = acc.add(&buckets.weighted_sum(), dynamic);
     }
