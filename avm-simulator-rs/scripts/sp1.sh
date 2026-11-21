@@ -10,6 +10,7 @@
 #                [-o proof.bin] [--bump] [--full-output] [--shard-log2 <n>]
 #                [--cpus 32|64 | --cpu-list <list>] [--max-memory-gb <n>]
 #   sp1.sh vkey [--bump] [--full-output]
+#   sp1.sh vkey --program epoch --epoch <dir> [-o keys.json]
 #   sp1.sh execute --program chonk --chonk <dir>... [--no-profiling]
 #   sp1.sh execute --program honk --honk <dir>... [--no-profiling]
 #   sp1.sh execute --program epoch --epoch <dir> [--no-profiling]
@@ -23,6 +24,12 @@
 # the epoch program (epoch.rs) on the fixture directory of --epoch, as gen_epoch_fixture.sh writes
 # it, and compares the digest of its output with a native run's. All the programs are built
 # together.
+#
+# vkey prints the verification key hash of the guest, `vk.bytes32()` of SP1's setup of its ELF: the
+# program key SP1's verifier contract takes. With --program epoch --epoch <dir> it prints the epoch
+# program's, which the light node and the CPU prover both compute and must agree on, and the public
+# values the program commits on the fixture, from an execution; -o writes them, the key and the
+# digest as JSON. No proof is made.
 #
 # check runs cargo fmt and clippy in both SP1 workspaces (the main workspace excludes them), checks
 # that the guest resolves the same versions as the main workspace for every package of
@@ -248,8 +255,14 @@ case "$cmd" in
   execute | corpus | vkey)
     build
     if [ "$program" != avm ]; then
-      [ "$cmd" = execute ] || { echo "--program $program takes execute only" >&2; exit 1; }
-      exec "$tool" "$program-execute" "${args[@]}"
+      case "$cmd/$program" in
+        execute/*) exec "$tool" "$program-execute" "${args[@]}" ;;
+        vkey/epoch) exec "$tool" epoch-vkey "${args[@]}" ;;
+        *)
+          echo "--program $program takes execute, and vkey for epoch" >&2
+          exit 1
+          ;;
+      esac
     fi
     exec "$tool" "$cmd" "${args[@]}"
     ;;

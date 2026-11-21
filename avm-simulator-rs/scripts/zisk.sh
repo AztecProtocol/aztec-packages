@@ -14,6 +14,7 @@
 #   zisk.sh build|execute|prove|profile --program chonk ... --chonk <dir>...
 #   zisk.sh build|execute|prove|profile --program honk ... --honk <dir>...
 #   zisk.sh build|execute|prove|profile --program epoch ... --epoch <dir>
+#   zisk.sh vkey [--program epoch --epoch <dir> [-o keys.json]] [--proving-key <dir>]
 #
 # Every command takes the CPU options, which apply to builds too, and --thin-lto.
 #
@@ -63,6 +64,15 @@
 # the page cache of the proving key. --minimal-memory and --max-witness-stored are ZisK's options to
 # lower its memory use, --number-threads-witness sets the threads of each witness computation (8 by
 # default), and -v makes ZisK log the time of each step.
+#
+# vkey prints the keys ZisK's Solidity verifier takes for the guest, without proving: the program
+# key, which ZisK's ROM setup (cargo-zisk-dev program-setup, run in the work directory) derives
+# from the ELF, and the key of the release's final aggregation circuit, from the proving key
+# (~/.zisk/provingKey by default). With --program epoch --epoch it also executes the epoch program
+# on the fixture and prints the 512 bytes of public values its proof would carry, and -o writes
+# them, the keys and the digest as JSON. Like every command, it uses the default build unless
+# given --bump, --no-dma or --thin-lto. The ROM setup goes on to build the assembly emulator, which
+# the key does not need and which fails to link without libgmp; vkey notes such a failure.
 #
 # profile builds a copy of the guest with line tables (cargo's debug = "line-tables-only", in an
 # ELF named *-lines.elf), which leave its code as it is, executes it in ziskemu with the count of
@@ -350,7 +360,7 @@ case "$cmd" in
     rm -f "$peak_file"
     exit "$status"
     ;;
-  execute | corpus)
+  execute | corpus | vkey)
     build
     exec "$tool" "$cmd" --elf "$elf" --work-dir "$work_dir" "${args[@]}"
     ;;

@@ -5,6 +5,7 @@
 //! It drives ZisK's command-line tools, which must be on the `PATH` (`scripts/zisk.sh` puts
 //! `~/.zisk/bin` there): `ziskemu` executes the guest, `cargo-zisk` and `cargo-zisk-dev` prove it.
 
+mod keys;
 mod profile;
 mod proofs;
 
@@ -45,6 +46,11 @@ enum Action {
     /// the steps go: by function, by part of `Machine::step` (fetch and opcodes), by source line
     /// and by inlined function. The ELF needs line tables (`zisk.sh profile` builds one).
     Profile(ProfileArgs),
+    /// Prints the keys ZisK's Solidity verifier takes for the guest, without proving: its program
+    /// key, from ZisK's ROM setup of the ELF, and the key of the release's final aggregation
+    /// circuit, from the proving key. With --epoch, also executes the epoch program on the fixture
+    /// and prints, or writes as JSON, the public values it commits, as the verifier takes them.
+    Vkey(keys::VkeyArgs),
 }
 
 #[derive(Args)]
@@ -716,6 +722,7 @@ fn main() -> ExitCode {
         Action::Corpus(args) => corpus(args),
         Action::Prove(args) => prove(args),
         Action::Profile(args) => profile(args),
+        Action::Vkey(args) => keys::vkey(args),
     };
     match outcome {
         Ok(true) => ExitCode::SUCCESS,

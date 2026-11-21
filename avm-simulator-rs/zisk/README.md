@@ -110,6 +110,7 @@ scripts/zisk.sh corpus corpus/avm -o zisk.csv
 scripts/zisk.sh prove --avm-inputs corpus/avm/avm_msm_scalar_modulus.002.bin --cpus 32 --max-memory-gb 50
 scripts/zisk.sh prove --avm-inputs corpus/avm --cpu-quota 32
 scripts/zisk.sh profile --no-dma --avm-inputs corpus/avm/avm_check_circuit_token.003.bin
+scripts/zisk.sh vkey --program epoch --epoch testdata/epoch
 ```
 
 `execute` and `prove` take several `--avm-inputs`, and a directory stands for its inputs, as
@@ -132,6 +133,14 @@ of `Machine::step` (fetching and decoding the instruction, and the arm of each o
 line and by innermost inlined function. Each step counts once, in the function its instruction ends
 up in after inlining. ziskemu's own report, which also counts each function's callees, is kept in
 the work directory.
+
+`vkey` prints what ZisK's Solidity verifier takes to identify a proof, without proving: the
+program key, the Merkle root of the ELF's ROM, which ZisK's ROM setup (`cargo-zisk-dev
+program-setup`, the setup `prove` runs first) computes; and the key of the release's final
+aggregation circuit, from the proving key. With `--epoch` it also executes the epoch program and
+prints its 512 bytes of public values: the 64 public outputs, each as 8 little-endian bytes.
+`scripts/gen_epoch_program_keys.sh` writes these, and SP1's, to
+`l1-contracts/test/fixtures/epoch_program_keys.json`.
 
 `prove` proves every segment of the execution with ZisK's CPU prover and verifies the proofs
 (`cargo-zisk-dev prove --no-aggregation -y`), the counterpart of SP1's core mode. `--aggregate`

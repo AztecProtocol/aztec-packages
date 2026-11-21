@@ -101,6 +101,7 @@ The host reports the cycles of each stage when it is built with `sp1-sdk`'s `pro
 ../scripts/sp1.sh corpus <dir> [-o results.csv] [--bump] [--full-output]
 ../scripts/sp1.sh prove --avm-inputs <file> [--mode core|compressed] [--full-output] [--shard-log2 <n>] [--cpus 32|64] [--max-memory-gb <n>]
 ../scripts/sp1.sh vkey
+../scripts/sp1.sh vkey --program epoch --epoch ../testdata/epoch [-o keys.json]
 ```
 
 Every command that takes an input accepts `--avm-inputs` (msgpack `AvmProvingInputs`, the input of
@@ -122,7 +123,11 @@ Every command that takes an input accepts `--avm-inputs` (msgpack `AvmProvingInp
   key setup, proving, verification) and the wall time and peak memory after it. Creating the CPU
   prover takes about 20 s, paid by every run.
   `SP1_PROVER=mock` checks the plumbing without proving.
-- `vkey` prints the verification key hash of the embedded guest.
+- `vkey` prints the verification key hash of the embedded guest, the program key SP1's verifier
+  contract takes. With `--program epoch --epoch <dir>` it prints the epoch program's, computed by
+  the light node and by the CPU prover, which must agree, and the public values the program commits
+  on the fixture; `scripts/gen_epoch_program_keys.sh` writes them, and ZisK's, to
+  `l1-contracts/test/fixtures/epoch_program_keys.json`.
 - `check` runs `cargo fmt --check` and clippy in both SP1 workspaces, which the main workspace's
   checks do not see; checks that the guest's lockfile resolves every package of `avm-sim-guest`'s
   dependency tree to the same version as the main workspace's; checks that no arkworks crate has

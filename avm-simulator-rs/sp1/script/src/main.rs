@@ -53,6 +53,9 @@ enum Command {
     /// Executes the epoch program on an epoch fixture in SP1's executor (no proof) and compares
     /// its public values with a native run's digest.
     EpochExecute(proofs::EpochArgs),
+    /// Prints the epoch program's verification key hash and the public values it commits on an
+    /// epoch fixture (an execution, no proof), as SP1's verifier contract takes them.
+    EpochVkey(proofs::EpochVkeyArgs),
 }
 
 #[derive(Args)]
@@ -470,6 +473,7 @@ fn main() -> ExitCode {
         Command::ChonkExecute(args) => proofs::execute_chonk(args),
         Command::HonkExecute(args) => proofs::execute_honk(args),
         Command::EpochExecute(args) => proofs::execute_epoch(args),
+        Command::EpochVkey(args) => proofs::vkey_epoch(args),
     };
     match outcome {
         Ok(true) => ExitCode::SUCCESS,

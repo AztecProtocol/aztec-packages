@@ -5,13 +5,13 @@
 use std::path::PathBuf;
 use std::time::Instant;
 
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Context, Result, anyhow, bail};
 use avm_sim_chonk::host::ArkworksPairing;
 use avm_sim_epoch::input::{EpochInput, FrameReader};
 use avm_sim_guest::advice::InPlace;
 use clap::Args;
-use sp1_sdk::blocking::{LightProver, Prover};
-use sp1_sdk::{Elf, ExecutionReport, SP1Stdin};
+use sp1_sdk::blocking::{LightProver, Prover, ProverClient};
+use sp1_sdk::{Elf, ExecutionReport, HashableKey, ProvingKey, SP1Stdin};
 
 /// The verifier a batch is for.
 #[derive(Clone, Copy)]
@@ -116,8 +116,7 @@ pub fn execute_epoch(args: &EpochArgs) -> Result<bool> {
     }
     let client = LightProver::new();
     let start = Instant::now();
-    let elf = Elf::Static(include_bytes!(env!("AVM_SIM_SP1_EPOCH_ELF")));
-    let result = client.execute(elf, stdin).calculate_gas(true).run();
+    let result = client.execute(epoch_elf(), stdin).calculate_gas(true).run();
     let execute_ms = start.elapsed().as_secs_f64() * 1e3;
     let (public_values, report) = result.map_err(|e| anyhow!("SP1 execution failed: {e}"))?;
     if report.exit_code != 0 {
@@ -138,6 +137,85 @@ pub fn execute_epoch(args: &EpochArgs) -> Result<bool> {
         println!("public values: DIFFER from the native digest");
     }
     Ok(matched)
+}
+
+#[derive(Args)]
+pub struct EpochVkeyArgs {
+    /// An epoch fixture directory, as `scripts/gen_epoch_fixture.sh` writes it.
+    #[arg(long = "epoch", required = true)]
+    dir: PathBuf,
+    /// Writes the program key, the public values and the digest they are for as JSON.
+    #[arg(short = 'o', long = "output")]
+    output: Option<PathBuf>,
+}
+
+fn hex(bytes: &[u8]) -> String {
+    let digits: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    format!("0x{digits}")
+}
+
+/// Prints the epoch program's key as SP1's verifier contract takes it, `vk.bytes32()` of SP1's
+/// setup of the program, and the public values the program commits on the fixture of `args`, from
+/// an execution in SP1's executor; with `-o`, writes them as JSON. No proof is made.
+pub fn vkey_epoch(args: &EpochVkeyArgs) -> Result<bool> {
+    let frames = avm_sim_epoch::fixture::load(&args.dir).map_err(|e| anyhow!(e))?;
+    let vks = avm_sim_epoch::tx_base_vks().map_err(|e| anyhow!("a tx base VK: {e:?}"))?;
+    let digest = avm_sim_epoch::run_frames(
+        &mut FrameReader::new(&frames),
+        &vks,
+        &ArkworksPairing::new(),
+        &InPlace,
+    )
+    .map_err(|e| anyhow!("the native run rejects the epoch: {e:?}"))?;
+
+    let mut stdin = SP1Stdin::new();
+    for frame in &frames {
+        stdin.write_vec(frame.to_bytes());
+    }
+    let light = LightProver::new();
+    let (public_values, report) = light
+        .execute(epoch_elf(), stdin)
+        .run()
+        .map_err(|e| anyhow!("SP1 execution failed: {e}"))?;
+    if report.exit_code != 0 {
+        println!("SP1: the program exited with code {}", report.exit_code);
+        return Ok(false);
+    }
+    if public_values.as_slice() != digest.as_slice() {
+        println!("public values: DIFFER from the native digest");
+        return Ok(false);
+    }
+
+    // The key is computed by the light node and by the CPU prover, whose setup proving uses; they
+    // must agree.
+    let light_vkey = light.setup(epoch_elf()).map_err(|e| anyhow!("setup failed: {e}"))?;
+    let light_vkey = light_vkey.verifying_key().bytes32();
+    let cpu = ProverClient::builder().cpu().build();
+    let program_vkey = cpu.setup(epoch_elf()).map_err(|e| anyhow!("setup failed: {e}"))?;
+    let program_vkey = program_vkey.verifying_key().bytes32();
+    if light_vkey != program_vkey {
+        bail!("the light node's key {light_vkey} differs from the CPU prover's {program_vkey}");
+    }
+
+    println!("digest: {}", hex(&digest));
+    println!("programVKey: {program_vkey}");
+    println!("publicValues: {}", hex(public_values.as_slice()));
+    if let Some(path) = &args.output {
+        let json = format!(
+            "{{\n  \"digest\": \"{}\",\n  \"programVKey\": \"{program_vkey}\",\n  \"publicValues\": \
+             \"{}\"\n}}\n",
+            hex(&digest),
+            hex(public_values.as_slice())
+        );
+        std::fs::write(path, json).with_context(|| format!("cannot write {}", path.display()))?;
+        println!("written to {}", path.display());
+    }
+    Ok(true)
+}
+
+/// The epoch program, as `build.rs` built it.
+fn epoch_elf() -> Elf {
+    Elf::Static(include_bytes!(env!("AVM_SIM_SP1_EPOCH_ELF")))
 }
 
 /// Executes the verifier's program on the batch of `dirs` in SP1's executor and compares its public
