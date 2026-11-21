@@ -7,7 +7,7 @@
 #   sp1_runpod.sh setup
 #   sp1_runpod.sh info
 #   sp1_runpod.sh execute --epoch <dir>
-#   sp1_runpod.sh prove --epoch <dir> [--mode core|compressed|plonk] [-o proof.bin] [--cpu]
+#   sp1_runpod.sh prove --epoch <dir> [--mode core|compressed|plonk|groth16] [-o proof.bin] [--cpu]
 #                       [-v | -vv]
 #
 # setup installs, as root or with sudo, and can be run again: the apt packages (curl, time, lsof,
@@ -17,10 +17,11 @@
 # a different version through systemd, which a pod lacks); and, if the
 # system has no CUDA 12 runtime of 12.8 or newer (libcudart.so.12, which the server loads),
 # NVIDIA's redistributable 12.8 runtime in ~/.sp1/cudart, which execute and prove put on
-# LD_LIBRARY_PATH. It then checks that the server finds every library; downloads SP1's PLONK circuit
-# artifacts (v6.1.0, 2.3 GB) into ~/.sp1/circuits/plonk, where the server would otherwise download
-# them on the first PLONK proof; and remounts a /dev/shm under 8 GB, where SP1's executor maps the
-# guest's memory, to half the RAM if it can.
+# LD_LIBRARY_PATH. It then checks that the server finds every library; downloads SP1's PLONK and
+# Groth16 circuit artifacts (v6.1.0, 2.3 GB and 6.2 GB) into ~/.sp1/circuits/plonk and
+# ~/.sp1/circuits/groth16, where the server would otherwise download them on the first proof of
+# each kind; and remounts a /dev/shm under 8 GB, where SP1's executor maps the guest's memory, to
+# half the RAM if it can.
 #
 # info prints the machine as zisk_runpod.sh's does, plus the CUDA version of the driver (it fails
 # below 12.8), the libcudart.so.12 the server loads, whether /tmp allows executables (SP1's
@@ -30,14 +31,14 @@
 # public values with a native run's digest, and its cycles with those BUILD_INFO records from the dev
 # host. prove proves it (`--mode core`, one proof per shard, by default; `compressed` adds the
 # recursion into one proof; `plonk` wraps that in the PLONK proof SP1's verifier contract takes,
-# which the server makes with the gnark it links), verifies the proof and compares its public
-# values; -o saves it. It
+# which the server makes with the gnark it links; `groth16` wraps it in a Groth16 proof, which the
+# server also makes on the CPU), verifies the proof and compares its public values; -o saves it. It
 # uses the GPU (SP1_PROVER=cuda: the SDK starts sp1-gpu-server, which executes on the CPU and proves
 # on the GPU, one shard at a time) and sets no sharding variables: the server sizes its shards to
 # the GPU's memory, and takes FULL_SIZE_SHARDS, HEIGHT_THRESHOLD and SP1_WORKER_* from the caller's
 # environment, which prove prints. --cpu proves with SP1's CPU prover instead, with sp1.sh's
-# sharding: ELEMENT_THRESHOLD = 48 * 2^21, HEIGHT_THRESHOLD = SHARD_SIZE = 2^21, but not for plonk,
-# whose gnark the CPU prover runs in Docker. -v sets
+# sharding: ELEMENT_THRESHOLD = 48 * 2^21, HEIGHT_THRESHOLD = SHARD_SIZE = 2^21, but not for plonk
+# or groth16, whose gnark the CPU prover runs in Docker. -v sets
 # RUST_LOG=info, which the server follows too; -vv adds sp1_prover=debug, which times each shard.
 # Before a run, it removes the sp1_* files in /dev/shm that no process has open, which a killed
 # run leaves behind.
@@ -61,10 +62,11 @@ server_url=https://github.com/succinctlabs/sp1/releases/download/v$sp1_version/s
 server_sha256=20ee4b96fa6e5a2ce8a9da523ee42b75c698658ae1d4366e57b52bdd642f1bdb
 cudart_url=https://developer.download.nvidia.com/compute/cuda/redist/cuda_cudart/linux-x86_64/cuda_cudart-linux-x86_64-12.8.90-archive.tar.xz
 cudart_sha256=8d566b5fe745c46842dc16945cf36686227536decd2302c372be86da37faca68
-# SP1 6.10.0's PLONK circuit (its SP1_CIRCUIT_VERSION), where the SDK and the server look for it.
-plonk_version=v6.1.0
-plonk_url=https://sp1-circuits.s3-us-east-2.amazonaws.com/$plonk_version-plonk.tar.gz
-plonk_dir=${SP1_PLONK_CIRCUIT_PATH:-$HOME/.sp1/circuits/plonk}/$plonk_version
+# SP1 6.10.0's circuit artifacts (its SP1_CIRCUIT_VERSION), where the SDK and the server look for them.
+circuit_version=v6.1.0
+circuit_url=https://sp1-circuits.s3-us-east-2.amazonaws.com
+plonk_dir=${SP1_PLONK_CIRCUIT_PATH:-$HOME/.sp1/circuits/plonk}/$circuit_version
+groth16_dir=${SP1_GROTH16_CIRCUIT_PATH:-$HOME/.sp1/circuits/groth16}/$circuit_version
 packages=(curl ca-certificates time lsof xz-utils tmux htop sysstat rsync)
 server=$HOME/.sp1/bin/sp1-gpu-server
 cudart=$HOME/.sp1/cudart
@@ -142,15 +144,37 @@ function info {
   fi
   echo "sp1_* files in /dev/shm: $(find /dev/shm -maxdepth 1 -name '*sp1_*' | wc -l)"
   echo "sp1-gpu-server: $(server_version || true)"
-  if [ -f "$plonk_dir/.complete" ]; then
-    echo "PLONK circuit artifacts: $plonk_dir"
-  else
-    echo "PLONK circuit artifacts: missing (run setup)"
-  fi
+  local kind dir
+  for kind in plonk groth16; do
+    dir=${kind}_dir
+    if [ -f "${!dir}/.complete" ]; then
+      echo "$kind circuit artifacts: ${!dir}"
+    else
+      echo "$kind circuit artifacts: missing (run setup)"
+    fi
+  done
   if [ -n "${driver_cuda:-}" ] && ! runpod_version_at_least 12.8 "$driver_cuda"; then
     echo "the driver's CUDA $driver_cuda is older than 12.8, which sp1-gpu-server needs" >&2
     return 1
   fi
+}
+
+# Installs the circuit artifacts of the kind $1 (plonk or groth16) into the directory $2, unless
+# it is there. The SDK reads a directory with .complete as installed, so the archive is unpacked
+# beside it first.
+function install_circuit {
+  local kind=$1 dir=$2
+  if [ -f "$dir/.complete" ]; then
+    return 0
+  fi
+  echo "$(date +%T) downloading SP1's $kind circuit artifacts $circuit_version"
+  rm -rf "$dir.incomplete"
+  mkdir -p "$dir.incomplete"
+  curl -fsSL "$circuit_url/$circuit_version-$kind.tar.gz" | tar -xz --no-same-owner -C "$dir.incomplete"
+  touch "$dir.incomplete/.complete"
+  rm -rf "$dir"
+  mv "$dir.incomplete" "$dir"
+  echo "$(date +%T) $kind circuit artifacts: $dir ($(du -sh "$dir" | cut -f1))"
 }
 
 function setup {
@@ -187,18 +211,8 @@ function setup {
     export LD_LIBRARY_PATH=$cudart/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
   fi
   rm -rf "$tmp"
-  # The SDK reads a directory with .complete as installed, so the archive is unpacked beside it
-  # first.
-  if [ ! -f "$plonk_dir/.complete" ]; then
-    echo "$(date +%T) downloading SP1's PLONK circuit artifacts $plonk_version"
-    rm -rf "$plonk_dir.incomplete"
-    mkdir -p "$plonk_dir.incomplete"
-    curl -fsSL "$plonk_url" | tar -xz --no-same-owner -C "$plonk_dir.incomplete"
-    touch "$plonk_dir.incomplete/.complete"
-    rm -rf "$plonk_dir"
-    mv "$plonk_dir.incomplete" "$plonk_dir"
-    echo "$(date +%T) PLONK circuit artifacts: $plonk_dir ($(du -sh "$plonk_dir" | cut -f1))"
-  fi
+  install_circuit plonk "$plonk_dir"
+  install_circuit groth16 "$groth16_dir"
   # SP1's executor maps the guest's memory in /dev/shm: 1.5 GB for epoch-32, more than 2 GB for
   # epoch-72, and the server may run several executors. A tmpfs takes memory only as it fills.
   local shm_kb ram_kb
@@ -276,8 +290,8 @@ case "$cmd" in
       check_cycles "$dir/log" || status=1
     else
       if [ "$cpu" -eq 1 ]; then
-        if [[ " ${args[*]} " == *" plonk "* ]]; then
-          echo "--cpu cannot make a PLONK proof here: SP1's CPU prover runs gnark in Docker" >&2
+        if [[ " ${args[*]} " == *" plonk "* || " ${args[*]} " == *" groth16 "* ]]; then
+          echo "--cpu cannot make a PLONK or Groth16 proof here: SP1's CPU prover runs gnark in Docker" >&2
           exit 1
         fi
         export SP1_PROVER=cpu

@@ -99,10 +99,10 @@ The host reports the cycles of each stage when it is built with `sp1-sdk`'s `pro
 ../scripts/sp1.sh check
 ../scripts/sp1.sh execute --avm-inputs <file> [--bump] [--full-output]
 ../scripts/sp1.sh corpus <dir> [-o results.csv] [--bump] [--full-output]
-../scripts/sp1.sh prove --avm-inputs <file> [--mode core|compressed|plonk] [--full-output] [--shard-log2 <n>] [--cpus 32|64] [--max-memory-gb <n>]
+../scripts/sp1.sh prove --avm-inputs <file> [--mode core|compressed|plonk|groth16] [--full-output] [--shard-log2 <n>] [--cpus 32|64] [--max-memory-gb <n>]
 ../scripts/sp1.sh vkey
 ../scripts/sp1.sh vkey --program epoch --epoch ../testdata/epoch [-o keys.json]
-../scripts/sp1.sh prove --program epoch --epoch <dir> [--mode core|compressed|plonk] [-o proof.bin] [--shard-log2 <n>] [--cpus 32|64] [--max-memory-gb <n>]
+../scripts/sp1.sh prove --program epoch --epoch <dir> [--mode core|compressed|plonk|groth16] [-o proof.bin] [--shard-log2 <n>] [--cpus 32|64] [--max-memory-gb <n>]
 ```
 
 Every command that takes an input accepts `--avm-inputs` (msgpack `AvmProvingInputs`, the input of
@@ -116,7 +116,8 @@ Every command that takes an input accepts `--avm-inputs` (msgpack `AvmProvingInp
 - `corpus` does the same for every `*.bin` of a directory (except `*.cpp_result.bin`), writes one
   CSV row per input and a summary, and continues past failures.
 - `prove` sets up the keys, proves (`core`: one proof per shard; `compressed`: one recursive proof;
-  `plonk`: the compressed proof wrapped in PLONK over BN254, which SP1's verifier contract takes),
+  `plonk`: the compressed proof wrapped in PLONK over BN254, which SP1's verifier contract takes;
+  `groth16`: the same wrapped in Groth16 over BN254, a smaller proof that is cheaper to verify),
   verifies, and compares the proof's public values with the native guest's. `sp1.sh` runs it under
   `taskset`, on 32 CPUs by default (0-15,96-111: 16 cores with both threads, one NUMA node;
   `--cpus 64` is 0-31,96-127), with shards of at most 48 × 2^21 trace elements (`--shard-log2`, see below), and
@@ -126,7 +127,8 @@ Every command that takes an input accepts `--avm-inputs` (msgpack `AvmProvingInp
   prover takes about 20 s, paid by every run.
   `SP1_PROVER=mock` checks the plumbing without proving. `plonk` needs SP1's PLONK circuit
   artifacts, which the prover downloads to `~/.sp1/circuits/plonk` on first use (2.3 GB), and
-  gnark: `sp1-gpu-server` links it, while SP1's CPU prover runs it in Docker. With `--program epoch --epoch <dir>` it
+  gnark: `sp1-gpu-server` links it, while SP1's CPU prover runs it in Docker. `groth16` is the same
+  with SP1's Groth16 artifacts (`~/.sp1/circuits/groth16`, 6.2 GB). With `--program epoch --epoch <dir>` it
   proves the epoch program on the fixture (the tool's `epoch-prove`) and compares the public values
   with the native run's digest.
 - `vkey` prints the verification key hash of the embedded guest, the program key SP1's verifier

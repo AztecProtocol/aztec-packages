@@ -101,6 +101,12 @@ enum Mode {
     /// takes. It needs SP1's PLONK circuit artifacts (in `~/.sp1/circuits/plonk`, downloaded on
     /// first use) and gnark, which `sp1-gpu-server` links; SP1's CPU prover runs it in Docker.
     Plonk,
+    /// The compressed proof wrapped in a Groth16 proof over BN254, which SP1's Groth16 verifier
+    /// contract takes: a smaller proof, cheaper to verify than PLONK. It needs SP1's Groth16 circuit
+    /// artifacts (in `~/.sp1/circuits/groth16`, a 6.2 GB download on first use, from a
+    /// circuit-specific trusted setup) and gnark, as `plonk` does. SP1's `groth16-cuda` feature
+    /// would run it on the GPU through ICICLE; the prebuilt `sp1-gpu-server` runs it on the CPU.
+    Groth16,
 }
 
 #[derive(Args)]
@@ -449,6 +455,7 @@ fn prove_elf(
         Mode::Core => SP1ProofMode::Core,
         Mode::Compressed => SP1ProofMode::Compressed,
         Mode::Plonk => SP1ProofMode::Plonk,
+        Mode::Groth16 => SP1ProofMode::Groth16,
     };
     let start = Instant::now();
     let proof =
