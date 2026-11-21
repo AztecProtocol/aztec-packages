@@ -112,8 +112,8 @@ mod tests {
     /// Lagrange's interpolation of `v` at `u`, the slow way.
     fn interpolate(v: &[Fr; N], u: Fr) -> Fr {
         let mut value = Fr::ZERO;
-        for j in 0..N {
-            let mut term = v[j];
+        for (j, v_j) in v.iter().enumerate() {
+            let mut term = *v_j;
             for k in (0..N).filter(|k| *k != j) {
                 let (j, k) = (Fr::from_u64(j as u64), Fr::from_u64(k as u64));
                 term *= (u - k) * (j - k).inverse().unwrap_or_default();
