@@ -7,7 +7,10 @@
 use core::mem::MaybeUninit;
 use core::ptr;
 
+use alloc::boxed::Box;
+
 use crate::bls12_381::G1;
+use crate::{Fr, Point};
 
 /// The parameters of `syscall_arith384_mod`, laid out as ziskos's `SyscallArith384ModParams`.
 #[repr(C)]
@@ -139,6 +142,161 @@ impl Arith256Mod {
         // SAFETY: every pointer of the parameters is valid and aligned to 8 bytes for the 32 bytes
         // the syscall reads or, for `d`, writes, and the modulus is not zero.
         unsafe { syscall_arith256_mod(&mut self.params) };
+    }
+}
+
+/// The constants of [`BucketAdd`]'s calls, where the precompile reads them.
+static FR_MODULUS: [u64; 4] = Fr::MODULUS_LIMBS;
+static ZERO: [u64; 4] = [0; 4];
+static ONE: [u64; 4] = [1, 0, 0, 0];
+/// `p - 1` and `p - 2` modulo Fr's `p`: a product by them negates, or negates and doubles.
+static MINUS_ONE: [u64; 4] =
+    [Fr::MODULUS_LIMBS[0] - 1, Fr::MODULUS_LIMBS[1], Fr::MODULUS_LIMBS[2], Fr::MODULUS_LIMBS[3]];
+static MINUS_TWO: [u64; 4] =
+    [Fr::MODULUS_LIMBS[0] - 2, Fr::MODULUS_LIMBS[1], Fr::MODULUS_LIMBS[2], Fr::MODULUS_LIMBS[3]];
+
+/// The temporaries of [`BucketAdd`] and the parameters of each of its calls.
+#[repr(C)]
+struct BucketScratch {
+    dx: [u64; 4],
+    inverse: [u64; 4],
+    check: [u64; 4],
+    y_difference: [u64; 4],
+    minus_slope: [u64; 4],
+    sum: [u64; 4],
+    run: [u64; 4],
+    minus_qy: [u64; 4],
+    dx_call: Params,
+    check_call: Params,
+    y_difference_call: Params,
+    slope_call: Params,
+    sum_call: Params,
+    x_call: Params,
+    run_call: Params,
+    minus_qy_call: Params,
+    y_call: Params,
+}
+
+/// The addition of a point into a Grumpkin bucket (`crate::buckets`) as ZisK's multiply-adds
+/// modulo Fr's `p`. Each call has its own parameters, kept in memory with the temporaries, so that
+/// a call writes only the pointers to the points it reads or writes: the constants' and the
+/// temporaries' are written once, here.
+pub(crate) struct BucketAdd(Box<BucketScratch>);
+
+impl BucketAdd {
+    pub(crate) fn new() -> BucketAdd {
+        let call = |a: *const [u64; 4],
+                    b: *const [u64; 4],
+                    c: *const [u64; 4],
+                    d: *mut [u64; 4]| {
+            Params { a, b, c, module: &FR_MODULUS, d }
+        };
+        let (null, null_mut) = (ptr::null(), ptr::null_mut());
+        let mut scratch = Box::new(BucketScratch {
+            dx: [0; 4],
+            inverse: [0; 4],
+            check: [0; 4],
+            y_difference: [0; 4],
+            minus_slope: [0; 4],
+            sum: [0; 4],
+            run: [0; 4],
+            minus_qy: [0; 4],
+            dx_call: call(null, null, null, null_mut),
+            check_call: call(null, null, null, null_mut),
+            y_difference_call: call(null, null, null, null_mut),
+            slope_call: call(null, null, null, null_mut),
+            sum_call: call(null, null, null, null_mut),
+            x_call: call(null, null, null, null_mut),
+            run_call: call(null, null, null, null_mut),
+            minus_qy_call: call(null, null, null, null_mut),
+            y_call: call(null, null, null, null_mut),
+        });
+        let s = &raw mut *scratch;
+        // SAFETY: `s` points to the boxed scratch, which does not move while the box lives; only
+        // the addresses of its fields are taken.
+        unsafe {
+            (*s).dx_call = call(null, &MINUS_ONE, null, &raw mut (*s).dx);
+            (*s).check_call =
+                call(&raw const (*s).inverse, &raw const (*s).dx, &MINUS_ONE, &raw mut (*s).check);
+            (*s).y_difference_call = call(null, null, null, &raw mut (*s).y_difference);
+            (*s).slope_call = call(
+                &raw const (*s).y_difference,
+                &raw const (*s).inverse,
+                &ZERO,
+                &raw mut (*s).minus_slope,
+            );
+            (*s).sum_call = call(null, &MINUS_TWO, &raw const (*s).dx, &raw mut (*s).sum);
+            (*s).x_call = call(
+                &raw const (*s).minus_slope,
+                &raw const (*s).minus_slope,
+                &raw const (*s).sum,
+                null_mut,
+            );
+            (*s).run_call = call(null, &MINUS_ONE, null, &raw mut (*s).run);
+            (*s).minus_qy_call = call(null, &MINUS_ONE, &ZERO, &raw mut (*s).minus_qy);
+            (*s).y_call = call(&raw const (*s).minus_slope, &raw const (*s).run, null, null_mut);
+        }
+        BucketAdd(scratch)
+    }
+
+    /// `*b += q`, or `*b -= q` if `negate`, for points on the curve with different x-coordinates:
+    /// the chord, with the inverse of `q.x - b.x` from `inverse`, checked with one call. If the
+    /// check fails, `b` is left as it is and the error tells whether `q.x - b.x` is zero, the one
+    /// case where the inverse does not exist.
+    #[inline(always)]
+    pub(crate) fn add(
+        &mut self,
+        b: &mut Point,
+        q: &Point,
+        negate: bool,
+        inverse: impl FnOnce(&[u64; 4]) -> [u64; 4],
+    ) -> Result<(), bool> {
+        let s = &raw mut *self.0;
+        let bx = ptr::from_mut(b.x.limbs_mut());
+        let by = ptr::from_mut(b.y.limbs_mut());
+        let (qx, qy) = (ptr::from_ref(q.x.limbs()), ptr::from_ref(q.y.limbs()));
+        // SAFETY: every pointer the calls' parameters hold is valid and aligned to 8 bytes for the
+        // 32 bytes the syscall reads or, for the result, writes: the scratch's fields, the static
+        // constants, and the coordinates of `b` and `q`, which this function borrows. No call's
+        // result is one of its operands. `b`'s coordinates are written only by the last calls,
+        // after the calls that read the old ones, and they are canonical, as `Fr` requires.
+        unsafe {
+            (*s).dx_call.a = bx;
+            (*s).dx_call.c = qx;
+            syscall_arith256_mod(&raw mut (*s).dx_call);
+            (*s).inverse = inverse(&(*s).dx);
+            syscall_arith256_mod(&raw mut (*s).check_call);
+            let [c0, c1, c2, c3] = (*s).check;
+            if (c0 | c1 | c2 | c3) != 0 {
+                let [d0, d1, d2, d3] = (*s).dx;
+                return Err((d0 | d1 | d2 | d3) == 0);
+            }
+            // `b.y - (±q.y)`, whose product with the inverse is the negated slope.
+            (*s).y_difference_call.a = qy;
+            (*s).y_difference_call.b = if negate { &ONE } else { &MINUS_ONE };
+            (*s).y_difference_call.c = by;
+            syscall_arith256_mod(&raw mut (*s).y_difference_call);
+            syscall_arith256_mod(&raw mut (*s).slope_call);
+            // `-b.x - q.x`, as `dx - 2·q.x`; then `x = slope² - b.x - q.x`, in place.
+            (*s).sum_call.a = qx;
+            syscall_arith256_mod(&raw mut (*s).sum_call);
+            (*s).x_call.d = bx;
+            syscall_arith256_mod(&raw mut (*s).x_call);
+            // `y = slope·(q.x - x) - (±q.y) = -slope·(x - q.x) - (±q.y)`, in place.
+            (*s).run_call.a = qx;
+            (*s).run_call.c = bx;
+            syscall_arith256_mod(&raw mut (*s).run_call);
+            if negate {
+                (*s).y_call.c = qy;
+            } else {
+                (*s).minus_qy_call.a = qy;
+                syscall_arith256_mod(&raw mut (*s).minus_qy_call);
+                (*s).y_call.c = &raw const (*s).minus_qy;
+            }
+            (*s).y_call.d = by;
+            syscall_arith256_mod(&raw mut (*s).y_call);
+        }
+        Ok(())
     }
 }
 

@@ -25,12 +25,20 @@ pub struct Buckets<A: Advisor> {
     /// became `-OFFSET`.
     restarts: u64,
     advisor: A,
+    #[cfg(zkvm = "zisk")]
+    chord: crate::zisk::BucketAdd,
 }
 
 impl<A: Advisor> Buckets<A> {
     /// `count` buckets with empty sums.
     pub fn new(count: usize, advisor: A) -> Self {
-        Buckets { sums: vec![OFFSET; count], restarts: 0, advisor }
+        Buckets {
+            sums: vec![OFFSET; count],
+            restarts: 0,
+            advisor,
+            #[cfg(zkvm = "zisk")]
+            chord: crate::zisk::BucketAdd::new(),
+        }
     }
 
     /// Adds `q`, a finite point of the curve, to bucket `index`, or subtracts it if `negate`. The
@@ -39,29 +47,17 @@ impl<A: Advisor> Buckets<A> {
     #[inline(always)]
     pub fn add(&mut self, index: usize, q: &Point, negate: bool) {
         use crate::Fr;
-        use crate::affine::{MINUS_ONE, MINUS_TWO, ZERO, mul_add};
-        const ONE: [u64; 4] = [1, 0, 0, 0];
 
-        let b = &mut self.sums[index];
-        let dx = mul_add(b.x.limbs(), &MINUS_ONE, q.x.limbs());
-        let inverse = self.advisor.inverse_mod(dx.limbs(), &Fr::MODULUS_LIMBS, &mut || {
-            dx.inverse().unwrap_or(Fr::ZERO).to_canonical_limbs()
+        let advisor = &self.advisor;
+        let added = self.chord.add(&mut self.sums[index], q, negate, |dx| {
+            advisor.inverse_mod(dx, &Fr::MODULUS_LIMBS, &mut || {
+                let dx = Fr::from_canonical_limbs(*dx).unwrap_or(Fr::ZERO);
+                dx.inverse().unwrap_or(Fr::ZERO).to_canonical_limbs()
+            })
         });
-        if !mul_add(&inverse, dx.limbs(), &MINUS_ONE).is_zero() {
-            return self.same_x(index, q, negate, dx.is_zero());
+        if let Err(same_x) = added {
+            self.same_x(index, q, negate, same_x);
         }
-        // The added point's y is `±q.y`: `b.y - (±q.y)` and the negated slope.
-        let sign = if negate { &ONE } else { &MINUS_ONE };
-        let y_difference = mul_add(q.y.limbs(), sign, b.y.limbs());
-        let minus_slope = mul_add(y_difference.limbs(), &inverse, &ZERO);
-        // `-b.x - q.x`, as `dx - 2·q.x`.
-        let sum = mul_add(q.x.limbs(), &MINUS_TWO, dx.limbs());
-        let x = mul_add(minus_slope.limbs(), minus_slope.limbs(), sum.limbs());
-        let run = mul_add(q.x.limbs(), &MINUS_ONE, x.limbs());
-        // `y = slope·(q.x - x) - (±q.y)`.
-        let minus_qy = if negate { q.y } else { mul_add(q.y.limbs(), &MINUS_ONE, &ZERO) };
-        let y = mul_add(minus_slope.limbs(), run.limbs(), minus_qy.limbs());
-        *b = Point { x, y };
     }
 
     /// Adds `q`, a finite point of the curve, to bucket `index`, or subtracts it if `negate`. The
