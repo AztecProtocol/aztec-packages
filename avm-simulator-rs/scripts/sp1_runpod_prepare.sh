@@ -8,7 +8,7 @@
 # embeds every guest; cargo rebuilds the tool and the guests only when they changed. It then writes
 # <dir>, target/sp1-runpod by default:
 #
-#   sp1_runpod.sh, runpod_lib.sh  the scripts the machine runs
+#   sp1_runpod.sh, runpod_lib.sh, runpod_stages.sh  the scripts the machine runs
 #   bin/avm-sim-sp1               the host tool, with the epoch program
 #   inputs/epoch-32, epoch-72     the epochs of corpus/, which gen_epoch_fixture.sh writes
 #   BUILD_INFO                    the commit, whether the tree was dirty, the tool's sha256, SP1's
@@ -48,7 +48,7 @@ runpod_check_output "$out"
 
 runpod_new_output "$out"
 mkdir -p "$out/bin" "$out/inputs"
-cp "$root/scripts/sp1_runpod.sh" "$root/scripts/runpod_lib.sh" "$out/"
+cp "$root/scripts/sp1_runpod.sh" "$root/scripts/runpod_lib.sh" "$root/scripts/runpod_stages.sh" "$out/"
 cp "$root/sp1/script/target/no-profiling/release/avm-sim-sp1" "$out/bin/"
 for epoch in "${epochs[@]}"; do
   cp -rL "$root/corpus/$epoch" "$out/inputs/"

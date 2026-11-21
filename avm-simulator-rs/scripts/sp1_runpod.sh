@@ -11,9 +11,10 @@
 #                       [-v | -vv]
 #
 # setup installs, as root or with sudo, and can be run again: the apt packages (curl, time, lsof,
-# xz-utils); Succinct's prebuilt sp1-gpu-server 6.10.0 in ~/.sp1/bin, where the SDK looks for it,
-# checked against its sha256, unless the one there prints that version (the SDK would download a
-# missing one, and stop a different version through systemd, which a pod lacks); and, if the
+# xz-utils, and tmux, htop, sysstat and rsync, to watch a run and copy its logs); Succinct's
+# prebuilt sp1-gpu-server 6.10.0 in ~/.sp1/bin, where the SDK looks for it, checked against its
+# sha256, unless the one there prints that version (the SDK would download a missing one, and stop
+# a different version through systemd, which a pod lacks); and, if the
 # system has no CUDA 12 runtime of 12.8 or newer (libcudart.so.12, which the server loads),
 # NVIDIA's redistributable 12.8 runtime in ~/.sp1/cudart, which execute and prove put on
 # LD_LIBRARY_PATH. It then checks that the server finds every library; downloads SP1's PLONK circuit
@@ -42,10 +43,14 @@
 # run leaves behind.
 #
 # Each run prints info first and writes its log in a directory of its own,
-# ~/work/runs/sp1-<epoch>-<start time>. prove also samples the GPU and the container's memory there
-# every 500 ms (gpu.csv, mem.csv), which covers both processes of the prover, the tool and the
-# server, and prints, after the run, the wall time, the largest process, the peaks and the GPU's
-# mean utilization.
+# ~/work/runs/sp1-<epoch>-<start time>. prove also writes there log.timed (the log with the time of
+# each line), the samples every 500 ms of the GPU (gpu.csv) and of the container's memory, CPU and
+# disk (mem.csv, cpu.csv, disk.csv), which cover both processes of the prover, the tool and the
+# server, each process's CPU, memory and disk I/O every 5 s (pidstat.log), and the machine's state
+# before and after (before.txt, after.txt: the GPU, disk, kernel messages and out-of-memory kills,
+# which are the evidence of a crash). After the run it prints the wall time, the largest process,
+# the peaks, the exit status with the signal that killed it, and a row for the whole run;
+# runpod_stages.sh prints the same row per stage.
 set -euo pipefail
 # Input and output paths are relative to the caller's directory, so the script does not cd.
 here=$(dirname "$(realpath "${BASH_SOURCE[0]}")")
@@ -60,7 +65,7 @@ cudart_sha256=8d566b5fe745c46842dc16945cf36686227536decd2302c372be86da37faca68
 plonk_version=v6.1.0
 plonk_url=https://sp1-circuits.s3-us-east-2.amazonaws.com/$plonk_version-plonk.tar.gz
 plonk_dir=${SP1_PLONK_CIRCUIT_PATH:-$HOME/.sp1/circuits/plonk}/$plonk_version
-packages=(curl ca-certificates time lsof xz-utils)
+packages=(curl ca-certificates time lsof xz-utils tmux htop sysstat rsync)
 server=$HOME/.sp1/bin/sp1-gpu-server
 cudart=$HOME/.sp1/cudart
 tool=$here/bin/avm-sim-sp1

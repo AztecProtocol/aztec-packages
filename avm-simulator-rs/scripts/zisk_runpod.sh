@@ -11,7 +11,8 @@
 #
 # setup installs, as root or with sudo, everything proving needs, wrapped proofs included, and can
 # be run again after an interruption: the apt packages (OpenMPI, GMP, libsodium, both OpenMP
-# runtimes, curl, time); rustup with the minimal profile, into which ziskup links ZisK's Rust
+# runtimes, curl, time, and tmux, htop, sysstat and rsync, to watch a run and copy its logs); rustup
+# with the minimal profile, into which ziskup links ZisK's Rust
 # toolchain; ZisK 1.4.0-alpha's GPU release with its proving key in ~/.zisk, through the tag's
 # ziskup, which then writes the const trees of the segment circuits; the pilfflonk SNARK proving
 # key (ziskup setup_snark: 4.7 GB, 6.8 GB unpacked); and the const trees of the aggregation, with a
@@ -34,8 +35,13 @@
 #
 # ZisK's files for an epoch go in ~/work/zisk-<epoch>[-dma]. Each run prints info first and writes
 # its log in a directory of its own, ~/work/runs/zisk-<epoch>[-dma]-<start time>. prove also
-# samples the GPU and the container's memory there every 500 ms (gpu.csv, mem.csv) and prints, after
-# the run, the wall time, the largest process, the peaks and the GPU's mean utilization.
+# also writes there log.timed (the log with the time of each line), the samples every 500 ms of the
+# GPU (gpu.csv) and of the container's memory, CPU and disk (mem.csv, cpu.csv, disk.csv), each
+# process's CPU, memory and disk I/O every 5 s (pidstat.log), and the machine's state before and
+# after (before.txt, after.txt: the GPU, disk, kernel messages and out-of-memory kills, which are
+# the evidence of a crash). After the run it prints the wall time, the largest process, the peaks,
+# the exit status with the signal that killed it, and a row for the whole run; runpod_stages.sh,
+# which runs on the pod or on a copy of the run's directory, prints the same row per stage.
 set -euo pipefail
 # Input paths are relative to the caller's directory, so the script does not cd.
 here=$(dirname "$(realpath "${BASH_SOURCE[0]}")")
@@ -44,7 +50,8 @@ source "$here/runpod_lib.sh"
 zisk_version=1.4.0-alpha
 ziskup_url=https://raw.githubusercontent.com/0xPolygonHermez/zisk/v$zisk_version/ziskup/ziskup
 # ziskemu links LLVM's OpenMP (libomp5), the provers GNU's (libgomp1).
-packages=(libopenmpi-dev libgmp10 libsodium23 libgomp1 libomp5 curl ca-certificates time)
+packages=(libopenmpi-dev libgmp10 libsodium23 libgomp1 libomp5 curl ca-certificates time
+  tmux htop sysstat rsync)
 tool=$here/bin/avm-sim-zisk
 
 if [ -f "$HOME/.cargo/env" ]; then

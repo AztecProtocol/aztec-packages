@@ -1,6 +1,7 @@
 # Functions shared by the RunPod scripts. On the GPU machine, zisk_runpod.sh and sp1_runpod.sh,
-# which ship with this file: the description of the machine, and runs with their log, their memory
-# and GPU samples, and a summary. On the dev host, zisk_runpod_prepare.sh and
+# which ship with this file: the description of the machine, and runs with their log, their GPU,
+# memory, CPU, disk and per-process samples, a summary, and the table of a run's stages
+# (runpod_stages.sh). On the dev host, zisk_runpod_prepare.sh and
 # sp1_runpod_prepare.sh: the output directory, BUILD_INFO and the tarball.
 
 # Fails unless the directory $1 is absent, empty, or one a prepare script wrote, which it may
@@ -127,36 +128,211 @@ function runpod_logged {
   "$@" 2>&1 | tee -a "$dir/log"
 }
 
-# Runs a command as runpod_logged does, under /usr/bin/time, while sampling every 500 ms the GPU's
-# utilization and memory into $1/gpu.csv (time, %, MiB, from nvidia-smi) and the container's memory
-# into $1/mem.csv (Unix time, bytes in use, bytes of anonymous and shared memory, from its cgroup).
-# After the run it prints the peaks and the GPU's mean utilization, and returns the command's
-# status. The cgroup's memory.peak would hold the peak since the container started, not this run's.
+# Prints the value of the counter $2 in the container's memory.events ($1 is its cgroup directory),
+# 0 if there is none. oom_kill counts the processes the kernel killed for the container's memory
+# since it started.
+function runpod_cgroup_event {
+  awk -v k="$2" '$1 == k { v = $2 } END { print v + 0 }' "$1/memory.events" 2>/dev/null || echo 0
+}
+
+# Appends to the file $1 the state of the machine: the GPU (all of nvidia-smi -q with a second
+# argument "full"), the disk, the sizes of what the proving keys and runs wrote, the container's
+# memory.events, and the kernel's last messages, where an out-of-memory kill is recorded.
+function runpod_snapshot {
+  local file=$1 mode=${2:-brief}
+  {
+    echo "== $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    if command -v nvidia-smi >/dev/null; then
+      if [ "$mode" = full ]; then nvidia-smi -q || true; else nvidia-smi || true; fi
+    fi
+    echo "-- disk"
+    df -h / "$HOME" || true
+    echo "-- sizes"
+    du -sh "$HOME/.zisk" "$HOME/.sp1" "$HOME/work" 2>/dev/null || true
+    echo "-- memory.events"
+    cat "$(runpod_cgroup)/memory.events" 2>&1 || true
+    echo "-- dmesg"
+    dmesg 2>&1 | tail -n 30 || true
+  } >>"$file" 2>&1
+}
+
+# Prefixes each line it reads with the Unix time and the time of day, for runpod_stages.
+function runpod_stamp {
+  local line
+  while IFS= read -r line || [ -n "$line" ]; do
+    printf '%(%s %T)T %s\n' -1 "$line"
+  done
+}
+
+# Appends to the file $1, until killed, a line per sample of the GPU about every 500 ms: Unix time,
+# GPU utilization (%), memory used (MiB), memory utilization (%), SM clock (MHz), power (W),
+# temperature (C) and the active throttle reasons (a bit mask). It falls back to the first two
+# columns if the driver does not know the others.
+function runpod_sample_gpu {
+  local file=$1 t line
+  local fields=utilization.gpu,memory.used,utilization.memory,clocks.sm,power.draw,temperature.gpu,clocks_throttle_reasons.active
+  if ! nvidia-smi --query-gpu="$fields" --format=csv,noheader,nounits >/dev/null 2>&1; then
+    fields=utilization.gpu,memory.used
+  fi
+  while :; do
+    t=${EPOCHREALTIME/,/.}
+    line=$(nvidia-smi --query-gpu="$fields" --format=csv,noheader,nounits 2>/dev/null) || line=
+    if [ -n "$line" ]; then printf '%s, %s\n' "${t%????}" "$line" >>"$file"; fi
+    sleep 0.5
+  done
+}
+
+# Writes, until killed, the samples of the container's cgroup $2 (v2) into the directory $1, every
+# 500 ms, in files with the Unix time first:
+#   mem.csv   bytes in use, bytes of anonymous and shared memory
+#   cpu.csv   CPU time used in microseconds (all, user, system), throttled periods
+#   disk.csv  bytes used on the filesystem of $HOME (every 2 s), bytes read and written by the
+#             container's block I/O
+# The files of a counter the cgroup does not have are left out.
+function runpod_sample_cgroup {
+  local dir=$1 cg=$2 tick=0 used=0 t k v w f cur anon usage user system throttled rb wb
+  local -a fields
+  while :; do
+    t=${EPOCHREALTIME/,/.}
+    t=${t%????}
+    cur=$(<"$cg/memory.current")
+    anon=0
+    while read -r k v; do
+      case $k in anon | shmem) anon=$((anon + v)) ;; esac
+    done <"$cg/memory.stat"
+    echo "$t,$cur,$anon" >>"$dir/mem.csv"
+    if [ -r "$cg/cpu.stat" ]; then
+      usage=0 user=0 system=0 throttled=0
+      while read -r k v; do
+        case $k in
+          usage_usec) usage=$v ;;
+          user_usec) user=$v ;;
+          system_usec) system=$v ;;
+          nr_throttled) throttled=$v ;;
+        esac
+      done <"$cg/cpu.stat"
+      echo "$t,$usage,$user,$system,$throttled" >>"$dir/cpu.csv"
+    fi
+    if [ $((tick % 4)) -eq 0 ]; then
+      used=$(df --output=used -B1 "$HOME" | awk 'NR == 2 { print $1 }')
+      rb=0 wb=0
+      if [ -r "$cg/io.stat" ]; then
+        while read -ra fields; do
+          for w in "${fields[@]}"; do
+            case $w in
+              rbytes=*) rb=$((rb + ${w#rbytes=})) ;;
+              wbytes=*) wb=$((wb + ${w#wbytes=})) ;;
+            esac
+          done
+        done <"$cg/io.stat"
+      fi
+      echo "$t,$used,$rb,$wb" >>"$dir/disk.csv"
+    fi
+    tick=$((tick + 1))
+    sleep 0.5
+  done
+}
+
+# Prints the heading of the rows runpod_window prints.
+function runpod_window_header {
+  printf '%-30s %7s %7s %8s %8s %5s %5s %6s %7s %8s %8s\n' stage seconds anon_GB cache_GB vram_GiB gpu_% gpu_W cpus read_GB write_GB disk_GB
+}
+
+# Prints a row for the label $4, from the samples in the run directory $1 taken from the Unix time
+# $2 to $3: the seconds; the peak of anonymous and shared memory, and of memory with the page
+# cache; the peak GPU memory, the mean GPU utilization and power; the mean number of CPUs busy; the
+# GB read and written by block I/O; and the GB used on the disk at the end. A "-" is a column
+# without samples.
+function runpod_window {
+  local dir=$1 t0=$2 t1=$3 label=$4 anon cache vram gpu watts cpus rd wr disk
+  read -r anon cache < <(awk -F, -v a="$t0" -v b="$t1" '$1 >= a && $1 <= b { n++; if ($3 > m) m = $3; if ($2 > c) c = $2 }
+    END { if (n) printf "%.1f %.1f\n", m / 1e9, c / 1e9; else print "- -" }' "$dir/mem.csv" 2>/dev/null || echo "- -")
+  read -r vram gpu watts < <(awk -F', *' -v a="$t0" -v b="$t1" '$1 >= a && $1 <= b { n++; u += $2; if ($3 > m) m = $3; if ($6 + 0 > 0) { p += $6; np++ } }
+    END { if (n) printf "%.1f %.0f %s\n", m / 1024, u / n, np ? sprintf("%.0f", p / np) : "-"; else print "- - -" }' "$dir/gpu.csv" 2>/dev/null || echo "- - -")
+  cpus=$(awk -F, -v a="$t0" -v b="$t1" '$1 >= a && $1 <= b { if (!n) { t1 = $1; u1 = $2 } t2 = $1; u2 = $2; n++ }
+    END { if (n > 1 && t2 > t1) printf "%.1f", (u2 - u1) / 1e6 / (t2 - t1); else printf "-" }' "$dir/cpu.csv" 2>/dev/null || echo "-")
+  read -r rd wr disk < <(awk -F, -v a="$t0" -v b="$t1" '$1 >= a && $1 <= b { if (!n) { r1 = $3; w1 = $4 } r2 = $3; w2 = $4; u = $2; n++ }
+    END { if (n) printf "%.1f %.1f %.1f\n", (r2 - r1) / 1e9, (w2 - w1) / 1e9, u / 1e9; else print "- - -" }' "$dir/disk.csv" 2>/dev/null || echo "- - -")
+  printf '%-30s %7d %7s %8s %8s %5s %5s %6s %7s %8s %8s\n' "$(echo "$label" | cut -c 1-30)" \
+    "$((t1 - t0))" "$anon" "$cache" "$vram" "$gpu" "$watts" "$cpus" "$rd" "$wr" "$disk"
+}
+
+# Prints the table of a run's stages, from the run directory $1's log.timed and samples: a row for
+# the whole run, then a row for every line of the log whose text matches the regex $2 (from that line
+# to the next), or, without a regex, a row for every $3 seconds (60 by default). Run it on the
+# machine or on a copy of the run directory.
+function runpod_stages {
+  local dir=$1 pattern=${2:-} every=${3:-60} first last t i
+  local -a starts labels
+  if [ ! -s "$dir/log.timed" ]; then
+    echo "no $dir/log.timed" >&2
+    return 1
+  fi
+  first=$(awk 'NR == 1 { print $1 }' "$dir/log.timed")
+  last=$(awk 'END { print $1 }' "$dir/log.timed")
+  runpod_window_header
+  runpod_window "$dir" "$first" "$last" "whole run"
+  if [ -n "$pattern" ]; then
+    while IFS=$'\t' read -r t line; do
+      starts+=("$t")
+      labels+=("$line")
+    done < <(awk -v re="$pattern" '{ t = $1; sub(/^[0-9]+ [0-9:]+ /, ""); if ($0 ~ re) print t "\t" $0 }' "$dir/log.timed")
+    for i in "${!starts[@]}"; do
+      runpod_window "$dir" "${starts[$i]}" "${starts[$((i + 1))]:-$last}" "${labels[$i]}"
+    done
+  else
+    for ((t = first; t < last; t += every)); do
+      runpod_window "$dir" "$t" "$((t + every < last ? t + every : last))" "+$((t - first)) s"
+    done
+  fi
+}
+
+# Runs a command as runpod_logged does, under /usr/bin/time, with samples in $1, and returns the
+# command's status. Besides log, the directory holds:
+#   log.timed    the log with the Unix time and time of day in front of every line
+#   gpu.csv      the GPU every 500 ms (runpod_sample_gpu)
+#   mem.csv, cpu.csv, disk.csv   the container's memory, CPU and disk (runpod_sample_cgroup)
+#   pidstat.log  every 5 s, each process's CPU, memory and disk I/O (sysstat's pidstat)
+#   before.txt, after.txt   the machine's state before and after (runpod_snapshot), which keeps the
+#                evidence of a crash: the exit status, the kernel's out-of-memory kills, the GPU
+# After the run it prints the peaks, the exit status with the signal if it was killed, and a table
+# row for the whole run; runpod_stages prints the table of stages. The cgroup's memory.peak would
+# hold the peak since the container started, not this run's.
 function runpod_measured {
-  local dir=$1 cg pids=() status=0
+  local dir=$1 cg pids=() status=0 t0 t1 oom0 oom1 ts stamper
   shift
   cg=$(runpod_cgroup)
+  printf -v t0 '%(%s)T' -1
+  oom0=$(runpod_cgroup_event "$cg" oom_kill)
+  runpod_snapshot "$dir/before.txt" full
   if command -v nvidia-smi >/dev/null; then
-    nvidia-smi --query-gpu=timestamp,utilization.gpu,memory.used --format=csv,noheader,nounits \
-      -lms 500 >"$dir/gpu.csv" &
+    runpod_sample_gpu "$dir/gpu.csv" &
     pids+=($!)
   fi
   if [ -r "$cg/memory.current" ] && [ -r "$cg/memory.stat" ]; then
-    (
-      while :; do
-        echo "$(date +%s.%N | cut -c 1-14),$(cat "$cg/memory.current"),$(awk \
-          '/^(anon|shmem) / { s += $2 } END { print s }' "$cg/memory.stat")"
-        sleep 0.5
-      done
-    ) >"$dir/mem.csv" &
+    runpod_sample_cgroup "$dir" "$cg" &
     pids+=($!)
   else
-    echo "no cgroup v2 memory files in $cg: the container's memory is not sampled" | tee -a "$dir/log"
+    echo "no cgroup v2 memory files in $cg: the container's memory, CPU and disk are not sampled" | tee -a "$dir/log"
   fi
+  if command -v pidstat >/dev/null; then
+    stdbuf -oL pidstat -h -u -r -d 5 >"$dir/pidstat.log" 2>&1 &
+    pids+=($!)
+  else
+    echo "no pidstat (sysstat): the processes are not sampled" | tee -a "$dir/log"
+  fi
+  exec {ts}> >(runpod_stamp >>"$dir/log.timed")
+  stamper=$!
+  echo "command: $*" | tee -a "$dir/log" | tee "/dev/fd/$ts"
   /usr/bin/time -f "wall %e s, largest resident process %M KB, user %U s, system %S s" "$@" 2>&1 \
-    | tee -a "$dir/log" || status=$?
+    | tee "/dev/fd/$ts" | tee -a "$dir/log" || status=$?
+  exec {ts}>&-
+  wait "$stamper" 2>/dev/null || true
   kill "${pids[@]}" 2>/dev/null || true
   wait "${pids[@]}" 2>/dev/null || true
+  printf -v t1 '%(%s)T' -1
+  runpod_snapshot "$dir/after.txt"
+  oom1=$(runpod_cgroup_event "$cg" oom_kill)
   {
     if [ -s "$dir/mem.csv" ]; then
       awk -F, '{ if ($2 > used) used = $2; if ($3 > anon) anon = $3 }
@@ -168,6 +344,15 @@ function runpod_measured {
         END { printf "GPU: peak memory %d MiB, mean utilization %.0f%%, under 5%% in %.0f%% of %d samples\n", mem, util / n, 100 * idle / n, n }' \
         "$dir/gpu.csv"
     fi
+    if [ "$status" -gt 128 ]; then
+      echo "exit status: $status (signal $(kill -l $((status - 128))))"
+    else
+      echo "exit status: $status"
+    fi
+    echo "out-of-memory kills in the container during the run: $((oom1 - oom0))"
+    runpod_window_header
+    runpod_window "$dir" "$t0" "$t1" "whole run"
+    echo "stages: runpod_stages.sh $dir [regex]"
     echo "log and samples: $dir"
   } | tee -a "$dir/log"
   return "$status"
