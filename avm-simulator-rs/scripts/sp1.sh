@@ -6,7 +6,7 @@
 #   sp1.sh execute (--avm-inputs <file> | --guest-input <file>) [--bump] [--full-output]
 #                  [--no-profiling]
 #   sp1.sh corpus <dir> [-o results.csv] [--bump] [--full-output] [--no-profiling]
-#   sp1.sh prove (--avm-inputs <file> | --guest-input <file>) [--mode core|compressed]
+#   sp1.sh prove (--avm-inputs <file> | --guest-input <file>) [--mode core|compressed|plonk]
 #                [-o proof.bin] [--bump] [--full-output] [--shard-log2 <n>]
 #                [--cpus 32|64 | --cpu-list <list>] [--max-memory-gb <n>]
 #   sp1.sh vkey [--bump] [--full-output]
@@ -14,7 +14,7 @@
 #   sp1.sh execute --program chonk --chonk <dir>... [--no-profiling]
 #   sp1.sh execute --program honk --honk <dir>... [--no-profiling]
 #   sp1.sh execute --program epoch --epoch <dir> [--no-profiling]
-#   sp1.sh prove --program epoch --epoch <dir> [--mode core|compressed] [-o proof.bin]
+#   sp1.sh prove --program epoch --epoch <dir> [--mode core|compressed|plonk] [-o proof.bin]
 #                [--shard-log2 <n>] [--cpus 32|64 | --cpu-list <list>] [--max-memory-gb <n>]
 #
 # --program chonk executes the Chonk verifier's program (program/src/bin/chonk.rs) instead of the

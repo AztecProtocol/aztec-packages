@@ -6,17 +6,18 @@
 #   zisk_runpod.sh setup
 #   zisk_runpod.sh info
 #   zisk_runpod.sh execute --epoch <dir> [--dma]
-#   zisk_runpod.sh prove --epoch <dir> [--dma] [--cpu] [--minimal-memory]
+#   zisk_runpod.sh prove --epoch <dir> [--dma] [--cpu] [--pilfflonk] [--minimal-memory]
 #                        [--number-threads-witness <n>] [--asm [--unlock-mapped-memory]] [-v...]
 #
-# setup installs, as root or with sudo, what ZisK's GPU release and this script need, and can be
-# run again after an interruption: the apt packages (OpenMPI, GMP, libsodium, both OpenMP runtimes,
-# curl, time);
-# rustup with the minimal profile, into which ziskup links ZisK's Rust toolchain; and ZisK
-# 1.4.0-alpha's GPU release with its proving key in ~/.zisk, through the tag's ziskup, which then
-# writes the const trees of the segment circuits (check-setup --no-aggregation --gpu). Each line of
-# ziskup's output is timestamped, so the log gives the time of the download, the unpacking and
-# check-setup. The container disk holds it all, about 60 GB.
+# setup installs, as root or with sudo, everything proving needs, wrapped proofs included, and can
+# be run again after an interruption: the apt packages (OpenMPI, GMP, libsodium, both OpenMP
+# runtimes, curl, time); rustup with the minimal profile, into which ziskup links ZisK's Rust
+# toolchain; ZisK 1.4.0-alpha's GPU release with its proving key in ~/.zisk, through the tag's
+# ziskup, which then writes the const trees of the segment circuits; the pilfflonk SNARK proving
+# key (ziskup setup_snark: 4.7 GB, 6.8 GB unpacked); and the const trees of the aggregation, with a
+# check of the SNARK key (check-setup --snark, 55 GB). Each line of their output is timestamped, so
+# the log gives the time of each download, unpacking and check. The container disk holds it all,
+# about 115 GB.
 #
 # info prints the machine: OS and glibc (it fails below 2.39, which the host tool needs), CPUs,
 # memory and the container's limit, /dev/shm, free disk, the GPU, and the ZisK build installed.
@@ -24,7 +25,9 @@
 # execute runs the epoch program on the fixture directory of --epoch in ZisK's emulator, compares
 # its public output with a native run's, and compares its steps with those BUILD_INFO records from
 # the dev host. prove then proves every segment without aggregation and verifies the proofs, on the
-# GPU unless --cpu is given. Both use the guest built without DMA (elf/epoch-no-dma.elf); --dma uses
+# GPU unless --cpu is given; --pilfflonk instead aggregates them and wraps the final proof in the
+# pilfflonk SNARK that ZisK's Solidity verifier takes, in ~/work/zisk-<epoch>[-dma]/proof. Both
+# commands use the guest built without DMA (elf/epoch-no-dma.elf); --dma uses
 # the default build (elf/epoch.elf), whose DMA precompiles add segments to every proof. The other
 # options go to `avm-sim-zisk prove` (see zisk/README.md). RAYON_NUM_THREADS and OMP_NUM_THREADS
 # are the number of CPUs.
@@ -89,6 +92,11 @@ function info {
     local build=CPU
     if cargo-zisk-dev prove --help | grep -- '--gpu' >/dev/null; then build=GPU; fi
     echo "ZisK: $(cargo-zisk-dev --version), $build build"
+    if [ -f "$HOME/.zisk/.runpod-snark-done" ]; then
+      echo "SNARK proving key: $HOME/.zisk/provingKeySnark"
+    else
+      echo "SNARK proving key: missing (run setup)"
+    fi
   else
     echo "ZisK: not installed (run setup)"
   fi
@@ -110,15 +118,26 @@ function setup {
     curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
     source "$HOME/.cargo/env"
   fi
-  # ziskup re-run after an interruption skips the binaries it already installed.
-  if [ ! -f "$HOME/.zisk/.runpod-setup-done" ]; then
-    local ziskup
-    ziskup=$(mktemp)
-    curl -fsSL "$ziskup_url" -o "$ziskup"
+  # Each step's marker is written once it completes, so a run after an interruption redoes only the
+  # interrupted step: ziskup in user mode downloads everything again.
+  local ziskup
+  ziskup=$(mktemp)
+  curl -fsSL "$ziskup_url" -o "$ziskup"
+  if [ ! -f "$HOME/.zisk/.runpod-ziskup-done" ]; then
     bash "$ziskup" --version "$zisk_version" --gpu -y 2>&1 | timestamped
-    rm -f "$ziskup"
-    touch "$HOME/.zisk/.runpod-setup-done"
+    touch "$HOME/.zisk/.runpod-ziskup-done"
   fi
+  if [ ! -f "$HOME/.zisk/.runpod-snark-done" ]; then
+    bash "$ziskup" setup_snark 2>&1 | timestamped
+    touch "$HOME/.zisk/.runpod-snark-done"
+  fi
+  if [ ! -f "$HOME/.zisk/.runpod-check-setup-done" ]; then
+    echo "$(date +%T) writing the aggregation's const trees and checking the SNARK key"
+    cargo-zisk-dev check-setup --proving-key "$HOME/.zisk/provingKey" \
+      --proving-key-snark "$HOME/.zisk/provingKeySnark" --snark --gpu 2>&1 | timestamped
+    touch "$HOME/.zisk/.runpod-check-setup-done"
+  fi
+  rm -f "$ziskup"
   echo "setup: $(($(date +%s) - start)) s"
   info
 }

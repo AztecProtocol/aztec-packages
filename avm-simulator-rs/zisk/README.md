@@ -149,6 +149,12 @@ at about three times the cost. See `scripts/zisk.sh` for the CPU and memory limi
 pinned to a CPU list by default, and `--cpu-quota n` instead lets it run on any CPU with at most n
 CPUs' worth of time.
 
+`prove --pilfflonk` aggregates the proofs and wraps the final one in ZisK's pilfflonk SNARK, the
+proof its Solidity verifier takes (`cargo-zisk-dev prove --pilfflonk -y`). It needs the SNARK proving
+key, which `ziskup setup_snark` installs in `~/.zisk/provingKeySnark` (a 4.7 GB download that
+unpacks to 6.8 GB), and the aggregation's const trees, which `cargo-zisk-dev check-setup` without
+`-a` writes (55 GB) and the first aggregated proof writes otherwise.
+
 `prove` also passes three of ZisK's options through: `--gpu` proves on the GPU, which only ZisK's
 GPU build has (`ziskup --gpu`); `--asm` executes with the assembly emulator instead of the Rust
 one; and `--unlock-mapped-memory`, with `--asm` only, unlocks the memory map of the ROM file.

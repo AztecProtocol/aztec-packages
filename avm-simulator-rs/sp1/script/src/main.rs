@@ -94,6 +94,10 @@ enum Mode {
     Core,
     /// The shard proofs recursively compressed into one proof of constant size.
     Compressed,
+    /// The compressed proof wrapped in a PLONK proof over BN254, the proof SP1's verifier contract
+    /// takes. It needs SP1's PLONK circuit artifacts (in `~/.sp1/circuits/plonk`, downloaded on
+    /// first use) and gnark, which `sp1-gpu-server` links; SP1's CPU prover runs it in Docker.
+    Plonk,
 }
 
 #[derive(Args)]
@@ -435,6 +439,7 @@ fn prove_elf(
     let mode = match mode {
         Mode::Core => SP1ProofMode::Core,
         Mode::Compressed => SP1ProofMode::Compressed,
+        Mode::Plonk => SP1ProofMode::Plonk,
     };
     let start = Instant::now();
     let proof =

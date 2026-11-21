@@ -124,6 +124,11 @@ struct ProveArgs {
     /// verified on its own (`cargo-zisk-dev prove --no-aggregation`), as in SP1's core mode.
     #[arg(long)]
     aggregate: bool,
+    /// Aggregate the proofs and wrap the final one in ZisK's pilfflonk SNARK, the proof its
+    /// Solidity verifier takes (`cargo-zisk-dev prove --pilfflonk`). Needs the SNARK proving key
+    /// (`ziskup setup_snark`).
+    #[arg(long, conflicts_with = "aggregate")]
+    pilfflonk: bool,
     /// ZisK's `--minimal-memory`: less memory, slower proving.
     #[arg(long = "minimal-memory")]
     minimal_memory: bool,
@@ -131,7 +136,7 @@ struct ProveArgs {
     #[arg(long = "max-witness-stored")]
     max_witness_stored: Option<u64>,
     /// ZisK's `--number-threads-witness`: the threads of each witness computation (ZisK's default
-    /// is 8). Without aggregation only.
+    /// is 8). Not with `--aggregate`, whose `cargo-zisk prove` lacks it.
     #[arg(long = "number-threads-witness", conflicts_with = "aggregate")]
     number_threads_witness: Option<usize>,
     /// ZisK's `--gpu`: prove on the GPU. Only ZisK's GPU build (`ziskup --gpu`) has it.
@@ -650,7 +655,11 @@ fn prove(args: &ProveArgs) -> Result<bool> {
     let input_file = args.guest.work_dir.join("input.bin");
     let proof = args.guest.work_dir.join("proof");
 
-    let mut command = if args.aggregate {
+    let mut command = if args.pilfflonk {
+        let mut command = Command::new("cargo-zisk-dev");
+        command.args(["prove", "--pilfflonk"]);
+        command
+    } else if args.aggregate {
         let mut command = Command::new("cargo-zisk");
         command.arg("prove");
         command
@@ -694,6 +703,7 @@ fn prove(args: &ProveArgs) -> Result<bool> {
         None => println!("prove: - (ZisK reported no proving time)"),
     }
     println!("prover process: {wall:.1} s");
+    println!("proofs: {}", proof.display());
     if public_values_match {
         println!("public values: equal to the native run's (emulator run)");
     } else {
