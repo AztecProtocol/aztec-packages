@@ -225,19 +225,31 @@ fn read_all(claims: &[(Claim, &[Fr])], advisor: &dyn Advisor) -> Result<Vec<Roun
     claims.iter().map(|(claim, proof)| read_rounds(claim, proof, advisor)).collect()
 }
 
-/// A transcript of what the claims' own transcripts do not bind: every claim's round challenges'
-/// inverses, which stand for all it hashed, then its `G_0` and `a_0` (bb's batch rehash, with
-/// `a_0`).
-fn rehash(rounds: &[Rounds]) -> Transcript<'static> {
-    let mut t = Transcript::new();
-    for r in rounds {
-        for inverse in &r.challenges_inv {
-            t.add_to_hash_buffer("IPA:batch_u", inverse);
+/// The challenges that combine and fold claims, from SHA-256 of every claim's fields
+/// ([`Claim::to_fields`]) and its IPA proof's, each as 32 big-endian bytes, which fix everything
+/// the claims' checks read. Challenge `k` is SHA-256 of that digest and the byte `k`, with its top
+/// three bits cleared: uniform below `2^253`, so below Grumpkin's scalar modulus.
+struct Challenges([u8; 32]);
+
+impl Challenges {
+    fn new(claims: &[(Claim, &[Fr])]) -> Challenges {
+        let mut bytes = Vec::with_capacity(claims.len() * (CLAIM_FIELDS + PROOF_FIELDS) * 32);
+        for (claim, proof) in claims {
+            for field in claim.to_fields().iter().chain(proof.iter()) {
+                bytes.extend_from_slice(&field.to_be_bytes());
+            }
         }
-        t.add_to_hash_buffer("IPA:batch_U", &r.g_zero);
-        t.add_to_hash_buffer("IPA:batch_a_0", &r.a_zero);
+        Challenges(sha256(&bytes))
     }
-    t
+
+    fn get(&self, k: u8) -> Fq {
+        let mut input = [0u8; 33];
+        input[..32].copy_from_slice(&self.0);
+        input[32] = k;
+        let mut challenge = sha256(&input);
+        challenge[0] &= 0x1f;
+        Fq::from_be_bytes_canonical(&challenge).unwrap_or_else(|| unreachable!("below 2^253"))
+    }
 }
 
 /// bb `evaluate_challenge_poly`: `Π_i (1 + u_{k-1-i}^-1·r^(2^i))`.
@@ -352,8 +364,7 @@ pub fn verify_batch<A: Advisor + ?Sized>(
 }
 
 /// Every check bb's verifier makes of each claim, as one random linear combination: with `rho`
-/// drawn from a transcript of every claim's round challenges' inverses, `G_0` and `a_0`
-/// ([`rehash`]), claim `i`'s `C_0 == a_0·G_0 + a_0·b_0·U` is weighted by `rho^(2i)` and its
+/// drawn from SHA-256 of every claim and its proof ([`Challenges`]), claim `i`'s `C_0 == a_0·G_0 + a_0·b_0·U` is weighted by `rho^(2i)` and its
 /// `G_0 == <s_i, SRS>` by `rho^(2i + 1)`, and the sum is checked as
 /// `Σ rho^(2i)·(C_i + Σ (u_j^-1·L_j + u_j·R_j) + (v_i − a_0·b_0)·U_i − a_0·G_0,i) + rho^(2i+1)·G_0,i
 /// == <Σ rho^(2i+1)·s_i, SRS>`: one MSM over the proofs' points and one over the SRS. Each claim
@@ -367,7 +378,7 @@ pub fn verify_combined<A: Advisor + ?Sized>(
         return Ok(());
     }
     let rounds = read_all(claims, dynamic)?;
-    let rho: Fq = rehash(&rounds).challenge("IPA:batch_rho");
+    let rho = Challenges::new(claims).get(0);
 
     let mut terms = Terms::new(claims.len());
     let mut combined = zeros();
@@ -425,9 +436,9 @@ impl Folded {
 
 /// Folds the claims into one ([`Folded`]), after checking each claim's `C_0 == a_0·G_0 + a_0·b_0·U`
 /// with its prover's `G_0`, all as one random linear combination. `rho` (the combination's),
-/// `alpha` and `r` are drawn from a transcript of every claim's round challenges' inverses, `G_0`
-/// and `a_0` ([`rehash`]), so after every `G_0`. Each claim costs its transcript, its points in
-/// one MSM and an evaluation of its challenge polynomial, but none of the SRS.
+/// `alpha` and `r` are drawn from SHA-256 of every claim and its proof ([`Challenges`]), so after
+/// every `G_0`. Each claim costs its transcript, its points in one MSM and an evaluation of its
+/// challenge polynomial, but none of the SRS.
 pub fn fold<A: Advisor + ?Sized>(
     claims: &[(Claim, &[Fr])],
     advisor: &A,
@@ -437,10 +448,8 @@ pub fn fold<A: Advisor + ?Sized>(
         return Err(VerifyError::Malformed("no IPA claims to fold"));
     }
     let rounds = read_all(claims, dynamic)?;
-    let mut t = rehash(&rounds);
-    let rho: Fq = t.challenge("IPA:batch_rho");
-    let alpha: Fq = t.challenge("IPA:alpha");
-    let r: Fq = t.challenge("IPA:r");
+    let challenges = Challenges::new(claims);
+    let (rho, alpha, r) = (challenges.get(0), challenges.get(1), challenges.get(2));
 
     let mut terms = Terms::new(claims.len());
     let mut weight = Fq::ONE;
