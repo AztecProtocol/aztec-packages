@@ -137,6 +137,30 @@ impl G1 {
         }
     }
 
+    /// `*self = *self + other`, as [`G1::add_assign`], for two points other than the point at
+    /// infinity, so that ZisK's path checks only whether their x-coordinates are equal; whether
+    /// the sum is not the point at infinity.
+    pub fn add_finite_assign(&mut self, other: &G1, advisor: &dyn Advisor) -> bool {
+        #[cfg(zkvm = "zisk")]
+        {
+            if self.x != other.x {
+                precompile::bn254_add(self, other);
+            } else if self.y == other.y {
+                // G1 has no point of order two, so the double is finite.
+                self.double_assign(advisor);
+            } else {
+                *self = G1::INFINITY;
+                return false;
+            }
+            true
+        }
+        #[cfg(not(zkvm = "zisk"))]
+        {
+            self.add_assign(other, advisor);
+            !self.is_infinity()
+        }
+    }
+
     /// The coordinates in the precompiles' layout: `x` then `y`, little-endian limbs.
     #[cfg(zkvm = "sp1")]
     fn words(&self) -> [u64; 8] {
@@ -179,6 +203,9 @@ impl MsmPoint for G1 {
     }
     fn double_assign(&mut self, advisor: &dyn Advisor) {
         G1::double_assign(self, advisor);
+    }
+    fn add_finite_assign(&mut self, other: &G1, advisor: &dyn Advisor) -> bool {
+        G1::add_finite_assign(self, other, advisor)
     }
     fn neg(&self) -> G1 {
         G1::neg(self)
@@ -226,5 +253,12 @@ pub(crate) mod tests {
         assert_eq!(g.add(&g.neg(), &InPlace), G1::INFINITY);
         assert_eq!(g.add(&G1::INFINITY, &InPlace), g);
         assert_eq!(G1::INFINITY.add(&g, &InPlace), g);
+        let mut p = multiple(5);
+        assert!(p.add_finite_assign(&multiple(7), &InPlace));
+        assert_eq!(p, multiple(12));
+        assert!(p.add_finite_assign(&multiple(12), &InPlace));
+        assert_eq!(p, multiple(24));
+        assert!(!p.add_finite_assign(&multiple(24).neg(), &InPlace));
+        assert_eq!(p, G1::INFINITY);
     }
 }

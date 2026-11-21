@@ -23,6 +23,12 @@ pub trait MsmPoint: Copy + PartialEq {
     fn double_assign(&mut self, advisor: &dyn Advisor) {
         *self = self.double(advisor);
     }
+    /// `*self = *self + other`, as [`MsmPoint::add_assign`], for two points that are not the
+    /// identity, which a point can then skip checking; whether the sum is not the identity.
+    fn add_finite_assign(&mut self, other: &Self, advisor: &dyn Advisor) -> bool {
+        self.add_assign(other, advisor);
+        !self.is_identity()
+    }
     fn neg(&self) -> Self;
     /// The canonical integer of a scalar as little-endian 64-bit limbs.
     fn scalar_limbs(s: &Self::Scalar) -> [u64; 4];
@@ -128,23 +134,35 @@ fn buckets<P: MsmPoint>(terms: &[(P, P::Scalar)], c: u32, advisor: &dyn Advisor)
     }
     let negations: Vec<P> = terms.iter().map(|(point, _)| point.neg()).collect();
     let mut buckets = vec![P::IDENTITY; 1 << (c - 1)];
+    // Which buckets hold a point other than the identity: an addition into one of them is then of
+    // two such points, which the point need not check ([`MsmPoint::add_finite_assign`]), and an
+    // empty bucket takes its first point as it is.
+    let mut filled = vec![false; buckets.len()];
     let mut acc = P::IDENTITY;
     for window in digits.chunks_exact(n).rev() {
         for _ in 0..c {
             acc.double_assign(advisor);
         }
-        buckets.fill(P::IDENTITY);
+        filled.fill(false);
         for ((digit, (point, _)), negation) in window.iter().zip(terms).zip(&negations) {
-            match *digit {
-                0 => {}
-                d if d > 0 => buckets[d as usize - 1].add_assign(point, advisor),
-                d => buckets[d.unsigned_abs() as usize - 1].add_assign(negation, advisor),
+            let (k, q) = match *digit {
+                0 => continue,
+                d if d > 0 => (d as usize - 1, point),
+                d => (d.unsigned_abs() as usize - 1, negation),
+            };
+            if filled[k] {
+                filled[k] = buckets[k].add_finite_assign(q, advisor);
+            } else {
+                buckets[k] = *q;
+                filled[k] = true;
             }
         }
         // Σ k·B_k as the sum of the running sums from the top bucket down.
         let mut running = P::IDENTITY;
-        for bucket in buckets.iter().rev() {
-            running.add_assign(bucket, advisor);
+        for (bucket, filled) in buckets.iter().zip(&filled).rev() {
+            if *filled {
+                running.add_assign(bucket, advisor);
+            }
             acc.add_assign(&running, advisor);
         }
     }
