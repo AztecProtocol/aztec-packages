@@ -90,7 +90,7 @@ const MAX_BUCKET_WINDOW: u32 = 12;
 /// The window of the bucket method for `n` terms, the one with the fewest curve operations, if it
 /// costs less than Straus's method ([`STRAUS_COST_PER_TERM`]).
 fn bucket_window(n: usize) -> Option<u32> {
-    let operations = |c: u32| bucket_windows(c) * (n + (1 << c) + c as usize);
+    let operations = |c: u32| signed_digit_windows(c) * (n + (1 << c) + c as usize);
     let c = (1..=MAX_BUCKET_WINDOW).min_by_key(|c| operations(*c))?;
     (operations(c) < n * STRAUS_COST_PER_TERM).then_some(c)
 }
@@ -116,9 +116,9 @@ pub fn msm_buckets<P: MsmPoint>(points: &[P], scalars: &[P::Scalar], advisor: &d
     }
 }
 
-/// The windows of `c` bits of a signed-digit form of an integer below `2^255`: `⌈256 / c⌉`, so
-/// that the top window takes the last carry without one of its own.
-fn bucket_windows(c: u32) -> usize {
+/// The windows of `c` bits of a signed-digit form of an integer below `2^255` ([`signed_digits`]):
+/// `⌈256 / c⌉`, so that the top window takes the last carry without one of its own.
+pub const fn signed_digit_windows(c: u32) -> usize {
     256_usize.div_ceil(c as usize)
 }
 
@@ -126,11 +126,12 @@ fn bucket_windows(c: u32) -> usize {
 /// identity.
 fn buckets<P: MsmPoint>(terms: &[(P, P::Scalar)], c: u32, advisor: &dyn Advisor) -> P {
     let n = terms.len();
-    let windows = bucket_windows(c);
+    let windows = signed_digit_windows(c);
     // The digits window by window, those of a window in term order.
     let mut digits = vec![0i16; windows * n];
     for (i, (_, scalar)) in terms.iter().enumerate() {
-        signed_digits(&P::scalar_limbs(scalar), c, |j, digit| digits[j * n + i] = digit);
+        // A window of at most `MAX_BUCKET_WINDOW` bits has digits of at most 2^11.
+        signed_digits(&P::scalar_limbs(scalar), c, |j, digit| digits[j * n + i] = digit as i16);
     }
     let negations: Vec<P> = terms.iter().map(|(point, _)| point.neg()).collect();
     let mut buckets = vec![P::IDENTITY; 1 << (c - 1)];
@@ -169,13 +170,18 @@ fn buckets<P: MsmPoint>(terms: &[(P, P::Scalar)], c: u32, advisor: &dyn Advisor)
     acc
 }
 
-/// Calls `emit(window, digit)` for each window of `c` bits of the signed-digit form of an integer
-/// below `2^255`, from the least significant: digits in `[-2^(c - 1), 2^(c - 1))`, but the top
-/// one in `[0, 2^(c - 1)]`, with `Σ digit · 2^(c · window)` the integer.
-fn signed_digits(limbs: &[u64; 4], c: u32, mut emit: impl FnMut(usize, i16)) {
+/// Calls `emit(window, digit)` for each of the [`signed_digit_windows`]`(c)` windows of `c` bits
+/// (`1 <= c <= 16`) of the signed-digit form of an integer below `2^255`, from the least
+/// significant: digits in `[-2^(c - 1), 2^(c - 1))`, but the top one in `[0, 2^(c - 1)]`, with
+/// `Σ digit · 2^(c · window)` the integer. A digit's magnitude is then at most `2^(c - 1)`: the
+/// bucket method needs `2^(c - 1)` buckets.
+///
+/// Always inlined, so that a constant `c` unrolls the windows.
+#[inline(always)]
+pub fn signed_digits(limbs: &[u64; 4], c: u32, mut emit: impl FnMut(usize, i32)) {
     let mask = (1u64 << c) - 1;
     let half = 1i64 << (c - 1);
-    let windows = bucket_windows(c);
+    let windows = signed_digit_windows(c);
     let mut carry = 0i64;
     for window in 0..windows {
         let bit = window * c as usize;
@@ -187,7 +193,7 @@ fn signed_digits(limbs: &[u64; 4], c: u32, mut emit: impl FnMut(usize, i16)) {
         let value = (bits & mask) as i64 + carry;
         let digit = if value >= half && window + 1 < windows { value - (1 << c) } else { value };
         carry = i64::from(digit != value);
-        emit(window, digit as i16);
+        emit(window, digit as i32);
     }
 }
 
@@ -381,13 +387,19 @@ mod tests {
 
     #[test]
     fn signed_digits_recompose() {
+        // A digit of half a 16-bit window, alone and with a carry into it.
+        let half = 1u64 << 15;
         for limbs in [
             [1, 0, 0, 0],
             [u64::MAX, u64::MAX, u64::MAX, u64::MAX >> 1],
             [0x5555_5555_5555_5555, 0xaaaa_aaaa_aaaa_aaaa, 0, 1 << 62],
             [0, 0, 0, 0],
+            (-Fq::ONE).to_canonical_limbs(),
+            [half, half << 16, 0, 0],
+            [half + 1, 0, 0, 1 << 60],
         ] {
-            for c in 1..=MAX_BUCKET_WINDOW {
+            // The Honk verifier's windows, and the IPA's 16 bits.
+            for c in (1..=MAX_BUCKET_WINDOW).chain([16]) {
                 let mut digits = Vec::new();
                 signed_digits(&limbs, c, |window, digit| digits.push((window, digit)));
                 // Σ digit · 2^(c · window), modulo r.
@@ -406,8 +418,8 @@ mod tests {
                     chunk.copy_from_slice(&limb.to_be_bytes());
                 }
                 assert_eq!(sum, Fr::from_be_bytes_reduce(&be), "c = {c}");
-                let half = 1i16 << (c - 1);
-                assert_eq!(digits.len(), bucket_windows(c));
+                let half = 1i32 << (c - 1);
+                assert_eq!(digits.len(), signed_digit_windows(c));
                 assert!(digits.iter().all(|(_, d)| -half <= *d && *d <= half), "c = {c}");
             }
         }

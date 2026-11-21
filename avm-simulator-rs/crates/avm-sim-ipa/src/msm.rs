@@ -8,45 +8,23 @@
 //! doublings. The buckets' weighted sum `Σ_b b·B_b` is formed with two running sums. A table of
 //! fewer windows than the digits takes several passes, combined by doublings.
 
-use alloc::vec::Vec;
+use alloc::vec;
 
 use avm_sim_crypto::advice::Advisor;
 use avm_sim_crypto::buckets::Buckets;
+use avm_sim_crypto::msm::{signed_digit_windows, signed_digits};
 use avm_sim_crypto::{Fq, Point};
 
 /// The bits of a digit.
 pub(crate) const WINDOW: usize = 16;
-/// The windows of a scalar below `2^254`, whose signed digits need 255 bits.
-const WINDOWS: usize = 255usize.div_ceil(WINDOW);
+/// The windows of a scalar's signed digits.
+const WINDOWS: usize = signed_digit_windows(WINDOW as u32);
 /// The multiples of each point in the table.
 pub(crate) const TABLE_WINDOWS: usize = 16;
 /// The passes over the table, each with its own buckets.
 const PASSES: usize = WINDOWS.div_ceil(TABLE_WINDOWS);
 /// One bucket for each absolute value of a non-zero digit.
 const BUCKETS: usize = 1 << (WINDOW - 1);
-
-/// The signed digits of `limbs`, an integer below `2^254`, least significant first.
-fn signed_digits(limbs: [u64; 4]) -> [i32; WINDOWS] {
-    let mut digits = [0i32; WINDOWS];
-    let mut carry = 0u64;
-    for (j, digit) in digits.iter_mut().enumerate() {
-        let bit = j * WINDOW;
-        let (limb, shift) = (bit / 64, bit % 64);
-        let mut value = limbs.get(limb).map_or(0, |l| l >> shift);
-        if shift + WINDOW > 64 {
-            value |= limbs.get(limb + 1).map_or(0, |l| l << (64 - shift));
-        }
-        let value = (value & ((1 << WINDOW) - 1)) + carry;
-        if value > 1 << (WINDOW - 1) {
-            *digit = (value as i64 - (1 << WINDOW)) as i32;
-            carry = 1;
-        } else {
-            *digit = value as i32;
-            carry = 0;
-        }
-    }
-    digits
-}
 
 /// `Σ scalars[i]·P_i`, for scalars below `2^254`, where `table[i]` holds `P_i`'s multiples.
 pub fn msm<A: Advisor + ?Sized>(
@@ -55,8 +33,11 @@ pub fn msm<A: Advisor + ?Sized>(
     advisor: &A,
 ) -> Point {
     let dynamic: &dyn Advisor = &advisor;
-    let digits: Vec<[i32; WINDOWS]> =
-        scalars.iter().map(|s| signed_digits(s.to_canonical_limbs())).collect();
+    // Each scalar's signed digits, least significant first, written in place.
+    let mut digits = vec![[0i32; WINDOWS]; scalars.len()];
+    for (digits, scalar) in digits.iter_mut().zip(scalars) {
+        signed_digits(&scalar.to_canonical_limbs(), WINDOW as u32, |j, digit| digits[j] = digit);
+    }
     let mut acc = Point::INFINITY;
     for pass in (0..PASSES).rev() {
         if !acc.is_infinity() {
@@ -92,32 +73,4 @@ pub fn msm<A: Advisor + ?Sized>(
         acc = acc.add(&buckets.weighted_sum(), dynamic);
     }
     acc
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use alloc::vec;
-
-    #[test]
-    fn signed_digits_recompose() {
-        let mut values = vec![[0, 0, 0, 0], [1, 0, 0, 0], (-Fq::ONE).to_canonical_limbs()];
-        let half = 1u64 << (WINDOW - 1);
-        values.push([half, half << WINDOW, 0, 0]);
-        values.push([half + 1, 0, 0, 1 << 60]);
-        for limbs in values {
-            let digits = signed_digits(limbs);
-            assert!(digits.iter().all(|d| u64::from(d.unsigned_abs()) <= half));
-            let mut value = Fq::ZERO;
-            for d in digits.iter().rev() {
-                let mut shifted = value;
-                for _ in 0..WINDOW {
-                    shifted = shifted.double();
-                }
-                let magnitude = Fq::from_u64(u64::from(d.unsigned_abs()));
-                value = shifted + if *d < 0 { -magnitude } else { magnitude };
-            }
-            assert_eq!(value.to_canonical_limbs(), limbs);
-        }
-    }
 }
