@@ -30,8 +30,8 @@ const POINTS: usize = 1 << 15;
 const POINT_BYTES: usize = 64;
 /// The bits of the MSM's digits: the table's entries are `2^WINDOW` apart.
 const WINDOW: usize = 16;
-/// The multiples of each point in the table.
-const TABLE_WINDOWS: usize = 16;
+/// The multiples of each point in the table (`avm-sim-ipa`'s `TABLE_WINDOWS`).
+const TABLE_WINDOWS: usize = 8;
 
 /// The SHA-256 of the first `2^15` points of bb's file.
 const CHUNK_SHA256: [u8; 32] = [

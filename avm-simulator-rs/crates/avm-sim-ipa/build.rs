@@ -9,7 +9,7 @@ const MANIFEST: &str = "avm-sim-ipa-srs format 2\n\
                         source sha256 72b8cdad9da82b666987e5fe6f5a0804e3a9b5ba750aa5d451b514442fe157b2\n\
                         points 32768\n\
                         window 16\n\
-                        table windows 16\n";
+                        table windows 8\n";
 
 fn main() {
     let manifest_dir =

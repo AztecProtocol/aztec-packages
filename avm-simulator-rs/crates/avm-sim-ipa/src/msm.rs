@@ -19,8 +19,10 @@ use avm_sim_crypto::{Fq, Point};
 pub(crate) const WINDOW: usize = 16;
 /// The windows of a scalar's signed digits.
 const WINDOWS: usize = signed_digit_windows(WINDOW as u32);
-/// The multiples of each point in the table.
-pub(crate) const TABLE_WINDOWS: usize = 16;
+/// The multiples of each point in the table. A table of all 16 windows (32 MiB) would leave no
+/// room for the rest of a ZisK guest's initialised data under the 2^22 words that ZisK's assembly
+/// emulator accepts; 8 take two passes, one more weighted sum.
+pub(crate) const TABLE_WINDOWS: usize = 8;
 /// The passes over the table, each with its own buckets.
 const PASSES: usize = WINDOWS.div_ceil(TABLE_WINDOWS);
 /// One bucket for each absolute value of a non-zero digit.
@@ -34,10 +36,13 @@ pub fn msm<'t, D: BucketAdder<'t, Point>, A: Advisor + ?Sized>(
     advisor: &A,
 ) -> Point {
     let dynamic: &dyn Advisor = &advisor;
-    // Each scalar's signed digits, least significant first, written in place.
-    let mut digits = vec![[0i32; WINDOWS]; scalars.len()];
+    // Each scalar's signed digits, least significant first, those of a pass together, written in
+    // place.
+    let mut digits = vec![[[0i32; TABLE_WINDOWS]; PASSES]; scalars.len()];
     for (digits, scalar) in digits.iter_mut().zip(scalars) {
-        signed_digits(&scalar.to_canonical_limbs(), WINDOW as u32, |j, digit| digits[j] = digit);
+        signed_digits(&scalar.to_canonical_limbs(), WINDOW as u32, |j, digit| {
+            digits[j / TABLE_WINDOWS][j % TABLE_WINDOWS] = digit
+        });
     }
     let mut acc = Point::INFINITY;
     for pass in (0..PASSES).rev() {
@@ -48,8 +53,9 @@ pub fn msm<'t, D: BucketAdder<'t, Point>, A: Advisor + ?Sized>(
         }
         let mut buckets = Buckets::<'t, Point, &A, D>::with_adder(BUCKETS, advisor);
         for (entries, digits) in table.iter().zip(&digits) {
+            let digits = &digits[pass];
             // A window's bucket, entry and sign, if its digit is not zero.
-            let window = |k: usize| match (entries.get(k), digits.get(pass * TABLE_WINDOWS + k)) {
+            let window = |k: usize| match (entries.get(k), digits.get(k)) {
                 (Some(entry), Some(&digit)) if digit != 0 => {
                     Some((digit.unsigned_abs() as usize - 1, entry, digit < 0))
                 }
