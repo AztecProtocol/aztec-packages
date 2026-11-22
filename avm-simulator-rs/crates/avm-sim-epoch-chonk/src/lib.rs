@@ -13,8 +13,8 @@
 //! claim's commitments left as their terms ([`avm_sim_chonk::reduce_deferred`]), the input gives
 //! the commitments, and the fold's one MSM checks them for all the proofs. The input also carries
 //! the folded claim's IPA proof and the slopes of its SRS MSM. The transcripts' oracle is a
-//! parameter: the program's is [`PROGRAM_ORACLE`], Keccak, which bb uses with
-//! `BB_CHONK_TRANSCRIPT=keccak`; a tx base verifies Poseidon2 ones in-circuit.
+//! parameter: the program's is [`PROGRAM_ORACLE`], SHA-256, which bb uses with
+//! `BB_CHONK_TRANSCRIPT=sha256`; a tx base verifies Poseidon2 ones in-circuit.
 //!
 //! A transaction's proof frame is its Chonk proof, as bb writes it (bytes), which holds the
 //! kernel's public inputs. After the transactions' come:

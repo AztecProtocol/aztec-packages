@@ -12,10 +12,11 @@
 # corpus/chonk, which git ignores. The tests verify every flow of a directory named by
 # AVM_SIM_CHONK_VECTORS_DIR.
 #
-# With BB_CHONK_TRANSCRIPT=keccak in the environment, bb proves and verifies with the Keccak
-# transcript, which the zkVM programs verify (testdata/chonk-keccak holds two flows made so); the
-# tests take the transcript from the same variable. Without it, the transcript is Poseidon2, which
-# the Chonk wrapper and tx base circuits verify in-circuit (testdata/chonk).
+# With BB_CHONK_TRANSCRIPT=sha256 in the environment, bb proves and verifies with the SHA-256
+# transcript, which the zkVM programs verify (testdata/chonk-sha256 holds two flows made so), and
+# with BB_CHONK_TRANSCRIPT=keccak with the Keccak one (testdata/chonk-keccak); the tests take the
+# transcript from the same variable. Without it, the transcript is Poseidon2, which the Chonk
+# wrapper and tx base circuits verify in-circuit (testdata/chonk).
 #
 # Requires bb (barretenberg/cpp/build/bin/bb, or $BB) and the pinned flows
 # (barretenberg/cpp/scripts/chonk_inputs.sh download). bb runs under systemd-run with at most 32

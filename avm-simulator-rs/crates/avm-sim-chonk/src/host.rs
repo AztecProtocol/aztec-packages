@@ -11,10 +11,11 @@ use crate::group::{G2_ONE, G2_X, KzgPairingCheck};
 use crate::transcript::Oracle;
 
 /// The oracle bb proves and verifies Chonk proofs with, from the same environment variable:
-/// Keccak when `BB_CHONK_TRANSCRIPT` is `keccak`, Poseidon2 otherwise.
+/// Keccak or SHA-256 when `BB_CHONK_TRANSCRIPT` is `keccak` or `sha256`, Poseidon2 otherwise.
 pub fn oracle_from_env() -> Oracle {
     match std::env::var("BB_CHONK_TRANSCRIPT").as_deref() {
         Ok("keccak") => Oracle::Keccak,
+        Ok("sha256") => Oracle::Sha256,
         _ => Oracle::Poseidon2,
     }
 }

@@ -7,7 +7,7 @@
 #
 # A bundle is for one program, --program: honk-epoch (the default), which verifies each
 # transaction's tx base proof, or chonk-epoch, which verifies each transaction's Chonk proof itself
-# (Keccak transcripts) and computes the tx hashes as the node does (SHA-256).
+# (SHA-256 transcripts) and computes the tx hashes as the node does (SHA-256).
 #
 # It builds the host tool and the ELF of the program with zisk.sh, the default build (with DMA) and
 # fat LTO. zisk.sh rebuilds the guest only when one of its sources is newer than its ELF (about
@@ -28,7 +28,7 @@
 # The epochs are those of --epoch, each a fixture directory corpus/<name> as gen_epoch_fixture.sh
 # writes it: epoch-72 by default for honk-epoch. chonk-epoch has no default and needs --epoch: its
 # fixture is one of gen_epoch_fixture.sh -c, whose transactions hold a chonk_proof (made with
-# BB_CHONK_TRANSCRIPT=keccak).
+# BB_CHONK_TRANSCRIPT=sha256).
 # It executes each epoch from corpus/ once, with the host tool on the ELF it ships and ziskemu's
 # metrics (steps only), which compares its public output with a native run's and writes the input
 # file and the output, and checks that the input file it ships is that one, byte for byte. So the

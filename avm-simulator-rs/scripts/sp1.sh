@@ -21,8 +21,9 @@
 #
 # --program chonk executes the Chonk verifier's program (program/src/bin/chonk.rs) instead of the
 # AVM simulator's, on the Chonk proofs of --chonk: directories with a `proof` and a `vk`, as
-# gen_chonk_vectors.sh writes them, verified as one batch. The program verifies Keccak transcripts:
-# proofs made with BB_CHONK_TRANSCRIPT=keccak, as in testdata/chonk-keccak. It commits a digest of
+# gen_chonk_vectors.sh writes them, verified as one batch. The program verifies SHA-256
+# transcripts: proofs made with BB_CHONK_TRANSCRIPT=sha256, as in testdata/chonk-sha256. It commits
+# a digest of
 # the proofs' results, compared with a native run's. --program honk does the same with the Keccak
 # UltraHonk verifier's program (honk.rs) on the rollup proofs of --honk: directories with a
 # `proof`, `public_inputs` and `vk`, as gen_honk_vectors.sh writes them. --program honk-epoch

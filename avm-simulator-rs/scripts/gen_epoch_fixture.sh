@@ -22,7 +22,7 @@
 # 2. Proves each transaction's tx base circuit (noir/crates/tx_base_{private,public}) with bb as a
 #    Keccak rollup circuit (--scheme ultra_honk --oracle_hash keccak --ipa_accumulation), as
 #    gen_honk_vectors.sh proves the Chonk wrappers. With -c no tx base circuit is proven, for Chonk
-#    proofs that a tx base cannot verify (BB_CHONK_TRANSCRIPT=keccak): each transaction's
+#    proofs that a tx base cannot verify (BB_CHONK_TRANSCRIPT=sha256): each transaction's
 #    public_inputs are what its tx base would output (`avm-sim epoch tx-base-output`), and it has
 #    no proof, so only the chonk-epoch program takes the fixture. The Chonk proofs are checked with
 #    the transcript BB_CHONK_TRANSCRIPT selects.

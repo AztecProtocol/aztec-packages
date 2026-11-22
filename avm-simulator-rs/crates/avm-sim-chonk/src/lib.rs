@@ -7,10 +7,10 @@
 //! [`reduce_deferred`] leaves the claim's commitments as their terms, for a caller that checks
 //! them with other proofs' instead of computing them.
 //!
-//! The transcript derives its challenges with Poseidon2, as bb does by default, or with Keccak-256,
-//! as bb does with `BB_CHONK_TRANSCRIPT=keccak` ([`Oracle`]). The zkVM programs verify Keccak
-//! transcripts ([`PROGRAM_ORACLE`]), which their Keccak-f precompiles make about four times cheaper
-//! to verify.
+//! The transcript derives its challenges with Poseidon2, as bb does by default, or with Keccak-256
+//! or SHA-256, as bb does with `BB_CHONK_TRANSCRIPT=keccak` or `sha256` ([`Oracle`]). The zkVM
+//! programs verify SHA-256 transcripts ([`PROGRAM_ORACLE`]): their SHA-256 precompiles make them
+//! cheaper to prove than Keccak's, and both far cheaper than Poseidon2's.
 #![no_std]
 
 extern crate alloc;

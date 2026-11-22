@@ -80,7 +80,7 @@ struct InputArgs {
     #[arg(long = "honk-epoch")]
     honk_epoch: Option<PathBuf>,
     /// For the chonk-epoch program: an epoch fixture directory, whose transactions have their Chonk
-    /// proofs with Keccak transcripts (`gen_epoch_fixture.sh -c` with BB_CHONK_TRANSCRIPT=keccak).
+    /// proofs with SHA-256 transcripts (`gen_epoch_fixture.sh -c` with BB_CHONK_TRANSCRIPT=sha256).
     #[arg(long = "chonk-epoch")]
     chonk_epoch: Option<PathBuf>,
     /// For the IPA check's program: tx base proofs, each a directory with the `proof` (as for

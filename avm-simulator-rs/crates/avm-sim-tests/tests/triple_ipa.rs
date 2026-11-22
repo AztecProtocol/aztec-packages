@@ -1,6 +1,7 @@
 //! The TripleIPA check of Chonk proofs (`avm_sim_ipa::triple_ipa`: one opening, the fold of their
-//! claims, and the fold of claims left as their terms with the host's advice) against real proofs: the committed vectors always (`testdata/chonk` with Poseidon2 transcripts,
-//! `testdata/chonk-keccak` with Keccak ones), and every flow of a directory made by
+//! claims, and the fold of claims left as their terms with the host's advice) against real proofs:
+//! the committed vectors always (`testdata/chonk` with Poseidon2 transcripts, `testdata/chonk-keccak`
+//! with Keccak ones, `testdata/chonk-sha256` with SHA-256 ones), and every flow of a directory made by
 //! `scripts/gen_chonk_vectors.sh` when `AVM_SIM_CHONK_VECTORS_DIR` names one, with the transcript
 //! `BB_CHONK_TRANSCRIPT` selects.
 
@@ -23,8 +24,11 @@ const PRIVATE_ONLY: &str = "ecdsar1+transfer_0_recursions+sponsored_fpc";
 const PUBLIC: &str = "ecdsar1+transfer_0_recursions+private_fpc";
 
 /// The committed vectors' directories, each with its transcript's oracle.
-const COMMITTED: [(&str, Oracle); 2] =
-    [("chonk", Oracle::Poseidon2), ("chonk-keccak", Oracle::Keccak)];
+const COMMITTED: [(&str, Oracle); 3] = [
+    ("chonk", Oracle::Poseidon2),
+    ("chonk-keccak", Oracle::Keccak),
+    ("chonk-sha256", Oracle::Sha256),
+];
 
 fn load(dir: &Path) -> (HidingVk, Vec<Fr>) {
     let vk = HidingVk::from_bytes(&read(&dir.join("vk")))
@@ -57,11 +61,9 @@ fn committed(dir: &str, oracle: Oracle, flows: &[&str]) -> Vec<DeferredTripleIpa
     flows.iter().map(|flow| opening(&testdata_dir().join(dir).join(flow), oracle)).collect()
 }
 
-fn other(oracle: Oracle) -> Oracle {
-    match oracle {
-        Oracle::Poseidon2 => Oracle::Keccak,
-        Oracle::Keccak => Oracle::Poseidon2,
-    }
+/// The oracles but `oracle`.
+fn others(oracle: Oracle) -> impl Iterator<Item = Oracle> {
+    Oracle::ALL.into_iter().filter(move |o| *o != oracle)
 }
 
 /// Where the TripleIPA proof holds its parts: three cross-sums of two fields each, then the IPA
@@ -109,7 +111,7 @@ fn tampered(opening: &DeferredTripleIpa) -> Vec<(&'static str, DeferredTripleIpa
 }
 
 /// Each committed vector's TripleIPA proof proves its claim, as `bb verify` checks it, with its
-/// transcript's oracle and not the other.
+/// transcript's oracle and no other.
 #[test]
 fn committed_vectors_verify_with_their_transcripts_only() {
     for (dir, oracle) in COMMITTED {
@@ -118,8 +120,10 @@ fn committed_vectors_verify_with_their_transcripts_only() {
         {
             assert_eq!(o.proof.len(), TRIPLE_IPA_PROOF_FIELDS, "{dir}/{flow}");
             assert_eq!(triple_ipa::verify(&o, oracle, &InPlace), Ok(()), "{dir}/{flow}");
-            let verdict = triple_ipa::verify(&o, other(oracle), &InPlace);
-            assert!(verdict.is_err(), "{dir}/{flow}: accepted with the other transcript");
+            for other in others(oracle) {
+                let verdict = triple_ipa::verify(&o, other, &InPlace);
+                assert!(verdict.is_err(), "{dir}/{flow}: accepted with the {other:?} transcript");
+            }
         }
     }
 }
@@ -136,7 +140,7 @@ fn tampered_openings_are_rejected() {
 }
 
 /// Several openings checked through their fold, with the host's proof of the folded claim, with or
-/// without the slopes it records; another fold's proof, the other transcript and any one changed
+/// without the slopes it records; another fold's proof, the other transcripts and any one changed
 /// member are rejected.
 #[test]
 fn folded_openings_verify_and_reject_a_bad_member_or_proof() {
@@ -144,7 +148,9 @@ fn folded_openings_verify_and_reject_a_bad_member_or_proof() {
         let openings = committed(dir, oracle, &[PRIVATE_ONLY, PUBLIC, PRIVATE_ONLY]);
         let proof = prove_folded_triple_ipa(&openings, oracle, 4).expect("the openings fold");
         assert_eq!(verify_folded(&openings, oracle, &proof, &InPlace), Ok(()), "{dir}");
-        assert!(verify_folded(&openings, other(oracle), &proof, &InPlace).is_err());
+        for other in others(oracle) {
+            assert!(verify_folded(&openings, other, &proof, &InPlace).is_err(), "{dir}: {other:?}");
+        }
         let one = prove_folded_triple_ipa(&openings[..1], oracle, 4).expect("one opening folds");
         assert_eq!(verify_folded(&openings[..1], oracle, &one, &InPlace), Ok(()));
         assert!(verify_folded(&openings, oracle, &one, &InPlace).is_err(), "{dir}");
@@ -210,7 +216,10 @@ fn advised_openings_fold_and_reject_wrong_advice() {
 
         let proof = prove_folded_advised(&openings, oracle, 4).expect("the openings fold");
         assert_eq!(verify_folded_advised(&openings, oracle, &proof, &InPlace), Ok(()), "{dir}");
-        assert!(verify_folded_advised(&openings, other(oracle), &proof, &InPlace).is_err());
+        for other in others(oracle) {
+            let verdict = verify_folded_advised(&openings, other, &proof, &InPlace);
+            assert!(verdict.is_err(), "{dir}: {other:?}");
+        }
         if oracle != avm_sim_chonk::PROGRAM_ORACLE {
             continue;
         }

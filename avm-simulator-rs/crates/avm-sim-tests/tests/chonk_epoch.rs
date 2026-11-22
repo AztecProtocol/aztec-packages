@@ -96,11 +96,11 @@ fn an_avm_input_with_another_tx_hash_is_rejected() {
     assert_eq!(run(&frames(), &route()).err(), VERIFIED);
 }
 
-/// The program's oracle is Keccak: it rejects the fixture's Poseidon2 transcripts.
+/// The program's oracle is SHA-256: it rejects the fixture's Poseidon2 transcripts.
 #[test]
 fn the_programs_oracle_rejects_poseidon2_transcripts() {
     let program = ChonkEpoch::compiled_in().expect("the hiding kernels' VKs parse");
-    assert_eq!(program.oracle, Oracle::Keccak);
+    assert_eq!(program.oracle, Oracle::Sha256);
     assert!(matches!(run(&frames(), &program), Err(EpochError::Proof(_))));
 }
 

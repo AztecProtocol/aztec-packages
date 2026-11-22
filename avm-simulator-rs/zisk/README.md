@@ -111,14 +111,14 @@ scripts/zisk.sh prove --avm-inputs corpus/avm/avm_msm_scalar_modulus.002.bin --c
 scripts/zisk.sh prove --avm-inputs corpus/avm --cpu-quota 32
 scripts/zisk.sh profile --no-dma --avm-inputs corpus/avm/avm_check_circuit_token.003.bin
 scripts/zisk.sh vkey --program honk-epoch --honk-epoch testdata/epoch
-scripts/zisk.sh execute --steps-only --thin-lto --program chonk-epoch --chonk-epoch corpus/epoch-32s
+scripts/zisk.sh execute --steps-only --thin-lto --program chonk-epoch --chonk-epoch corpus/epoch-32-sha256
 ```
 
 There are two epoch programs: `honk-epoch` verifies the transactions' tx base proofs
 (`--honk-epoch`, a fixture of `gen_epoch_fixture.sh`), whose tx hashes are Poseidon2, and
-`chonk-epoch` their Chonk proofs, itself, with Keccak transcripts, computing the tx hashes as the
+`chonk-epoch` their Chonk proofs, itself, with SHA-256 transcripts, computing the tx hashes as the
 node does, with SHA-256 (`--chonk-epoch`, a fixture of `gen_epoch_fixture.sh -c` proven with
-`BB_CHONK_TRANSCRIPT=keccak`). Both check the proofs' IPA openings (the tx bases' IPA claims, the
+`BB_CHONK_TRANSCRIPT=sha256`). Both check the proofs' IPA openings (the tx bases' IPA claims, the
 Chonk proofs' TripleIPA openings) through one fold: the host proves the folded claim and records
 the slopes of its SRS MSM when it loads the fixture, and the input carries both. For
 `chonk-epoch` the host also gives each TripleIPA claim's commitments, which the fold checks

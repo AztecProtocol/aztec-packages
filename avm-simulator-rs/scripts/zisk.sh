@@ -23,8 +23,8 @@
 #
 # --program chonk builds and runs the Chonk verifier's program (zisk/program/src/bin/chonk.rs)
 # instead of the AVM simulator's, on the Chonk proofs of --chonk: directories with a `proof` and a
-# `vk`, as gen_chonk_vectors.sh writes them, verified as one batch. The program verifies Keccak
-# transcripts: proofs made with BB_CHONK_TRANSCRIPT=keccak, as in testdata/chonk-keccak. It commits
+# `vk`, as gen_chonk_vectors.sh writes them, verified as one batch. The program verifies SHA-256
+# transcripts: proofs made with BB_CHONK_TRANSCRIPT=sha256, as in testdata/chonk-sha256. It commits
 # a digest of the proofs' results, which execute and prove compare with a native run. --program honk
 # does the same with the Keccak UltraHonk verifier's program (honk.rs) on the rollup proofs of
 # --honk: directories with a `proof`, `public_inputs` and `vk`, as gen_honk_vectors.sh writes them.
@@ -32,8 +32,8 @@
 # --honk-epoch, as gen_epoch_fixture.sh writes it, and compares the digest of its output with a
 # native run's: it verifies the transactions' tx base proofs. --program chonk-epoch does the same
 # with the chonk-epoch program (chonk-epoch.rs) on the fixture directory of --chonk-epoch, whose
-# transactions' Chonk proofs it verifies itself, with Keccak transcripts: a fixture of
-# gen_epoch_fixture.sh -c, proven with BB_CHONK_TRANSCRIPT=keccak. chonk-epoch computes the tx
+# transactions' Chonk proofs it verifies itself, with SHA-256 transcripts: a fixture of
+# gen_epoch_fixture.sh -c, proven with BB_CHONK_TRANSCRIPT=sha256. chonk-epoch computes the tx
 # hashes as the node does (SHA-256); honk-epoch takes the tx bases' (Poseidon2). Both check the
 # proofs' IPA openings through their fold, whose IPA proof and SRS MSM slopes the host makes when
 # it loads the fixture.

@@ -1,7 +1,7 @@
 //! The Chonk verifier as an SP1 program. It reads the number of proofs (8 little-endian bytes),
 //! then for each proof the hiding kernel's VK and the proof, both as bb writes them
-//! (`avm_sim_chonk::batch`), verifies them up to their TripleIPA claims with the Keccak transcript
-//! (`avm_sim_chonk::PROGRAM_ORACLE`: proofs bb made with `BB_CHONK_TRANSCRIPT=keccak`), and commits
+//! (`avm_sim_chonk::batch`), verifies them up to their TripleIPA claims with the SHA-256 transcript
+//! (`avm_sim_chonk::PROGRAM_ORACLE`: proofs bb made with `BB_CHONK_TRANSCRIPT=sha256`), and commits
 //! the batch's digest (`avm_sim_chonk::batch::digest`) as its public values. A rejected proof panics, so no
 //! valid proof of the execution exists.
 //!

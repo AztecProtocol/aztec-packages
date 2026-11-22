@@ -1,7 +1,7 @@
 //! The Chonk verifier against real proofs: the committed vectors always (`testdata/chonk` with
-//! Poseidon2 transcripts, `testdata/chonk-keccak` with Keccak ones), and every flow of a directory
-//! made by `scripts/gen_chonk_vectors.sh` when `AVM_SIM_CHONK_VECTORS_DIR` names one, with the
-//! transcript `BB_CHONK_TRANSCRIPT` selects.
+//! Poseidon2 transcripts, `testdata/chonk-keccak` with Keccak ones, `testdata/chonk-sha256` with
+//! SHA-256 ones), and every flow of a directory made by `scripts/gen_chonk_vectors.sh` when
+//! `AVM_SIM_CHONK_VECTORS_DIR` names one, with the transcript `BB_CHONK_TRANSCRIPT` selects.
 
 use std::path::Path;
 
@@ -23,32 +23,41 @@ fn load(dir: &Path) -> (HidingVk, Vec<Fr>) {
     (vk, proof)
 }
 
-#[test]
-fn committed_vectors_verify() {
-    for flow in
-        ["ecdsar1+transfer_0_recursions+sponsored_fpc", "ecdsar1+transfer_0_recursions+private_fpc"]
-    {
-        let (vk, proof) = load(&testdata_dir().join("chonk").join(flow));
-        let reduced = verify(&vk, &proof, P2, &ArkworksPairing::new(), &InPlace);
-        assert!(reduced.is_ok(), "{flow}: {:?}", reduced.err());
-    }
-}
-
 const PRIVATE_ONLY: &str = "ecdsar1+transfer_0_recursions+sponsored_fpc";
 const PUBLIC: &str = "ecdsar1+transfer_0_recursions+private_fpc";
 
-/// The same two flows proved with `BB_CHONK_TRANSCRIPT=keccak` (`testdata/chonk-keccak`): each
-/// verifies with the Keccak transcript and not with Poseidon2, and as a batch with the programs'
-/// transcript.
+/// The committed vectors' directories, each with its transcript's oracle: the same two flows
+/// proved with each `BB_CHONK_TRANSCRIPT`.
+const COMMITTED: [(&str, Oracle); 3] =
+    [("chonk", P2), ("chonk-keccak", Oracle::Keccak), ("chonk-sha256", Oracle::Sha256)];
+
+/// The oracles but `oracle`.
+fn others(oracle: Oracle) -> impl Iterator<Item = Oracle> {
+    Oracle::ALL.into_iter().filter(move |o| *o != oracle)
+}
+
+/// Each committed vector verifies with its transcript's oracle and with no other.
 #[test]
-fn committed_keccak_vectors_verify() {
-    let dir = |flow: &str| testdata_dir().join("chonk-keccak").join(flow);
-    for flow in [PRIVATE_ONLY, PUBLIC] {
-        let (vk, proof) = load(&dir(flow));
-        let reduced = verify(&vk, &proof, Oracle::Keccak, &ArkworksPairing::new(), &InPlace);
-        assert!(reduced.is_ok(), "{flow}: {:?}", reduced.err());
-        assert!(verify(&vk, &proof, P2, &ArkworksPairing::new(), &InPlace).is_err(), "{flow}");
+fn committed_vectors_verify_with_their_transcripts_only() {
+    for (dir, oracle) in COMMITTED {
+        for flow in [PRIVATE_ONLY, PUBLIC] {
+            let (vk, proof) = load(&testdata_dir().join(dir).join(flow));
+            let reduced = verify(&vk, &proof, oracle, &ArkworksPairing::new(), &InPlace);
+            assert!(reduced.is_ok(), "{dir}/{flow}: {:?}", reduced.err());
+            for other in others(oracle) {
+                let verdict = verify(&vk, &proof, other, &ArkworksPairing::new(), &InPlace);
+                assert!(verdict.is_err(), "{dir}/{flow}: accepted with the {other:?} transcript");
+            }
+        }
     }
+}
+
+/// The two flows proved with the programs' transcript (`testdata/chonk-sha256`) verify as a batch,
+/// as the programs verify them.
+#[test]
+fn the_programs_transcript_vectors_verify_as_a_batch() {
+    assert_eq!(avm_sim_chonk::PROGRAM_ORACLE, Oracle::Sha256);
+    let dir = |flow: &str| testdata_dir().join("chonk-sha256").join(flow);
     let files: Vec<_> = [PRIVATE_ONLY, PUBLIC]
         .map(|flow| (read(&dir(flow).join("vk")), read(&dir(flow).join("proof"))))
         .into();
@@ -168,12 +177,10 @@ fn generated_vectors_verify() {
         let (vk, proof) = load(flow);
         let verdict = verify(&vk, &proof, oracle, &ArkworksPairing::new(), &InPlace);
         assert!(verdict.is_ok(), "{}: {:?}", flow.display(), verdict.err());
-        let other = match oracle {
-            Oracle::Poseidon2 => Oracle::Keccak,
-            Oracle::Keccak => Oracle::Poseidon2,
-        };
-        let verdict = verify(&vk, &proof, other, &ArkworksPairing::new(), &InPlace);
-        assert!(verdict.is_err(), "{}: accepted with the {other:?} transcript", flow.display());
+        for other in others(oracle) {
+            let verdict = verify(&vk, &proof, other, &ArkworksPairing::new(), &InPlace);
+            assert!(verdict.is_err(), "{}: accepted with the {other:?} transcript", flow.display());
+        }
         eprintln!("ok {}", flow.display());
     }
 }
@@ -237,7 +244,7 @@ fn a_batch_is_checked_with_one_aggregated_pairing() {
 /// TripleIPA claim's commitments, whose terms combine to the in-place claim's.
 #[test]
 fn the_deferred_reduction_is_the_in_place_one() {
-    for (dir, oracle) in [("chonk", P2), ("chonk-keccak", Oracle::Keccak)] {
+    for (dir, oracle) in COMMITTED {
         for flow in [PRIVATE_ONLY, PUBLIC] {
             let (vk, proof) = load(&testdata_dir().join(dir).join(flow));
             let in_place = avm_sim_chonk::reduce(&vk, &proof, oracle, &InPlace).expect("reduces");

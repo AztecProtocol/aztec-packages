@@ -135,8 +135,8 @@ struct ChonkVerifyArgs {
     /// Path to the hiding kernel's VK.
     #[arg(short = 'k', long)]
     vk: PathBuf,
-    /// The transcript's hash, `poseidon2` or `keccak`; by default the one bb uses, Keccak when
-    /// BB_CHONK_TRANSCRIPT is `keccak`.
+    /// The transcript's hash, `poseidon2`, `keccak` or `sha256`; by default the one bb uses, from
+    /// BB_CHONK_TRANSCRIPT (Poseidon2 when it is unset).
     #[arg(long)]
     transcript: Option<String>,
 }
@@ -147,7 +147,8 @@ fn oracle(transcript: Option<&str>) -> Result<avm_sim_chonk::Oracle> {
         None => avm_sim_chonk::host::oracle_from_env(),
         Some("poseidon2") => avm_sim_chonk::Oracle::Poseidon2,
         Some("keccak") => avm_sim_chonk::Oracle::Keccak,
-        Some(other) => bail!("unknown transcript {other}: poseidon2 or keccak"),
+        Some("sha256") => avm_sim_chonk::Oracle::Sha256,
+        Some(other) => bail!("unknown transcript {other}: poseidon2, keccak or sha256"),
     })
 }
 
@@ -394,6 +395,7 @@ fn chonk_verify(args: &ChonkVerifyArgs) -> Result<bool> {
     println!("operations:");
     println!("  Poseidon2 permutations: {}", stats.poseidon2_permutations);
     println!("  Keccak-f permutations: {}", stats.keccak_permutations);
+    println!("  SHA-256 compressions: {}", stats.sha256_compressions);
     println!("  G1 MSMs: {} with {} terms", stats.g1_msms, stats.g1_msm_terms);
     println!("  Grumpkin MSMs: {} with {} terms", stats.grumpkin_msms, stats.grumpkin_msm_terms);
     println!("  field inversions: {} Fr, {} Fq", stats.fr_inversions, stats.fq_inversions);

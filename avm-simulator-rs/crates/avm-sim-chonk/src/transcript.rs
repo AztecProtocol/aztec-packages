@@ -1,6 +1,6 @@
 //! The Fiat–Shamir transcript (bb `BaseTranscript<FrCodec, Poseidon2>`): a running duplex where
 //! `c_{i+1} = H(c_i || round_data)`, over the BN254 scalar field, with `H` Poseidon2 or, for proofs
-//! bb made with `BB_CHONK_TRANSCRIPT=keccak`, Keccak-256 ([`Oracle`]).
+//! bb made with `BB_CHONK_TRANSCRIPT=keccak` or `sha256`, Keccak-256 or SHA-256 ([`Oracle`]).
 //!
 //! From bb-ref `src/base/transcript.rs`, verifier side only. It reads the proof segment in place;
 //! a read past its end is an error. Labels are not hashed: they are kept at the call sites to
@@ -8,7 +8,7 @@
 
 use alloc::vec::Vec;
 
-use avm_sim_crypto::{Fr, keccak256, poseidon2};
+use avm_sim_crypto::{Fr, keccak256, poseidon2, sha256};
 
 use crate::VerifyError;
 use crate::codec::{FromChallenge, Transcriptable, split_challenge};
@@ -20,12 +20,18 @@ pub enum Oracle {
     /// A Poseidon2 sponge over the elements (bb's `NativeTranscript`).
     Poseidon2,
     /// Keccak-256 of the elements' canonical 32-byte big-endian encodings, reduced modulo `r`
-    /// (bb's `NativeTranscript` with `set_keccak_oracle`). The proof's encoding is the same.
+    /// (bb's `NativeTranscript` with `TranscriptOracle::KECCAK`). The proof's encoding is the same.
     Keccak,
+    /// SHA-256 of the same bytes, reduced modulo `r` (bb's `TranscriptOracle::SHA256`).
+    Sha256,
+}
+
+impl Oracle {
+    pub const ALL: [Oracle; 3] = [Oracle::Poseidon2, Oracle::Keccak, Oracle::Sha256];
 }
 
 /// The oracle the zkVM programs (and the host tools' native runs of them) verify Chonk proofs with.
-pub const PROGRAM_ORACLE: Oracle = Oracle::Keccak;
+pub const PROGRAM_ORACLE: Oracle = Oracle::Sha256;
 
 pub struct Transcript<'a> {
     oracle: Oracle,
@@ -72,11 +78,11 @@ impl<'a> Transcript<'a> {
             }
             Oracle::Keccak => {
                 crate::stats::keccak(self.round_data.len());
-                let mut bytes = Vec::with_capacity(32 * self.round_data.len());
-                for x in &self.round_data {
-                    bytes.extend_from_slice(&x.to_be_bytes());
-                }
-                Fr::from_hash(&keccak256(&bytes))
+                Fr::from_hash(&keccak256(&self.round_bytes()))
+            }
+            Oracle::Sha256 => {
+                crate::stats::sha256(self.round_data.len());
+                Fr::from_hash(&sha256(&self.round_bytes()))
             }
         };
         #[cfg(feature = "trace")]
@@ -84,6 +90,16 @@ impl<'a> Transcript<'a> {
         self.round_data.clear();
         self.round_data.push(c);
         c
+    }
+
+    /// The round's elements as their canonical 32-byte big-endian encodings: what the Keccak and
+    /// SHA-256 oracles hash.
+    fn round_bytes(&self) -> Vec<u8> {
+        let mut bytes = Vec::with_capacity(32 * self.round_data.len());
+        for x in &self.round_data {
+            bytes.extend_from_slice(&x.to_be_bytes());
+        }
+        bytes
     }
 
     /// Reads the next element from the proof and adds it to the hash buffer.
@@ -196,6 +212,18 @@ mod tests {
         assert_eq!(c, Fr::from_hash(&keccak256(&bytes)));
         let d: Fr = t.challenge("d");
         assert_eq!(d, Fr::from_hash(&keccak256(&c.to_be_bytes())));
+    }
+
+    #[test]
+    fn sha256_challenges_hash_the_same_bytes() {
+        let proof = [Fr::from_u64(7), Fr::from_u64(8)];
+        let mut t = Transcript::from_proof(&proof, Oracle::Sha256);
+        let _: Vec<Fr> = t.receive_vec("a", 2).unwrap_or_default();
+        let c: Fr = t.challenge("c");
+        let bytes = [Fr::from_u64(7).to_be_bytes(), Fr::from_u64(8).to_be_bytes()].concat();
+        assert_eq!(c, Fr::from_hash(&sha256(&bytes)));
+        let d: Fr = t.challenge("d");
+        assert_eq!(d, Fr::from_hash(&sha256(&c.to_be_bytes())));
     }
 
     #[test]
