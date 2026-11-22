@@ -16,6 +16,7 @@ members = [
   "crates/aztec-kzg",
   "crates/aztec-ipa",
   "crates/aztec-ipa-srs",
+  "crates/zisk-stark-verifier",
   "zisk/script",
 ]
 # The SP1 program and host tool are standalone workspaces with their own toolchain (sp1/README.md),
@@ -37,6 +38,7 @@ default-members = [
   "crates/aztec-kzg",
   "crates/aztec-ipa",
   "crates/aztec-ipa-srs",
+  "crates/zisk-stark-verifier",
   "zisk/script",
 ]
 

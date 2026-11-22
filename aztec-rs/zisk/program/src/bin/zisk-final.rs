@@ -17,47 +17,12 @@ mod mem;
 #[path = "../words.rs"]
 mod words;
 
-use zisk_verifier::blake3::vadcop_final;
-use zisk_verifier::{
-    IS_VADCOP_FINAL_PROOF, PROGRAM_VK_LEN, VADCOP_FINAL_VK_BLAKE3, expected_n_publics, hash_tag,
-    program_publics, publics_are_canonical,
-};
-
-/// The claimed vadcop_final key and the hash tag after the body.
-const TAIL_WORDS: usize = 5;
+use zisk_stark_verifier::{Stage, verify_saved_words};
 
 fn main() {
     let words = words::as_words(ziskos::io::read_slice());
-    let n_publics = expected_n_publics(false);
-    assert!(words.len() >= 2 + n_publics + TAIL_WORDS, "ZisK proof rejected: truncated");
-    let (body, tail) = words.split_at(words.len() - TAIL_WORDS);
-    assert_eq!(Some(tail[TAIL_WORDS - 1]), hash_tag("blake3"), "ZisK proof rejected: not blake3");
-    assert_eq!(body[0], 0, "ZisK proof rejected: a compressed proof");
-    assert_eq!(body[1], n_publics as u64, "ZisK proof rejected: wrong number of publics");
-    let (publics, proof) = body[2..].split_at(n_publics);
-    assert!(publics_are_canonical(publics), "ZisK proof rejected: non-canonical public");
-
-    let (program_vk, outputs) = program_publics(publics).split_at(PROGRAM_VK_LEN);
-    match publics[0] {
-        IS_VADCOP_FINAL_PROOF => assert!(
-            outputs.iter().all(|&w| w <= u32::MAX as u64),
-            "ZisK proof rejected: a leaf output does not fit in u32"
-        ),
-        0 => assert_eq!(
-            program_vk, VADCOP_FINAL_VK_BLAKE3,
-            "ZisK proof rejected: an aggregate of another recurser"
-        ),
-        flag => panic!("ZisK proof rejected: leaf flag {flag}"),
-    }
-    assert!(
-        vadcop_final::proof_size().admits(proof.len() * 8),
-        "ZisK proof rejected: wrong proof length"
-    );
-
-    assert!(
-        vadcop_final::verify_u64(&body[1..], &VADCOP_FINAL_VK_BLAKE3),
-        "ZisK proof rejected: STARK verification failed"
-    );
+    let program_vk = verify_saved_words(words, Stage::Final)
+        .unwrap_or_else(|e| panic!("ZisK proof rejected: {e}"));
     for word in program_vk {
         ziskos::io::commit_slice(&word.to_le_bytes());
     }

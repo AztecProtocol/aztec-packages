@@ -994,6 +994,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "zisk-stark-verifier"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+ "zisk-verifier",
+]
+
+[[package]]
 name = "zisk-verifier"
 version = "1.4.0-alpha"
 source = "registry+https://github.com/rust-lang/crates.io-index"

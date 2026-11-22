@@ -460,7 +460,7 @@ dependencies = [
  "aztec-epoch-honk",
  "aztec-honk",
  "aztec-ipa",
- "zisk-verifier",
+ "zisk-stark-verifier",
  "ziskos",
 ]
 
@@ -1439,6 +1439,13 @@ dependencies = [
  "num-traits",
  "zisk-circuit",
  "zisk-lib-c",
+]
+
+[[package]]
+name = "zisk-stark-verifier"
+version = "0.1.0"
+dependencies = [
+ "blake3",
 ]
 
 [[package]]

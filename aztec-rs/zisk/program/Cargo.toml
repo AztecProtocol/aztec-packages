@@ -18,7 +18,7 @@ aztec-epoch = { path = "../../crates/aztec-epoch", features = ["zisk"] }
 aztec-epoch-honk = { path = "../../crates/aztec-epoch-honk", features = ["zisk"] }
 aztec-epoch-chonk = { path = "../../crates/aztec-epoch-chonk", features = ["zisk"] }
 aztec-ipa = { path = "../../crates/aztec-ipa", features = ["zisk"] }
-zisk-verifier = { version = "=1.4.0-alpha" }
+zisk-stark-verifier = { path = "../../crates/zisk-stark-verifier" }
 
 [features]
 default = ["dlmalloc"]

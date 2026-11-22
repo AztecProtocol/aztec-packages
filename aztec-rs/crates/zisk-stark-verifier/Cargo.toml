@@ -1,0 +1,17 @@
+[package]
+name = "zisk-stark-verifier"
+description = "Verifier of ZisK's blake3 vadcop_final and compressed proofs, optimized for execution in a ZisK guest."
+version.workspace = true
+edition = "2021"
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+blake3 = { version = "1.3.2", default-features = false }
+
+[dev-dependencies]
+zisk-verifier = { version = "=1.4.0-alpha" }
+
+[lints.rust.unexpected_cfgs]
+level = "warn"
+check-cfg = ['cfg(target_vendor, values("zisk"))']
