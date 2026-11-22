@@ -166,6 +166,11 @@ struct ProveArgs {
     /// (`ziskup setup_snark`).
     #[arg(long, conflicts_with = "aggregate")]
     pilfflonk: bool,
+    /// With --aggregate: ZisK's `--minimal`, which proves the final proof once more, in a smaller
+    /// STARK (its vadcop_final_compressed stage, `cargo-zisk prove --minimal`), at the cost of
+    /// more proving time. Not with --pilfflonk: the wrap takes the uncompressed final proof.
+    #[arg(long, requires = "aggregate", conflicts_with = "pilfflonk")]
+    minimal: bool,
     /// ZisK's `--minimal-memory`: less memory, slower proving.
     #[arg(long = "minimal-memory")]
     minimal_memory: bool,
@@ -732,7 +737,30 @@ fn prove(args: &ProveArgs) -> Result<bool> {
         (args.guest.work_dir.join("input.bin"), Some(public_values_match))
     };
     let proof = args.guest.work_dir.join("proof");
+    let mut command = prover_command(args, &input_file, &proof);
+    println!("running {command:?}");
+    let start = Instant::now();
+    let (success, lines) = run_streaming(&mut command)?;
+    let wall = start.elapsed().as_secs_f64();
+    if !success {
+        bail!("proving failed");
+    }
+    match proving_seconds(&lines) {
+        Some(seconds) => println!("prove: {seconds:.1} s (as ZisK reports it)"),
+        None => println!("prove: - (ZisK reported no proving time)"),
+    }
+    println!("prover process: {wall:.1} s");
+    println!("proofs: {}", proof.display());
+    match checked {
+        Some(true) => println!("public values: equal to the native run's (emulator run)"),
+        Some(false) => println!("public values: DIFFER from the native run's (emulator run)"),
+        None => println!("public values: not checked (the input was prepared)"),
+    }
+    Ok(checked.unwrap_or(true))
+}
 
+/// The ZisK command that proves `input_file` into `proof` as `args` ask.
+fn prover_command(args: &ProveArgs, input_file: &Path, proof: &Path) -> Command {
     let (program, mode): (&str, &[&str]) = if args.pilfflonk {
         ("cargo-zisk-dev", &["prove", "--pilfflonk"])
     } else if args.aggregate {
@@ -756,8 +784,11 @@ fn prove(args: &ProveArgs) -> Result<bool> {
         None => Command::new(program),
     };
     command.args(mode);
-    command.arg("-e").arg(&args.guest.elf).arg("-i").arg(&input_file).arg("-o").arg(&proof);
+    command.arg("-e").arg(&args.guest.elf).arg("-i").arg(input_file).arg("-o").arg(proof);
     command.arg("-y");
+    if args.minimal {
+        command.arg("--minimal");
+    }
     if args.minimal_memory {
         command.arg("--minimal-memory");
     }
@@ -779,25 +810,7 @@ fn prove(args: &ProveArgs) -> Result<bool> {
     if args.verbose > 0 {
         command.arg(format!("-{}", "v".repeat(usize::from(args.verbose))));
     }
-    println!("running {command:?}");
-    let start = Instant::now();
-    let (success, lines) = run_streaming(&mut command)?;
-    let wall = start.elapsed().as_secs_f64();
-    if !success {
-        bail!("proving failed");
-    }
-    match proving_seconds(&lines) {
-        Some(seconds) => println!("prove: {seconds:.1} s (as ZisK reports it)"),
-        None => println!("prove: - (ZisK reported no proving time)"),
-    }
-    println!("prover process: {wall:.1} s");
-    println!("proofs: {}", proof.display());
-    match checked {
-        Some(true) => println!("public values: equal to the native run's (emulator run)"),
-        Some(false) => println!("public values: DIFFER from the native run's (emulator run)"),
-        None => println!("public values: not checked (the input was prepared)"),
-    }
-    Ok(checked.unwrap_or(true))
+    command
 }
 
 fn profile(args: &ProfileArgs) -> Result<bool> {
@@ -852,5 +865,54 @@ fn main() -> ExitCode {
             eprintln!("error: {e:#}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The arguments of `aztec-zisk prove` on a prepared input, with `extra` after them.
+    fn prove_args(extra: &[&str]) -> Result<ProveArgs, clap::Error> {
+        let base = ["aztec-zisk", "prove", "--elf", "guest.elf", "--prepared-input", "input.bin"];
+        match Cli::try_parse_from(base.iter().chain(extra))?.command {
+            Action::Prove(args) => Ok(args),
+            _ => unreachable!("prove parses as prove"),
+        }
+    }
+
+    /// The program and arguments of the ZisK command that `extra` makes `prove` run.
+    fn prover(extra: &[&str]) -> (String, Vec<String>) {
+        let args = prove_args(extra).unwrap();
+        let command = prover_command(&args, Path::new("input.bin"), Path::new("proof"));
+        let program = command.get_program().to_string_lossy().into_owned();
+        (program, command.get_args().map(|a| a.to_string_lossy().into_owned()).collect())
+    }
+
+    #[test]
+    fn each_mode_runs_its_zisk_command() {
+        let (program, args) = prover(&[]);
+        assert_eq!(program, "cargo-zisk-dev");
+        assert_eq!(args[..2], ["prove", "--no-aggregation"]);
+        let (program, args) = prover(&["--aggregate"]);
+        assert_eq!(program, "cargo-zisk");
+        assert_eq!(args[0], "prove");
+        assert!(!args.iter().any(|a| a == "--minimal"));
+        let (program, args) = prover(&["--pilfflonk"]);
+        assert_eq!(program, "cargo-zisk-dev");
+        assert_eq!(args[..2], ["prove", "--pilfflonk"]);
+    }
+
+    #[test]
+    fn minimal_compresses_the_aggregated_proof() {
+        let (program, args) = prover(&["--aggregate", "--minimal"]);
+        assert_eq!((program.as_str(), args[0].as_str()), ("cargo-zisk", "prove"));
+        assert!(args.iter().any(|a| a == "--minimal"), "{args:?}");
+    }
+
+    #[test]
+    fn minimal_needs_aggregation_without_the_wrap() {
+        assert!(prove_args(&["--minimal"]).is_err());
+        assert!(prove_args(&["--pilfflonk", "--minimal"]).is_err());
     }
 }

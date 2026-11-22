@@ -5,8 +5,8 @@
 #   zisk.sh check
 #   zisk.sh execute (--avm-inputs <file|dir>... | --guest-input <file>) [--bump] [--no-dma]
 #   zisk.sh corpus <dir> [-o results.csv] [--bump] [--no-dma]
-#   zisk.sh prove (--avm-inputs <file|dir>... | --guest-input <file>) [--aggregate] [--bump]
-#                 [--no-dma] [--minimal-memory] [--max-witness-stored <bytes>]
+#   zisk.sh prove (--avm-inputs <file|dir>... | --guest-input <file>) [--aggregate [--minimal]]
+#                 [--bump] [--no-dma] [--minimal-memory] [--max-witness-stored <bytes>]
 #                 [--number-threads-witness <n>] [-v...]
 #                 [--cpus 32|64 | --cpu-list <list> | --cpu-quota <n>] [--max-memory-gb <n>]
 #   zisk.sh profile (--avm-inputs <file|dir>... | --guest-input <file>) [--bump] [--no-dma]
@@ -73,7 +73,9 @@
 # fixture.
 #
 # prove proves each segment of the execution and verifies the proofs, as SP1's core mode does;
-# --aggregate also aggregates them into one final proof, as SP1's compressed mode does. It runs in a
+# --aggregate also aggregates them into one final proof, as SP1's compressed mode does, and
+# --minimal then proves that proof once more in ZisK's smaller STARK (its vadcop_final_compressed
+# stage), at the cost of more proving time. It runs in a
 # systemd user scope whose memory limit (MemoryMax, --max-memory-gb GB, 10^9 bytes, default 50) the
 # kernel enforces on every process of the prover, under `taskset`: --cpus 32 (the default) is
 # 0-15,96-111 (16 cores with both threads, NUMA node 0), --cpus 64 is 0-31,96-127, --cpu-list any

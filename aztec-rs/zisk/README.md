@@ -160,6 +160,12 @@ at about three times the cost. See `scripts/zisk.sh` for the CPU and memory limi
 pinned to a CPU list by default, and `--cpu-quota n` instead lets it run on any CPU with at most n
 CPUs' worth of time.
 
+`prove --aggregate --minimal` then proves the final proof once more in a smaller STARK, ZisK's
+`vadcop_final_compressed` stage (`cargo-zisk prove --minimal -y`), at the cost of more proving
+time: with the blake3 proving key, at most 299,160 bytes of STARK proof instead of 412,152
+(`zisk_verifier::proof_size`). The pilfflonk wrap takes only the uncompressed final proof, so
+`--minimal` does not go with `--pilfflonk`.
+
 `prove --pilfflonk` aggregates the proofs and wraps the final one in ZisK's pilfflonk SNARK, the
 proof its Solidity verifier takes (`cargo-zisk-dev prove --pilfflonk -y`). It needs the SNARK proving
 key, which `ziskup setup_snark` installs in `~/.zisk/provingKeySnark` (a 4.7 GB download that

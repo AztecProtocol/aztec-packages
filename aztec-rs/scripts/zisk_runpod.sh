@@ -7,9 +7,9 @@
 #   zisk_runpod.sh setup
 #   zisk_runpod.sh info
 #   zisk_runpod.sh execute --input <file>
-#   zisk_runpod.sh prove --input <file> [--cpu] [--pilfflonk] [--minimal-memory]
-#                        [--number-threads-witness <n>] [--asm [--unlock-mapped-memory]]
-#                        [--mpi <processes>] [--thp] [-v...]
+#   zisk_runpod.sh prove --input <file> [--cpu] [--aggregate [--minimal] | --pilfflonk]
+#                        [--minimal-memory] [--number-threads-witness <n>]
+#                        [--asm [--unlock-mapped-memory]] [--mpi <processes>] [--thp] [-v...]
 #
 # setup installs, as root or with sudo, everything proving needs, wrapped proofs included, and can
 # be run again after an interruption: the apt packages (OpenMPI, GMP and its headers, libsodium,
@@ -30,9 +30,11 @@
 #
 # execute runs the bundle's program on it in ZisK's emulator and compares the steps and the sha256
 # of its public output with those BUILD_INFO records from the dev host. prove proves every segment
-# without aggregation and verifies the proofs, on the GPU unless --cpu is given; --pilfflonk
-# instead aggregates them and wraps the final proof in the pilfflonk SNARK that ZisK's Solidity
-# verifier takes, in ~/work/zisk-<epoch>/proof. Both commands use the bundle's ELF
+# without aggregation and verifies the proofs, on the GPU unless --cpu is given; --aggregate
+# aggregates them into one final proof, which --minimal also proves once more in ZisK's smaller
+# STARK (GENERATE_VADCOP_FINAL_COMPRESSED_PROOF in the log); --pilfflonk instead aggregates them
+# and wraps the final proof in the pilfflonk SNARK that ZisK's Solidity verifier takes. The proof
+# is ~/work/zisk-<epoch>/proof. Both commands use the bundle's ELF
 # (elf/<program>.elf), built with DMA. The other options go to `aztec-zisk prove` (see
 # zisk/README.md). RAYON_NUM_THREADS and OMP_NUM_THREADS are the CPUs the container's quota allows.
 #
