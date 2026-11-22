@@ -120,7 +120,9 @@ There are two epoch programs: `honk-epoch` verifies the transactions' tx base pr
 node does, with SHA-256 (`--chonk-epoch`, a fixture of `gen_epoch_fixture.sh -c` proven with
 `BB_CHONK_TRANSCRIPT=keccak`). Both check the proofs' IPA openings (the tx bases' IPA claims, the
 Chonk proofs' TripleIPA openings) through one fold: the host proves the folded claim and records
-the slopes of its SRS MSM when it loads the fixture, and the input carries both.
+the slopes of its SRS MSM when it loads the fixture, and the input carries both. For
+`chonk-epoch` the host also gives each TripleIPA claim's commitments, which the fold checks
+against the ECCVM's terms, so the program doesn't compute them.
 
 `execute` and `prove` take several `--avm-inputs`, and a directory stands for its inputs, as
 `corpus` finds them: the guest simulates all their transactions in one run, in order, as one batch

@@ -232,3 +232,23 @@ fn a_batch_is_checked_with_one_aggregated_pairing() {
     reduced[2].pairing_terms.p1_scalars[1] = -reduced[2].pairing_terms.p1_scalars[1];
     assert!(!check(&reduced));
 }
+
+/// The deferred reduction ([`avm_sim_chonk::reduce_deferred`]) is the in-place one but for the
+/// TripleIPA claim's commitments, whose terms combine to the in-place claim's.
+#[test]
+fn the_deferred_reduction_is_the_in_place_one() {
+    for (dir, oracle) in [("chonk", P2), ("chonk-keccak", Oracle::Keccak)] {
+        for flow in [PRIVATE_ONLY, PUBLIC] {
+            let (vk, proof) = load(&testdata_dir().join(dir).join(flow));
+            let in_place = avm_sim_chonk::reduce(&vk, &proof, oracle, &InPlace).expect("reduces");
+            let deferred =
+                avm_sim_chonk::reduce_deferred(&vk, &proof, oracle, &InPlace).expect("reduces");
+            let terms = &deferred.triple_ipa.claim;
+            assert_eq!(terms.claim(terms.commitments(&InPlace)), in_place.triple_ipa.claim);
+            assert_eq!(deferred.triple_ipa.proof, in_place.triple_ipa.proof);
+            assert_eq!(deferred.pairing_terms, in_place.pairing_terms);
+            assert_eq!(deferred.public_inputs, in_place.public_inputs);
+            assert_eq!(deferred.hiding_kernel_io, in_place.hiding_kernel_io);
+        }
+    }
+}

@@ -10,10 +10,8 @@
 //! claim's `2^15`-coefficient challenge polynomial into its scalars, while [`verify_folded`] checks
 //! one claim that folds them all, whose IPA proof the host makes ([`prover`], feature `host`).
 //!
-//! A Chonk proof defers a TripleIPA opening instead (bb `TripleIPA`, in
-//! `commitment_schemes/triple_ipa/triple_ipa.hpp`): three claims, which its proof's own transcript
-//! reduces to one IPA opening against a combination of the three tensors. [`verify_triple_ipa`]
-//! checks one, and [`verify_folded_triple_ipa`] checks several through their fold.
+//! A Chonk proof defers a TripleIPA opening instead: three claims, which its proof's own transcript
+//! reduces to one IPA opening ([`triple_ipa`]). The fold takes those openings too.
 #![no_std]
 
 extern crate alloc;
@@ -24,14 +22,14 @@ mod msm;
 #[cfg(feature = "host")]
 pub mod prover;
 mod srs;
+pub mod triple_ipa;
 
 use alloc::vec::Vec;
 
-use avm_sim_chonk::claim::TripleIpaClaim;
+use avm_sim_chonk::VerifyError;
 use avm_sim_chonk::codec::Transcriptable;
 use avm_sim_chonk::field::batch_invert;
 use avm_sim_chonk::transcript::{Oracle, Transcript};
-use avm_sim_chonk::{DeferredTripleIpa, VerifyError};
 use avm_sim_crypto::advice::Advisor;
 use avm_sim_crypto::buckets::{BucketPoint, SlopeAdder};
 use avm_sim_crypto::msm::{msm, msm_buckets};
@@ -219,6 +217,9 @@ fn reduce(opening: Opening, advisor: &dyn Advisor) -> Reduction {
     }
 }
 
+/// The terms an opening adds to [`Terms`]: its commitment, each round's `L_j` and `R_j`, and `G_0`.
+const OPENING_TERMS: usize = 2 + 2 * LOG_N;
+
 /// The terms of one multi-scalar multiplication that adds up weighted checks of several claims.
 struct Terms {
     points: Vec<Point>,
@@ -228,13 +229,20 @@ struct Terms {
 }
 
 impl Terms {
-    fn new(claims: usize) -> Terms {
-        let capacity = claims * (2 + 2 * LOG_N) + 1;
+    fn new(capacity: usize) -> Terms {
         Terms {
-            points: Vec::with_capacity(capacity),
-            scalars: Vec::with_capacity(capacity),
+            points: Vec::with_capacity(capacity + 1),
+            scalars: Vec::with_capacity(capacity + 1),
             generator: Fq::ZERO,
         }
+    }
+
+    /// Adds `Σ scalars_i·points_i`.
+    fn add(&mut self, points: &[Point], scalars: impl IntoIterator<Item = Fq>) {
+        let before = self.scalars.len();
+        self.points.extend_from_slice(points);
+        self.scalars.extend(scalars);
+        debug_assert_eq!(self.scalars.len() - before, points.len(), "a scalar for each point");
     }
 
     /// Adds `weight·(C + Σ (u_j^-1·L_j + u_j·R_j) + (v − a_0·b_0)·U − a_0·G_0)`, which is zero
@@ -264,25 +272,39 @@ impl Terms {
     }
 }
 
+/// `1, x, x^2, ...`: the weights of a random linear combination.
+struct Powers {
+    base: Fq,
+    next: Fq,
+}
+
+impl Powers {
+    fn of(base: Fq) -> Powers {
+        Powers { base, next: Fq::ONE }
+    }
+
+    fn take(&mut self) -> Fq {
+        let power = self.next;
+        self.next *= self.base;
+        power
+    }
+}
+
 /// Each claim's transcript ([`read_rounds`]).
 fn read_all(claims: &[(Claim, &[Fr])], advisor: &dyn Advisor) -> Result<Vec<Opening>, VerifyError> {
     claims.iter().map(|(claim, proof)| Opening::of_claim(claim, proof, advisor)).collect()
 }
 
 /// The challenges that combine and fold claims, from SHA-256 of every claim's fields and its
-/// proof's, each as 32 big-endian bytes, which fix everything the claims' checks read: a standard
-/// claim's [`Claim::to_fields`], a TripleIPA claim's as its transcript absorbs them
-/// ([`triple_ipa_claim_fields`]). Challenge `k` is SHA-256 of that digest and the byte `k`, with
-/// its top three bits cleared: uniform below `2^253`, so below Grumpkin's scalar modulus.
+/// proof's, each as 32 big-endian bytes, which must fix everything the claims' checks read: a
+/// standard claim's are its [`Claim::to_fields`]. Challenge `k` is SHA-256 of that digest and the
+/// byte `k`, with its top three bits cleared: uniform below `2^253`, so below Grumpkin's scalar
+/// modulus.
 struct Challenges([u8; 32]);
 
 impl Challenges {
     fn new(claims: &[(Claim, &[Fr])]) -> Challenges {
         Challenges::of(claims.iter().map(|(claim, proof)| (claim.to_fields().to_vec(), *proof)))
-    }
-
-    fn of_triple_ipa(openings: &[DeferredTripleIpa]) -> Challenges {
-        Challenges::of(openings.iter().map(|o| (triple_ipa_claim_fields(&o.claim), &o.proof[..])))
     }
 
     fn of<'a>(claims: impl ExactSizeIterator<Item = (Vec<Fr>, &'a [Fr])>) -> Challenges {
@@ -293,6 +315,12 @@ impl Challenges {
             }
         }
         Challenges(sha256(&bytes))
+    }
+
+    /// The fold's: `rho`, the weight of its random linear combination, then `alpha` and `r`
+    /// ([`Folded`]).
+    fn fold(&self) -> (Fq, Fq, Fq) {
+        (self.get(0), self.get(1), self.get(2))
     }
 
     fn get(&self, k: u8) -> Fq {
@@ -358,16 +386,6 @@ pub fn verify<A: Advisor + ?Sized>(
     advisor: &A,
 ) -> Result<(), VerifyError> {
     check(Opening::of_claim(claim, proof, &advisor)?, advisor)
-}
-
-/// bb `TripleIPA::reduce_verify`: whether `opening`'s proof proves its claim, its transcript derived
-/// with `oracle`.
-pub fn verify_triple_ipa<A: Advisor + ?Sized>(
-    opening: &DeferredTripleIpa,
-    oracle: Oracle,
-    advisor: &A,
-) -> Result<(), VerifyError> {
-    check(read_triple_ipa(opening, oracle, &advisor)?, advisor)
 }
 
 /// bb's checks of an opening: `G_0 == <s, SRS>` and `C_0 == a_0·G_0 + a_0·b_0·U`.
@@ -452,7 +470,7 @@ pub fn verify_combined<A: Advisor + ?Sized>(
     let openings = read_all(claims, dynamic)?;
     let rho = Challenges::new(claims).get(0);
 
-    let mut terms = Terms::new(claims.len());
+    let mut terms = Terms::new(claims.len() * OPENING_TERMS);
     let mut combined = zeros();
     let mut scaled = zeros();
     let mut weight = Fq::ONE;
@@ -479,8 +497,8 @@ pub fn verify_combined<A: Advisor + ?Sized>(
 /// Claims folded into one (bb `IPA::accumulate`, for any number of claims): the claim
 /// `Σ alpha^i·G_0,i` opens at `r` to `Σ alpha^i·s_i(r)`, where `s_i` is claim `i`'s challenge
 /// polynomial and `G_0,i` its prover's commitment to it. An IPA proof of the folded claim checks
-/// every `G_0,i == <s_i, SRS>`; the rest of each claim's check is made by [`fold`] or
-/// [`fold_triple_ipa`].
+/// every `G_0,i == <s_i, SRS>`; the rest of each claim's check is made by [`fold`], or by
+/// [`triple_ipa`]'s folds.
 pub struct Folded {
     pub claim: Claim,
     alpha: Fq,
@@ -488,6 +506,29 @@ pub struct Folded {
 }
 
 impl Folded {
+    /// The fold of `openings`, whose relations the caller has checked.
+    fn new(openings: &[Opening], alpha: Fq, r: Fq, advisor: &dyn Advisor) -> Folded {
+        let mut powers = Powers::of(alpha);
+        let mut g_zeros = Vec::with_capacity(openings.len());
+        let mut scalars = Vec::with_capacity(openings.len());
+        let mut evaluation = Fq::ZERO;
+        for opening in openings {
+            let power = powers.take();
+            evaluation += power * evaluate_challenge_poly(&opening.rounds.challenges_inv, r);
+            g_zeros.push(opening.rounds.g_zero);
+            scalars.push(power);
+        }
+        Folded {
+            claim: Claim {
+                challenge: r,
+                evaluation,
+                commitment: msm_buckets(&g_zeros, &scalars, advisor),
+            },
+            alpha,
+            challenges_inv: openings.iter().map(|o| o.rounds.challenges_inv).collect(),
+        }
+    }
+
     /// The coefficients of `Σ alpha^i·s_i`, the polynomial that the folded claim opens.
     pub fn polynomial(&self) -> alloc::boxed::Box<[Fq; N]> {
         let mut combined = zeros();
@@ -524,56 +565,22 @@ pub fn fold<A: Advisor + ?Sized>(
     fold_openings(&read_all(claims, dynamic)?, &Challenges::new(claims), dynamic)
 }
 
-/// [`fold`] for TripleIPA openings, their transcripts derived with `oracle`: each is first reduced
-/// to one IPA opening as bb's verifier reduces it ([`verify_triple_ipa`]), and the challenges are
-/// drawn from every TripleIPA claim and its proof.
-pub fn fold_triple_ipa<A: Advisor + ?Sized>(
-    openings: &[DeferredTripleIpa],
-    oracle: Oracle,
-    advisor: &A,
-) -> Result<Folded, VerifyError> {
-    let dynamic: &dyn Advisor = &advisor;
-    if openings.is_empty() {
-        return Err(VerifyError::Malformed("no IPA claims to fold"));
-    }
-    let reduced = openings
-        .iter()
-        .map(|opening| read_triple_ipa(opening, oracle, dynamic))
-        .collect::<Result<Vec<_>, _>>()?;
-    fold_openings(&reduced, &Challenges::of_triple_ipa(openings), dynamic)
-}
-
+/// [`fold`] of openings, with `challenges` drawn after everything their checks read.
 fn fold_openings(
     openings: &[Opening],
     challenges: &Challenges,
     advisor: &dyn Advisor,
 ) -> Result<Folded, VerifyError> {
-    let (rho, alpha, r) = (challenges.get(0), challenges.get(1), challenges.get(2));
-    let mut terms = Terms::new(openings.len());
-    let mut weight = Fq::ONE;
-    let mut power = Fq::ONE;
-    let mut powers = Vec::with_capacity(openings.len());
-    let mut evaluation = Fq::ZERO;
+    let (rho, alpha, r) = challenges.fold();
+    let mut weights = Powers::of(rho);
+    let mut terms = Terms::new(openings.len() * OPENING_TERMS);
     for opening in openings {
-        terms.add_opening(opening, weight, Fq::ZERO);
-        evaluation += power * evaluate_challenge_poly(&opening.rounds.challenges_inv, r);
-        powers.push(power);
-        weight *= rho;
-        power *= alpha;
+        terms.add_opening(opening, weights.take(), Fq::ZERO);
     }
     if !terms.sum(advisor).is_infinity() {
         return Err(VerifyError::Rejected("IPA C_0 != a_0·G_0 + a_0·b_0·U"));
     }
-    let g_zeros: Vec<Point> = openings.iter().map(|o| o.rounds.g_zero).collect();
-    Ok(Folded {
-        claim: Claim {
-            challenge: r,
-            evaluation,
-            commitment: msm_buckets(&g_zeros, &powers, advisor),
-        },
-        alpha,
-        challenges_inv: openings.iter().map(|o| o.rounds.challenges_inv).collect(),
-    })
+    Ok(Folded::new(openings, alpha, r, advisor))
 }
 
 /// The claims checked through their fold: [`fold`], then [`verify`] of the folded claim with
@@ -586,124 +593,6 @@ pub fn verify_folded<A: Advisor + ?Sized>(
 ) -> Result<(), VerifyError> {
     let folded = fold(claims, advisor)?;
     verify(&folded.claim, proof, advisor)
-}
-
-/// [`verify_folded`] for TripleIPA openings: [`fold_triple_ipa`], then [`verify`] of the folded
-/// claim with `proof`.
-pub fn verify_folded_triple_ipa<A: Advisor + ?Sized>(
-    openings: &[DeferredTripleIpa],
-    oracle: Oracle,
-    proof: &[Fr],
-    advisor: &A,
-) -> Result<(), VerifyError> {
-    let folded = fold_triple_ipa(openings, oracle, advisor)?;
-    verify(&folded.claim, proof, advisor)
-}
-
-/// The fields of a TripleIPA proof ([`DeferredTripleIpa::proof`]): its three cross-sums, then the
-/// IPA proof of its combined opening.
-pub const TRIPLE_IPA_PROOF_FIELDS: usize = 3 * 2 + PROOF_FIELDS;
-
-/// The fields of a TripleIPA claim, in the order bb `TripleIPA::add_claim_to_hash_buffer` absorbs
-/// them: each commitment then its evaluation, the univariate challenge, then the multilinear
-/// challenge.
-fn triple_ipa_claim_fields(claim: &TripleIpaClaim) -> Vec<Fr> {
-    let mut fields = Vec::with_capacity(6 * 2 + 2 + 2 * claim.multilinear_challenge.len());
-    claim.unshifted_commitment.to_fields(&mut fields);
-    claim.unshifted_evaluation.to_fields(&mut fields);
-    claim.shifted_commitment.to_fields(&mut fields);
-    claim.shifted_evaluation.to_fields(&mut fields);
-    claim.univariate_commitment.to_fields(&mut fields);
-    claim.univariate_evaluation.to_fields(&mut fields);
-    claim.univariate_challenge.to_fields(&mut fields);
-    for u in &claim.multilinear_challenge {
-        u.to_fields(&mut fields);
-    }
-    fields
-}
-
-/// bb `TripleIPA::compute_ipa_verifier_claim` and the transcript of `reduce_to_accumulator_internal`:
-/// runs the TripleIPA proof's own transcript, which starts empty, and reduces the claim's three
-/// openings, of `F` against the eq tensor `eq(u)`, of `F'` against the shifted one and of `P`
-/// against the powers of `x`, to one: of `C = Σ zeta_k·C_k` against `Σ zeta_k·b_k`, to
-/// `v = Σ zeta_k²·v_k + Σ_{j<k} zeta_j·zeta_k·cross_jk` (bb `combined_inner_product`), with the
-/// prover's cross-sums `cross_jk = <A_j, b_k> + <A_k, b_j>`.
-fn read_triple_ipa(
-    opening: &DeferredTripleIpa,
-    oracle: Oracle,
-    advisor: &dyn Advisor,
-) -> Result<Opening, VerifyError> {
-    let DeferredTripleIpa { claim, proof } = opening;
-    if proof.len() != TRIPLE_IPA_PROOF_FIELDS {
-        return Err(VerifyError::Malformed("TripleIPA proof length"));
-    }
-    let u: &[Fq; LOG_N] = claim.multilinear_challenge[..]
-        .try_into()
-        .map_err(|_| VerifyError::Malformed("TripleIPA multilinear challenge length"))?;
-    let mut t = Transcript::from_proof(proof, oracle);
-    for field in triple_ipa_claim_fields(claim) {
-        t.add_to_hash_buffer("TripleIPA:claim", &field);
-    }
-    let cross: [Fq; 3] = [
-        t.receive("TripleIPA:cross_F_shift")?,
-        t.receive("TripleIPA:cross_F_P")?,
-        t.receive("TripleIPA:cross_shift_P")?,
-    ];
-    let [zeta_f, zeta_shift, zeta_p] =
-        t.challenges::<Fq>(&["TripleIPA:zeta_F", "TripleIPA:zeta_shift", "TripleIPA:zeta_P"])[..]
-    else {
-        unreachable!("three labels, three challenges")
-    };
-    let commitment = msm(
-        &[claim.unshifted_commitment, claim.shifted_commitment, claim.univariate_commitment],
-        &[zeta_f, zeta_shift, zeta_p],
-        advisor,
-    );
-    let evaluation = zeta_f.square() * claim.unshifted_evaluation
-        + zeta_shift.square() * claim.shifted_evaluation
-        + zeta_p.square() * claim.univariate_evaluation
-        + zeta_f * zeta_shift * cross[0]
-        + zeta_f * zeta_p * cross[1]
-        + zeta_shift * zeta_p * cross[2];
-    t.add_to_hash_buffer("TripleIPA:combined:commitment", &commitment);
-    t.add_to_hash_buffer("TripleIPA:combined:evaluation", &evaluation);
-    let rounds = read_inner_product(&mut t, advisor)?;
-    let s = &rounds.challenges_inv;
-    let b_zero = zeta_f * eq_folded(u, s)
-        + zeta_shift * shifted_eq_folded(u, s)
-        + zeta_p * evaluate_challenge_poly(s, claim.univariate_challenge);
-    Ok(Opening { commitment, evaluation, b_zero, rounds })
-}
-
-/// bb `GateSeparatorPolynomial::univariate_factor`: `(1 − u) + u·s`.
-fn eq_factor(u: Fq, s: Fq) -> Fq {
-    Fq::ONE + u * (s - Fq::ONE)
-}
-
-/// bb `ShiftedEqPolynomial::evaluate_eq_folded`: `<eq(u), s>` for the challenge polynomial's
-/// coefficients `s`, `Π_i ((1 − u_i) + u_i·s_i)`, where coordinate `i` (bit `i` of a coefficient's
-/// index) has `s_i = u_{k-1-i}^-1`.
-fn eq_folded(u: &[Fq; LOG_N], challenges_inv: &[Fq; LOG_N]) -> Fq {
-    u.iter().zip(challenges_inv.iter().rev()).fold(Fq::ONE, |acc, (u, s)| acc * eq_factor(*u, *s))
-}
-
-/// bb `ShiftedEqPolynomial::evaluate_folded`: `<b_sh, s>`, where `b_sh[j + 1] = eq(u)[j]`, as a sum
-/// over the lowest zero bit `i` of `j`: `Σ_i (Π_{j<i} u_j)·(1 − u_i)·s_i·Π_{j>i} ((1 − u_j) + u_j·s_j)`.
-fn shifted_eq_folded(u: &[Fq; LOG_N], challenges_inv: &[Fq; LOG_N]) -> Fq {
-    let s = |i: usize| challenges_inv[LOG_N - 1 - i];
-    let mut suffixes = [Fq::ONE; LOG_N];
-    let mut suffix = Fq::ONE;
-    for i in (0..LOG_N).rev() {
-        suffixes[i] = suffix;
-        suffix *= eq_factor(u[i], s(i));
-    }
-    let mut prefix = Fq::ONE;
-    let mut sum = Fq::ZERO;
-    for i in 0..LOG_N {
-        sum += prefix * (Fq::ONE - u[i]) * s(i) * suffixes[i];
-        prefix *= u[i];
-    }
-    sum
 }
 
 /// Fields as bb writes them, 32 big-endian bytes each.
@@ -938,27 +827,5 @@ mod tests {
         let mut scaled = zeros();
         challenge_poly(&challenges_inv, scale, &mut scaled);
         assert!(scaled.iter().zip(s.iter()).all(|(a, b)| *a == scale * *b));
-    }
-
-    /// The TripleIPA's `b_0` terms against the explicit tensors: `eq(u)[j] = Π_i (u_i if bit i of
-    /// j is set, else 1 − u_i)` and `b_sh[j + 1] = eq(u)[j]`, contracted with the challenge
-    /// polynomial's coefficients.
-    #[test]
-    fn the_folded_tensors_match_the_explicit_ones() {
-        let mut next = pseudo_random(4);
-        let challenges_inv: [Fq; LOG_N] = core::array::from_fn(|_| next());
-        let u: [Fq; LOG_N] = core::array::from_fn(|_| next());
-        let mut s = zeros();
-        challenge_poly(&challenges_inv, Fq::ONE, &mut s);
-        let mut eq = zeros();
-        for (j, e) in eq.iter_mut().enumerate() {
-            *e = (0..LOG_N).fold(Fq::ONE, |acc, i| {
-                acc * if (j >> i) & 1 == 1 { u[i] } else { Fq::ONE - u[i] }
-            });
-        }
-        let eq_s = eq.iter().zip(s.iter()).fold(Fq::ZERO, |acc, (e, s)| acc + *e * *s);
-        let shifted_s = eq[..N - 1].iter().zip(&s[1..]).fold(Fq::ZERO, |acc, (e, s)| acc + *e * *s);
-        assert_eq!(eq_folded(&u, &challenges_inv), eq_s);
-        assert_eq!(shifted_eq_folded(&u, &challenges_inv), shifted_s);
     }
 }

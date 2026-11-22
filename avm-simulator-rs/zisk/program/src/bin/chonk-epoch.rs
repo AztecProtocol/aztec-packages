@@ -1,8 +1,9 @@
 //! The chonk-epoch program as a ZisK program (`avm_sim_epoch` on the route of
 //! `avm_sim_epoch_chonk`). It reads the epoch's input frame by frame (`avm_sim_epoch::input`),
 //! verifies the transactions' Chonk proofs, with Keccak transcripts, against the compiled-in hiding
-//! kernels' VKs, without tx bases, and their TripleIPA openings through their fold, whose IPA proof
-//! and SRS MSM slopes the input carries, computes their tx hashes as the node does (SHA-256), ties
+//! kernels' VKs, without tx bases, and their TripleIPA openings through their fold, with the
+//! claims' commitments, the folded claim's IPA proof and its SRS MSM's slopes from the input,
+//! computes their tx hashes as the node does (SHA-256), ties
 //! the public transactions to their kernels, runs the state transition on the world-state trees
 //! and the archive, opens the checkpoints' blobs, and commits the output's Keccak-256 digest as its
 //! public output. A rejected epoch panics, so no valid proof of the execution exists.

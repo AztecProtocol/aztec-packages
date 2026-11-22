@@ -435,55 +435,79 @@ pub struct VerifierOpeningClaim<C: Curve> {
     pub evaluation: C::Fr,
 }
 
-/// bb `ShplonkVerifier_::reduce_verification_no_finalize` + `export_batch_opening_claim`: the batched
-/// claim `[Q] - sum_i nu^i/(z - x_i) [f_i] + (sum_i nu^i v_i/(z - x_i)) [1]` opened at `z` with value 0.
-pub fn shplonk_verify<C: Curve>(
-    claims: &[VerifierOpeningClaim<C>],
-    g1_identity: C::G,
+/// What bb `ShplonkVerifier_` reads from the transcript: the batching challenge `nu`, the quotient
+/// `[Q]` and the evaluation challenge `z`.
+pub struct ShplonkChallenges<C: Curve> {
+    pub nu: C::Fr,
+    pub q: C::G,
+    pub z: C::Fr,
+}
+
+pub fn shplonk_challenges<C: Curve>(
     t: &mut Transcript,
-    advisor: &dyn Advisor,
-) -> Result<BatchOpeningClaim<C>, VerifyError> {
+) -> Result<ShplonkChallenges<C>, VerifyError> {
     let nu: C::Fr = t.challenge("Shplonk:nu");
     let q: C::G = t.receive("Shplonk:Q")?;
     let z: C::Fr = t.challenge("Shplonk:z");
-    Ok(shplonk_batch_claim(claims, q, &nu, &z, g1_identity, advisor))
+    Ok(ShplonkChallenges { nu, q, z })
 }
 
-/// The MSM behind bb `ShplonkVerifier_::compute_partially_evaluated_quotient_claim`.
-pub fn shplonk_batch_claim<C: Curve>(
+/// The scalars of bb `ShplonkVerifier_::compute_partially_evaluated_quotient_claim`'s batched
+/// claim `[Q] - Σ_i nu^i/(z - x_i)·[f_i] + (Σ_i nu^i·v_i/(z - x_i))·[1]`: each claim's commitment's,
+/// `-nu^i/(z - x_i)`, in order, and the scalar of `[1]`. `[Q]`'s is one.
+pub fn shplonk_scalars<C: Curve>(
     claims: &[VerifierOpeningClaim<C>],
-    q: C::G,
-    nu: &C::Fr,
-    z: &C::Fr,
-    g1_identity: C::G,
+    challenges: &ShplonkChallenges<C>,
     advisor: &dyn Advisor,
-) -> BatchOpeningClaim<C> {
+) -> (Vec<C::Fr>, C::Fr) {
+    let ShplonkChallenges { nu, z, .. } = challenges;
     let mut nu_pows = vec![C::Fr::one(), nu.clone()];
     for i in 2..claims.len() {
         let next = nu_pows[i - 1].clone() * &nu_pows[1];
         nu_pows.push(next);
     }
-    let mut commitments = Vec::with_capacity(claims.len() + 2);
-    commitments.push(q);
-    let mut scalars = Vec::with_capacity(claims.len() + 2);
-    scalars.push(C::Fr::one());
     let mut identity_scalar = C::Fr::zero();
     // bb `accumulate_claims`: every inverse first, then the batching
     let mut inverse_vanishing_evals: Vec<C::Fr> =
         claims.iter().map(|c| z.clone() - &c.challenge).collect();
     batch_invert(&mut inverse_vanishing_evals, advisor);
+    let scalars = claims
+        .iter()
+        .zip(&nu_pows)
+        .zip(&inverse_vanishing_evals)
+        .map(|((c, nu_pow), inv)| {
+            let factor = nu_pow.clone() * inv;
+            identity_scalar += factor.clone() * &c.evaluation;
+            C::Fr::zero() - &factor
+        })
+        .collect();
+    (scalars, identity_scalar)
+}
+
+/// bb `ShplonkVerifier_::reduce_verification_no_finalize` + `export_batch_opening_claim`: the batched
+/// claim of [`shplonk_scalars`] opened at `z` with value 0, as the terms of its commitment's MSM, with
+/// `g1_identity` for `[1]`.
+pub fn shplonk_batch_claim<C: Curve>(
+    claims: &[VerifierOpeningClaim<C>],
+    challenges: &ShplonkChallenges<C>,
+    g1_identity: C::G,
+    advisor: &dyn Advisor,
+) -> BatchOpeningClaim<C> {
+    let (claim_scalars, identity_scalar) = shplonk_scalars(claims, challenges, advisor);
+    let mut commitments = Vec::with_capacity(claims.len() + 2);
+    commitments.push(challenges.q.clone());
+    let mut scalars = Vec::with_capacity(claims.len() + 2);
+    scalars.push(C::Fr::one());
     // The claims on one commitment come one after another (a sumcheck round's univariate at 0, 1
     // and its challenge; the small IPA's claims on its grand sum): one MSM term for all of them.
-    for ((c, nu_pow), inv) in claims.iter().zip(&nu_pows).zip(&inverse_vanishing_evals) {
-        let factor = nu_pow.clone() * inv;
-        identity_scalar += factor.clone() * &c.evaluation;
+    for (c, scalar) in claims.iter().zip(claim_scalars) {
         if commitments.last() == Some(&c.commitment) {
             if let Some(last) = scalars.last_mut() {
-                *last -= &factor;
+                *last += &scalar;
             }
         } else {
             commitments.push(c.commitment.clone());
-            scalars.push(C::Fr::zero() - &factor);
+            scalars.push(scalar);
         }
     }
     commitments.push(g1_identity);
@@ -491,7 +515,7 @@ pub fn shplonk_batch_claim<C: Curve>(
     BatchOpeningClaim {
         commitments,
         scalars,
-        evaluation_point: z.clone(),
+        evaluation_point: challenges.z.clone(),
         evaluation: C::Fr::zero(),
     }
 }

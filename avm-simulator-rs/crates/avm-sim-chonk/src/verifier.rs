@@ -11,9 +11,9 @@ use avm_sim_crypto::advice::Advisor;
 use avm_sim_crypto::{Fr, G1};
 
 use crate::VerifyError;
-use crate::claim::TripleIpaClaim;
+use crate::claim::{TripleIpaClaim, TripleIpaTerms};
 use crate::codec::Transcriptable;
-use crate::eccvm::verifier::eccvm_verify;
+use crate::eccvm::verifier::{EccvmVerifierOutput, eccvm_verify, eccvm_verify_deferred};
 use crate::field::fr_hex;
 use crate::flavor::{Ent, Layout};
 use crate::group::{GroupLike, Grumpkin, KzgPairingCheck, PairingPoints};
@@ -95,9 +95,10 @@ impl HidingKernelIo {
 }
 
 /// The TripleIPA claim and the proof's TripleIPA segment, for whoever checks or accumulates it.
+/// The claim is a [`TripleIpaClaim`], or its [`TripleIpaTerms`] from [`reduce_deferred`].
 #[derive(Clone, Debug, PartialEq)]
-pub struct DeferredTripleIpa {
-    pub claim: TripleIpaClaim<Grumpkin>,
+pub struct DeferredTripleIpa<Claim = TripleIpaClaim<Grumpkin>> {
+    pub claim: Claim,
     pub proof: Vec<Fr>,
 }
 
@@ -124,14 +125,14 @@ pub struct PairingTerms {
 
 /// What a proof reduces to.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Reduced {
+pub struct Reduced<Claim = TripleIpaClaim<Grumpkin>> {
     pub vk_hash: Fr,
     /// The kernel's output: the public inputs without the last [`HIDING_KERNEL_PUBLIC_INPUTS_SIZE`].
     pub public_inputs: Vec<Fr>,
     pub hiding_kernel_io: HidingKernelIo,
     /// What is left to check with a pairing ([`pairing_points`]).
     pub pairing_terms: PairingTerms,
-    pub triple_ipa: DeferredTripleIpa,
+    pub triple_ipa: DeferredTripleIpa<Claim>,
 }
 
 /// bb `ChonkVerifier<false>::verify` up to the pairing checks and without the TripleIPA check:
@@ -142,6 +143,28 @@ pub fn reduce(
     oracle: Oracle,
     advisor: &dyn Advisor,
 ) -> Result<Reduced, VerifyError> {
+    reduce_with(vk, proof, oracle, advisor, eccvm_verify)
+}
+
+/// [`reduce`] with the TripleIPA claim's commitments left as their terms
+/// ([`eccvm_verify_deferred`]): the ECCVM's MSMs are left to the caller.
+pub fn reduce_deferred(
+    vk: &HidingVk,
+    proof: &[Fr],
+    oracle: Oracle,
+    advisor: &dyn Advisor,
+) -> Result<Reduced<TripleIpaTerms>, VerifyError> {
+    reduce_with(vk, proof, oracle, advisor, eccvm_verify_deferred)
+}
+
+/// [`reduce`] with `eccvm` for the ECCVM's reduction to its TripleIPA claim.
+fn reduce_with<Claim>(
+    vk: &HidingVk,
+    proof: &[Fr],
+    oracle: Oracle,
+    advisor: &dyn Advisor,
+    eccvm: impl FnOnce(&mut Transcript, &dyn Advisor) -> Result<EccvmVerifierOutput<Claim>, VerifyError>,
+) -> Result<Reduced<Claim>, VerifyError> {
     let proof = ChonkProof::from_fields(proof)?;
     let num_public_inputs =
         proof.hiding_oink_proof.len() - mega_zk_oink_length_without_public_inputs();
@@ -166,7 +189,7 @@ pub fn reduce(
     }
 
     t.load_proof(proof.eccvm_proof)?;
-    let eccvm = eccvm_verify(&mut t, advisor)?;
+    let eccvm = eccvm(&mut t, advisor)?;
     if !eccvm.ok {
         return Err(VerifyError::Rejected("ECCVM"));
     }

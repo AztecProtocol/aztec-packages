@@ -13,12 +13,14 @@ use std::sync::OnceLock;
 
 use avm_sim_chonk::host::ArkworksPairing;
 use avm_sim_chonk::{Oracle, VerifyError};
+use avm_sim_crypto::Point;
 use avm_sim_crypto::advice::InPlace;
 use avm_sim_epoch::fixture::Loaded;
 use avm_sim_epoch::input::{EpochInput, Frame, FrameReader};
 use avm_sim_epoch::kernel::compute_tx_hash;
 use avm_sim_epoch::{EpochError, Outcome, Route};
 use avm_sim_epoch_chonk::ChonkEpoch;
+use avm_sim_ipa::triple_ipa::{decode_advice, encode_advice};
 use avm_sim_tests::testdata_dir;
 
 fn fixture_dir() -> PathBuf {
@@ -51,11 +53,13 @@ fn frames() -> Vec<Frame> {
 /// The first transaction's Chonk proof: the frame after the header.
 const FIRST_PROOF: usize = 1;
 
-/// The folded claim's IPA proof and the slopes of its SRS MSM: the route's frames, before the
-/// witness's.
-fn tail(frames: &mut [Frame]) -> (&mut Frame, &mut Frame) {
-    let [.., proof, slopes, _witness] = frames else { panic!("an input ends with its tail") };
-    (proof, slopes)
+/// The route's frames, before the witness's: the TripleIPA advice, the folded claim's IPA proof
+/// and the slopes of its SRS MSM.
+fn tail(frames: &mut [Frame]) -> [&mut Frame; 3] {
+    let [.., advice, proof, slopes, _witness] = frames else {
+        panic!("an input ends with its tail")
+    };
+    [advice, proof, slopes]
 }
 
 /// The error of an input that the route verifies: the fixture's Poseidon2 tx hash in a public
@@ -104,7 +108,7 @@ fn the_programs_oracle_rejects_poseidon2_transcripts() {
 #[test]
 fn the_slopes_are_optional() {
     let mut frames = frames();
-    let (_, slopes) = tail(&mut frames);
+    let [_, _, slopes] = tail(&mut frames);
     assert!(matches!(slopes, Frame::Words(words) if !words.is_empty()));
     *slopes = Frame::Words(Vec::new());
     assert_eq!(run(&frames, &route()).err(), VERIFIED);
@@ -125,10 +129,31 @@ fn a_changed_triple_ipa_proof_is_rejected() {
 #[test]
 fn a_changed_folded_ipa_proof_is_rejected() {
     let mut frames = frames();
-    let (Frame::Bytes(proof), _) = tail(&mut frames) else { panic!("an IPA proof is bytes") };
+    let [_, Frame::Bytes(proof), _] = tail(&mut frames) else { panic!("an IPA proof is bytes") };
     // The low bit of `a_0`, the proof's last field.
     *proof.last_mut().expect("a proof") ^= 1;
     assert!(matches!(run(&frames, &route()), Err(EpochError::Proof(VerifyError::Rejected(_)))));
+}
+
+/// One transaction's advice, a point negated: still on the curve, but not its claim's.
+#[test]
+fn changed_advice_is_rejected() {
+    let mut frames = frames();
+    let [Frame::Bytes(bytes), _, _] = tail(&mut frames) else { panic!("the advice is bytes") };
+    let mut advice = decode_advice(bytes).expect("the advice decodes");
+    assert_eq!(advice.len(), 10, "one for each transaction");
+    let point = &mut advice[3][1];
+    *point = Point::new(point.x, -point.y);
+    *bytes = encode_advice(&advice);
+    assert!(matches!(run(&frames, &route()), Err(EpochError::Proof(VerifyError::Rejected(_)))));
+}
+
+#[test]
+fn advice_for_another_number_of_transactions_is_rejected() {
+    let mut frames = frames();
+    let [Frame::Bytes(bytes), _, _] = tail(&mut frames) else { panic!("the advice is bytes") };
+    bytes.truncate(bytes.len() - 256);
+    assert!(matches!(run(&frames, &route()), Err(EpochError::Input(_))));
 }
 
 #[test]

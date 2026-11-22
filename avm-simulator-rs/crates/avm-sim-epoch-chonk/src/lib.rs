@@ -8,21 +8,25 @@
 //!
 //! Every Chonk proof is verified against the hiding kernel's VK of its kind, compiled into the
 //! Chonk verifier ([`EMBEDDED_VKS`]), with one pairing check for all
-//! ([`avm_sim_chonk::pairing_points`]), and their TripleIPA openings through their fold
-//! ([`avm_sim_ipa::verify_folded_triple_ipa`]), whose IPA proof and the slopes of whose SRS MSM the
-//! input carries. The transcripts' oracle is a parameter: the program's is [`PROGRAM_ORACLE`],
-//! Keccak, which bb uses with `BB_CHONK_TRANSCRIPT=keccak`; a tx base verifies Poseidon2 ones
-//! in-circuit.
+//! ([`avm_sim_chonk::pairing_points`]). Their TripleIPA openings are checked through their fold
+//! ([`avm_sim_ipa::triple_ipa::verify_folded_advised`]): each proof is reduced with its TripleIPA
+//! claim's commitments left as their terms ([`avm_sim_chonk::reduce_deferred`]), the input gives
+//! the commitments, and the fold's one MSM checks them for all the proofs. The input also carries
+//! the folded claim's IPA proof and the slopes of its SRS MSM. The transcripts' oracle is a
+//! parameter: the program's is [`PROGRAM_ORACLE`], Keccak, which bb uses with
+//! `BB_CHONK_TRANSCRIPT=keccak`; a tx base verifies Poseidon2 ones in-circuit.
 //!
 //! A transaction's proof frame is its Chonk proof, as bb writes it (bytes), which holds the
 //! kernel's public inputs. After the transactions' come:
 //!
-//! 1. the IPA proof of the fold of the Chonk proofs' TripleIPA openings
-//!    (`avm_sim_ipa::fold_triple_ipa`), which the host makes (`avm_sim_ipa::prover`), as bb writes
-//!    fields (bytes); empty for an epoch without transactions;
-//! 2. the slopes of the bucket additions of the folded claim's SRS MSM, which the host records
-//!    (`avm_sim_ipa::prover::folded_triple_ipa_slopes`), four limbs each (words); empty, the
-//!    additions take inverses instead.
+//! 1. each proof's TripleIPA advice, in transaction order (`avm_sim_ipa::triple_ipa::advice`): its
+//!    claim's three commitments and their combination, as bb writes points (256 bytes);
+//! 2. the IPA proof of the fold of the TripleIPA openings (`avm_sim_ipa::triple_ipa::fold_advised`),
+//!    which the host makes (`avm_sim_ipa::prover`), as bb writes fields (bytes); empty for an epoch
+//!    without transactions;
+//! 3. the slopes of the bucket additions of the folded claim's SRS MSM, which the host records
+//!    (`avm_sim_ipa::prover::folded_advised_slopes`), four limbs each (words); empty, the additions
+//!    take inverses instead.
 #![no_std]
 
 extern crate alloc;
@@ -34,6 +38,7 @@ pub mod fixture;
 
 use alloc::vec::Vec;
 
+use avm_sim_chonk::claim::TripleIpaTerms;
 use avm_sim_chonk::group::KzgPairingCheck;
 use avm_sim_chonk::verifier::EMBEDDED_VKS;
 use avm_sim_chonk::{DeferredTripleIpa, HidingVk, Oracle, PROGRAM_ORACLE};
@@ -45,6 +50,7 @@ use avm_sim_epoch::input::{EpochInput, Frames, MISSING};
 use avm_sim_epoch::kernel::{TxKind, compute_tx_hash};
 use avm_sim_epoch::tx_effects::hash_with_separator;
 use avm_sim_epoch::{EpochError, Route, VerifyError};
+use avm_sim_ipa::triple_ipa::{AdvisedOpening, decode_advice};
 
 /// The route of the Chonk proofs, with the hiding kernels' VKs, private-only then public, it
 /// verifies them against, and the oracle of their transcripts.
@@ -71,10 +77,11 @@ impl ChonkEpoch {
     }
 }
 
-/// The IPA proof of the fold of the Chonk proofs' TripleIPA openings, and the slopes of its SRS
-/// MSM.
+/// What the input carries for the check of the Chonk proofs' TripleIPA openings: their advice, the
+/// IPA proof of their fold, and the slopes of its SRS MSM.
 #[derive(Clone, Copy, Debug)]
-pub struct FoldedIpa<'a> {
+pub struct TripleIpaTail<'a> {
+    pub advice: &'a [u8],
     pub proof: &'a [u8],
     pub slopes: &'a [[u64; 4]],
 }
@@ -82,19 +89,20 @@ pub struct FoldedIpa<'a> {
 impl Route for ChonkEpoch {
     /// The Chonk proof.
     type Tx<'a> = &'a [u8];
-    type Tail<'a> = FoldedIpa<'a>;
+    type Tail<'a> = TripleIpaTail<'a>;
 
     fn read_tx<'a>(frames: &mut impl Frames<'a>) -> Result<&'a [u8], EpochError> {
         frames.bytes().ok_or(MISSING)
     }
 
-    fn read_tail<'a>(frames: &mut impl Frames<'a>) -> Result<FoldedIpa<'a>, EpochError> {
+    fn read_tail<'a>(frames: &mut impl Frames<'a>) -> Result<TripleIpaTail<'a>, EpochError> {
+        let advice = frames.bytes().ok_or(MISSING)?;
         let proof = frames.bytes().ok_or(MISSING)?;
         let (slopes, rest) = frames.words().ok_or(MISSING)?.as_chunks::<4>();
         if !rest.is_empty() {
             return Err(EpochError::Input("the slopes are not whole"));
         }
-        Ok(FoldedIpa { proof, slopes })
+        Ok(TripleIpaTail { advice, proof, slopes })
     }
 
     fn verify<A: Advisor>(
@@ -109,10 +117,10 @@ impl Route for ChonkEpoch {
         for ((_, kind), tx) in input.header.txs().zip(&input.txs) {
             let proof = avm_sim_chonk::proof::fields_from_bytes(tx.proof)?;
             let vk = &self.vks[kind.vk_index()];
-            let reduced = avm_sim_chonk::reduce(vk, &proof, self.oracle, advisor)?;
+            let reduced = avm_sim_chonk::reduce_deferred(vk, &proof, self.oracle, advisor)?;
             outputs.push(tx_base_output(kind, reduced.public_inputs)?);
+            openings.push((reduced.triple_ipa, reduced.pairing_terms.binding));
             terms.push((vk, reduced.pairing_terms));
-            openings.push(reduced.triple_ipa);
         }
         let terms: Vec<_> = terms.iter().map(|(vk, terms)| (*vk, terms)).collect();
         if !terms.is_empty()
@@ -120,33 +128,42 @@ impl Route for ChonkEpoch {
         {
             return Err(EpochError::Proof(VerifyError::Rejected("pairing")));
         }
-        check_triple_ipa(&openings, self.oracle, &input.tail, advisor)?;
+        check_triple_ipa(openings, self.oracle, &input.tail, advisor)?;
         Ok(outputs)
     }
 }
 
-/// Checks the Chonk proofs' TripleIPA openings through their fold
-/// ([`avm_sim_ipa::verify_folded_triple_ipa`]), with `folded` the folded claim's IPA proof
-/// ([`avm_sim_ipa::decode_proof`]) and its SRS MSM's slopes ([`SlopeTape`]), if any; without
-/// openings, its proof must be empty.
+/// Checks the Chonk proofs' TripleIPA openings, each with its proof's binding challenge, through
+/// their fold ([`avm_sim_ipa::triple_ipa::verify_folded_advised`]), with `tail`'s advice
+/// ([`decode_advice`]), the folded claim's IPA proof ([`avm_sim_ipa::decode_proof`]) and its SRS
+/// MSM's slopes ([`SlopeTape`]), if any; without openings, the advice and the proof must be empty.
 fn check_triple_ipa<A: Advisor>(
-    openings: &[DeferredTripleIpa],
+    openings: Vec<(DeferredTripleIpa<TripleIpaTerms>, Fr)>,
     oracle: Oracle,
-    folded: &FoldedIpa<'_>,
+    tail: &TripleIpaTail<'_>,
     advisor: &A,
 ) -> Result<(), EpochError> {
     if openings.is_empty() {
-        return match folded.proof {
-            [] => Ok(()),
-            _ => Err(EpochError::Input("an IPA proof without IPA claims")),
+        return match (tail.advice, tail.proof) {
+            ([], []) => Ok(()),
+            _ => Err(EpochError::Input("TripleIPA advice or an IPA proof without IPA claims")),
         };
     }
-    let proof = avm_sim_ipa::decode_proof(folded.proof)?;
-    if folded.slopes.is_empty() {
-        avm_sim_ipa::verify_folded_triple_ipa(openings, oracle, &proof, advisor)?;
+    let advice = decode_advice(tail.advice)?;
+    if advice.len() != openings.len() {
+        return Err(EpochError::Input("TripleIPA advice for another number of transactions"));
+    }
+    let openings: Vec<AdvisedOpening> = openings
+        .into_iter()
+        .zip(advice)
+        .map(|((opening, binding), advice)| AdvisedOpening { opening, binding, advice })
+        .collect();
+    let proof = avm_sim_ipa::decode_proof(tail.proof)?;
+    if tail.slopes.is_empty() {
+        avm_sim_ipa::triple_ipa::verify_folded_advised(&openings, oracle, &proof, advisor)?;
     } else {
-        let tape = SlopeTape::new(advisor, folded.slopes);
-        avm_sim_ipa::verify_folded_triple_ipa(openings, oracle, &proof, &tape)?;
+        let tape = SlopeTape::new(advisor, tail.slopes);
+        avm_sim_ipa::triple_ipa::verify_folded_advised(&openings, oracle, &proof, &tape)?;
     }
     Ok(())
 }

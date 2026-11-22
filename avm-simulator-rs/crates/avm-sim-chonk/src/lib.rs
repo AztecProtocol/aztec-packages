@@ -3,8 +3,9 @@
 //! Extracted from bb-ref (a Rust reimplementation of barretenberg) and adapted to `no_std` and to
 //! `avm-sim-crypto`'s field and curve types, which use the zkVMs' precompiles. Each module names
 //! the bb-ref file it follows. The verifier reduces a proof to its pairing checks and its TripleIPA
-//! claim; the TripleIPA check itself is in `avm-sim-ipa` (`verify_triple_ipa`, or several through
-//! their fold), which holds the SRS.
+//! claim; the TripleIPA check itself is in `avm-sim-ipa` (`triple_ipa`), which holds the SRS.
+//! [`reduce_deferred`] leaves the claim's commitments as their terms, for a caller that checks
+//! them with other proofs' instead of computing them.
 //!
 //! The transcript derives its challenges with Poseidon2, as bb does by default, or with Keccak-256,
 //! as bb does with `BB_CHONK_TRANSCRIPT=keccak` ([`Oracle`]). The zkVM programs verify Keccak
@@ -41,7 +42,7 @@ pub mod vk;
 pub use transcript::{Oracle, PROGRAM_ORACLE};
 pub use verifier::{
     DeferredTripleIpa, HidingKernelIo, HidingVk, PairingTerms, Reduced, pairing_points, reduce,
-    verify,
+    reduce_deferred, verify,
 };
 
 /// The aztec-packages commit whose Chonk proof format this verifier matches.
