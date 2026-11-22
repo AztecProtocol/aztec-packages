@@ -1,0 +1,165 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Facundo <facundo@aztec-labs.com>
+Date: Sun, 22 Nov 2026 14:49:06 +0000
+Subject: [PATCH] feat(stdlib)!: the tx hash is the SHA-256 of the kernel's
+ public inputs
+
+A transaction's hash is the first 31 bytes of the SHA-256 of its kind's
+separator (DOM_SEP__PRIVATE_TX_HASH or DOM_SEP__PUBLIC_TX_HASH, 4 big-endian
+bytes) followed by its kernel's public inputs, 32 big-endian bytes per
+field, read as a big-endian field: hash() of
+PrivateToRollupKernelCircuitPublicInputs and
+PrivateToPublicKernelCircuitPublicInputs. The protocol circuits still
+compute the Poseidon2 hash.
+
+diff --git a/yarn-project/stdlib/src/kernel/private_to_public_kernel_circuit_public_inputs.ts b/yarn-project/stdlib/src/kernel/private_to_public_kernel_circuit_public_inputs.ts
+index f323d8b0aafc5419b73ce19a06badcbb609d6ac9..9b44478b26c15c79bd6c05c1a8f382e7da2dd5b7 100644
+--- a/yarn-project/stdlib/src/kernel/private_to_public_kernel_circuit_public_inputs.ts
++++ b/yarn-project/stdlib/src/kernel/private_to_public_kernel_circuit_public_inputs.ts
+@@ -1,8 +1,14 @@
+ import { DomainSeparator, PRIVATE_TO_PUBLIC_KERNEL_CIRCUIT_PUBLIC_INPUTS_LENGTH } from '@aztec-labs/constants';
+-import { poseidon2HashWithSeparator } from '@aztec-labs/foundation/crypto/poseidon';
++import { sha256ToField } from '@aztec-labs/foundation/crypto/sha256';
+ import type { Fr } from '@aztec-labs/foundation/curves/bn254';
+ import { bufferSchemaFor } from '@aztec-labs/foundation/schemas';
+-import { BufferReader, BufferSink, serializeToFields, serializeToSink } from '@aztec-labs/foundation/serialize';
++import {
++  BufferReader,
++  BufferSink,
++  numToUInt32BE,
++  serializeToFields,
++  serializeToSink,
++} from '@aztec-labs/foundation/serialize';
+ import { bufferToHex, hexToBuffer } from '@aztec-labs/foundation/string';
+ import type { FieldsOf } from '@aztec-labs/foundation/types';
+ 
+@@ -97,8 +103,12 @@ export class PrivateToPublicKernelCircuitPublicInputs {
+     return fields;
+   }
+ 
+-  hash() {
+-    return poseidon2HashWithSeparator(this.toFields(), DomainSeparator.PUBLIC_TX_HASH);
++  /**
++   * The tx hash of a tx with public calls: the SHA-256 of `DomainSeparator.PUBLIC_TX_HASH` as 4 big-endian bytes, then
++   * the fields, as a field.
++   */
++  hash(): Promise<Fr> {
++    return Promise.resolve(sha256ToField([numToUInt32BE(DomainSeparator.PUBLIC_TX_HASH), ...this.toFields()]));
+   }
+ 
+   toJSON() {
+diff --git a/yarn-project/stdlib/src/kernel/private_to_rollup_kernel_circuit_public_inputs.ts b/yarn-project/stdlib/src/kernel/private_to_rollup_kernel_circuit_public_inputs.ts
+index 8e2694823f183e3d9d8aef3ff59a2b1e4e226e97..0825f3a3522d982742d49f11f429cfb38e94f0d1 100644
+--- a/yarn-project/stdlib/src/kernel/private_to_rollup_kernel_circuit_public_inputs.ts
++++ b/yarn-project/stdlib/src/kernel/private_to_rollup_kernel_circuit_public_inputs.ts
+@@ -1,8 +1,14 @@
+ import { DomainSeparator, PRIVATE_TO_ROLLUP_KERNEL_CIRCUIT_PUBLIC_INPUTS_LENGTH } from '@aztec-labs/constants';
+-import { poseidon2HashWithSeparator } from '@aztec-labs/foundation/crypto/poseidon';
++import { sha256ToField } from '@aztec-labs/foundation/crypto/sha256';
+ import type { Fr } from '@aztec-labs/foundation/curves/bn254';
+ import { bufferSchemaFor } from '@aztec-labs/foundation/schemas';
+-import { BufferReader, BufferSink, serializeToFields, serializeToSink } from '@aztec-labs/foundation/serialize';
++import {
++  BufferReader,
++  BufferSink,
++  numToUInt32BE,
++  serializeToFields,
++  serializeToSink,
++} from '@aztec-labs/foundation/serialize';
+ import { bufferToHex, hexToBuffer } from '@aztec-labs/foundation/string';
+ import type { FieldsOf } from '@aztec-labs/foundation/types';
+ 
+@@ -112,7 +118,11 @@ export class PrivateToRollupKernelCircuitPublicInputs {
+     return fields;
+   }
+ 
+-  hash() {
+-    return poseidon2HashWithSeparator(this.toFields(), DomainSeparator.PRIVATE_TX_HASH);
++  /**
++   * The tx hash of a private-only tx: the SHA-256 of `DomainSeparator.PRIVATE_TX_HASH` as 4 big-endian bytes, then
++   * the fields, as a field.
++   */
++  hash(): Promise<Fr> {
++    return Promise.resolve(sha256ToField([numToUInt32BE(DomainSeparator.PRIVATE_TX_HASH), ...this.toFields()]));
+   }
+ }
+diff --git a/yarn-project/stdlib/src/tx/tx.test.ts b/yarn-project/stdlib/src/tx/tx.test.ts
+index ce251f7ac156d059c680d3beee23ba892d9dbd79..6eaf2b0255fa17a0e33cc3710df4a99c101b239a 100644
+--- a/yarn-project/stdlib/src/tx/tx.test.ts
++++ b/yarn-project/stdlib/src/tx/tx.test.ts
+@@ -1,4 +1,5 @@
+ import {
++  DomainSeparator,
+   MAX_CONTRACT_CLASS_LOGS_PER_TX,
+   MAX_FR_CALLDATA_TO_ALL_ENQUEUED_CALLS,
+   PRIVATE_LOG_SIZE_IN_FIELDS,
+@@ -6,9 +7,11 @@ import {
+ import { makeTuple } from '@aztec-labs/foundation/array';
+ import { times } from '@aztec-labs/foundation/collection';
+ import { randomBytes } from '@aztec-labs/foundation/crypto/random';
++import { sha256 } from '@aztec-labs/foundation/crypto/sha256';
+ import { Fr } from '@aztec-labs/foundation/curves/bn254';
+ import { EthAddress } from '@aztec-labs/foundation/eth-address';
+ import { jsonStringify } from '@aztec-labs/foundation/json-rpc';
++import { numToUInt32BE } from '@aztec-labs/foundation/serialize';
+ import { countZodIssues } from '@aztec-labs/foundation/testing';
+ import { Buffer } from 'buffer';
+ 
+@@ -18,7 +21,7 @@ import { PrivateKernelTailCircuitPublicInputs } from '../kernel/private_kernel_t
+ import { ContractClassLogFields } from '../logs/contract_class_log.js';
+ import { PrivateLog } from '../logs/private_log.js';
+ import { L2ToL1Message, ScopedL2ToL1Message } from '../messaging/l2_to_l1_message.js';
+-import { mockTx } from '../tests/mocks.js';
++import { mockTx, mockTxForRollup } from '../tests/mocks.js';
+ import { MAX_PUBLIC_FUNCTION_CALLDATA_PER_TX, Tx, TxArray } from './tx.js';
+ 
+ describe('Tx', () => {
+@@ -41,6 +44,30 @@ describe('Tx', () => {
+     expect(await Tx.schema.parseAsync(JSON.parse(json))).toEqual(tx);
+   });
+ 
++  describe('tx hash', () => {
++    // The first 31 bytes of the SHA-256 of the separator as 4 big-endian bytes, then each field as 32.
++    const expectedTxHash = (separator: number, fields: Fr[]) => {
++      const digest = sha256(Buffer.concat([numToUInt32BE(separator), ...fields.map(f => f.toBuffer())]));
++      return Fr.fromBuffer(Buffer.concat([Buffer.alloc(1), digest.subarray(0, 31)]));
++    };
++
++    it('hashes a private-only tx with the private tx hash separator', async () => {
++      const tx = await mockTxForRollup();
++      const fields = tx.data.toPrivateToRollupKernelCircuitPublicInputs().toFields();
++      const { hash } = await Tx.computeTxHash(tx);
++      expect(hash).toEqual(expectedTxHash(DomainSeparator.PRIVATE_TX_HASH, fields));
++      expect(tx.getTxHash().hash).toEqual(hash);
++    });
++
++    it('hashes a tx with public calls with the public tx hash separator', async () => {
++      const tx = await mockTx();
++      const fields = tx.data.toPrivateToPublicKernelCircuitPublicInputs().toFields();
++      const { hash } = await Tx.computeTxHash(tx);
++      expect(hash).toEqual(expectedTxHash(DomainSeparator.PUBLIC_TX_HASH, fields));
++      expect(tx.getTxHash().hash).toEqual(hash);
++    });
++  });
++
+   describe('schema array limits', () => {
+     // Parses a tx from json after replacing one of its arrays with `count` copies of a valid entry. The
+     // schema recomputes the tx hash and does not cross-check the arrays against the kernel outputs, so the
+diff --git a/yarn-project/stdlib/src/tx/tx_hash.ts b/yarn-project/stdlib/src/tx/tx_hash.ts
+index 45afbcff3b0924d21fd9dc285d5944c394a5bced..37370d241107d8f6781b47f87a0265e7c4cb4f2d 100644
+--- a/yarn-project/stdlib/src/tx/tx_hash.ts
++++ b/yarn-project/stdlib/src/tx/tx_hash.ts
+@@ -10,11 +10,11 @@ import { schemas } from '../schemas/index.js';
+ 
+ /**
+  * A class representing hash of Aztec transaction.
+- * @dev Computed by hashing the public inputs of the private kernel tail circuit (see Tx::getTxHash function).
++ * @dev The SHA-256 of a domain separator and the private kernel tail circuit's public inputs (see Tx.computeTxHash).
+  */
+ export class TxHash {
+   constructor(
+-    /** A field representing the tx hash (tx hash is an output of poseidon hash hence it's a field). */
++    /** A field representing the tx hash: the first 31 bytes of the SHA-256 digest, as a big-endian integer. */
+     public readonly hash: Fr,
+   ) {}
+ 
