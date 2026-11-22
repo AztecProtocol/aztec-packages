@@ -54,7 +54,8 @@ impl Verifier {
             Verifier::Chonk => {
                 let encoded: Vec<(&[u8], &[u8])> =
                     proofs.iter().map(|f| (f[0].as_slice(), f[1].as_slice())).collect();
-                avm_sim_chonk::batch::verify_encoded(&encoded, &pairing, &InPlace)
+                let oracle = avm_sim_chonk::PROGRAM_ORACLE;
+                avm_sim_chonk::batch::verify_encoded(&encoded, oracle, &pairing, &InPlace)
             }
             Verifier::Honk => {
                 let encoded: Vec<(&[u8], &[u8], &[u8])> = proofs

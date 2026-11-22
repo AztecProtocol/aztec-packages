@@ -199,7 +199,8 @@ pub fn native_digest(batch: &Batch) -> (Result<[u8; 32]>, f64) {
         Verifier::Chonk => {
             let encoded: Vec<(&[u8], &[u8])> =
                 batch.proofs.iter().map(|f| (f[0].as_slice(), f[1].as_slice())).collect();
-            avm_sim_chonk::batch::verify_encoded(&encoded, &pairing, &InPlace)
+            let oracle = avm_sim_chonk::PROGRAM_ORACLE;
+            avm_sim_chonk::batch::verify_encoded(&encoded, oracle, &pairing, &InPlace)
                 .map_err(|e| format!("{e:?}"))
         }
         Verifier::Honk => {

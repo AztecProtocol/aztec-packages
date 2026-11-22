@@ -9,7 +9,7 @@ use ark_ff::{BigInteger, Field, PrimeField};
 use ark_grumpkin::{Affine, Projective};
 use avm_sim_chonk::VerifyError;
 use avm_sim_chonk::codec::Transcriptable;
-use avm_sim_chonk::transcript::Transcript;
+use avm_sim_chonk::transcript::{Oracle, Transcript};
 use avm_sim_crypto::advice::{InPlace, SlopeRecorder};
 use avm_sim_crypto::{Fq, Fr, Point};
 
@@ -22,7 +22,7 @@ type Scalar = ark_grumpkin::Fr;
 /// vectors with the classical fold: `a' = a_lo + u·a_hi`, `b' = b_lo + u^-1·b_hi` and
 /// `G' = G_lo + u^-1·G_hi`, the generators' fold on `threads` threads.
 pub fn prove(claim: &Claim, polynomial: &[Fq; N], threads: usize) -> Vec<Fr> {
-    let mut t = Transcript::new();
+    let mut t = Transcript::new(Oracle::Poseidon2);
     t.add_to_hash_buffer("IPA:commitment", &claim.commitment);
     t.add_to_hash_buffer("IPA:challenge", &claim.challenge);
     t.add_to_hash_buffer("IPA:evaluation", &claim.evaluation);

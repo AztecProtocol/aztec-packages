@@ -98,6 +98,31 @@ impl Fr {
         Fr(limbs)
     }
 
+    /// A 32-byte hash output as a scalar: its big-endian value reduced modulo `p` (bb
+    /// `fr::from_bytes_reduced`).
+    pub fn from_hash(hash: &[u8; 32]) -> Fr {
+        let mut limbs = [0u64; 4];
+        let (chunks, _) = hash.as_chunks::<8>();
+        for (limb, chunk) in limbs.iter_mut().zip(chunks.iter().rev()) {
+            *limb = u64::from_be_bytes(*chunk);
+        }
+        // p > 2^253, so at most five subtractions bring a 256-bit value below it.
+        loop {
+            let mut reduced = [0u64; 4];
+            let mut borrow = false;
+            for ((d, x), y) in reduced.iter_mut().zip(limbs).zip(Fr::MODULUS_LIMBS) {
+                let (t, b1) = x.overflowing_sub(y);
+                let (t, b2) = t.overflowing_sub(u64::from(borrow));
+                *d = t;
+                borrow = b1 | b2;
+            }
+            if borrow {
+                return Fr(limbs);
+            }
+            limbs = reduced;
+        }
+    }
+
     /// Parses big-endian bytes, reducing modulo `p`.
     pub fn from_be_bytes_reduce(bytes: &[u8]) -> Fr {
         Fr::from_ark(ArkFr::from_be_bytes_mod_order(bytes))

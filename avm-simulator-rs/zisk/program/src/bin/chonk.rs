@@ -1,6 +1,7 @@
 //! The Chonk verifier as a ZisK program. It reads the number of proofs, then for each proof the
 //! hiding kernel's VK and the proof, both as bb writes them (`avm_sim_chonk::batch`), verifies
-//! them up to their TripleIPA claims, and commits the batch's digest
+//! them up to their TripleIPA claims with the Keccak transcript (`avm_sim_chonk::PROGRAM_ORACLE`:
+//! proofs bb made with `BB_CHONK_TRANSCRIPT=keccak`), and commits the batch's digest
 //! (`avm_sim_chonk::batch::digest`) as its public output. A rejected proof panics, so no valid
 //! proof of the execution exists.
 //!
@@ -26,7 +27,8 @@ fn main() {
     let count = u64::from_le_bytes(count.try_into().expect("the number of proofs is not 8 bytes"));
     let batch: Vec<(&[u8], &[u8])> =
         (0..count).map(|_| (ziskos::io::read_slice(), ziskos::io::read_slice())).collect();
-    let digest = avm_sim_chonk::batch::verify_encoded(&batch, &ZiskPairing, &FreeCalls)
+    let oracle = avm_sim_chonk::PROGRAM_ORACLE;
+    let digest = avm_sim_chonk::batch::verify_encoded(&batch, oracle, &ZiskPairing, &FreeCalls)
         .unwrap_or_else(|e| panic!("Chonk verification failed: {e:?}"));
     ziskos::io::commit_slice(&digest);
 }

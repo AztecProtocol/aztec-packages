@@ -4,10 +4,15 @@
 //! `avm-sim-crypto`'s field and curve types, which use the zkVMs' precompiles. Each module names
 //! the bb-ref file it follows. The verifier reduces a proof to its pairing checks and its TripleIPA
 //! claim; the TripleIPA check itself is not done here.
+//!
+//! The transcript derives its challenges with Poseidon2, as bb does by default, or with Keccak-256,
+//! as bb does with `BB_CHONK_TRANSCRIPT=keccak` ([`Oracle`]). The zkVM programs verify Keccak
+//! transcripts ([`PROGRAM_ORACLE`]), which their Keccak-f precompiles make about four times cheaper
+//! to verify.
 #![no_std]
 
 extern crate alloc;
-#[cfg(feature = "trace")]
+#[cfg(any(feature = "trace", feature = "host"))]
 extern crate std;
 
 pub mod batch;
@@ -32,6 +37,7 @@ pub mod translator;
 pub mod verifier;
 pub mod vk;
 
+pub use transcript::{Oracle, PROGRAM_ORACLE};
 pub use verifier::{
     DeferredTripleIpa, HidingKernelIo, HidingVk, PairingTerms, Reduced, pairing_points, reduce,
     verify,

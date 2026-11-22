@@ -25,7 +25,7 @@ use alloc::vec::Vec;
 use avm_sim_chonk::VerifyError;
 use avm_sim_chonk::codec::Transcriptable;
 use avm_sim_chonk::field::batch_invert;
-use avm_sim_chonk::transcript::Transcript;
+use avm_sim_chonk::transcript::{Oracle, Transcript};
 use avm_sim_crypto::advice::Advisor;
 use avm_sim_crypto::buckets::{BucketPoint, SlopeAdder};
 use avm_sim_crypto::msm::{msm, msm_buckets};
@@ -123,7 +123,7 @@ fn read_rounds(claim: &Claim, proof: &[Fr], advisor: &dyn Advisor) -> Result<Rou
     if proof.len() != PROOF_FIELDS {
         return Err(VerifyError::Malformed("IPA proof length"));
     }
-    let mut t = Transcript::from_proof(proof);
+    let mut t = Transcript::from_proof(proof, Oracle::Poseidon2);
     t.add_to_hash_buffer("IPA:commitment", &claim.commitment);
     t.add_to_hash_buffer("IPA:challenge", &claim.challenge);
     t.add_to_hash_buffer("IPA:evaluation", &claim.evaluation);
@@ -337,7 +337,7 @@ pub fn verify_batch<A: Advisor + ?Sized>(
         return Err(VerifyError::Rejected("IPA C_0 != a_0·G_0 + a_0·b_0·U"));
     }
 
-    let mut t = Transcript::new();
+    let mut t = Transcript::new(Oracle::Poseidon2);
     for r in &reductions {
         for inverse in &r.challenges_inv {
             t.add_to_hash_buffer("IPA:batch_u", inverse);

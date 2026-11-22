@@ -1,7 +1,8 @@
 //! Field-element encodings of transcript objects (bb `FrCodec`) and the conversion of challenge
 //! hashes into challenges.
 //!
-//! From bb-ref `src/base/codec.rs`, for the Poseidon2 transcript only. Decoding returns an error,
+//! From bb-ref `src/base/codec.rs`, for bb's `FrCodec` transcripts only (either [`crate::Oracle`]).
+//! Decoding returns an error,
 //! where bb asserts, for a field element not below its modulus or a point not on its curve.
 
 use alloc::vec::Vec;

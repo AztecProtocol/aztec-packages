@@ -13,12 +13,14 @@ use avm_sim_crypto::sha256;
 
 use crate::group::KzgPairingCheck;
 use crate::proof::fields_from_bytes;
+use crate::transcript::Oracle;
 use crate::{HidingVk, Reduced, VerifyError, pairing_points, reduce};
 
 /// Verifies every proof of the batch and returns its digest ([`digest`]). One pairing check covers
-/// all of them ([`pairing_points`]).
+/// all of them ([`pairing_points`]). Every transcript is derived with `oracle`.
 pub fn verify_encoded(
     batch: &[(&[u8], &[u8])],
+    oracle: Oracle,
     pairing: &dyn KzgPairingCheck,
     advisor: &dyn Advisor,
 ) -> Result<[u8; 32], VerifyError> {
@@ -34,12 +36,12 @@ pub fn verify_encoded(
             }
         };
         let proof = fields_from_bytes(proof_bytes)?;
-        let reduced = reduce(&vks[index].1, &proof, advisor)?;
+        let reduced = reduce(&vks[index].1, &proof, oracle, advisor)?;
         append_digested(&reduced, &mut digested);
         terms.push((index, reduced.pairing_terms));
     }
     let terms: Vec<_> = terms.iter().map(|(index, terms)| (&vks[*index].1, terms)).collect();
-    if !terms.is_empty() && !pairing_points(&terms, advisor).check(pairing) {
+    if !terms.is_empty() && !pairing_points(&terms, oracle, advisor).check(pairing) {
         return Err(VerifyError::Rejected("pairing"));
     }
     Ok(sha256(&digested))

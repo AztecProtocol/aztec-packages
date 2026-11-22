@@ -53,37 +53,7 @@ pub fn g1_words(p: &G1) -> [Word; 2] {
 
 /// A Keccak-256 output as a scalar, reduced modulo `r` (bb `fr::from_bytes_reduced`).
 pub fn fr_from_hash(hash: &[u8; 32]) -> Fr {
-    let mut limbs = [0u64; 4];
-    let (chunks, _) = hash.as_chunks::<8>();
-    for (limb, chunk) in limbs.iter_mut().zip(chunks.iter().rev()) {
-        *limb = u64::from_be_bytes(*chunk);
-    }
-    // r > 2^253, so at most five subtractions bring a 256-bit value below it.
-    while !below(&limbs, &Fr::MODULUS_LIMBS) {
-        limbs = subtract(&limbs, &Fr::MODULUS_LIMBS);
-    }
-    Fr::from_canonical_limbs(limbs).unwrap_or_default()
-}
-
-fn below(a: &[u64; 4], b: &[u64; 4]) -> bool {
-    for i in (0..4).rev() {
-        if a[i] != b[i] {
-            return a[i] < b[i];
-        }
-    }
-    false
-}
-
-fn subtract(a: &[u64; 4], b: &[u64; 4]) -> [u64; 4] {
-    let mut out = [0u64; 4];
-    let mut borrow = false;
-    for i in 0..4 {
-        let (d, b1) = a[i].overflowing_sub(b[i]);
-        let (d, b2) = d.overflowing_sub(u64::from(borrow));
-        out[i] = d;
-        borrow = b1 || b2;
-    }
-    out
+    Fr::from_hash(hash)
 }
 
 #[cfg(test)]

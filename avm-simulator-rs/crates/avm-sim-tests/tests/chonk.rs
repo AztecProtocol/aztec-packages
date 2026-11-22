@@ -1,14 +1,19 @@
-//! The Chonk verifier against real proofs: the committed vectors always, and every flow of a
-//! directory made by `scripts/gen_chonk_vectors.sh` when `AVM_SIM_CHONK_VECTORS_DIR` names one.
+//! The Chonk verifier against real proofs: the committed vectors always (`testdata/chonk` with
+//! Poseidon2 transcripts, `testdata/chonk-keccak` with Keccak ones), and every flow of a directory
+//! made by `scripts/gen_chonk_vectors.sh` when `AVM_SIM_CHONK_VECTORS_DIR` names one, with the
+//! transcript `BB_CHONK_TRANSCRIPT` selects.
 
 use std::path::Path;
 
 use avm_sim_chonk::host::ArkworksPairing;
 use avm_sim_chonk::proof::fields_from_bytes;
-use avm_sim_chonk::{HidingVk, verify};
+use avm_sim_chonk::{HidingVk, Oracle, verify};
 use avm_sim_crypto::Fr;
 use avm_sim_crypto::advice::InPlace;
 use avm_sim_tests::{read, testdata_dir};
+
+/// The transcript of the committed vectors in `testdata/chonk`.
+const P2: Oracle = Oracle::Poseidon2;
 
 fn load(dir: &Path) -> (HidingVk, Vec<Fr>) {
     let vk = HidingVk::from_bytes(&read(&dir.join("vk")))
@@ -24,13 +29,35 @@ fn committed_vectors_verify() {
         ["ecdsar1+transfer_0_recursions+sponsored_fpc", "ecdsar1+transfer_0_recursions+private_fpc"]
     {
         let (vk, proof) = load(&testdata_dir().join("chonk").join(flow));
-        let reduced = verify(&vk, &proof, &ArkworksPairing::new(), &InPlace);
+        let reduced = verify(&vk, &proof, P2, &ArkworksPairing::new(), &InPlace);
         assert!(reduced.is_ok(), "{flow}: {:?}", reduced.err());
     }
 }
 
 const PRIVATE_ONLY: &str = "ecdsar1+transfer_0_recursions+sponsored_fpc";
 const PUBLIC: &str = "ecdsar1+transfer_0_recursions+private_fpc";
+
+/// The same two flows proved with `BB_CHONK_TRANSCRIPT=keccak` (`testdata/chonk-keccak`): each
+/// verifies with the Keccak transcript and not with Poseidon2, and as a batch with the programs'
+/// transcript.
+#[test]
+fn committed_keccak_vectors_verify() {
+    let dir = |flow: &str| testdata_dir().join("chonk-keccak").join(flow);
+    for flow in [PRIVATE_ONLY, PUBLIC] {
+        let (vk, proof) = load(&dir(flow));
+        let reduced = verify(&vk, &proof, Oracle::Keccak, &ArkworksPairing::new(), &InPlace);
+        assert!(reduced.is_ok(), "{flow}: {:?}", reduced.err());
+        assert!(verify(&vk, &proof, P2, &ArkworksPairing::new(), &InPlace).is_err(), "{flow}");
+    }
+    let files: Vec<_> = [PRIVATE_ONLY, PUBLIC]
+        .map(|flow| (read(&dir(flow).join("vk")), read(&dir(flow).join("proof"))))
+        .into();
+    let batch: Vec<_> = files.iter().map(|(vk, proof)| (vk.as_slice(), proof.as_slice())).collect();
+    let oracle = avm_sim_chonk::PROGRAM_ORACLE;
+    let digest =
+        avm_sim_chonk::batch::verify_encoded(&batch, oracle, &ArkworksPairing::new(), &InPlace);
+    assert!(digest.is_ok(), "{:?}", digest.err());
+}
 
 /// Segment offsets: the merge, ECCVM, TripleIPA and joint segments have fixed lengths and end the
 /// proof; the hiding kernel's Oink (public inputs, then 12 commitments) takes the rest.
@@ -93,7 +120,7 @@ fn tampered_proofs_are_rejected() {
         let (vk, proof) = load(&testdata_dir().join("chonk").join(flow));
         for (name, bad) in tampered(&proof) {
             assert_ne!(bad, proof);
-            let verdict = verify(&vk, &bad, &ArkworksPairing::new(), &InPlace);
+            let verdict = verify(&vk, &bad, P2, &ArkworksPairing::new(), &InPlace);
             assert!(verdict.is_err(), "{flow}: {name} was accepted");
             eprintln!("{flow}: {name}: {:?}", verdict.err());
         }
@@ -104,15 +131,15 @@ fn tampered_proofs_are_rejected() {
 fn another_kinds_vk_is_rejected() {
     let (private_vk, private_proof) = load(&testdata_dir().join("chonk").join(PRIVATE_ONLY));
     let (public_vk, public_proof) = load(&testdata_dir().join("chonk").join(PUBLIC));
-    assert!(verify(&public_vk, &private_proof, &ArkworksPairing::new(), &InPlace).is_err());
-    assert!(verify(&private_vk, &public_proof, &ArkworksPairing::new(), &InPlace).is_err());
+    assert!(verify(&public_vk, &private_proof, P2, &ArkworksPairing::new(), &InPlace).is_err());
+    assert!(verify(&private_vk, &public_proof, P2, &ArkworksPairing::new(), &InPlace).is_err());
 }
 
 #[test]
 fn malformed_proofs_are_errors() {
     let (vk, proof) = load(&testdata_dir().join("chonk").join(PRIVATE_ONLY));
-    assert!(verify(&vk, &proof[..proof.len() - 1], &ArkworksPairing::new(), &InPlace).is_err());
-    assert!(verify(&vk, &proof[..100], &ArkworksPairing::new(), &InPlace).is_err());
+    assert!(verify(&vk, &proof[..proof.len() - 1], P2, &ArkworksPairing::new(), &InPlace).is_err());
+    assert!(verify(&vk, &proof[..100], P2, &ArkworksPairing::new(), &InPlace).is_err());
     let mut bytes = read(&testdata_dir().join("chonk").join(PRIVATE_ONLY).join("proof"));
     bytes[32 * 1400] = 0xff;
     assert!(fields_from_bytes(&bytes).is_err());
@@ -136,10 +163,17 @@ fn generated_vectors_verify() {
         .collect();
     flows.sort();
     assert!(!flows.is_empty(), "no vectors in {}", Path::new(&dir).display());
+    let oracle = avm_sim_chonk::host::oracle_from_env();
     for flow in &flows {
         let (vk, proof) = load(flow);
-        let verdict = verify(&vk, &proof, &ArkworksPairing::new(), &InPlace);
+        let verdict = verify(&vk, &proof, oracle, &ArkworksPairing::new(), &InPlace);
         assert!(verdict.is_ok(), "{}: {:?}", flow.display(), verdict.err());
+        let other = match oracle {
+            Oracle::Poseidon2 => Oracle::Keccak,
+            Oracle::Keccak => Oracle::Poseidon2,
+        };
+        let verdict = verify(&vk, &proof, other, &ArkworksPairing::new(), &InPlace);
+        assert!(verdict.is_err(), "{}: accepted with the {other:?} transcript", flow.display());
         eprintln!("ok {}", flow.display());
     }
 }
@@ -169,7 +203,8 @@ fn a_batch_is_checked_with_one_aggregated_pairing() {
         (b.0.as_slice(), b.1.as_slice()),
         (a.0.as_slice(), a.1.as_slice()),
     ];
-    let digest = avm_sim_chonk::batch::verify_encoded(&batch, &ArkworksPairing::new(), &InPlace);
+    let digest =
+        avm_sim_chonk::batch::verify_encoded(&batch, P2, &ArkworksPairing::new(), &InPlace);
     assert!(digest.is_ok(), "{:?}", digest.err());
 
     let vectors: Vec<(HidingVk, Vec<Fr>)> = [PRIVATE_ONLY, PUBLIC, PRIVATE_ONLY]
@@ -178,7 +213,7 @@ fn a_batch_is_checked_with_one_aggregated_pairing() {
         .collect();
     let mut reduced: Vec<_> = vectors
         .iter()
-        .map(|(vk, proof)| avm_sim_chonk::reduce(vk, proof, &InPlace).expect("reduces"))
+        .map(|(vk, proof)| avm_sim_chonk::reduce(vk, proof, P2, &InPlace).expect("reduces"))
         .collect();
     assert_eq!(avm_sim_chonk::batch::digest(&reduced), digest.unwrap_or_default());
 
@@ -186,7 +221,7 @@ fn a_batch_is_checked_with_one_aggregated_pairing() {
     let check = |reduced: &[avm_sim_chonk::Reduced]| {
         let terms: Vec<_> =
             vectors.iter().zip(reduced).map(|((vk, _), r)| (vk, &r.pairing_terms)).collect();
-        pairing_points(&terms, &InPlace).check(&pairing)
+        pairing_points(&terms, P2, &InPlace).check(&pairing)
     };
     assert!(check(&reduced));
     // One proof's joint KZG quotient with the opposite sign in P1 only: no longer a valid opening.

@@ -9,6 +9,7 @@ mod counters {
     use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
     pub static PERMUTATIONS: AtomicU64 = AtomicU64::new(0);
+    pub static KECCAK_PERMUTATIONS: AtomicU64 = AtomicU64::new(0);
     pub static G1_MSMS: AtomicU64 = AtomicU64::new(0);
     pub static G1_MSM_TERMS: AtomicU64 = AtomicU64::new(0);
     pub static GRUMPKIN_MSMS: AtomicU64 = AtomicU64::new(0);
@@ -26,6 +27,8 @@ mod counters {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Stats {
     pub poseidon2_permutations: u64,
+    /// Keccak-f permutations of the transcript's Keccak-256 hashes ([`crate::transcript::Oracle`]).
+    pub keccak_permutations: u64,
     pub g1_msms: u64,
     pub g1_msm_terms: u64,
     pub grumpkin_msms: u64,
@@ -44,6 +47,7 @@ pub fn take() -> Stats {
         use counters::*;
         Stats {
             poseidon2_permutations: PERMUTATIONS.swap(0, Relaxed),
+            keccak_permutations: KECCAK_PERMUTATIONS.swap(0, Relaxed),
             g1_msms: G1_MSMS.swap(0, Relaxed),
             g1_msm_terms: G1_MSM_TERMS.swap(0, Relaxed),
             grumpkin_msms: GRUMPKIN_MSMS.swap(0, Relaxed),
@@ -61,6 +65,13 @@ pub fn take() -> Stats {
 pub(crate) fn hash(len: usize) {
     #[cfg(feature = "stats")]
     counters::add(&counters::PERMUTATIONS, len.div_ceil(3).max(1) as u64);
+    let _ = len;
+}
+
+/// A Keccak-256 hash of `len` 32-byte elements: rate 136 bytes, padding included.
+pub(crate) fn keccak(len: usize) {
+    #[cfg(feature = "stats")]
+    counters::add(&counters::KECCAK_PERMUTATIONS, (32 * len / 136 + 1) as u64);
     let _ = len;
 }
 

@@ -21,7 +21,7 @@ use crate::joint::joint_verify;
 use crate::merge::{MergeInputs, merge_verify};
 use crate::oink::verify_oink;
 use crate::proof::{ChonkProof, fields_from_bytes, mega_zk_oink_length_without_public_inputs};
-use crate::transcript::Transcript;
+use crate::transcript::{Oracle, Transcript};
 use crate::vk::Vk;
 
 /// bb `HidingKernelIO::PUBLIC_INPUTS_SIZE`: pairing points, the kernel return data commitment and
@@ -135,12 +135,17 @@ pub struct Reduced {
 }
 
 /// bb `ChonkVerifier<false>::verify` up to the pairing checks and without the TripleIPA check:
-/// `proof` against the hiding kernel's VK.
-pub fn reduce(vk: &HidingVk, proof: &[Fr], advisor: &dyn Advisor) -> Result<Reduced, VerifyError> {
+/// `proof` against the hiding kernel's VK, its transcript derived with `oracle`.
+pub fn reduce(
+    vk: &HidingVk,
+    proof: &[Fr],
+    oracle: Oracle,
+    advisor: &dyn Advisor,
+) -> Result<Reduced, VerifyError> {
     let proof = ChonkProof::from_fields(proof)?;
     let num_public_inputs =
         proof.hiding_oink_proof.len() - mega_zk_oink_length_without_public_inputs();
-    let mut t = Transcript::from_proof(proof.hiding_oink_proof);
+    let mut t = Transcript::from_proof(proof.hiding_oink_proof, oracle);
     let oink = verify_oink(&vk.vk, &vk.hash, &mut t, num_public_inputs, advisor)?;
     let io = HidingKernelIo::from_public_inputs(&oink.public_inputs)?;
     if oink.commitments[Layout.idx(Ent::kernel_calldata)] != io.kernel_return_data {
@@ -220,13 +225,15 @@ pub fn reduce(vk: &HidingVk, proof: &[Fr], advisor: &dyn Advisor) -> Result<Redu
 /// and 127-bit `c_i` from a transcript of every proof's binding challenge, each point one MSM. The
 /// proofs share the MSM's doublings, and the proofs of one VK share its commitments' terms, as all
 /// share the generator's. One pairing check of the result stands for the checks of all the proofs.
+/// The coefficients' transcript is derived with `oracle`.
 pub fn pairing_points(
     proofs: &[(&HidingVk, &PairingTerms)],
+    oracle: Oracle,
     advisor: &dyn Advisor,
 ) -> PairingPoints {
     let mut coefficients = alloc::vec![Fr::ONE];
     if proofs.len() > 1 {
-        let mut t = Transcript::new();
+        let mut t = Transcript::new(oracle);
         for (_, terms) in proofs {
             t.add_to_hash_buffer("binding", &terms.binding);
         }
@@ -273,11 +280,12 @@ pub fn pairing_points(
 pub fn verify(
     vk: &HidingVk,
     proof: &[Fr],
+    oracle: Oracle,
     pairing: &dyn KzgPairingCheck,
     advisor: &dyn Advisor,
 ) -> Result<Reduced, VerifyError> {
-    let reduced = reduce(vk, proof, advisor)?;
-    if !pairing_points(&[(vk, &reduced.pairing_terms)], advisor).check(pairing) {
+    let reduced = reduce(vk, proof, oracle, advisor)?;
+    if !pairing_points(&[(vk, &reduced.pairing_terms)], oracle, advisor).check(pairing) {
         return Err(VerifyError::Rejected("pairing"));
     }
     Ok(reduced)

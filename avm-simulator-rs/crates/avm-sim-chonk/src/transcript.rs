@@ -1,5 +1,6 @@
 //! The Fiat–Shamir transcript (bb `BaseTranscript<FrCodec, Poseidon2>`): a running duplex where
-//! `c_{i+1} = H(c_i || round_data)`, over the BN254 scalar field with Poseidon2.
+//! `c_{i+1} = H(c_i || round_data)`, over the BN254 scalar field, with `H` Poseidon2 or, for proofs
+//! bb made with `BB_CHONK_TRANSCRIPT=keccak`, Keccak-256 ([`Oracle`]).
 //!
 //! From bb-ref `src/base/transcript.rs`, verifier side only. It reads the proof segment in place;
 //! a read past its end is an error. Labels are not hashed: they are kept at the call sites to
@@ -7,33 +8,40 @@
 
 use alloc::vec::Vec;
 
-use avm_sim_crypto::Fr;
-use avm_sim_crypto::poseidon2;
+use avm_sim_crypto::{Fr, keccak256, poseidon2};
 
 use crate::VerifyError;
 use crate::codec::{FromChallenge, Transcriptable, split_challenge};
 use crate::field::FieldLike;
 
+/// The hash that derives a transcript's challenges.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Oracle {
+    /// A Poseidon2 sponge over the elements (bb's `NativeTranscript`).
+    Poseidon2,
+    /// Keccak-256 of the elements' canonical 32-byte big-endian encodings, reduced modulo `r`
+    /// (bb's `NativeTranscript` with `set_keccak_oracle`). The proof's encoding is the same.
+    Keccak,
+}
+
+/// The oracle the zkVM programs (and the host tools' native runs of them) verify Chonk proofs with.
+pub const PROGRAM_ORACLE: Oracle = Oracle::Keccak;
+
 pub struct Transcript<'a> {
+    oracle: Oracle,
     proof: &'a [Fr],
     num_read: usize,
     /// The previous challenge, if any, followed by the elements of the current round.
     round_data: Vec<Fr>,
 }
 
-impl Default for Transcript<'_> {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl<'a> Transcript<'a> {
-    pub fn new() -> Self {
-        Self { proof: &[], num_read: 0, round_data: Vec::new() }
+    pub fn new(oracle: Oracle) -> Self {
+        Self { oracle, proof: &[], num_read: 0, round_data: Vec::new() }
     }
 
-    pub fn from_proof(proof: &'a [Fr]) -> Self {
-        let mut t = Self::new();
+    pub fn from_proof(proof: &'a [Fr], oracle: Oracle) -> Self {
+        let mut t = Self::new(oracle);
         t.proof = proof;
         t
     }
@@ -57,8 +65,20 @@ impl<'a> Transcript<'a> {
     }
 
     fn next_challenge_hash(&mut self) -> Fr {
-        let c = poseidon2::hash(&self.round_data);
-        crate::stats::hash(self.round_data.len());
+        let c = match self.oracle {
+            Oracle::Poseidon2 => {
+                crate::stats::hash(self.round_data.len());
+                poseidon2::hash(&self.round_data)
+            }
+            Oracle::Keccak => {
+                crate::stats::keccak(self.round_data.len());
+                let mut bytes = Vec::with_capacity(32 * self.round_data.len());
+                for x in &self.round_data {
+                    bytes.extend_from_slice(&x.to_be_bytes());
+                }
+                Fr::from_hash(&keccak256(&bytes))
+            }
+        };
         #[cfg(feature = "trace")]
         std::eprintln!("CHAL {c}");
         self.round_data.clear();
@@ -146,7 +166,7 @@ mod tests {
     fn challenges_chain_across_rounds() {
         let proof = [Fr::from_u64(1), Fr::from_u64(5), Fr::from_u64(2), Fr::from_u64(5)];
         let run = |proof: &[Fr]| {
-            let mut t = Transcript::from_proof(proof);
+            let mut t = Transcript::from_proof(proof, Oracle::Poseidon2);
             let _: Fr = t.receive("a").unwrap_or_default();
             let _: Fr = t.challenge("c1");
             let _: Fr = t.receive("b").unwrap_or_default();
@@ -158,7 +178,7 @@ mod tests {
     #[test]
     fn the_first_challenge_hashes_the_round_alone() {
         let proof = [Fr::from_u64(7), Fr::from_u64(8)];
-        let mut t = Transcript::from_proof(&proof);
+        let mut t = Transcript::from_proof(&proof, Oracle::Poseidon2);
         let _: Vec<Fr> = t.receive_vec("a", 2).unwrap_or_default();
         let c: Fr = t.challenge("c");
         assert_eq!(c, poseidon2::hash(&[Fr::from_u64(7), Fr::from_u64(8)]));
@@ -167,9 +187,21 @@ mod tests {
     }
 
     #[test]
+    fn keccak_challenges_hash_the_elements_big_endian_bytes() {
+        let proof = [Fr::from_u64(7), Fr::from_u64(8)];
+        let mut t = Transcript::from_proof(&proof, Oracle::Keccak);
+        let _: Vec<Fr> = t.receive_vec("a", 2).unwrap_or_default();
+        let c: Fr = t.challenge("c");
+        let bytes = [Fr::from_u64(7).to_be_bytes(), Fr::from_u64(8).to_be_bytes()].concat();
+        assert_eq!(c, Fr::from_hash(&keccak256(&bytes)));
+        let d: Fr = t.challenge("d");
+        assert_eq!(d, Fr::from_hash(&keccak256(&c.to_be_bytes())));
+    }
+
+    #[test]
     fn short_reads_and_trailing_data_are_errors() {
         let proof = [Fr::ONE];
-        let mut t = Transcript::from_proof(&proof);
+        let mut t = Transcript::from_proof(&proof, Oracle::Poseidon2);
         assert!(t.receive_vec::<Fr>("a", 2).is_err());
         assert!(t.enforce_proof_fully_consumed().is_err());
         assert_eq!(t.receive::<Fr>("a"), Ok(Fr::ONE));

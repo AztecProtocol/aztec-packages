@@ -1,7 +1,8 @@
 //! The Chonk verifier as an SP1 program. It reads the number of proofs (8 little-endian bytes),
 //! then for each proof the hiding kernel's VK and the proof, both as bb writes them
-//! (`avm_sim_chonk::batch`), verifies them up to their TripleIPA claims, and commits the batch's
-//! digest (`avm_sim_chonk::batch::digest`) as its public values. A rejected proof panics, so no
+//! (`avm_sim_chonk::batch`), verifies them up to their TripleIPA claims with the Keccak transcript
+//! (`avm_sim_chonk::PROGRAM_ORACLE`: proofs bb made with `BB_CHONK_TRANSCRIPT=keccak`), and commits
+//! the batch's digest (`avm_sim_chonk::batch::digest`) as its public values. A rejected proof panics, so no
 //! valid proof of the execution exists.
 //!
 //! Field inverses are computed in SP1's unconstrained mode, as in the AVM program, and the pairing
@@ -26,7 +27,8 @@ pub fn main() {
         frames.iter().map(|(vk, proof)| (vk.as_slice(), proof.as_slice())).collect();
     let pairing = Sp1Pairing::new();
     println!("cycle-tracker-report-start: verify");
-    let digest = avm_sim_chonk::batch::verify_encoded(&batch, &pairing, &Unconstrained)
+    let oracle = avm_sim_chonk::PROGRAM_ORACLE;
+    let digest = avm_sim_chonk::batch::verify_encoded(&batch, oracle, &pairing, &Unconstrained)
         .unwrap_or_else(|e| panic!("Chonk verification failed: {e:?}"));
     println!("cycle-tracker-report-end: verify");
     sp1_zkvm::io::commit_slice(&digest);

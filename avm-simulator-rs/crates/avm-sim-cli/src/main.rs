@@ -104,6 +104,10 @@ struct ChonkVerifyArgs {
     /// Path to the hiding kernel's VK.
     #[arg(short = 'k', long)]
     vk: PathBuf,
+    /// The transcript's hash, `poseidon2` or `keccak`; by default the one bb uses, Keccak when
+    /// BB_CHONK_TRANSCRIPT is `keccak`.
+    #[arg(long)]
+    transcript: Option<String>,
 }
 
 #[derive(Args)]
@@ -317,11 +321,17 @@ fn chonk_verify(args: &ChonkVerifyArgs) -> Result<bool> {
         .map_err(|e| anyhow::anyhow!("bad VK: {e:?}"))?;
     let proof =
         fields_from_bytes(&read(&args.proof)?).map_err(|e| anyhow::anyhow!("bad proof: {e:?}"))?;
+    let oracle = match args.transcript.as_deref() {
+        None => avm_sim_chonk::host::oracle_from_env(),
+        Some("poseidon2") => avm_sim_chonk::Oracle::Poseidon2,
+        Some("keccak") => avm_sim_chonk::Oracle::Keccak,
+        Some(other) => bail!("unknown transcript {other}: poseidon2 or keccak"),
+    };
     avm_sim_chonk::stats::take();
     let advisor = CountingAdvisor::default();
     let start = std::time::Instant::now();
-    let verdict =
-        avm_sim_chonk::verify(&vk, &proof, &avm_sim_chonk::host::ArkworksPairing::new(), &advisor);
+    let pairing = avm_sim_chonk::host::ArkworksPairing::new();
+    let verdict = avm_sim_chonk::verify(&vk, &proof, oracle, &pairing, &advisor);
     let elapsed = start.elapsed();
     let stats = avm_sim_chonk::stats::take();
     let reduced = match verdict {
@@ -344,8 +354,10 @@ fn chonk_verify(args: &ChonkVerifyArgs) -> Result<bool> {
         println!("  {name}: ({}, {}) opens to {evaluation}", point.x, point.y);
     }
     println!("  univariate challenge: {}", claim.univariate_challenge);
+    println!("transcript: {oracle:?}");
     println!("operations:");
     println!("  Poseidon2 permutations: {}", stats.poseidon2_permutations);
+    println!("  Keccak-f permutations: {}", stats.keccak_permutations);
     println!("  G1 MSMs: {} with {} terms", stats.g1_msms, stats.g1_msm_terms);
     println!("  Grumpkin MSMs: {} with {} terms", stats.grumpkin_msms, stats.grumpkin_msm_terms);
     println!("  field inversions: {} Fr, {} Fq", stats.fr_inversions, stats.fq_inversions);
