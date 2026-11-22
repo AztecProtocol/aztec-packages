@@ -114,10 +114,11 @@ scripts/zisk.sh vkey --program honk-epoch --honk-epoch testdata/epoch
 scripts/zisk.sh execute --steps-only --thin-lto --program chonk-epoch --chonk-epoch corpus/epoch-32k
 ```
 
-There are two epoch programs, which commit the same output for the same epoch: `honk-epoch`
-verifies the transactions' tx base proofs (`--honk-epoch`, a fixture of `gen_epoch_fixture.sh`),
-and `chonk-epoch` their Chonk proofs, itself, with Keccak transcripts (`--chonk-epoch`, a fixture
-of `gen_epoch_fixture.sh -c` proven with `BB_CHONK_TRANSCRIPT=keccak`).
+There are two epoch programs: `honk-epoch` verifies the transactions' tx base proofs
+(`--honk-epoch`, a fixture of `gen_epoch_fixture.sh`), whose tx hashes are Poseidon2, and
+`chonk-epoch` their Chonk proofs, itself, with Keccak transcripts, computing the tx hashes as the
+node does, with SHA-256 (`--chonk-epoch`, a fixture of `gen_epoch_fixture.sh -c` proven with
+`BB_CHONK_TRANSCRIPT=keccak`).
 
 `execute` and `prove` take several `--avm-inputs`, and a directory stands for its inputs, as
 `corpus` finds them: the guest simulates all their transactions in one run, in order, as one batch

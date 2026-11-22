@@ -1,11 +1,11 @@
 //! The chonk-epoch program as a ZisK program (`avm_sim_epoch` on the route of
 //! `avm_sim_epoch_chonk`). It reads the epoch's input frame by frame (`avm_sim_epoch::input`),
 //! verifies the transactions' Chonk proofs, with Keccak transcripts, against the compiled-in hiding
-//! kernels' VKs, without tx bases, ties the public transactions to their kernels, runs the state
-//! transition on the world-state trees and the archive, opens the checkpoints' blobs, and commits
-//! the output's Keccak-256 digest as its public output: the honk-epoch program's, for the same
-//! epoch. A rejected epoch panics, so no valid proof of the execution exists. The TripleIPA claims
-//! are not checked yet.
+//! kernels' VKs, without tx bases, computes their tx hashes as the node does (SHA-256), ties the
+//! public transactions to their kernels, runs the state transition on the world-state trees and
+//! the archive, opens the checkpoints' blobs, and commits the output's Keccak-256 digest as its
+//! public output. A rejected epoch panics, so no valid proof of the execution exists. The TripleIPA
+//! claims are not checked yet.
 //!
 //! Field inverses come from ZisK's free calls, the pairing check from ziskos's BN254 pairing, and
 //! Keccak-f from ZisK's precompile, as in the Chonk verifier's program. The blobs' BLS12-381

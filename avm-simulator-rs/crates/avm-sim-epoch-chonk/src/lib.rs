@@ -1,6 +1,10 @@
 //! The chonk-epoch program's [`Route`]: every transaction comes with its Chonk proof, which the
 //! program verifies itself, without a tx base, and the program computes what the tx base would
-//! have added to the kernel's output ([`tx_base_output`]).
+//! have added to the kernel's output ([`tx_base_output`]): the tx hash, as the node computes it
+//! (SHA-256, [`compute_tx_hash`]), and the anchor block header's hash. The tx base circuits
+//! compute a Poseidon2 tx hash, so this program and the honk-epoch programs do not accept the same
+//! epochs: an epoch's tx hashes are its node's, in its blobs and its public transactions' AVM
+//! inputs.
 //!
 //! Every Chonk proof is verified against the hiding kernel's VK of its kind, compiled into the
 //! Chonk verifier ([`EMBEDDED_VKS`]), with one pairing check for all
@@ -24,14 +28,12 @@ use alloc::vec::Vec;
 use avm_sim_chonk::group::KzgPairingCheck;
 use avm_sim_chonk::verifier::EMBEDDED_VKS;
 use avm_sim_chonk::{HidingVk, Oracle, PROGRAM_ORACLE};
-use avm_sim_core::constants::generated::{
-    DOM_SEP__BLOCK_HEADER_HASH, DOM_SEP__PRIVATE_TX_HASH, DOM_SEP__PUBLIC_TX_HASH,
-};
+use avm_sim_core::constants::generated::DOM_SEP__BLOCK_HEADER_HASH;
 use avm_sim_crypto::Fr;
 use avm_sim_crypto::advice::Advisor;
 use avm_sim_epoch::header::BLOCK_HEADER_LENGTH;
 use avm_sim_epoch::input::{EpochInput, Frames, MISSING};
-use avm_sim_epoch::kernel::TxKind;
+use avm_sim_epoch::kernel::{TxKind, compute_tx_hash};
 use avm_sim_epoch::tx_effects::hash_with_separator;
 use avm_sim_epoch::{EpochError, Route, VerifyError};
 
@@ -98,14 +100,12 @@ impl Route for ChonkEpoch {
     }
 }
 
-/// What the tx base circuit outputs for a transaction of `kind` whose hiding kernel output
-/// `kernel`: `kernel`, then the tx hash and the anchor block header's hash.
+/// The tx base's output layout for a transaction of `kind` whose hiding kernel output `kernel`:
+/// `kernel`, then its tx hash as the node computes it ([`compute_tx_hash`], not the tx base's
+/// Poseidon2), and the anchor block header's hash. `kernel` must be exactly a kernel's output of
+/// its kind.
 pub fn tx_base_output(kind: TxKind, mut kernel: Vec<Fr>) -> Result<Vec<Fr>, EpochError> {
-    let separator = match kind {
-        TxKind::Private => DOM_SEP__PRIVATE_TX_HASH,
-        TxKind::Public => DOM_SEP__PUBLIC_TX_HASH,
-    };
-    let tx_hash = hash_with_separator(separator, &kernel);
+    let tx_hash = compute_tx_hash(kind, &kernel)?;
     let anchor = kernel
         .get(..BLOCK_HEADER_LENGTH)
         .ok_or(EpochError::Input("a kernel output shorter than a block header"))?;

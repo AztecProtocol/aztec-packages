@@ -7,7 +7,7 @@
 #
 # A bundle is for one program, --program: honk-epoch (the default), which verifies each
 # transaction's tx base proof, or chonk-epoch, which verifies each transaction's Chonk proof itself
-# (Keccak transcripts). Both commit the same output for the same epoch.
+# (Keccak transcripts) and computes the tx hashes as the node does (SHA-256).
 #
 # It builds the host tool and the ELF of the program with zisk.sh, the default build (with DMA) and
 # fat LTO. zisk.sh rebuilds the guest only when one of its sources is newer than its ELF (about

@@ -33,8 +33,8 @@
 # native run's: it verifies the transactions' tx base proofs. --program chonk-epoch does the same
 # with the chonk-epoch program (chonk-epoch.rs) on the fixture directory of --chonk-epoch, whose
 # transactions' Chonk proofs it verifies itself, with Keccak transcripts: a fixture of
-# gen_epoch_fixture.sh -c, proven with BB_CHONK_TRANSCRIPT=keccak. Both commit the same output
-# for the same epoch.
+# gen_epoch_fixture.sh -c, proven with BB_CHONK_TRANSCRIPT=keccak. chonk-epoch computes the tx
+# hashes as the node does (SHA-256); honk-epoch takes the tx bases' (Poseidon2).
 # execute --steps-only, for these programs, reports only the steps and the emulation time from
 # ziskemu's metrics, which emulate about twice as fast as its statistics (precompile counts, free
 # calls and the cost estimate).

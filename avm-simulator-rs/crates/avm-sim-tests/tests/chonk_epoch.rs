@@ -1,6 +1,11 @@
 //! The chonk-epoch program (`avm_sim_epoch_chonk`) on the committed fixture of `testdata/epoch`,
 //! whose transactions hold their Chonk proofs (`chonk_proof`, Poseidon2 transcripts, as the PXE
-//! proved them for the tx bases) beside their tx base proofs: both routes run the same epoch.
+//! proved them for the tx bases) beside their tx base proofs.
+//!
+//! The fixture's node computed Poseidon2 tx hashes, as the tx bases do; chonk-epoch computes the
+//! node's SHA-256 ones (`compute_tx_hash`). So its route verifies the fixture's proofs, to the tx
+//! bases' outputs but for the tx hash, and the program then rejects the epoch at its first public
+//! transaction, whose AVM input holds the old hash.
 
 use std::path::PathBuf;
 
@@ -9,9 +14,9 @@ use avm_sim_chonk::host::ArkworksPairing;
 use avm_sim_crypto::advice::InPlace;
 use avm_sim_epoch::fixture::Loaded;
 use avm_sim_epoch::input::{EpochInput, Frame, FrameReader};
+use avm_sim_epoch::kernel::compute_tx_hash;
 use avm_sim_epoch::{EpochError, Outcome, Route};
-use avm_sim_epoch_chonk::{ChonkEpoch, tx_base_output};
-use avm_sim_epoch_honk::HonkEpoch;
+use avm_sim_epoch_chonk::ChonkEpoch;
 use avm_sim_tests::testdata_dir;
 
 fn fixture_dir() -> PathBuf {
@@ -39,36 +44,34 @@ fn frames(loaded: &Loaded) -> Vec<Frame> {
 /// The first transaction's Chonk proof: the frame after the header.
 const FIRST_PROOF: usize = 1;
 
-/// Verifying the Chonk proofs, and computing the two hashes the tx bases add, gives the output
-/// that verifying the tx base proofs gives.
+/// Verifying the Chonk proofs, with one pairing check for all, gives each tx base's output with
+/// the node's tx hash in place of the tx base's: the kernel's public inputs and the anchor block
+/// header's hash are the tx base's, and the tx hash is [`compute_tx_hash`] of the kernel's.
 #[test]
-fn both_routes_give_the_same_output() {
+fn the_kernel_outputs_are_the_tx_bases_with_the_sha256_tx_hash() {
     let loaded = loaded();
-    let chonk = run(&frames(&loaded), &route()).expect("the chonk route runs");
-    let honk_frames = avm_sim_epoch_honk::fixture::frames(&loaded).expect("the frames");
-    let honk = run(&honk_frames, &HonkEpoch::compiled_in().expect("the tx base VKs parse"))
-        .expect("the honk route runs");
-    assert_eq!(chonk.output, honk.output);
-    assert_eq!(chonk.digest, honk.digest);
-    assert_eq!((chonk.private_txs, chonk.public_txs), (5, 5));
+    let frames = frames(&loaded);
+    let input = EpochInput::<ChonkEpoch>::read(&mut FrameReader::new(&frames)).expect("reads");
+    let outputs = route().verify(&input, &ArkworksPairing::new(), &InPlace).expect("verifies");
+    let tx_bases = loaded.tx_files(&["public_inputs"]).expect("the tx bases' public inputs");
+    let kinds = loaded.header.txs().map(|(_, kind)| kind);
+    assert_eq!(outputs.len(), 10);
+    for (i, ((kind, output), tx_base)) in kinds.zip(&outputs).zip(&tx_bases).enumerate() {
+        let tx_base = avm_sim_chonk::proof::fields_from_bytes(&tx_base[0]).expect("fields");
+        let n = kind.kernel_length();
+        assert_eq!(output.len(), n + 2, "tx {i}");
+        assert_eq!(output[..n], tx_base[..n], "tx {i}: the kernel's public inputs");
+        assert_eq!(Ok(output[n]), compute_tx_hash(kind, &output[..n]), "tx {i}: the tx hash");
+        assert_ne!(output[n], tx_base[n], "tx {i}: the tx base's Poseidon2 tx hash");
+        assert_eq!(output[n + 1], tx_base[n + 1], "tx {i}: the anchor block header's hash");
+    }
 }
 
-/// Each transaction's tx base output is its hiding kernel's, from its Chonk proof, with the tx hash
-/// and the anchor block header's hash that [`tx_base_output`] computes.
+/// A public transaction's AVM input holds the fixture's Poseidon2 tx hash, which is not the one
+/// the program computes.
 #[test]
-fn tx_base_output_is_each_tx_bases_public_inputs() {
-    let loaded = loaded();
-    let route = route();
-    let kinds: Vec<_> = loaded.header.txs().map(|(_, kind)| kind).collect();
-    let files = loaded.tx_files(&["chonk_proof", "public_inputs"]).expect("the files");
-    for (i, (kind, files)) in kinds.iter().zip(&files).enumerate() {
-        let proof = avm_sim_chonk::proof::fields_from_bytes(&files[0]).expect("a proof");
-        let vk = &route.vks[kind.vk_index()];
-        let reduced = avm_sim_chonk::reduce(vk, &proof, route.oracle, &InPlace).expect("reduces");
-        let expected = avm_sim_chonk::proof::fields_from_bytes(&files[1]).expect("fields");
-        let output = tx_base_output(*kind, reduced.public_inputs).expect("an output");
-        assert_eq!(output, expected, "tx {i}");
-    }
+fn an_avm_input_with_another_tx_hash_is_rejected() {
+    assert_eq!(run(&frames(&loaded()), &route()).err(), Some(EpochError::Mismatch("tx hash")));
 }
 
 /// The program's oracle is Keccak: it rejects the fixture's Poseidon2 transcripts.

@@ -18,7 +18,7 @@
 //!
 //! **The VKs are not in the output.** Every transaction's proof is verified against the VK of its
 //! kind that the program's route has compiled in ([`crate::Route`]), so the program's identity pins
-//! the circuits, and the output need not name them. Both routes give the same output.
+//! the circuits, and the output need not name them.
 //!
 //! **The transactions reach the output twice**: through `new_archive_root`, the archive after the
 //! epoch's blocks, each block's header built from the trees' roots after its transactions; and

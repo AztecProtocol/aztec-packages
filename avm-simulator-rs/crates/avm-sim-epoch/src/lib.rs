@@ -13,7 +13,7 @@
 //!      base proofs are checked through their fold;
 //!    - `avm-sim-epoch-chonk`, the `chonk-epoch` program: every transaction comes with its Chonk
 //!      proof, which the program verifies itself, without a tx base, and it computes the two
-//!      hashes;
+//!      hashes, the tx hash as the node does (SHA-256, [`kernel::compute_tx_hash`]);
 //! 2. reads each kernel output ([`kernel`]);
 //! 3. checks each block's chain id and version, and each kernel's chain id, version, VK tree root
 //!    and protocol contracts hash, against the epoch's constants;
@@ -50,7 +50,9 @@
 //! with the compiled-in VKs. A proof of any other circuit, or of the other kind, does not verify
 //! against them, so the output holds no VK hash: the program's identity, which a verifier of its
 //! proofs holds, pins the circuits. The kernels below them are pinned by the VK tree root, which
-//! every kernel's constants must hold. Both routes give the same output for the same epoch.
+//! every kernel's constants must hold. The routes' tx hashes differ: the tx bases' are Poseidon2,
+//! chonk-epoch's the node's (SHA-256). An epoch's node puts its own tx hashes in the blobs and the
+//! AVM inputs, so it is one route's or the other's.
 //!
 //! **What it assumes**, and L1 checks (see [`output`]): the epoch starts at the first
 //! checkpoint of an L1 epoch, since the out hash's tree starts empty, and its

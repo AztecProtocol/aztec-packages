@@ -102,8 +102,8 @@ impl TxKind {
 }
 
 /// The tx hash of a transaction of `kind` whose kernel's public inputs are `kernel`:
-/// [`sha256_to_field_with_separator`] of `DOM_SEP__PRIVATE_TX_HASH` or `DOM_SEP__PUBLIC_TX_HASH` and
-/// the fields, as the node and the PXE compute it (`hash()` of TypeScript's
+/// [`sha256_to_field_with_separator`] of `DOM_SEP__PRIVATE_TX_HASH` or `DOM_SEP__PUBLIC_TX_HASH`
+/// and the fields, as the node and the PXE compute it (`hash()` of TypeScript's
 /// `PrivateToRollupKernelCircuitPublicInputs` and `PrivateToPublicKernelCircuitPublicInputs`).
 pub fn compute_tx_hash(kind: TxKind, kernel: &[Fr]) -> Result<Fr, EpochError> {
     if kernel.len() != kind.kernel_length() {
@@ -167,7 +167,8 @@ impl<'a> Kernel<'a> {
         self.kind
     }
 
-    /// The tx hash, computed by the tx base circuit (or by the chonk-epoch program in its place).
+    /// The tx hash: the tx base circuit's (Poseidon2), or, from the chonk-epoch program, the node's
+    /// ([`compute_tx_hash`]).
     pub fn tx_hash(&self) -> Fr {
         self.at(self.kind.kernel_length())
     }
