@@ -14,7 +14,8 @@
 # 4 minutes), and cargo rebuilds the tool only when it changed. It then writes <dir>,
 # target/zisk-runpod by default:
 #
-#   zisk_runpod.sh, runpod_lib.sh, runpod_stages.sh, runpod_watchlog.sh  the scripts the machine runs
+#   zisk_runpod.sh, ziskup.sh, runpod_lib.sh, runpod_stages.sh, runpod_watchlog.sh
+#                                  the scripts the machine runs
 #   bin/aztec-zisk               the host tool
 #   elf/<program>.elf              the program's ELF
 #   inputs/<epoch>.input.bin       each epoch's ZisK input file (6 MB for honk-epoch's epoch-72)
@@ -162,8 +163,8 @@ fi
 
 runpod_new_output "$out"
 mkdir -p "$out/bin" "$out/elf" "$out/inputs"
-cp "$root/scripts/zisk_runpod.sh" "$root/scripts/runpod_lib.sh" "$root/scripts/runpod_stages.sh" \
-  "$root/scripts/runpod_watchlog.sh" "$out/"
+cp "$root/scripts/zisk_runpod.sh" "$root/scripts/ziskup.sh" "$root/scripts/runpod_lib.sh" \
+  "$root/scripts/runpod_stages.sh" "$root/scripts/runpod_watchlog.sh" "$out/"
 cp "$root/target/release/aztec-zisk" "$out/bin/"
 cp "$built_elf" "$out/elf/$program.elf"
 if [ "$asm_check" -eq 1 ]; then

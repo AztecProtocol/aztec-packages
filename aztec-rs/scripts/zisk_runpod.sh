@@ -11,15 +11,12 @@
 #                        [--number-threads-witness <n>] [--asm [--unlock-mapped-memory]] [-v...]
 #
 # setup installs, as root or with sudo, everything proving needs, wrapped proofs included, and can
-# be run again after an interruption: the apt packages (OpenMPI, GMP and its headers, libsodium, both OpenMP
-# runtimes, curl, time, and tmux, htop, sysstat and rsync, to watch a run and copy its logs); rustup
-# with the minimal profile, into which ziskup links ZisK's Rust
-# toolchain; ZisK 1.4.0-alpha's GPU release with its proving key in ~/.zisk, through the tag's
-# ziskup, which then writes the const trees of the segment circuits; the pilfflonk SNARK proving
-# key (ziskup setup_snark: 4.7 GB, 6.8 GB unpacked); and the const trees of the aggregation, with a
-# check of the SNARK key (check-setup --snark, 55 GB). Each line of their output is timestamped, so
-# the log gives the time of each download, unpacking and check. The container disk holds it all,
-# about 115 GB.
+# be run again after an interruption: the apt packages (OpenMPI, GMP and its headers, libsodium,
+# both OpenMP runtimes, curl, time, and tmux, htop, sysstat and rsync, to watch a run and copy its
+# logs), and, at the same time, ZisK 1.4.0-alpha's GPU release with its proving key and pilfflonk
+# SNARK key in ~/.zisk, through the bundle's ziskup.sh (in place of ZisK's ziskup, which does the
+# same one step at a time); then the const trees of the segment circuits, which need the packages'
+# libraries. ~/.zisk takes 36 GB. Each line is timestamped, so the log gives the time of each part.
 #
 # info prints the bundle (BUILD_INFO's commit, whether the tree had changes, when it was built and
 # the program), so every run's log names what it ran, then the machine: OS and glibc (it fails
@@ -60,7 +57,6 @@ here=$(dirname "$(realpath "${BASH_SOURCE[0]}")")
 source "$here/runpod_lib.sh"
 
 zisk_version=1.4.0-alpha
-ziskup_url=https://raw.githubusercontent.com/0xPolygonHermez/zisk/v$zisk_version/ziskup/ziskup
 # ziskemu links LLVM's OpenMP (libomp5), the provers GNU's (libgomp1).
 # libgmp-dev: --asm compiles ZisK's assembly emulator on the machine, which links -lgmp -lgmpxx.
 packages=(libopenmpi-dev libgmp10 libgmp-dev libsodium23 libgomp1 libomp5 curl ca-certificates time
@@ -132,7 +128,7 @@ function info {
     local build=CPU
     if cargo-zisk-dev prove --help | grep -- '--gpu' >/dev/null; then build=GPU; fi
     echo "ZisK: $(cargo-zisk-dev --version), $build build"
-    if [ -f "$HOME/.zisk/.runpod-snark-done" ]; then
+    if [ -d "$HOME/.zisk/provingKeySnark" ]; then
       echo "SNARK proving key: $HOME/.zisk/provingKeySnark"
     else
       echo "SNARK proving key: missing (run setup)"
@@ -142,42 +138,39 @@ function info {
   fi
 }
 
-function setup {
-  local missing=() package start
-  start=$(date +%s)
+function install_packages {
+  local missing=() package
   for package in "${packages[@]}"; do
     dpkg -s "$package" >/dev/null 2>&1 || missing+=("$package")
   done
   if [ ${#missing[@]} -gt 0 ]; then
     echo "installing ${missing[*]}"
-    as_root apt-get update
-    as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    as_root apt-get update -q
+    as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends \
       "${missing[@]}"
   fi
-  if ! command -v rustup >/dev/null; then
-    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
-    source "$HOME/.cargo/env"
+}
+
+# Runs no `check-setup --snark`: on the GPU build it only loads and checks the keys (73 s on a 3090
+# pod) and writes no files, and every proof loads them again.
+function setup {
+  local start apt_log apt_pid status=0
+  start=$(date +%s)
+  apt_log=$(mktemp)
+  if command -v curl >/dev/null; then
+    install_packages >"$apt_log" 2>&1 &
+    apt_pid=$!
+    "$here/ziskup.sh" --version "$zisk_version" --no-const-trees 2>&1 | timestamped || status=$?
+    wait "$apt_pid" || status=1
+  elif install_packages >"$apt_log" 2>&1; then
+    "$here/ziskup.sh" --version "$zisk_version" --no-const-trees 2>&1 | timestamped || status=$?
+  else
+    status=1
   fi
-  # Each step's marker is written once it completes, so a run after an interruption redoes only the
-  # interrupted step: ziskup in user mode downloads everything again.
-  local ziskup
-  ziskup=$(mktemp)
-  curl -fsSL "$ziskup_url" -o "$ziskup"
-  if [ ! -f "$HOME/.zisk/.runpod-ziskup-done" ]; then
-    bash "$ziskup" --version "$zisk_version" --gpu -y 2>&1 | timestamped
-    touch "$HOME/.zisk/.runpod-ziskup-done"
-  fi
-  if [ ! -f "$HOME/.zisk/.runpod-snark-done" ]; then
-    bash "$ziskup" setup_snark 2>&1 | timestamped
-    touch "$HOME/.zisk/.runpod-snark-done"
-  fi
-  if [ ! -f "$HOME/.zisk/.runpod-check-setup-done" ]; then
-    echo "$(date +%T) writing the aggregation's const trees and checking the SNARK key"
-    cargo-zisk-dev check-setup --proving-key "$HOME/.zisk/provingKey" \
-      --proving-key-snark "$HOME/.zisk/provingKeySnark" --snark --gpu 2>&1 | timestamped
-    touch "$HOME/.zisk/.runpod-check-setup-done"
-  fi
-  rm -f "$ziskup"
+  sed 's/^/apt: /' "$apt_log" | timestamped
+  rm -f "$apt_log"
+  [ "$status" -eq 0 ] || return "$status"
+  "$here/ziskup.sh" --version "$zisk_version" 2>&1 | timestamped
   echo "setup: $(($(date +%s) - start)) s"
   info
 }
