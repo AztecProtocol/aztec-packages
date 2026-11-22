@@ -253,6 +253,19 @@ impl Fr {
         *self * *self
     }
 
+    /// `self * b + c`: in ZisK guests built with the `zisk` feature, one multiply-add of the
+    /// precompile instead of a multiplication and a modular addition.
+    pub fn mul_add(self, b: Fr, c: Fr) -> Fr {
+        #[cfg(zkvm = "zisk")]
+        {
+            Fr::mul_add_unreduced(&self.0, &b.0, &c.0)
+        }
+        #[cfg(not(zkvm = "zisk"))]
+        {
+            self * b + c
+        }
+    }
+
     pub fn double(&self) -> Fr {
         *self + *self
     }

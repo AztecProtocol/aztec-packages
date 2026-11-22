@@ -141,18 +141,18 @@ class P:
         if t == "mulmod" or t == "addmod":
             a, b, m = self.args(3)
             assert m == "R"
-            return f"({a} {'*' if t == 'mulmod' else '+'} {b})"
+            return ("mul" if t == "mulmod" else "add", a, b)
         if t == "sub":
             a, b = self.args(2)
             assert a == "R", a
-            return f"(-{b})"
+            return ("neg", b)
         if t == "calldataload":
             self.expect("(")
             n = self.next()
             self.expect(")")
             if n == "pPublic":
-                return "public"
-            return f"ev[{eval_index(n)}]"
+                return ("atom", "public")
+            return ("atom", f"ev[{eval_index(n)}]")
         if t == "mload":
             self.expect("(")
             n = self.next()
@@ -167,17 +167,38 @@ class P:
                 self.expect(")")
                 self.expect(")")
                 assert off % 32 == 0
-                return f"t[{off // 32}]"
+                return ("atom", f"t[{off // 32}]")
             self.expect(")")
-            return {"pStdVc": "std_vc", "pCh2_0": "ch0", "pCh2_1": "ch1", "pZi0": "zi0"}[n]
+            return ("atom", {"pStdVc": "std_vc", "pCh2_0": "ch0", "pCh2_1": "ch1", "pZi0": "zi0"}[n])
         if t.isdigit():
-            return qconst(int(t))
+            return ("atom", qconst(int(t)))
         raise ValueError(t)
 
 
 def eval_index(name):
     assert name.startswith("pEval")
     return int(name[5:])
+
+
+FUSE = "--no-fuse" not in sys.argv
+
+
+def emit(node):
+    """Rust for a node. With FUSE, an addition of a product is one multiply-add (`Fr::mul_add`,
+    a single precompile call in ZisK)."""
+    kind = node[0]
+    if kind == "atom":
+        return node[1]
+    if kind == "neg":
+        return f"(-{emit(node[1])})"
+    a, b = node[1], node[2]
+    if kind == "mul":
+        return f"({emit(a)} * {emit(b)})"
+    if FUSE and b[0] == "mul":
+        return f"{emit(b[1])}.mul_add({emit(b[2])}, {emit(a)})"
+    if FUSE and a[0] == "mul":
+        return f"{emit(a[1])}.mul_add({emit(a[2])}, {emit(b)})"
+    return f"({emit(a)} + {emit(b)})"
 
 
 body_q = []
@@ -203,7 +224,7 @@ for l in qlines:
     e = p.expr()
     p.expect(")")
     assert p.i == len(toks), l[:100]
-    body_q.append((dest, e))
+    body_q.append((dest, emit(e)))
 
 w("")
 code = []

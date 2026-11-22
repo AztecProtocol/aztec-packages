@@ -143,7 +143,7 @@ fn horner(ev: &[Fr; N_EVALS], idx: impl Iterator<Item = usize>, y: Fr) -> Fr {
     let mut idx = idx;
     let mut v = ev[idx.next().unwrap()];
     for i in idx {
-        v = v * y + ev[i];
+        v = v.mul_add(y, ev[i]);
     }
     v
 }
@@ -272,12 +272,12 @@ pub fn verify(
         horner(&ev, 50..=65, y),
         horner(&ev, 26..=49, y),
         horner(&ev, 2..=25, y),
-        ev[66] * l2[0] + ev[174] * l2[1],
+        ev[66].mul_add(l2[0], ev[174] * l2[1]),
         horner(&ev, 138..=155, y),
         horner(&ev, 112..=137, y),
         horner(&ev, (67..=84).chain(101..=111), y),
-        horner(&ev, 85..=100, y) * l6[0] + horner(&ev, 175..=190, y) * l6[1],
-        horner(&ev, [0, 1].into_iter(), y) * l7[0] + horner(&ev, [156, 169].into_iter(), y) * l7[1],
+        horner(&ev, 85..=100, y).mul_add(l6[0], horner(&ev, 175..=190, y) * l6[1]),
+        horner(&ev, [0, 1].into_iter(), y).mul_add(l7[0], horner(&ev, [156, 169].into_iter(), y) * l7[1]),
         horner(&ev, (157..=168).chain(170..=173), y),
         q,
     ];
@@ -294,7 +294,7 @@ pub fn verify(
     for i in 0..10 {
         alpha_pow *= alpha;
         let quotient = alpha_pow * zt0 * inverses[i];
-        e += quotient * r[i + 1];
+        e = quotient.mul_add(r[i + 1], e);
         bases[i + 1] = commitments[i];
         scalars[i + 1] = quotient;
     }
