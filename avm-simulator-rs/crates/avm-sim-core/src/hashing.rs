@@ -26,6 +26,17 @@ pub fn sha256_to_field(bytes: &[u8]) -> Fr {
     Fr::from_be_bytes_31(&truncated)
 }
 
+/// [`sha256_to_field`] of `separator`'s 4 big-endian bytes, then `fields`' 32 big-endian bytes
+/// each (TypeScript's `sha256ToField([numToUInt32BE(separator), ...fields])`).
+pub fn sha256_to_field_with_separator(separator: u32, fields: &[Fr]) -> Fr {
+    let mut bytes = Vec::with_capacity(4 + 32 * fields.len());
+    bytes.extend_from_slice(&separator.to_be_bytes());
+    for field in fields {
+        bytes.extend_from_slice(&field.to_be_bytes());
+    }
+    sha256_to_field(&bytes)
+}
+
 /// The digest of a contract class log's payload: [`sha256_to_field`] of its fields as 32
 /// big-endian bytes each. The emitting circuit commits to the payload only through it.
 pub fn contract_class_log_payload_digest(payload: &[Fr]) -> Fr {

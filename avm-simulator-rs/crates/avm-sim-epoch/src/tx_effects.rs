@@ -16,13 +16,12 @@
 //! class log's contract address and hash as the kernel outputs it. [`crate::blob_data::TxEffect`]
 //! hashes the slices it writes.
 
-use alloc::vec::Vec;
 use avm_sim_core::constants::generated::{
     DOM_SEP__TX_EFFECT_CATEGORIES_HASH, DOM_SEP__TX_EFFECT_CATEGORY_HASH, DOM_SEP__TX_EFFECTS_TREE,
     DOM_SEP__TX_EFFECTS_TREE_LEAF,
 };
 
-use avm_sim_core::hashing::sha256_to_field;
+use avm_sim_core::hashing::sha256_to_field_with_separator;
 use avm_sim_crypto::{Fr, poseidon2};
 
 use crate::unbalanced;
@@ -46,12 +45,7 @@ pub fn category_hash(fields: &[Fr]) -> Fr {
     if fields.is_empty() {
         return Fr::ZERO;
     }
-    let mut bytes = Vec::with_capacity(4 + 32 * fields.len());
-    bytes.extend_from_slice(&(DOM_SEP__TX_EFFECT_CATEGORY_HASH as u32).to_be_bytes());
-    for f in fields {
-        bytes.extend_from_slice(&f.to_be_bytes());
-    }
-    sha256_to_field(&bytes)
+    sha256_to_field_with_separator(DOM_SEP__TX_EFFECT_CATEGORY_HASH as u32, fields)
 }
 
 /// The hash of a transaction's effects, from its tx start marker, its fee and its category hashes.
@@ -85,6 +79,7 @@ pub fn root(leaves: &[Fr]) -> Fr {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use avm_sim_core::hashing::sha256_to_field;
 
     fn f(n: u64) -> Fr {
         Fr::from_u64(n)

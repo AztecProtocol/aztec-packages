@@ -9,10 +9,11 @@
 use alloc::vec::Vec;
 
 use avm_sim_core::constants::generated::{
-    MAX_CONTRACT_CLASS_LOGS_PER_TX, MAX_ENQUEUED_CALLS_PER_TX, MAX_L2_TO_L1_MSGS_PER_TX,
-    MAX_NOTE_HASHES_PER_TX, MAX_NULLIFIERS_PER_TX, MAX_PRIVATE_LOGS_PER_TX,
-    PRIVATE_LOG_SIZE_IN_FIELDS,
+    DOM_SEP__PRIVATE_TX_HASH, DOM_SEP__PUBLIC_TX_HASH, MAX_CONTRACT_CLASS_LOGS_PER_TX,
+    MAX_ENQUEUED_CALLS_PER_TX, MAX_L2_TO_L1_MSGS_PER_TX, MAX_NOTE_HASHES_PER_TX,
+    MAX_NULLIFIERS_PER_TX, MAX_PRIVATE_LOGS_PER_TX, PRIVATE_LOG_SIZE_IN_FIELDS,
 };
+use avm_sim_core::hashing::sha256_to_field_with_separator;
 use avm_sim_core::types::{
     AztecAddress, Gas, GasFees, GasSettings, L2ToL1Message, PublicCallRequest, ScopedL2ToL1Message,
 };
@@ -91,6 +92,24 @@ impl TxKind {
     const fn tail(self) -> usize {
         self.kernel_length() - TAIL
     }
+
+    const fn tx_hash_separator(self) -> u32 {
+        match self {
+            TxKind::Private => DOM_SEP__PRIVATE_TX_HASH as u32,
+            TxKind::Public => DOM_SEP__PUBLIC_TX_HASH as u32,
+        }
+    }
+}
+
+/// The tx hash of a transaction of `kind` whose kernel's public inputs are `kernel`:
+/// [`sha256_to_field_with_separator`] of `DOM_SEP__PRIVATE_TX_HASH` or `DOM_SEP__PUBLIC_TX_HASH` and
+/// the fields, as the node and the PXE compute it (`hash()` of TypeScript's
+/// `PrivateToRollupKernelCircuitPublicInputs` and `PrivateToPublicKernelCircuitPublicInputs`).
+pub fn compute_tx_hash(kind: TxKind, kernel: &[Fr]) -> Result<Fr, EpochError> {
+    if kernel.len() != kind.kernel_length() {
+        return Err(EpochError::Input("kernel public inputs of the wrong length"));
+    }
+    Ok(sha256_to_field_with_separator(kind.tx_hash_separator(), kernel))
 }
 
 /// A contract class log as the kernel holds it: the hash of its fields, its length, and the
@@ -443,5 +462,32 @@ mod tests {
         // PRIVATE_TO_PUBLIC_KERNEL_CIRCUIT_PUBLIC_INPUTS_LENGTH.
         assert_eq!(TxKind::Private.kernel_length(), 1282);
         assert_eq!(TxKind::Public.kernel_length(), 2785);
+    }
+
+    #[test]
+    fn a_tx_hash_is_the_sha256_of_its_kinds_separator_and_the_kernel() {
+        // DOM_SEP__PRIVATE_TX_HASH and DOM_SEP__PUBLIC_TX_HASH.
+        for (kind, separator) in [(TxKind::Private, 1971680439u32), (TxKind::Public, 1630108851)] {
+            let n = kind.kernel_length();
+            let kernel: Vec<Fr> = (1..=n as u64).map(Fr::from_u64).collect();
+            let mut bytes = alloc::vec![0u8; 4 + 32 * n];
+            bytes[..4].copy_from_slice(&separator.to_be_bytes());
+            for (i, chunk) in bytes[4..].chunks_exact_mut(32).enumerate() {
+                chunk[24..].copy_from_slice(&(i as u64 + 1).to_be_bytes());
+            }
+            assert_eq!(
+                compute_tx_hash(kind, &kernel).ok(),
+                Some(avm_sim_core::hashing::sha256_to_field(&bytes)),
+                "{kind:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_tx_hash_takes_exactly_the_kernel() {
+        let public_inputs = PrivateFields::new().0;
+        assert!(compute_tx_hash(TxKind::Private, &public_inputs).is_err());
+        assert!(compute_tx_hash(TxKind::Public, &public_inputs[..1282]).is_err());
+        assert!(compute_tx_hash(TxKind::Private, &public_inputs[..1282]).is_ok());
     }
 }
