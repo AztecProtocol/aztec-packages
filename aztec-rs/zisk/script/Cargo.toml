@@ -20,6 +20,7 @@ aztec-core.workspace = true
 avm-guest.workspace = true
 avm-simulator.workspace = true
 aztec-ipa = { workspace = true, features = ["host"] }
+zisk-verifier = { version = "=1.4.0-alpha" }
 aztec-wire.workspace = true
 anyhow.workspace = true
 clap.workspace = true

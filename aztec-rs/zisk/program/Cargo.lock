@@ -460,6 +460,7 @@ dependencies = [
  "aztec-epoch-honk",
  "aztec-honk",
  "aztec-ipa",
+ "zisk-verifier",
  "ziskos",
 ]
 

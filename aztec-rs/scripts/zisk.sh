@@ -16,6 +16,7 @@
 #   zisk.sh build|execute|prove|profile --program honk-epoch ... --honk-epoch <dir>
 #   zisk.sh build|execute|prove|profile --program chonk-epoch ... --chonk-epoch <dir>
 #   zisk.sh build|execute|prove|profile --program ipa ... --ipa <dir>... [--ipa-fold [--ipa-slopes]]
+#   zisk.sh build|execute|profile --program zisk-final|zisk-final-compressed ... --zisk-proof <file>
 #   zisk.sh vkey [--program honk-epoch --honk-epoch <dir> [-o keys.json]] [--proving-key <dir>]
 #   zisk.sh vkey --program chonk-epoch --chonk-epoch <dir> [-o keys.json] [--proving-key <dir>]
 #
@@ -48,6 +49,13 @@
 # of the SRS MSM's bucket additions, which the program's additions take instead of inverses; the
 # epoch fixture always carries them. Its SRS data comes from scripts/gen_ipa_srs.sh, which the
 # build runs first. Each program builds alone (`cargo-zisk build --bin`).
+#
+# --program zisk-final and --program zisk-final-compressed run the programs that verify a ZisK
+# proof of the blake3 proving key (zisk-final.rs: the final STARK of the vadcop_final stage;
+# zisk-final-compressed.rs: the compressed stage), on the saved proof of --zisk-proof (as
+# cargo-zisk prove or wrap writes it). The host strips the seed trailer and verifies the proof
+# natively; the stage of the proof picks the program that must run it. The program commits the
+# program VK the proof is for, which execute compares with the native run's.
 #
 # The guest (zisk/program) builds with ZisK's toolchain through `cargo-zisk build`; the host tool
 # (zisk/script, crate aztec-zisk) is a member of the main workspace and drives ZisK's
@@ -148,9 +156,9 @@ while [ $# -gt 0 ]; do
     --program)
       program=${2:-}
       case "$program" in
-        avm | chonk | honk | honk-epoch | chonk-epoch | ipa) ;;
+        avm | chonk | honk | honk-epoch | chonk-epoch | ipa | zisk-final | zisk-final-compressed) ;;
         *)
-          echo "--program takes avm, chonk, honk, honk-epoch, chonk-epoch or ipa" >&2
+          echo "--program takes avm, chonk, honk, honk-epoch, chonk-epoch, ipa, zisk-final or zisk-final-compressed" >&2
           exit 1
           ;;
       esac

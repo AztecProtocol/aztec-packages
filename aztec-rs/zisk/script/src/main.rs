@@ -87,6 +87,11 @@ struct InputArgs {
     /// --honk), whose IPA claims and IPA proofs it checks: one alone, several as one batch.
     #[arg(long = "ipa", num_args = 1..)]
     ipa: Vec<PathBuf>,
+    /// For the zisk-final and zisk-final-compressed programs: a saved ZisK proof of the blake3
+    /// key, as `cargo-zisk prove` or `wrap` writes it. The seed trailer is stripped and the proof
+    /// verified natively; the stage (final or compressed) picks the program that must run it.
+    #[arg(long = "zisk-proof")]
+    zisk_proof: Option<PathBuf>,
     /// Only for `prove`: a ZisK input file as `execute` or `prove` writes it (`<work dir>/input.bin`),
     /// proven as it is: nothing is loaded, executed or checked. It depends on the input alone, not
     /// on the guest, so it can be written once and checked on another machine.

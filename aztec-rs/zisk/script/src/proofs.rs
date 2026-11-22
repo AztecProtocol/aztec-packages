@@ -27,6 +27,10 @@ pub enum Verifier {
     HonkEpoch,
     ChonkEpoch,
     Ipa,
+    /// A ZisK proof of the blake3 key's `vadcop_final` stage (`zisk-final.rs`).
+    ZiskFinal,
+    /// A ZisK proof of the blake3 key's compressed stage (`zisk-final-compressed.rs`).
+    ZiskFinalCompressed,
 }
 
 impl Verifier {
@@ -38,6 +42,7 @@ impl Verifier {
             Verifier::HonkEpoch | Verifier::ChonkEpoch => &[],
             // The tx base proof, from which `load` extracts the claim and the IPA proof.
             Verifier::Ipa => &["proof"],
+            Verifier::ZiskFinal | Verifier::ZiskFinalCompressed => &[],
         }
     }
 
@@ -48,6 +53,7 @@ impl Verifier {
             Verifier::Honk => "Honk verification failed",
             Verifier::HonkEpoch | Verifier::ChonkEpoch => "epoch program failed",
             Verifier::Ipa => "IPA verification failed",
+            Verifier::ZiskFinal | Verifier::ZiskFinalCompressed => "ZisK proof rejected",
         }
     }
 
@@ -57,6 +63,7 @@ impl Verifier {
             Verifier::Chonk | Verifier::Honk => "proof",
             Verifier::HonkEpoch | Verifier::ChonkEpoch => "transaction",
             Verifier::Ipa => "claim",
+            Verifier::ZiskFinal | Verifier::ZiskFinalCompressed => "proof",
         }
     }
 }
@@ -85,6 +92,8 @@ pub fn from_args(input: &InputArgs, ipa: &IpaArgs) -> Result<Option<Batch>> {
         load_epoch(Verifier::HonkEpoch, fixture).map(Some)
     } else if let Some(fixture) = &input.chonk_epoch {
         load_epoch(Verifier::ChonkEpoch, fixture).map(Some)
+    } else if let Some(proof) = &input.zisk_proof {
+        load_zisk_proof(proof).map(Some)
     } else if !input.ipa.is_empty() {
         let mut batch = load(Verifier::Ipa, &input.ipa)?;
         if ipa.fold {
@@ -95,6 +104,40 @@ pub fn from_args(input: &InputArgs, ipa: &IpaArgs) -> Result<Option<Batch>> {
     } else {
         Ok(None)
     }
+}
+
+/// The ZisK proof file `path`, as the guests of `zisk-final` and `zisk-final-compressed` read it:
+/// the flat layout without the seed trailer. The program is that of the proof's stage.
+pub fn load_zisk_proof(path: &Path) -> Result<Batch> {
+    let bytes = read(path)?;
+    let saved = zisk_verifier::decode_saved(&bytes)
+        .map_err(|e| anyhow!("{}: not a flat ZisK proof: {e}", path.display()))?;
+    let flat = match saved.random_seed {
+        Some(_) => &bytes[..bytes.len() - (zisk_verifier::SEED_LEN_WORDS + 1) * 8],
+        None => &bytes[..],
+    };
+    let verifier = if saved.proof.compressed {
+        Verifier::ZiskFinalCompressed
+    } else {
+        Verifier::ZiskFinal
+    };
+    let stage = if saved.proof.compressed { "compressed" } else { "vadcop_final" };
+    let name = format!(
+        "{} ({} stage, {} hash, {} publics, {} proof words)",
+        path.display(),
+        stage,
+        saved.proof.hash,
+        saved.proof.public_values.len(),
+        saved.proof.proof.len()
+    );
+    Ok(Batch {
+        verifier,
+        name,
+        proofs: vec![vec![flat.to_vec()]],
+        epoch: Vec::new(),
+        folded_proof: None,
+        slopes: None,
+    })
 }
 
 /// The epoch of the fixture directory `fixture`, for the epoch program `verifier`.
@@ -193,6 +236,8 @@ pub fn write_input(batch: &Batch, work_dir: &Path) -> Result<PathBuf> {
     let mut frames: Vec<&[u8]> = Vec::new();
     if let Verifier::HonkEpoch | Verifier::ChonkEpoch = batch.verifier {
         frames.extend(epoch.iter().map(Vec::as_slice));
+    } else if let Verifier::ZiskFinal | Verifier::ZiskFinalCompressed = batch.verifier {
+        frames.push(&batch.proofs[0][0]);
     } else {
         frames.push(&count);
         for files in &batch.proofs {
@@ -252,6 +297,24 @@ pub fn native_digest(batch: &Batch) -> (Result<[u8; 32]>, f64) {
                 )
             })
             .map_err(|e| format!("{e:?}")),
+        Verifier::ZiskFinal | Verifier::ZiskFinalCompressed => {
+            let proof = &batch.proofs[0][0];
+            zisk_verifier::decode_saved(proof)
+                .map_err(|e| format!("{e}"))
+                .and_then(|saved| {
+                    if saved.proof.hash != "blake3" {
+                        return Err(format!("a {} proof, not blake3", saved.proof.hash));
+                    }
+                    zisk_verifier::verify_saved(proof, None).map_err(|e| format!("{e}"))
+                })
+                .map(|verified| {
+                    let mut digest = [0u8; 32];
+                    for (chunk, word) in digest.chunks_exact_mut(8).zip(verified.program_vk) {
+                        chunk.copy_from_slice(&word.to_le_bytes());
+                    }
+                    digest
+                })
+        }
         Verifier::Ipa => {
             let encoded: Vec<&[u8]> = batch.proofs.iter().map(|f| f[0].as_slice()).collect();
             match &batch.folded_proof {
