@@ -28,10 +28,10 @@ use std::string::{String, ToString};
 use std::vec::Vec;
 
 use avm_guest::GuestInput;
-use aztec_core::BatchCache;
+use avm_simulator::BatchCache;
+use avm_simulator::hinted_db::{HintedContractDb, HintedTrees};
+use avm_simulator::simulate_fast_in_batch;
 use aztec_core::crypto::advice::{Advisor, InPlace};
-use aztec_core::hinted_db::{HintedContractDb, HintedTrees};
-use aztec_core::simulate_fast_in_batch;
 use aztec_core::trees::{MERKLE, NULLIFIER, PUBLIC_DATA, Recording, WorldTrees};
 use aztec_core::types::{AvmProvingInputs, MerkleTreeId, TxSimulationResult};
 use aztec_crypto::Fr;

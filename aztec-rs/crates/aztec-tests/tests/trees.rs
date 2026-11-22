@@ -5,15 +5,17 @@
 
 use std::path::{Path, PathBuf};
 
+use avm_simulator::TreesDb;
+use avm_simulator::db::MerkleDb;
+use avm_simulator::errors::DbError;
+use avm_simulator::hinted_db::{HintedContractDb, HintedTrees};
+use avm_simulator::{simulate_fast, simulate_fast_with_hinted_dbs};
+use aztec_core::Fr;
 use aztec_core::crypto::advice::InPlace;
-use aztec_core::db::MerkleDb;
-use aztec_core::errors::DbError;
-use aztec_core::hinted_db::{HintedContractDb, HintedTrees};
 use aztec_core::trees::{WitnessReplay, WorldTrees};
 use aztec_core::types::{
     AvmProvingInputs, MerkleTreeId, SimulationConfig, TreeSnapshots, TxSimulationResult,
 };
-use aztec_core::{Fr, simulate_fast, simulate_fast_with_hinted_dbs};
 use aztec_tests::{CORPUS_DIR_VAR, corpus_inputs, load_inputs};
 
 /// What the AVM's tree checks would hash for the operations a transaction made: each operation
@@ -165,8 +167,8 @@ fn check(input: &Path, check_roots: bool) -> Result<Run, String> {
 
     let mut fresh = WorldTrees::new(&hints.starting_tree_roots);
     let mut replay = WitnessReplay::new(&stream);
-    let replayed =
-        simulate(&inputs, &mut fresh.db(&mut replay)).map_err(|e| format!("replay: {e}"))?;
+    let replayed = simulate(&inputs, &mut TreesDb::new(&mut fresh, &mut replay))
+        .map_err(|e| format!("replay: {e}"))?;
     if replayed != expected {
         return Err("the replayed result differs".into());
     }

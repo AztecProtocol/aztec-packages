@@ -1,17 +1,14 @@
-//! The four world-state trees the simulator changes, over [`PartialTree`]s, and the simulator's
-//! [`MerkleDb`] over them.
+//! The four world-state trees the simulator changes, over [`PartialTree`]s.
 
 use aztec_crypto::Fr;
 
 use super::{
     IndexedTree, MERKLE, NULLIFIER, NullifierTree, PUBLIC_DATA, PartialTree, Permutations,
-    PublicDataTree, TreeError, Witness,
+    PublicDataTree, TreeError,
 };
 use crate::constants::{
     L1_TO_L2_MSG_TREE_HEIGHT, NOTE_HASH_TREE_HEIGHT, NULLIFIER_TREE_HEIGHT, PUBLIC_DATA_TREE_HEIGHT,
 };
-use crate::db::MerkleDb;
-use crate::errors::DbError;
 use crate::types::{MerkleTreeId, TreeSnapshots};
 
 /// The note hash, nullifier, public data and L1-to-L2 message trees.
@@ -85,11 +82,6 @@ impl WorldTrees {
             + self.l1_to_l2.node_count()
     }
 
-    /// The simulator's DB over the trees, with `witness` for what they do not hold.
-    pub fn db<'a, W: Witness>(&'a mut self, witness: &'a mut W) -> TreesDb<'a, W> {
-        TreesDb { trees: self, witness }
-    }
-
     pub fn create_checkpoint(&mut self) {
         self.note_hash.create_checkpoint();
         self.nullifier.tree.create_checkpoint();
@@ -119,79 +111,5 @@ impl WorldTrees {
     /// The number of open checkpoints.
     pub fn checkpoint_depth(&self) -> u32 {
         self.checkpoints
-    }
-
-    fn append_only(&mut self, tree: MerkleTreeId) -> Result<&mut PartialTree<Fr>, DbError> {
-        match tree {
-            MerkleTreeId::NoteHashTree => Ok(&mut self.note_hash),
-            MerkleTreeId::L1ToL2MessageTree => Ok(&mut self.l1_to_l2),
-            _ => Err(DbError::InvalidTree(tree)),
-        }
-    }
-}
-
-/// [`WorldTrees`] as the simulator's [`MerkleDb`].
-pub struct TreesDb<'a, W> {
-    pub trees: &'a mut WorldTrees,
-    pub witness: &'a mut W,
-}
-
-impl<W: Witness> MerkleDb for TreesDb<'_, W> {
-    fn tree_roots(&mut self) -> Result<TreeSnapshots, DbError> {
-        Ok(self.trees.snapshots()?)
-    }
-
-    fn public_data_read(&mut self, leaf_slot: &Fr) -> Result<Fr, DbError> {
-        Ok(self.trees.public_data.read_slot(leaf_slot, self.witness)?)
-    }
-
-    fn public_data_write(&mut self, leaf_slot: &Fr, value: &Fr) -> Result<(), DbError> {
-        Ok(self.trees.public_data.write_slot(leaf_slot, value, self.witness)?)
-    }
-
-    fn nullifier_exists(&mut self, siloed_nullifier: &Fr) -> Result<bool, DbError> {
-        Ok(self.trees.nullifier.exists(siloed_nullifier, self.witness)?)
-    }
-
-    fn nullifier_insert(&mut self, siloed_nullifier: &Fr) -> Result<bool, DbError> {
-        Ok(self.trees.nullifier.insert_nullifier(siloed_nullifier, self.witness)?)
-    }
-
-    fn leaf_value(&mut self, tree: MerkleTreeId, leaf_index: u64) -> Result<Fr, DbError> {
-        let tree = self.trees.append_only(tree)?;
-        if leaf_index >= tree.next_index() {
-            return Ok(Fr::ZERO);
-        }
-        Ok(tree.read(leaf_index, self.witness)?)
-    }
-
-    fn note_hash_append(&mut self, unique_note_hash: &Fr) -> Result<(), DbError> {
-        self.trees.note_hash.append(*unique_note_hash, self.witness)?;
-        Ok(())
-    }
-
-    fn pad_tree(&mut self, tree: MerkleTreeId, num_leaves: u64) -> Result<(), DbError> {
-        match tree {
-            MerkleTreeId::NullifierTree => self.trees.nullifier.tree.pad(num_leaves)?,
-            _ => self.trees.append_only(tree)?.pad(num_leaves)?,
-        }
-        Ok(())
-    }
-
-    fn create_checkpoint(&mut self) -> Result<(), DbError> {
-        self.trees.create_checkpoint();
-        Ok(())
-    }
-
-    fn commit_checkpoint(&mut self) -> Result<(), DbError> {
-        Ok(self.trees.commit_checkpoint()?)
-    }
-
-    fn revert_checkpoint(&mut self) -> Result<(), DbError> {
-        Ok(self.trees.revert_checkpoint()?)
-    }
-
-    fn checkpoint_id(&self) -> u32 {
-        self.trees.checkpoint_depth()
     }
 }

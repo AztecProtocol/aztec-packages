@@ -3,25 +3,25 @@
 use aztec_crypto::Fr;
 use aztec_crypto::advice::{Advisor, InPlace};
 
-use crate::constants::{
-    MAX_ENQUEUED_CALLS_PER_TX, MAX_L2_TO_L1_MSGS_PER_TX, MAX_NOTE_HASHES_PER_TX,
-    MAX_NULLIFIERS_PER_TX,
-};
 use crate::contracts::BatchBytecodes;
 use crate::db::{ContractDb, MerkleDb};
 use crate::errors::SimulationError;
 use crate::execution::Machine;
-use crate::fixed_vec::FixedVec;
-use crate::hashing::HashMemo;
 use crate::hinted_db::{HintedContractDb, HintedMerkleDb};
 use crate::tx_execution::execute_tx;
-use crate::types::{
+use crate::world_state::SideEffects;
+use aztec_core::constants::{
+    MAX_ENQUEUED_CALLS_PER_TX, MAX_L2_TO_L1_MSGS_PER_TX, MAX_NOTE_HASHES_PER_TX,
+    MAX_NULLIFIERS_PER_TX,
+};
+use aztec_core::fixed_vec::FixedVec;
+use aztec_core::hashing::HashMemo;
+use aztec_core::types::{
     AccumulatedData, AvmAccumulatedData, AvmAccumulatedDataArrayLengths, ExecutionHints,
     GlobalVariables, PrivateToAvmAccumulatedData, PrivateToAvmAccumulatedDataArrayLengths,
     ProtocolContracts, PublicCallRequestArrayLengths, PublicInputs, PublicTxEffect, RevertCode,
     SimulationConfig, TreeSnapshots, Tx, TxSimulationResult,
 };
-use crate::world_state::SideEffects;
 
 fn exceeds_limits(data: &AccumulatedData) -> bool {
     data.note_hashes.len() > MAX_NOTE_HASHES_PER_TX
@@ -74,7 +74,7 @@ fn build_public_inputs(
     side_effects: &SideEffects,
     result: &TxSimulationResult,
 ) -> Result<PublicInputs, SimulationError> {
-    let requests = |calls: &[crate::types::PublicCallRequestWithCalldata]| {
+    let requests = |calls: &[aztec_core::types::PublicCallRequestWithCalldata]| {
         let requests: alloc::vec::Vec<_> = calls.iter().map(|c| c.request).collect();
         FixedVec::padded(&requests).ok_or(SimulationError::Assertion("too many enqueued calls"))
     };

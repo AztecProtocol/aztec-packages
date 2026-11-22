@@ -11,17 +11,11 @@ use aztec_crypto::{Fr, Point, keccakf1600, sha256_compression};
 
 use crate::addressing;
 use crate::alu;
-use crate::constants::{
-    AVM_HIGHEST_MEM_ADDRESS, FLAT_PUBLIC_LOGS_PAYLOAD_LENGTH, L1_TO_L2_MSG_TREE_LEAF_COUNT,
-    MAX_ETH_ADDRESS_VALUE, MAX_L2_TO_L1_MSGS_PER_TX, MAX_NOTE_HASHES_PER_TX, MAX_NULLIFIERS_PER_TX,
-    MAX_PUBLIC_DATA_UPDATE_REQUESTS_PER_TX, NOTE_HASH_TREE_LEAF_COUNT, PUBLIC_LOG_HEADER_LENGTH,
-};
 use crate::context::{CallResult, Calldata, Frame};
 use crate::contracts::Bytecodes;
 use crate::db::{ContractDb, MerkleDb};
 use crate::errors::{ExecutionError, OpcodeError, SimulationError, StepError};
 use crate::gas;
-use crate::hashing::HashMemo;
 use crate::instruction::{MAX_ADDRESSES, Op};
 use crate::instruction_cache::CachedInstruction;
 use crate::memory::{Memory, MemoryAddress};
@@ -29,10 +23,16 @@ use crate::opcodes::ExecSpec;
 use crate::simulate::BatchCache;
 use crate::tagged_value::TaggedValue;
 use crate::to_radix;
-use crate::types::{
+use crate::world_state::WorldState;
+use aztec_core::constants::{
+    AVM_HIGHEST_MEM_ADDRESS, FLAT_PUBLIC_LOGS_PAYLOAD_LENGTH, L1_TO_L2_MSG_TREE_LEAF_COUNT,
+    MAX_ETH_ADDRESS_VALUE, MAX_L2_TO_L1_MSGS_PER_TX, MAX_NOTE_HASHES_PER_TX, MAX_NULLIFIERS_PER_TX,
+    MAX_PUBLIC_DATA_UPDATE_REQUESTS_PER_TX, NOTE_HASH_TREE_LEAF_COUNT, PUBLIC_LOG_HEADER_LENGTH,
+};
+use aztec_core::hashing::HashMemo;
+use aztec_core::types::{
     AztecAddress, Gas, GlobalVariables, ProtocolContracts, PublicLog, ScopedL2ToL1Message,
 };
-use crate::world_state::WorldState;
 
 /// The size of the address space.
 const MEMORY_SIZE: u64 = AVM_HIGHEST_MEM_ADDRESS as u64 + 1;
@@ -618,7 +618,10 @@ impl<'tx, C: ContractDb, M: MerkleDb> Machine<'tx, C, M> {
                     return halt(ExecutionError::SideEffectLimitReached);
                 }
                 self.world.add_l2_to_l1_message(ScopedL2ToL1Message {
-                    message: crate::types::L2ToL1Message { recipient, content: content.to_fr() },
+                    message: aztec_core::types::L2ToL1Message {
+                        recipient,
+                        content: content.to_fr(),
+                    },
                     contract_address: frame.address,
                 });
                 Ok(Effect::Continue)

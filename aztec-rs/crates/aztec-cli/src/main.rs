@@ -6,8 +6,9 @@ use std::process::ExitCode;
 
 use anyhow::{Context, Result, bail};
 use avm_guest::GuestInput;
+use avm_simulator::simulate_fast_with_hinted_dbs;
+use aztec_core::Fr;
 use aztec_core::types::{AvmProvingInputs, SimulationConfig};
-use aztec_core::{Fr, simulate_fast_with_hinted_dbs};
 use clap::{Args, Parser, Subcommand};
 
 #[derive(Parser)]

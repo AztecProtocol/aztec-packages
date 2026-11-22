@@ -20,6 +20,7 @@ aztec-epoch = { path = "../../crates/aztec-epoch", features = ["host"] }
 aztec-epoch-honk = { path = "../../crates/aztec-epoch-honk", features = ["host"] }
 aztec-core = { path = "../../crates/aztec-core" }
 avm-guest = { path = "../../crates/avm-guest" }
+avm-simulator = { path = "../../crates/avm-simulator" }
 aztec-ipa = { path = "../../crates/aztec-ipa" }
 aztec-wire = { path = "../../crates/aztec-wire" }
 anyhow = "1.0"

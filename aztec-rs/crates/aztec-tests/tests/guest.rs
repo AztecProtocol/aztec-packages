@@ -7,7 +7,7 @@ use avm_guest::{
     GuestError, GuestInput, codec, decode_input, encode_input, simulate, simulate_transaction,
     simulate_transaction_in_batch, summarize_batch, summarize_output,
 };
-use aztec_core::BatchCache;
+use avm_simulator::BatchCache;
 use aztec_tests::{
     CORPUS_DIR_VAR, check_guest_equivalence, corpus_inputs, load_inputs, public_tx_fixtures,
 };

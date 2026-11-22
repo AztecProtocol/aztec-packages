@@ -11,16 +11,16 @@ use alloc::vec::Vec;
 
 use aztec_crypto::{Fr, FrKey};
 
-use crate::constants::CONTRACT_INSTANCE_REGISTRY_CONTRACT_ADDRESS;
 use crate::contracts::canonical_bytecode_payload;
 use crate::db::{ContractDb, MerkleDb};
 use crate::errors::{DbError, DbQuery};
-use crate::hashing::{compute_leaf_slot, contract_update_slot};
-use crate::trees::{
+use aztec_core::constants::CONTRACT_INSTANCE_REGISTRY_CONTRACT_ADDRESS;
+use aztec_core::hashing::{compute_leaf_slot, contract_update_slot};
+use aztec_core::trees::{
     LeafPreimage, LoadedLeaves, NullifierLeaf, PublicDataLeaf, Recording, TreeError, WitnessSource,
     WorldTrees,
 };
-use crate::types::{
+use aztec_core::types::{
     AppendOnlyTreeSnapshot, AztecAddress, ContractClassId, ContractDeploymentData,
     ContractInstance, ExecutionHints, GetLowIndexedLeafResponse, MerkleTreeId,
     PublishedContractClass, TreeSnapshots,
@@ -109,7 +109,7 @@ impl<'a> HintedContractDb<'a> {
     fn checkpoint_hint(
         &self,
         map: &BTreeMap<u32, usize>,
-        hints: &[crate::types::CheckpointActionHint],
+        hints: &[aztec_core::types::CheckpointActionHint],
         query: DbQuery,
     ) -> Result<(u32, u32), DbError> {
         let hint = map
@@ -572,7 +572,7 @@ impl WitnessSource for HintedMerkleDb<'_> {
 
 /// The checked trees driven beside a [`HintedMerkleDb`] that makes the same operations: the trees
 /// take their first-touch witnesses and low leaves from the hints at the hinted DB's current state,
-/// and record them for a [`crate::trees::WitnessReplay`]. Each answer is the trees', and must equal
+/// and record them for a [`aztec_core::trees::WitnessReplay`]. Each answer is the trees', and must equal
 /// the hinted DB's.
 pub struct HintedTrees<'a, 'h> {
     trees: &'a mut WorldTrees,
@@ -692,7 +692,7 @@ macro_rules! on_trees {
             used: &mut $self.fallbacks,
         };
         let mut witness = Recording { out: &mut *$self.stream, source };
-        $self.trees.db(&mut witness).$op($($arg),*)
+        crate::trees_db::TreesDb::new(&mut *$self.trees, &mut witness).$op($($arg),*)
     }};
 }
 

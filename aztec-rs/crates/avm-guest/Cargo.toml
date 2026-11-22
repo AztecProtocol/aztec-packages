@@ -7,13 +7,14 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+avm-simulator.workspace = true
 aztec-core.workspace = true
 serde.workspace = true
 
 [features]
 # Use SP1's precompiles in SP1 guests, or ZisK's in ZisK guests (see aztec-crypto).
-sp1 = ["aztec-core/sp1"]
-zisk = ["aztec-core/zisk"]
+sp1 = ["avm-simulator/sp1"]
+zisk = ["avm-simulator/zisk"]
 
 [lints]
 workspace = true

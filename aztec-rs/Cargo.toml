@@ -9,6 +9,7 @@ members = [
   "crates/aztec-epoch-chonk",
   "crates/aztec-core",
   "crates/avm-guest",
+  "crates/avm-simulator",
   "crates/aztec-wire",
   "crates/aztec-cli",
   "crates/aztec-tests",
@@ -29,6 +30,7 @@ default-members = [
   "crates/aztec-epoch-chonk",
   "crates/aztec-core",
   "crates/avm-guest",
+  "crates/avm-simulator",
   "crates/aztec-wire",
   "crates/aztec-cli",
   "crates/aztec-tests",
@@ -53,6 +55,7 @@ aztec-epoch-honk = { path = "crates/aztec-epoch-honk" }
 aztec-epoch-chonk = { path = "crates/aztec-epoch-chonk" }
 aztec-core = { path = "crates/aztec-core" }
 avm-guest = { path = "crates/avm-guest" }
+avm-simulator = { path = "crates/avm-simulator" }
 aztec-wire = { path = "crates/aztec-wire" }
 aztec-kzg = { path = "crates/aztec-kzg" }
 aztec-ipa = { path = "crates/aztec-ipa" }

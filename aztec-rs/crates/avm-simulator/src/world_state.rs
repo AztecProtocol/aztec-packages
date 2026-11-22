@@ -10,13 +10,15 @@ use alloc::vec::Vec;
 
 use aztec_crypto::{Fr, FrKey};
 
-use crate::constants::{
-    CONTRACT_INSTANCE_REGISTRY_CONTRACT_ADDRESS, MAX_NOTE_HASHES_PER_TX, MAX_NULLIFIERS_PER_TX,
-};
 use crate::db::MerkleDb;
 use crate::errors::DbError;
-use crate::hashing::{compute_leaf_slot, make_unique_note_hash, silo_note_hash, silo_nullifier};
-use crate::types::{
+use aztec_core::constants::{
+    CONTRACT_INSTANCE_REGISTRY_CONTRACT_ADDRESS, MAX_NOTE_HASHES_PER_TX, MAX_NULLIFIERS_PER_TX,
+};
+use aztec_core::hashing::{
+    compute_leaf_slot, make_unique_note_hash, silo_note_hash, silo_nullifier,
+};
+use aztec_core::types::{
     AztecAddress, MerkleTreeId, PublicDataWrite, PublicLog, PublicLogs, ScopedL2ToL1Message,
     TreeSnapshots,
 };

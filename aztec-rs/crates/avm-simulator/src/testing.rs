@@ -6,14 +6,14 @@ use alloc::vec::Vec;
 use aztec_crypto::advice::InPlace;
 use aztec_crypto::{Fr, FrKey, Point};
 
-use crate::constants::CONTRACT_INSTANCE_REGISTRY_CONTRACT_ADDRESS;
 use crate::contracts::canonical_bytecode_payload;
 use crate::db::{ContractDb, MerkleDb};
 use crate::errors::DbError;
-use crate::hashing::{
+use aztec_core::constants::CONTRACT_INSTANCE_REGISTRY_CONTRACT_ADDRESS;
+use aztec_core::hashing::{
     compute_contract_address, compute_contract_class_id, sha256_to_field, silo_nullifier,
 };
-use crate::types::{
+use aztec_core::types::{
     AztecAddress, ContractClassId, ContractDeploymentData, ContractInstance, MerkleTreeId,
     PublishedContractClass, TreeSnapshots,
 };

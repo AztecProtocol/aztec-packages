@@ -19,6 +19,7 @@ aztec-epoch-chonk = { workspace = true, features = ["host"] }
 aztec-core.workspace = true
 aztec-crypto.workspace = true
 avm-guest.workspace = true
+avm-simulator.workspace = true
 aztec-wire.workspace = true
 aztec-kzg.workspace = true
 anyhow.workspace = true

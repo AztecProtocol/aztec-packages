@@ -1,9 +1,9 @@
 //! Gas accounting for one instruction.
 
 use crate::addressing::{is_indirect, is_relative};
-use crate::constants::generated as g;
 use crate::opcodes::GasCost;
-use crate::types::Gas;
+use aztec_core::constants::generated as g;
+use aztec_core::types::Gas;
 
 const MAX_OPERANDS: usize = g::AVM_MAX_OPERANDS as usize;
 const BASE_RESOLUTION_L2_GAS: u32 = g::AVM_ADDRESSING_BASE_RESOLUTION_L2_GAS as u32;

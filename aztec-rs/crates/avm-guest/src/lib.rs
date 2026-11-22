@@ -23,11 +23,12 @@ use alloc::borrow::Cow;
 use alloc::vec::Vec;
 
 use advice::{Advisor, InPlace};
+use avm_simulator::{BatchCache, SimulationError, simulate_fast_in_batch};
+use aztec_core::Fr;
 use aztec_core::types::{
     AvmProvingInputs, GasUsed, GlobalVariables, ProtocolContracts, PublicInputs, RevertCode,
     SimulationConfig, Tx, TxSimulationResult,
 };
-use aztec_core::{BatchCache, Fr, SimulationError, simulate_fast_in_batch};
 use db_answers::{DbAnswers, Replay};
 use serde::{Deserialize, Serialize};
 

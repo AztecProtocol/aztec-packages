@@ -3,12 +3,16 @@
 
 use aztec_crypto::Fr;
 
-use crate::constants::{MAX_L2_TO_L1_MSGS_PER_TX, MAX_NOTE_HASHES_PER_TX, MAX_NULLIFIERS_PER_TX};
 use crate::context::CallResult;
 use crate::db::{ContractDb, MerkleDb};
 use crate::errors::SimulationError;
 use crate::execution::{EnqueuedCall, Machine};
-use crate::types::{AccumulatedData, Gas, GasUsed, PublicCallRequestWithCalldata, RevertCode, Tx};
+use aztec_core::constants::{
+    MAX_L2_TO_L1_MSGS_PER_TX, MAX_NOTE_HASHES_PER_TX, MAX_NULLIFIERS_PER_TX,
+};
+use aztec_core::types::{
+    AccumulatedData, Gas, GasUsed, PublicCallRequestWithCalldata, RevertCode, Tx,
+};
 
 pub struct TxOutcome {
     pub gas_used: GasUsed,

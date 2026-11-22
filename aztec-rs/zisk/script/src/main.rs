@@ -17,7 +17,7 @@ use std::time::Instant;
 use anyhow::{Context, Result, anyhow, bail};
 use avm_guest::GuestInput;
 use avm_guest::advice::InPlace;
-use aztec_core::BatchCache;
+use avm_simulator::BatchCache;
 use aztec_core::types::{AvmProvingInputs, TxSimulationResult};
 use clap::{Args, Parser, Subcommand};
 

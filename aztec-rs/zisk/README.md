@@ -88,7 +88,7 @@ guest runs, and neither proves its computation.
 and the guest's DBs replay them from the input.
 
 **Batches.** The transactions of a batch share the bytecodes they retrieve
-(`aztec_core::BatchBytecodes`): a class id identifies its bytecode, so the guest asks the contract
+(`avm_simulator::BatchBytecodes`): a class id identifies its bytecode, so the guest asks the contract
 DB for each class, hashes its bytecode and decodes its instructions once per batch. The host records
 each transaction's DB answers after the earlier ones, with the same bytecodes
 (`GuestInput::from_proving_inputs_in_batch`), so a later transaction's input leaves out the classes

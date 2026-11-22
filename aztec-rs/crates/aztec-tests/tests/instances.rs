@@ -2,12 +2,12 @@
 
 use std::path::{Path, PathBuf};
 
+use avm_simulator::{SimulationError, simulate_fast_with_hinted_dbs};
 use aztec_core::constants::MAX_PROTOCOL_CONTRACTS;
 use aztec_core::crypto::advice::InPlace;
 use aztec_core::hashing::{compute_contract_address, contract_update_hash_leaf_slot};
 use aztec_core::types::{AztecAddress, ContractInstance, ExecutionHints, SimulationConfig};
 use aztec_core::{Fr, Point};
-use aztec_core::{SimulationError, simulate_fast_with_hinted_dbs};
 use aztec_tests::{
     CORPUS_DIR_VAR, corpus_inputs, epoch_fixture_public_txs, load_inputs, public_tx_fixtures,
     testdata_dir,

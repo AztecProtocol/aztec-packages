@@ -1,8 +1,8 @@
 //! The instruction set: wire opcodes, their byte layout, and the specification of each operation
 //! (address operands, gas costs, input tags).
 
-use crate::constants::generated as g;
 use crate::tagged_value::Tag;
+use aztec_core::constants::generated as g;
 
 /// The type of an operand in the wire format.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

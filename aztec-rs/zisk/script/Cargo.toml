@@ -18,6 +18,7 @@ aztec-epoch-honk = { workspace = true, features = ["host"] }
 aztec-epoch-chonk = { workspace = true, features = ["host"] }
 aztec-core.workspace = true
 avm-guest.workspace = true
+avm-simulator.workspace = true
 aztec-ipa = { workspace = true, features = ["host"] }
 aztec-wire.workspace = true
 anyhow.workspace = true

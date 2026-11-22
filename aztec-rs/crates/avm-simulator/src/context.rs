@@ -5,7 +5,7 @@ use alloc::vec::Vec;
 use aztec_crypto::Fr;
 
 use crate::memory::{Memory, MemoryAddress};
-use crate::types::{AztecAddress, Gas};
+use aztec_core::types::{AztecAddress, Gas};
 
 /// Where a call's calldata comes from.
 #[derive(Clone, Copy, Debug)]

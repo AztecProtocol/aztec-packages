@@ -28,19 +28,20 @@ use alloc::vec::Vec;
 
 use avm_guest::db_answers::Replay;
 use avm_guest::{GuestError, GuestInput};
+use avm_simulator::TreesDb;
+use avm_simulator::errors::DbError;
+use avm_simulator::{BatchCache, SimulationError, simulate_fast_in_batch};
 use aztec_core::constants::generated::MAX_PROCESSABLE_L2_GAS;
 use aztec_core::constants::{
     ARCHIVE_HEIGHT, CONTRACT_CLASS_LOG_HEADER_LENGTH, CONTRACT_CLASS_LOG_SIZE_IN_FIELDS,
     MAX_NOTE_HASHES_PER_TX, MAX_NULLIFIERS_PER_TX,
 };
-use aztec_core::errors::DbError;
 use aztec_core::hashing::{HashMemo, contract_class_log_hash, contract_class_log_payload_digest};
 use aztec_core::trees::{MERKLE, PartialTree, Permutations, Witness, WitnessReplay, WorldTrees};
 use aztec_core::types::{
     AppendOnlyTreeSnapshot, GasFees, GlobalVariables, MerkleTreeId, PublicDataWrite, RevertCode,
     TxSimulationResult,
 };
-use aztec_core::{BatchCache, SimulationError, simulate_fast_in_batch};
 use aztec_crypto::Fr;
 use aztec_crypto::advice::Advisor;
 
@@ -462,7 +463,7 @@ impl<'a> Env for Replayed<'a> {
         let mut contract_db = Replay::new(&input.db_answers.contract_db);
         let result = simulate_fast_in_batch(
             &mut contract_db,
-            &mut trees.db(&mut self.witness),
+            &mut TreesDb::new(trees, &mut self.witness),
             &input.config,
             &input.tx,
             &input.global_variables,

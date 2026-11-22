@@ -137,7 +137,7 @@ impl Memory {
 pub fn range_in_bounds(start: MemoryAddress, len: u32) -> bool {
     len == 0
         || u64::from(start) + u64::from(len) - 1
-            <= u64::from(crate::constants::AVM_HIGHEST_MEM_ADDRESS)
+            <= u64::from(aztec_core::constants::AVM_HIGHEST_MEM_ADDRESS)
 }
 
 #[cfg(test)]

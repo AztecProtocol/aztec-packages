@@ -14,16 +14,16 @@ use alloc::borrow::Cow;
 use alloc::vec::Vec;
 use core::cell::{Cell, RefCell};
 
+use avm_simulator::db::{ContractDb, MerkleDb};
+use avm_simulator::errors::{DbError, DbQuery};
+use avm_simulator::hinted_db::{HintedContractDb, HintedMerkleDb};
+use avm_simulator::{BatchCache, simulate_fast_in_batch};
 use aztec_core::Fr;
 use aztec_core::crypto::advice::InPlace;
-use aztec_core::db::{ContractDb, MerkleDb};
-use aztec_core::errors::{DbError, DbQuery};
-use aztec_core::hinted_db::{HintedContractDb, HintedMerkleDb};
 use aztec_core::types::{
     AztecAddress, ContractClassId, ContractDeploymentData, ContractInstance, ExecutionHints,
     MerkleTreeId, PublishedContractClass, SimulationConfig, TreeSnapshots,
 };
-use aztec_core::{BatchCache, simulate_fast_in_batch};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 

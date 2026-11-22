@@ -230,7 +230,17 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 name = "avm-guest"
 version = "0.1.0"
 dependencies = [
+ "avm-simulator",
  "aztec-core",
+ "serde",
+]
+
+[[package]]
+name = "avm-simulator"
+version = "0.1.0"
+dependencies = [
+ "aztec-core",
+ "aztec-crypto",
  "serde",
 ]
 
@@ -250,6 +260,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "avm-guest",
+ "avm-simulator",
  "aztec-chonk",
  "aztec-core",
  "aztec-crypto",
@@ -289,6 +300,7 @@ name = "aztec-epoch"
 version = "0.1.0"
 dependencies = [
  "avm-guest",
+ "avm-simulator",
  "aztec-chonk",
  "aztec-core",
  "aztec-crypto",
@@ -368,6 +380,7 @@ name = "aztec-tests"
 version = "0.1.0"
 dependencies = [
  "avm-guest",
+ "avm-simulator",
  "aztec-chonk",
  "aztec-core",
  "aztec-crypto",
@@ -394,6 +407,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "avm-guest",
+ "avm-simulator",
  "aztec-chonk",
  "aztec-core",
  "aztec-epoch",

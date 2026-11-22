@@ -1,9 +1,14 @@
 # aztec-rs
 
-A Rust implementation of the AVM fast simulator. It executes a public transaction with the same
-semantics as the C++ fast simulator (`barretenberg/cpp/src/barretenberg/vm2/simulation_helper.cpp`,
-`simulate_fast_with_hinted_dbs`), and its core is `no_std` + `alloc` so that it can run as a guest
-program inside a RISC-V zkVM.
+Aztec protocol components in Rust: the AVM fast simulator, verifiers of Chonk and UltraHonk proofs,
+the IPA and KZG checks, and the epoch programs that check an epoch's transactions, with the host
+tools that run them in the SP1 and ZisK zkVMs. The core crates are `no_std` + `alloc`, so that they
+run as guest programs inside a RISC-V zkVM.
+
+## The AVM simulator
+
+`avm-simulator` executes a public transaction with the same semantics as the C++ fast simulator
+(`barretenberg/cpp/src/barretenberg/vm2/simulation_helper.cpp`, `simulate_fast_with_hinted_dbs`).
 
 **This simulator is unconstrained.** Like the C++ fast simulator, it trusts the answers of its
 world-state and contract DBs: no Merkle or indexed-tree check, no bytecode hashing, no class id or
@@ -16,14 +21,24 @@ work.
 | Crate | `std` | Contents |
 |---|---|---|
 | `aztec-crypto` | no | `Fr` (the canonical integer; multiplication through arkworks, or the zkVM's precompile with the `sp1` or `zisk` feature), Grumpkin, Poseidon2, Keccak-f[1600], SHA-256 (its compression, and the hash at once or streamed), advice (values computed outside a zkVM proof and checked inside it) |
-| `aztec-core` | no | Types, generated constants, interpreter, transaction execution, DB traits, hinted DBs, public inputs |
+| `aztec-core` | no | Types, generated constants, hashing, and the world-state trees checked lazily against the roots they start from |
+| `avm-simulator` | no | The AVM interpreter, transaction execution, DB traits, hinted DBs and the DB over the checked trees |
 | `avm-guest` | no | The guest program: encoded `GuestInput` in, encoded `GuestOutput` out (`codec`: every value in whole 64-bit words, field elements as their four limbs). Its DBs replay answers recorded by a native simulation against the hinted DBs (`db_answers`) |
+| `aztec-chonk` | no | A verifier of Chonk proofs (Aztec's client IVC proofs) |
+| `aztec-honk` | no | A verifier of Keccak UltraHonk rollup proofs |
 | `aztec-ipa` | no | The IPA check of Grumpkin opening claims over bb's 2^15-point SRS, whose points it compiles in: one claim (bb `reduce_verify`) or a batch (`batch_verify_accumulators`), a Chonk proof's TripleIPA opening (bb `TripleIPA::reduce_verify`), the fold of either kind into one claim (a TripleIPA claim's commitments computed, or given and checked against their terms), and the SRS's fixed-base MSM |
 | `aztec-ipa-srs` | yes | Writes `aztec-ipa`'s SRS data from bb's SRS file (`scripts/gen_ipa_srs.sh`; the data is not committed) |
-| `aztec-wire` | yes | barretenberg-compatible msgpack decoding and encoding of the core types |
+| `aztec-epoch` | no | The epoch programs' shared code: everything above the transactions' proofs, which each route verifies |
+| `aztec-epoch-honk` | no | The honk-epoch program's route: the transactions' tx base proofs, and their IPA claims through their fold |
+| `aztec-epoch-chonk` | no | The chonk-epoch program's route: the transactions' Chonk proofs, verified without a tx base, and their TripleIPA openings through their fold |
+| `aztec-kzg` | yes | The host's side of the epoch program's blob opening: KZG commitments and proofs with c-kzg, and the check L1's point-evaluation precompile makes |
+| `aztec-wire` | yes | barretenberg-compatible msgpack decoding and encoding of the AVM simulator's inputs and outputs |
 | `aztec-cli` | yes | The `aztec-rs` binary |
 | `aztec-tests` | yes | Fixture, corpus parity and guest equivalence tests |
-| `aztec-zisk` (`zisk/script`) | yes | Executes and proves the guest in ZisK through ZisK's command-line tools (see [zisk/README.md](zisk/README.md)) |
+| `aztec-zisk` (`zisk/script`) | yes | Executes and proves the guests in ZisK through ZisK's command-line tools (see [zisk/README.md](zisk/README.md)) |
+
+The `sp1/` and `zisk/` programs (`aztec-sp1-program`, `aztec-zisk-program`) and the SP1 host
+(`aztec-sp1`) are outside the main workspace.
 
 ## Build and test
 

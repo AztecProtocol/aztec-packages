@@ -7,8 +7,8 @@
 //! - Phase reverts are handled inside the transaction execution and never escape it.
 
 use crate::tagged_value::TaggedValueError;
-use crate::trees::TreeError;
-use crate::types::MerkleTreeId;
+use aztec_core::trees::TreeError;
+use aztec_core::types::MerkleTreeId;
 use serde::{Deserialize, Serialize};
 
 /// Why an instruction could not be fetched.

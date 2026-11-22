@@ -11,6 +11,7 @@ aztec-chonk.workspace = true
 aztec-core.workspace = true
 aztec-crypto.workspace = true
 avm-guest.workspace = true
+avm-simulator.workspace = true
 serde.workspace = true
 aztec-wire = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }

@@ -1,0 +1,20 @@
+[package]
+name = "avm-simulator"
+description = "The AVM fast simulator (no_std + alloc)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+aztec-core.workspace = true
+aztec-crypto.workspace = true
+serde.workspace = true
+
+[features]
+# See aztec-crypto.
+sp1 = ["aztec-core/sp1"]
+zisk = ["aztec-core/zisk"]
+
+[lints]
+workspace = true

@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use aztec_core::contracts::canonical_bytecode_payload;
+use avm_simulator::contracts::canonical_bytecode_payload;
 use aztec_core::hashing::sha256_to_field;
 use aztec_tests::{
     CORPUS_DIR_VAR, corpus_inputs, epoch_fixture_public_txs, load_inputs, public_tx_fixtures,

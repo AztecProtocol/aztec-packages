@@ -44,7 +44,7 @@ pub fn load_inputs(path: &Path) -> AvmProvingInputs {
         .unwrap_or_else(|e| panic!("cannot decode {}: {e}", path.display()))
 }
 
-use aztec_core::simulate_fast_with_hinted_dbs;
+use avm_simulator::simulate_fast_with_hinted_dbs;
 use aztec_core::types::{SimulationConfig, TxSimulationResult};
 
 /// The environment variable naming the precomputed corpus directory.

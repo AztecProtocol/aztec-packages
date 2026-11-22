@@ -1,14 +1,14 @@
 //! The boundary between the simulator and its world state and contract data.
 //!
 //! The contract DB's operations mirror the hint kinds of
-//! [`ExecutionHints`](crate::types::ExecutionHints), so that a hinted backend can answer them. The
+//! [`ExecutionHints`](aztec_core::types::ExecutionHints), so that a hinted backend can answer them. The
 //! world-state DB's are the simulator's own: a hinted backend ([`crate::hinted_db`]) and the
-//! checked trees ([`crate::trees`]) both answer them.
+//! checked trees ([`aztec_core::trees`]) both answer them.
 
 use aztec_crypto::Fr;
 
 use crate::errors::DbError;
-use crate::types::{
+use aztec_core::types::{
     AztecAddress, ContractClassId, ContractDeploymentData, ContractInstance, MerkleTreeId,
     PublishedContractClass, TreeSnapshots,
 };

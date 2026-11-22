@@ -1,4 +1,4 @@
-use aztec_core::instruction::decode;
+use avm_simulator::instruction::decode;
 use aztec_tests::{load_inputs, public_tx_fixtures};
 
 /// Every instruction of the bytecode the epoch fixture's public transactions call decodes, and the

@@ -20,6 +20,7 @@ use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
 use avm_guest::{GuestError, GuestInput, codec};
+use avm_simulator::{BatchCache, SimulationError};
 use aztec_chonk::host::ArkworksPairing;
 use aztec_core::constants::EMPTY_EPOCH_OUT_HASH;
 use aztec_core::hashing::{contract_class_log_hash, contract_class_log_payload_digest};
@@ -28,7 +29,6 @@ use aztec_core::types::{
     AvmProvingInputs, L2ToL1Message, MerkleTreeId, PublicDataWrite, PublicLog, ScopedL2ToL1Message,
     Tx,
 };
-use aztec_core::{BatchCache, SimulationError};
 use aztec_crypto::Fr;
 use aztec_crypto::advice::InPlace;
 use aztec_crypto::bls12_381::G1;

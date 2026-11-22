@@ -6,20 +6,20 @@ use alloc::vec::Vec;
 use aztec_crypto::advice::Advisor;
 use aztec_crypto::{Fr, FrKey, poseidon2};
 
-use crate::constants::{
+use crate::db::{ContractDb, MerkleDb};
+use crate::errors::{BytecodeRetrievalError, FetchError, SimulationError, StepError};
+use crate::instruction_cache::{CachedInstruction, InstructionCache};
+use crate::world_state::WorldState;
+use aztec_core::constants::{
     CONTRACT_CLASS_LOG_HEADER_LENGTH, CONTRACT_CLASS_LOG_SIZE_IN_FIELDS, MAX_PROTOCOL_CONTRACTS,
     MAX_PUBLIC_CALLS_TO_UNIQUE_CONTRACT_CLASS_IDS, TIMESTAMP_OF_CHANGE_BIT_SIZE,
     UPDATES_DELAYED_PUBLIC_MUTABLE_METADATA_BIT_SIZE,
 };
-use crate::db::{ContractDb, MerkleDb};
-use crate::errors::{BytecodeRetrievalError, FetchError, SimulationError, StepError};
-use crate::hashing::{
+use aztec_core::hashing::{
     compute_contract_address, compute_contract_class_id, contract_update_hash_leaf_slot,
     sha256_to_field,
 };
-use crate::instruction_cache::{CachedInstruction, InstructionCache};
-use crate::types::{AztecAddress, ContractClassId, ContractInstance, ProtocolContracts};
-use crate::world_state::WorldState;
+use aztec_core::types::{AztecAddress, ContractClassId, ContractInstance, ProtocolContracts};
 
 /// The canonical address of a protocol contract is its 1-based index in the protocol contracts.
 fn protocol_contract_index(address: &AztecAddress) -> Option<usize> {
@@ -354,8 +354,8 @@ impl<'b> Bytecodes<'b> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::constants::CONTRACT_CLASS_LOG_HEADER_LENGTH;
-    use crate::hashing::{contract_class_log_hash, contract_class_log_payload_digest};
+    use aztec_core::constants::CONTRACT_CLASS_LOG_HEADER_LENGTH;
+    use aztec_core::hashing::{contract_class_log_hash, contract_class_log_payload_digest};
 
     fn fr(hex: &str) -> Fr {
         let digits = hex.trim_start_matches("0x");
@@ -411,8 +411,8 @@ mod tests {
         );
     }
 
-    use crate::hashing::contract_update_hash_leaf_slot;
     use crate::testing::{Contracts, Trees};
+    use aztec_core::hashing::contract_update_hash_leaf_slot;
 
     /// The update check of an instance whose original class id is 1 and current one `current`, at
     /// timestamp 100, with the class updates `update`, their hash stored as `stored` if given.

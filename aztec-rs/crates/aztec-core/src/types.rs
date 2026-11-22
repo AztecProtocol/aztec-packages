@@ -315,7 +315,7 @@ pub struct ContractClass {
 /// A contract class as the contract DB gives it to the simulator: its artifact hash, its private
 /// functions root, and the payload of the contract class log that published its bytecode, as
 /// published, 32 big-endian bytes per field. The simulator checks them against the class id and
-/// decodes the bytecode from the payload ([`crate::contracts::check_contract_class`]).
+/// decodes the bytecode from the payload (`check_contract_class` in the AVM simulator).
 #[derive(Clone, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
 pub struct PublishedContractClass {
     pub artifact_hash: Fr,

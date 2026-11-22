@@ -4,7 +4,7 @@ use core::fmt;
 
 use aztec_crypto::Fr;
 
-use crate::constants::{
+use aztec_core::constants::{
     MEM_TAG_FF, MEM_TAG_U1, MEM_TAG_U8, MEM_TAG_U16, MEM_TAG_U32, MEM_TAG_U64, MEM_TAG_U128,
 };
 
