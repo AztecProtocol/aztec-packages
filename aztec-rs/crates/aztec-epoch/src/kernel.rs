@@ -259,21 +259,27 @@ impl<'a> Kernel<'a> {
             .take_while(|m| !m.contract_address.is_zero())
     }
 
-    /// The private logs of a half, each's fields up to its length, up to the first of length zero.
+    /// The private logs of a half, each's fields up to its length: the slots before the first of
+    /// length zero. As the tx base counts them (`get_private_log_array_length`), every slot after
+    /// that one must be of length zero too, or the blob would leave its log out.
     pub fn private_logs(&self, half: Half) -> Result<Vec<&'a [Fr]>, EpochError> {
         let at = self.accumulated(half) + PRIVATE_LOGS;
         let mut logs = Vec::new();
+        let mut ended = false;
         for i in 0..n(MAX_PRIVATE_LOGS_PER_TX) {
             let log = &self.fields[at + i * PRIVATE_LOG..at + (i + 1) * PRIVATE_LOG];
             let length = self.u32_at(at + i * PRIVATE_LOG + PRIVATE_LOG_FIELDS)? as usize;
             if length == 0 {
-                break;
+                ended = true;
+            } else if ended {
+                return Err(EpochError::Mismatch("a private log after an empty slot"));
+            } else {
+                logs.push(
+                    log.get(..length)
+                        .filter(|_| length <= PRIVATE_LOG_FIELDS)
+                        .ok_or(EpochError::Input("kernel output: a private log's length"))?,
+                );
             }
-            logs.push(
-                log.get(..length)
-                    .filter(|_| length <= PRIVATE_LOG_FIELDS)
-                    .ok_or(EpochError::Input("kernel output: a private log's length"))?,
-            );
         }
         Ok(logs)
     }

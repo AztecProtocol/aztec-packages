@@ -864,6 +864,35 @@ mod tests {
         assert_eq!((reverted[0].to_canonical_limbs()[0] >> 32) & 0xff, 1);
     }
 
+    const LOG_AFTER_EMPTY: EpochError = EpochError::Mismatch("a private log after an empty slot");
+
+    /// A private log after an empty slot is rejected, not left out of the blob, in the halves whose
+    /// logs the blob holds, as the tx base counts them (`get_private_log_array_length`): a
+    /// private-only transaction's, a public one's non-revertible half, and its revertible half
+    /// unless it reverted.
+    #[test]
+    fn a_private_log_after_an_empty_slot_is_rejected_in_the_halves_the_blob_holds() {
+        let mut fields = tx(Fr::from_u64(300));
+        fields.private_log(0, &[Fr::ONE]);
+        fields.private_log(2, &[Fr::ONE]);
+        assert_eq!(transition(100, &fields).err(), Some(LOG_AFTER_EMPTY));
+
+        let gv = GlobalVariables::default();
+        for (half, reverted) in
+            [(Half::NonRevertible, Err(LOG_AFTER_EMPTY)), (Half::Revertible, Ok(()))]
+        {
+            let mut fields = PublicFields::new();
+            fields.private_log(half, 1, &[Fr::ONE]);
+            let kernel = Kernel::new(TxKind::Public, &fields.0).expect("ok");
+            let encode = |revert_code| {
+                let result = TxSimulationResult { revert_code, ..Default::default() };
+                public_effect(&kernel, &result, &gv, None, &mut Vec::new()).map(|_| ())
+            };
+            assert_eq!(encode(RevertCode::Ok), Err(LOG_AFTER_EMPTY));
+            assert_eq!(encode(RevertCode::AppLogicReverted), reverted);
+        }
+    }
+
     const EXPIRED: EpochError = EpochError::Mismatch("a transaction that expired before its block");
     const TOO_MUCH_GAS: EpochError =
         EpochError::Mismatch("a transaction's L2 gas limit above the processable");

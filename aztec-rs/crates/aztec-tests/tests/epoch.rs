@@ -339,6 +339,47 @@ fn an_input_of_more_than_32_checkpoints_is_rejected() {
     assert_eq!(read(33).err(), Some(EpochError::Input("more checkpoints than an epoch holds")));
 }
 
+/// A checkpoint has at most `MAX_BLOCKS_PER_CHECKPOINT` (72) blocks, as the checkpoint root
+/// allows: the fixture with blocks without transactions added to its first checkpoint up to 72
+/// reads, and with one more it is rejected.
+#[test]
+fn a_checkpoint_of_more_than_72_blocks_is_rejected() {
+    let read = |count: usize| {
+        let mut frames = fixture();
+        with_header(&mut frames, |h| {
+            let blocks = &mut h.checkpoints[0].blocks;
+            let mut empty = blocks[0].clone();
+            empty.txs.clear();
+            let extra = count - blocks.len();
+            blocks.extend(std::iter::repeat_n(empty, extra));
+        });
+        EpochInput::<HonkEpoch>::read(&mut FrameReader::new(&frames))
+            .map(|input| input.header.checkpoints[0].blocks.len())
+    };
+    assert_eq!(read(72), Ok(72));
+    assert_eq!(read(73).err(), Some(EpochError::Input("more blocks than a checkpoint holds")));
+}
+
+/// A block appends at most `MAX_L1_TO_L2_MSGS_PER_BLOCK` (256) L1-to-L2 messages, as the block
+/// root's message bundle holds: the fixture with its first block's messages extended to 256 reads,
+/// and with one more it is rejected.
+#[test]
+fn a_block_of_more_than_256_l1_to_l2_messages_is_rejected() {
+    let read = |count: usize| {
+        let mut frames = fixture();
+        with_header(&mut frames, |h| {
+            h.checkpoints[0].blocks[0].l1_to_l2_messages.resize(count, Fr::ONE);
+        });
+        EpochInput::<HonkEpoch>::read(&mut FrameReader::new(&frames))
+            .map(|input| input.header.checkpoints[0].blocks[0].l1_to_l2_messages.len())
+    };
+    assert_eq!(read(256), Ok(256));
+    assert_eq!(
+        read(257).err(),
+        Some(EpochError::Input("more L1-to-L2 messages than a block holds"))
+    );
+}
+
 /// The committed fixture with the transactions of its last block with transactions changed by
 /// `change`, loaded with the witness the change needs.
 fn with_last_block_txs(name: &str, change: impl FnOnce(&mut Vec<serde_json::Value>)) -> Vec<Frame> {

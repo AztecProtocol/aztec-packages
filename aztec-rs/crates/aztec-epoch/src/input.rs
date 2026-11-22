@@ -21,7 +21,9 @@
 use alloc::vec::Vec;
 
 use avm_guest::codec;
-use aztec_core::constants::generated::MAX_CHECKPOINTS_PER_EPOCH;
+use aztec_core::constants::generated::{
+    MAX_BLOCKS_PER_CHECKPOINT, MAX_CHECKPOINTS_PER_EPOCH, MAX_L1_TO_L2_MSGS_PER_BLOCK,
+};
 use aztec_core::types::GlobalVariables;
 use aztec_crypto::Fr;
 use aztec_crypto::bls12_381::{Fp, G1};
@@ -38,6 +40,15 @@ pub const MISSING: EpochError = EpochError::Input("a frame is missing");
 /// its out hash tree.
 pub const TOO_MANY_CHECKPOINTS: EpochError =
     EpochError::Input("more checkpoints than an epoch holds");
+
+/// The rejection of a checkpoint of more than `MAX_BLOCKS_PER_CHECKPOINT` blocks, the most the
+/// checkpoint root rollup allows.
+pub const TOO_MANY_BLOCKS: EpochError = EpochError::Input("more blocks than a checkpoint holds");
+
+/// The rejection of a block of more than `MAX_L1_TO_L2_MSGS_PER_BLOCK` L1-to-L2 messages, the most
+/// the block root rollup's message bundle holds.
+pub const TOO_MANY_L1_TO_L2_MESSAGES: EpochError =
+    EpochError::Input("more L1-to-L2 messages than a block holds");
 
 /// The version of the input's encoding, the [`Header`]'s and the frames', that this program
 /// accepts.
@@ -88,7 +99,8 @@ pub struct Hints {
 pub struct Block {
     pub global_variables: GlobalVariables,
     /// The L1-to-L2 messages the block appends before its transactions, in the order the Inbox
-    /// received them: the checkpoint header's inbox rolling hash is their chain.
+    /// received them: the checkpoint header's inbox rolling hash is their chain. At most
+    /// `MAX_L1_TO_L2_MSGS_PER_BLOCK`.
     pub l1_to_l2_messages: Vec<Fr>,
     /// The kinds of the block's transactions, in order.
     pub txs: Vec<TxKind>,
@@ -106,6 +118,7 @@ pub struct Checkpoint {
     pub blob_commitments: Vec<BlsPoint>,
     /// Hint: the combined KZG proof of the checkpoint's blobs at its challenge.
     pub blob_proof: BlsPoint,
+    /// At most `MAX_BLOCKS_PER_CHECKPOINT`.
     pub blocks: Vec<Block>,
 }
 
@@ -166,6 +179,13 @@ impl<'a, R: Route> EpochInput<'a, R> {
         }
         if header.checkpoints.len() > MAX_CHECKPOINTS_PER_EPOCH as usize {
             return Err(TOO_MANY_CHECKPOINTS);
+        }
+        if header.checkpoints.iter().any(|c| c.blocks.len() > MAX_BLOCKS_PER_CHECKPOINT as usize) {
+            return Err(TOO_MANY_BLOCKS);
+        }
+        if header.blocks().any(|b| b.l1_to_l2_messages.len() > MAX_L1_TO_L2_MSGS_PER_BLOCK as usize)
+        {
+            return Err(TOO_MANY_L1_TO_L2_MESSAGES);
         }
         let mut txs = Vec::new();
         for (_, kind) in header.txs() {
