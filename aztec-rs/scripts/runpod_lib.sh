@@ -224,20 +224,22 @@ function runpod_stamp {
   done
 }
 
-# Appends to the file $1, until killed, a line per sample of the GPU about every 500 ms: Unix time,
+# Appends to the file $1, until killed, a line per GPU and sample about every 500 ms: Unix time,
 # GPU utilization (%), memory used (MiB), memory utilization (%), SM clock (MHz), power (W),
-# temperature (C) and the active throttle reasons (a bit mask). It falls back to the first two
-# columns if the driver does not know the others.
+# temperature (C), the active throttle reasons (a bit mask) and the GPU's index. It falls back to
+# utilization, memory and index if the driver does not know the others. Files written before the
+# index column have, on a machine with several GPUs, the lines after the first without the time.
 function runpod_sample_gpu {
-  local file=$1 t line
+  local file=$1 t
   local fields=utilization.gpu,memory.used,utilization.memory,clocks.sm,power.draw,temperature.gpu,clocks_throttle_reasons.active
   if ! nvidia-smi --query-gpu="$fields" --format=csv,noheader,nounits >/dev/null 2>&1; then
     fields=utilization.gpu,memory.used
   fi
+  fields+=,index
   while :; do
     t=${EPOCHREALTIME/,/.}
-    line=$(nvidia-smi --query-gpu="$fields" --format=csv,noheader,nounits 2>/dev/null) || line=
-    if [ -n "$line" ]; then printf '%s, %s\n' "${t%????}" "$line" >>"$file"; fi
+    nvidia-smi --query-gpu="$fields" --format=csv,noheader,nounits 2>/dev/null \
+      | sed "s/^/${t%????}, /" >>"$file"
     sleep 0.5
   done
 }
@@ -347,7 +349,7 @@ function runpod_window_header {
 
 # Prints a row for the label $4, from the samples in the run directory $1 taken from the Unix time
 # $2 to $3: the seconds; the peak of anonymous and shared memory, of shared memory alone, and of
-# memory with the page cache; the peak GPU memory, the mean GPU utilization and power; the mean
+# memory with the page cache; per GPU, the peak memory and the mean utilization and power; the mean
 # number of CPUs busy; the GB read and written by block I/O; and the GB used on the disk at the end.
 # A "-" is a column without samples (runs sampled before mem.csv had its shared-memory column have
 # none for it).
@@ -453,8 +455,9 @@ function runpod_measured {
         "$dir/shm.csv"
     fi
     if [ -s "$dir/gpu.csv" ]; then
-      awk -F', *' '{ if ($3 > mem) mem = $3; util += $2; if ($2 < 5) idle++; n++ }
-        END { printf "GPU: peak memory %d MiB, mean utilization %.0f%%, under 5%% in %.0f%% of %d samples\n", mem, util / n, 100 * idle / n, n }' \
+      awk -F', *' '$1 > 1e9 { if ($3 > mem) mem = $3; util += $2; if ($2 < 5) idle++; n++; if (!($1 in seen)) { seen[$1]; ns++ } }
+        END { if (!n) { print "GPU: no samples"; exit }
+          printf "GPU: %d of them; per GPU, peak memory %d MiB, mean utilization %.0f%%, under 5%% in %.0f%% of %d samples\n", int(n / ns + 0.5), mem, util / n, 100 * idle / n, ns }' \
         "$dir/gpu.csv"
     fi
     if [ "$status" -gt 128 ]; then
