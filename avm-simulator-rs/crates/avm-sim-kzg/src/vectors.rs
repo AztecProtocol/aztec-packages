@@ -26,7 +26,7 @@ const DESCRIPTION: &str = "Test vectors of the epoch program's blob opening \
 testdata/epoch -o ../labs/yarn-project/blob-lib/fixtures/epoch_blob_opening.json` in \
 avm-simulator-rs; do not edit by hand. Each case is a range of checkpoints whose opening starts \
 from alpha = 0. For each checkpoint: its blocks' blob fields in order, without the checkpoint end \
-marker; the Keccak chain value h_b after each block (blockHashes); the end marker; F; the KZG \
+marker; the SHA-256 chain value h_b after each block (blockHashes); the end marker; F; the KZG \
 commitments C_l to its blobs; z; each blob's evaluation y_l at z (ys); gamma; the combined KZG \
 proof Q; and alpha. Then the range's D and E, which the point-evaluation precompile accepts as \
 (D, 0, 0, E). Points are 48-byte compressed G1 points; z, ys, gamma and alpha are 32-byte \

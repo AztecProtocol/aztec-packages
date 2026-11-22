@@ -3,25 +3,25 @@
 //!
 //! **The data.** A checkpoint's blob data is an array of BN254 fields: its blocks' fields, then an
 //! end marker that holds the array's length. Field `i` is slot `i mod 4096` of blob `i / 4096`, and
-//! the slots after the data are zero. Keccak-256 (`K`) hashes the data in a chain, from `h_0` = 32
+//! the slots after the data are zero. SHA-256 (`S`) hashes the data in a chain, from `h_0` = 32
 //! zero bytes:
 //!
 //! ```text
-//! h_b = K(BLOCK || h_{b-1} || block b's fields)        F = K(CHECKPOINT || h_B || end marker)
+//! h_b = S(BLOCK || h_{b-1} || block b's fields)        F = S(CHECKPOINT || h_B || end marker)
 //! ```
 //!
 //! **The opening.** With the checkpoint's `n` blob commitments `C_l` and a KZG proof `Q`, both
 //! hints, and the previous checkpoint's `alpha` (zero before the first):
 //!
 //! ```text
-//! z     = K31(Z || F || C_0 .. C_{n-1})           y_l = p_l(z), from the data
-//! gamma = K31(GAMMA || z || y_0 .. y_{n-1})
-//! alpha = K31(ALPHA || previous alpha || gamma || Q)
+//! z     = S31(Z || F || C_0 .. C_{n-1})           y_l = p_l(z), from the data
+//! gamma = S31(GAMMA || z || y_0 .. y_{n-1})
+//! alpha = S31(ALPHA || previous alpha || gamma || Q)
 //! D    += alpha (Σ_l gamma^l C_l - (Σ_l gamma^l y_l) G + z Q)
 //! E    += alpha Q
 //! ```
 //!
-//! `K31` is the first 31 bytes of `K`, a big-endian integer below `2^248`; a point is hashed in its
+//! `S31` is the first 31 bytes of `S`, a big-endian integer below `2^248`; a point is hashed in its
 //! 48-byte compressed form, a scalar as 32 big-endian bytes, and each hash starts with its tag.
 //! `p_l` is the polynomial that interpolates blob `l`'s fields over the roots of unity.
 //!
@@ -41,7 +41,7 @@ use avm_sim_crypto::advice::Advisor;
 use avm_sim_crypto::bls12_381::blob::BlobPoint;
 use avm_sim_crypto::bls12_381::{G1, Scalar};
 use avm_sim_crypto::msm::msm_unmerged;
-use avm_sim_crypto::{Fr, Keccak256, sha256};
+use avm_sim_crypto::{Fr, Sha256, sha256};
 
 use crate::EpochError;
 
@@ -64,10 +64,10 @@ pub fn checkpoint_end_marker(fields: u32) -> Fr {
     Fr::from_u128((CHECKPOINT_END_PREFIX << 32) | u128::from(fields))
 }
 
-/// A checkpoint's blob data as it is made, block by block, with its Keccak chain.
+/// A checkpoint's blob data as it is made, block by block, with its SHA-256 chain.
 pub struct DataChain {
     fields: Vec<Fr>,
-    block: Keccak256,
+    block: Sha256,
     /// The fields absorbed since the last block ended.
     open: usize,
     block_hashes: Vec<[u8; 32]>,
@@ -80,8 +80,8 @@ impl Default for DataChain {
     }
 }
 
-fn block_hasher(previous: &[u8; 32]) -> Keccak256 {
-    let mut hasher = Keccak256::new();
+fn block_hasher(previous: &[u8; 32]) -> Sha256 {
+    let mut hasher = Sha256::new();
     hasher.update(&[tag::BLOCK]);
     hasher.update(previous);
     hasher
@@ -100,8 +100,9 @@ impl DataChain {
 
     /// Appends `fields` to the current block.
     pub fn absorb(&mut self, fields: &[Fr]) {
-        // One update for all the fields: the block's hash starts with a one-byte tag, so each
-        // field's bytes start off a lane boundary, which costs an update byte by byte at its ends.
+        // One update for all the fields: the block's hash starts with a one-byte tag, so the
+        // fields' bytes are never block-aligned, and an update per field would copy each through
+        // the hasher's buffer, while one update compresses the whole blocks straight from them.
         let bytes: Vec<u8> = fields.iter().flat_map(Fr::to_be_bytes).collect();
         self.block.update(&bytes);
         self.fields.extend_from_slice(fields);
@@ -134,7 +135,7 @@ impl DataChain {
         }
         let marker = checkpoint_end_marker(count as u32);
         self.fields.push(marker);
-        let mut hasher = Keccak256::new();
+        let mut hasher = Sha256::new();
         hasher.update(&[tag::CHECKPOINT]);
         hasher.update(self.block_hashes.last().unwrap_or(&[0; 32]));
         hasher.update(&marker.to_be_bytes());
@@ -172,7 +173,7 @@ impl CheckpointData {
     }
 }
 
-fn k31(hasher: Keccak256) -> Scalar {
+fn s31(hasher: Sha256) -> Scalar {
     let hash = hasher.finalize();
     let mut bytes = [0u8; 31];
     bytes.copy_from_slice(&hash[..31]);
@@ -199,24 +200,24 @@ impl Challenges {
         if commitments.len() != data.blob_count() {
             return Err(EpochError::Input("a checkpoint's blob commitments are not one per blob"));
         }
-        let mut hasher = Keccak256::new();
+        let mut hasher = Sha256::new();
         hasher.update(&[tag::Z]);
         hasher.update(&data.data_hash);
         for c in commitments {
             hasher.update(&c.compress());
         }
-        let z = k31(hasher);
+        let z = s31(hasher);
         let point = BlobPoint::new(z, data.fields.len(), advisor)
             .ok_or(EpochError::Mismatch("a blob challenge that is a root of unity"))?;
         let ys: Vec<Scalar> = data.blobs().map(|blob| point.evaluate(blob)).collect();
 
-        let mut hasher = Keccak256::new();
+        let mut hasher = Sha256::new();
         hasher.update(&[tag::GAMMA]);
         hasher.update(&z.to_be_bytes());
         for y in &ys {
             hasher.update(&y.to_be_bytes());
         }
-        Ok(Challenges { z, ys, gamma: k31(hasher) })
+        Ok(Challenges { z, ys, gamma: s31(hasher) })
     }
 
     /// `Σ_l gamma^l y_l`.
@@ -252,12 +253,12 @@ impl Accumulator {
     /// `commitments` and whose KZG proof is `proof`, and returns its `alpha`. `D` gains terms of
     /// the commitments, `G` and `Q`, and `E` a term of `Q`.
     pub fn fold(&mut self, challenges: &Challenges, commitments: &[G1], proof: &G1) -> Scalar {
-        let mut hasher = Keccak256::new();
+        let mut hasher = Sha256::new();
         hasher.update(&[tag::ALPHA]);
         hasher.update(&self.alpha.to_be_bytes());
         hasher.update(&challenges.gamma.to_be_bytes());
         hasher.update(&proof.compress());
-        let alpha = k31(hasher);
+        let alpha = s31(hasher);
 
         let mut power = alpha;
         for c in commitments {
@@ -321,14 +322,14 @@ mod tests {
 
         let concat = |parts: &[&[u8]]| parts.concat();
         let f = |v: u64| Fr::from_u64(v).to_be_bytes();
-        let e1 = avm_sim_crypto::keccak256(&concat(&[&[tag::BLOCK], &[0; 32], &f(1), &f(2)]));
-        let e2 = avm_sim_crypto::keccak256(&concat(&[&[tag::BLOCK], &e1, &f(3)]));
+        let e1 = sha256(&concat(&[&[tag::BLOCK], &[0; 32], &f(1), &f(2)]));
+        let e2 = sha256(&concat(&[&[tag::BLOCK], &e1, &f(3)]));
         assert_eq!((h1, h2), (e1, e2));
         let marker = checkpoint_end_marker(4);
         assert_eq!(data.fields.last(), Some(&marker));
         assert_eq!(
             data.data_hash,
-            avm_sim_crypto::keccak256(&concat(&[&[tag::CHECKPOINT], &e2, &marker.to_be_bytes()]))
+            sha256(&concat(&[&[tag::CHECKPOINT], &e2, &marker.to_be_bytes()]))
         );
         assert_eq!(data.blob_count(), 1);
     }

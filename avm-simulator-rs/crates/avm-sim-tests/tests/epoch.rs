@@ -44,7 +44,7 @@ use avm_sim_honk::batch::verify_with_vks;
 use avm_sim_tests::{check_parity, load_inputs, public_tx_fixtures, testdata_dir};
 
 /// The digest of the committed fixture's output.
-const DIGEST: &str = "f052864e34da8e1c970675ae8e1ef0e3f2c568de6dee96565ac138fc2641da22";
+const DIGEST: &str = "9e4ee2dc8f65820206829055fc9b74eadfa46ecee003110cbdea688ca61be824";
 
 fn fixture_dir() -> PathBuf {
     testdata_dir().join("epoch")

@@ -15,7 +15,7 @@ work.
 
 | Crate | `std` | Contents |
 |---|---|---|
-| `avm-sim-crypto` | no | `Fr` (the canonical integer; multiplication through arkworks, or the zkVM's precompile with the `sp1` or `zisk` feature), Grumpkin, Poseidon2, Keccak-f[1600], SHA-256 compression, advice (values computed outside a zkVM proof and checked inside it) |
+| `avm-sim-crypto` | no | `Fr` (the canonical integer; multiplication through arkworks, or the zkVM's precompile with the `sp1` or `zisk` feature), Grumpkin, Poseidon2, Keccak-f[1600], SHA-256 (its compression, and the hash at once or streamed), advice (values computed outside a zkVM proof and checked inside it) |
 | `avm-sim-core` | no | Types, generated constants, interpreter, transaction execution, DB traits, hinted DBs, public inputs |
 | `avm-sim-guest` | no | The guest program: encoded `GuestInput` in, encoded `GuestOutput` out (`codec`: every value in whole 64-bit words, field elements as their four limbs). Its DBs replay answers recorded by a native simulation against the hinted DBs (`db_answers`) |
 | `avm-sim-ipa` | no | The IPA check of Grumpkin opening claims over bb's 2^15-point SRS, whose points it compiles in: one claim (bb `reduce_verify`) or a batch (`batch_verify_accumulators`), a Chonk proof's TripleIPA opening (bb `TripleIPA::reduce_verify`), the fold of either kind into one claim (a TripleIPA claim's commitments computed, or given and checked against their terms), and the SRS's fixed-base MSM |

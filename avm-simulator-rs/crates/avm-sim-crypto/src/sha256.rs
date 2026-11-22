@@ -1,5 +1,6 @@
-//! SHA-256: its compression function, and the hash, which compresses each block with the zkVM's
-//! precompiles in SP1 and ZisK guests built with the `sp1` or `zisk` feature.
+//! SHA-256: its compression function, and the hash, at once ([`sha256`]) or fed incrementally
+//! ([`Sha256`]), which compresses each block with the zkVM's precompiles in SP1 and ZisK guests
+//! built with the `sp1` or `zisk` feature.
 
 #[cfg(zkvm = "sp1")]
 use crate::sp1::Sha256State as State;
@@ -67,6 +68,63 @@ pub fn sha256(message: &[u8]) -> [u8; 32] {
     for block in blocks {
         state.compress(block);
     }
+    finish(state, rest, message.len() as u64)
+}
+
+/// SHA-256 fed incrementally: [`Sha256::update`] compresses each block as soon as it is complete,
+/// straight from the input where it can.
+pub struct Sha256 {
+    state: State,
+    /// The bytes of the current block absorbed so far, `block[..filled]`.
+    block: [u8; BLOCK_BYTES],
+    filled: usize,
+    /// The bytes absorbed in all.
+    length: u64,
+}
+
+impl Default for Sha256 {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Sha256 {
+    pub fn new() -> Sha256 {
+        Sha256 { state: State::new(&IV), block: [0; BLOCK_BYTES], filled: 0, length: 0 }
+    }
+
+    /// Absorbs `data`.
+    pub fn update(&mut self, mut data: &[u8]) {
+        self.length += data.len() as u64;
+        if self.filled > 0 {
+            let take = data.len().min(BLOCK_BYTES - self.filled);
+            self.block[self.filled..self.filled + take].copy_from_slice(&data[..take]);
+            self.filled += take;
+            data = &data[take..];
+            if self.filled < BLOCK_BYTES {
+                return;
+            }
+            self.state.compress(&self.block);
+            self.filled = 0;
+        }
+        let (blocks, rest) = data.as_chunks::<BLOCK_BYTES>();
+        for block in blocks {
+            self.state.compress(block);
+        }
+        self.block[..rest.len()].copy_from_slice(rest);
+        self.filled = rest.len();
+    }
+
+    /// The digest of the bytes absorbed.
+    pub fn finalize(self) -> [u8; 32] {
+        finish(self.state, &self.block[..self.filled], self.length)
+    }
+}
+
+/// The digest of a message of `length` bytes whose whole blocks `state` has compressed, and whose
+/// last `rest.len() < 64` bytes are `rest`: pads them with the length and compresses the last
+/// block or two.
+fn finish(mut state: State, rest: &[u8], length: u64) -> [u8; 32] {
     let mut last = [0u8; BLOCK_BYTES];
     last[..rest.len()].copy_from_slice(rest);
     last[rest.len()] = 0x80;
@@ -74,7 +132,7 @@ pub fn sha256(message: &[u8]) -> [u8; 32] {
         state.compress(&last);
         last = [0; BLOCK_BYTES];
     }
-    let bits = (message.len() as u64).wrapping_mul(8);
+    let bits = length.wrapping_mul(8);
     last[BLOCK_BYTES - LENGTH_BYTES..].copy_from_slice(&bits.to_be_bytes());
     state.compress(&last);
 
@@ -162,6 +220,26 @@ mod tests {
             let message: alloc::vec::Vec<u8> = (0..len).map(|i: u32| (i * 7 + 3) as u8).collect();
             assert_eq!(sha256(&message), digest(expected), "length {len}");
         }
+    }
+
+    /// Fed in pieces of every size, across and along block boundaries, the hasher gives the
+    /// one-shot digest.
+    #[test]
+    fn the_streaming_hasher_is_the_one_shot_hash() {
+        let message: alloc::vec::Vec<u8> = (0..300u32).map(|i| (i * 13 + 5) as u8).collect();
+        for len in [0, 1, 55, 56, 63, 64, 65, 128, 300] {
+            let message = &message[..len];
+            for piece in [1, 3, 31, 63, 64, 65, 200] {
+                let mut hasher = Sha256::new();
+                for chunk in message.chunks(piece) {
+                    hasher.update(chunk);
+                }
+                assert_eq!(hasher.finalize(), sha256(message), "length {len}, pieces of {piece}");
+            }
+        }
+        let mut hasher = Sha256::default();
+        hasher.update(&[]);
+        assert_eq!(hasher.finalize(), sha256(b""));
     }
 
     #[test]
