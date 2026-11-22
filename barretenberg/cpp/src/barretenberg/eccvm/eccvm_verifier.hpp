@@ -43,7 +43,7 @@ template <typename Flavor> class ECCVMVerifier_ {
             requires(!IsRecursive)
         {
             auto transcript = std::make_shared<NativeTranscript>();
-            transcript->set_keccak_oracle(chonk_transcript_is_keccak());
+            transcript->set_oracle(chonk_transcript_oracle());
             transcript->load_proof(proof);
             auto accumulator = TripleIPA::reduce_to_accumulator(claim, transcript);
             // The TripleIPA proof rides its own transcript, so the shared-transcript enforcement does not cover it.

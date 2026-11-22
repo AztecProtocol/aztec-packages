@@ -244,6 +244,19 @@ TEST(TranscriptConsumption, RejectsUnreadTrailingData)
 }
 
 /**
+ * @brief Replays a proof's two elements `a`, `b` and its first challenge `c` with `oracle`.
+ */
+static fr replay_first_challenge(const NativeTranscript::Proof& proof, TranscriptOracle oracle)
+{
+    NativeTranscript verifier;
+    verifier.set_oracle(oracle);
+    verifier.load_proof(proof);
+    verifier.receive_from_prover<fr>("a");
+    verifier.receive_from_prover<fr>("b");
+    return verifier.get_challenge<fr>("c");
+}
+
+/**
  * @brief With the Keccak oracle, a native transcript's challenge is Keccak-256 of the round's canonical words, the
  * previous challenge first; a verifier derives the same challenges only with the same oracle.
  */
@@ -252,7 +265,7 @@ TEST(NativeTranscriptKeccakOracle, ChallengesAreKeccakOfTheRound)
     const fr a = fr::random_element();
     const fr b = fr::random_element();
     NativeTranscript prover;
-    prover.set_keccak_oracle(true);
+    prover.set_oracle(TranscriptOracle::KECCAK);
     prover.send_to_verifier("a", a);
     prover.send_to_verifier("b", b);
     const auto c = prover.get_challenge<fr>("c");
@@ -261,16 +274,41 @@ TEST(NativeTranscriptKeccakOracle, ChallengesAreKeccakOfTheRound)
     EXPECT_EQ(d, bb::crypto::Keccak::hash({ static_cast<uint256_t>(c) }));
     const auto proof = prover.export_proof();
 
-    const auto replay = [&](bool keccak) {
-        NativeTranscript verifier;
-        verifier.set_keccak_oracle(keccak);
-        verifier.load_proof(proof);
-        verifier.receive_from_prover<fr>("a");
-        verifier.receive_from_prover<fr>("b");
-        return verifier.get_challenge<fr>("c");
+    EXPECT_EQ(replay_first_challenge(proof, TranscriptOracle::KECCAK), c);
+    EXPECT_NE(replay_first_challenge(proof, TranscriptOracle::HASH_FUNCTION), c);
+    EXPECT_NE(replay_first_challenge(proof, TranscriptOracle::SHA256), c);
+}
+
+/**
+ * @brief With the SHA-256 oracle, a native transcript's challenge is SHA-256 of the same bytes the Keccak oracle
+ * hashes, the digest read big-endian and reduced modulo r; a verifier derives the same challenges only with the same
+ * oracle.
+ */
+TEST(NativeTranscriptSha256Oracle, ChallengesAreSha256OfTheRound)
+{
+    const auto sha256_of = [](const std::vector<fr>& elements) {
+        std::vector<uint8_t> bytes;
+        for (const auto& element : elements) {
+            const auto word = to_buffer(static_cast<uint256_t>(element));
+            bytes.insert(bytes.end(), word.begin(), word.end());
+        }
+        return fr::from_bytes_reduced(bb::crypto::sha256(bytes));
     };
-    EXPECT_EQ(replay(true), c);
-    EXPECT_NE(replay(false), c);
+    const fr a = fr::random_element();
+    const fr b = fr::random_element();
+    NativeTranscript prover;
+    prover.set_oracle(TranscriptOracle::SHA256);
+    prover.send_to_verifier("a", a);
+    prover.send_to_verifier("b", b);
+    const auto c = prover.get_challenge<fr>("c");
+    EXPECT_EQ(c, sha256_of({ a, b }));
+    const auto d = prover.get_challenge<fr>("d");
+    EXPECT_EQ(d, sha256_of({ c }));
+    const auto proof = prover.export_proof();
+
+    EXPECT_EQ(replay_first_challenge(proof, TranscriptOracle::SHA256), c);
+    EXPECT_NE(replay_first_challenge(proof, TranscriptOracle::HASH_FUNCTION), c);
+    EXPECT_NE(replay_first_challenge(proof, TranscriptOracle::KECCAK), c);
 }
 
 } // namespace bb::test

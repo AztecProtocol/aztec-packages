@@ -22,7 +22,7 @@ ChonkVerifier<false>::TripleIpaReductionResult ChonkVerifier<false>::reduce_to_t
 {
     BB_BENCH_NAME("ChonkVerifier::reduce_to_triple_ipa_opening");
     auto transcript = std::make_shared<Transcript>();
-    transcript->set_keccak_oracle(chonk_transcript_is_keccak());
+    transcript->set_oracle(chonk_transcript_oracle());
     if (!proof.has_valid_structure()) {
         info("ChonkVerifier: proof has invalid segment lengths");
         return { false };

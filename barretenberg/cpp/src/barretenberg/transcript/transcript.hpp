@@ -4,6 +4,7 @@
 #include "barretenberg/common/debug_log.hpp"
 #include "barretenberg/common/serialize.hpp"
 #include "barretenberg/crypto/poseidon2/poseidon2.hpp"
+#include "barretenberg/crypto/sha256/sha256.hpp"
 #include "barretenberg/ecc/curves/bn254/fr.hpp"
 #include "barretenberg/ecc/curves/bn254/g1.hpp"
 #include "barretenberg/ecc/curves/grumpkin/grumpkin.hpp"
@@ -31,6 +32,18 @@ concept InCircuit = !IsAnyOf<T, bb::fr, grumpkin::fr, uint256_t>;
 inline std::atomic<size_t> unique_transcript_index{ 0 };
 
 /**
+ * @brief The hash a native `FrCodec` transcript derives its challenges with.
+ * @details `KECCAK` and `SHA256` hash the round's elements as their canonical 32-byte big-endian encodings, the
+ * previous challenge first, and reduce the digest modulo r; the proof's encoding is the same for all three. They are
+ * for proofs that no circuit verifies.
+ */
+enum class TranscriptOracle : uint8_t {
+    HASH_FUNCTION, // the transcript's `HashFunction`: Poseidon2 for `NativeTranscript`
+    KECCAK,        // Keccak-256 (`crypto::Keccak::hash`)
+    SHA256,        // SHA-256
+};
+
+/**
  * @brief Common transcript class for both parties. Stores the data for the current round, as well as the
  * manifest.
  */
@@ -55,15 +68,15 @@ template <typename Codec_, typename HashFunction_> class BaseTranscript {
     }
 
     /**
-     * @brief Derive this transcript's challenges with Keccak-256 over the elements' canonical 32-byte encodings
-     * instead of `HashFunction`; the proof's encoding is unchanged.
-     * @details For proofs that no circuit verifies. Each challenge hashes the previous challenge first, so the hash
-     * may change at a round boundary of a live transcript.
+     * @brief Derive this transcript's challenges with `oracle` (see `TranscriptOracle`); the proof's encoding is
+     * unchanged.
+     * @details Each challenge hashes the previous challenge first, so the oracle may change at a round boundary of a
+     * live transcript.
      */
-    void set_keccak_oracle(bool enabled)
+    void set_oracle(TranscriptOracle value)
         requires std::same_as<Codec, FrCodec>
     {
-        keccak_oracle = enabled;
+        oracle = value;
     }
 
   protected:
@@ -78,7 +91,7 @@ template <typename Codec_, typename HashFunction_> class BaseTranscript {
     size_t round_index = 0;                  // Current FS round (PRIVATE - access via extract_transcript_tag)
     bool challenge_generation_phase = false; // Whether currently generating challenges (vs sending/receiving data)
 
-    bool keccak_oracle = false; // see set_keccak_oracle
+    TranscriptOracle oracle = TranscriptOracle::HASH_FUNCTION; // see set_oracle
 
     // Challenge generatopm state==
     bool is_first_challenge = true;           // Indicates if this is the first challenge this transcript is generating
@@ -130,22 +143,32 @@ template <typename Codec_, typename HashFunction_> class BaseTranscript {
         // Hash the full buffer
         DataType new_challenge;
         if constexpr (std::same_as<Codec, FrCodec>) {
-            if (keccak_oracle) {
-                std::vector<uint256_t> words;
-                words.reserve(full_buffer.size());
-                for (const auto& element : full_buffer) {
-                    words.push_back(static_cast<uint256_t>(element));
-                }
-                new_challenge = bb::crypto::Keccak::hash(words);
-            } else {
-                new_challenge = HashFunction::hash(full_buffer);
-            }
+            new_challenge = oracle == TranscriptOracle::HASH_FUNCTION ? HashFunction::hash(full_buffer)
+                                                                      : hash_canonical_words(full_buffer);
         } else {
             new_challenge = HashFunction::hash(full_buffer);
         }
         // update previous challenge buffer for next time we call this function
         previous_challenge = new_challenge;
         return new_challenge;
+    }
+
+    /**
+     * @brief The `KECCAK` or `SHA256` oracle's hash of `elements`: the digest of their canonical 32-byte big-endian
+     * encodings, reduced modulo r.
+     */
+    [[nodiscard]] DataType hash_canonical_words(const std::vector<DataType>& elements) const
+        requires std::same_as<Codec, FrCodec>
+    {
+        std::vector<uint256_t> words;
+        words.reserve(elements.size());
+        for (const auto& element : elements) {
+            words.push_back(static_cast<uint256_t>(element));
+        }
+        if (oracle == TranscriptOracle::KECCAK) {
+            return bb::crypto::Keccak::hash(words);
+        }
+        return DataType::from_bytes_reduced(bb::crypto::sha256(to_buffer(words)));
     }
 
     /**
@@ -616,13 +639,20 @@ using NativeTranscript = BaseTranscript<FrCodec, bb::crypto::Poseidon2<bb::crypt
 using KeccakTranscript = BaseTranscript<U256Codec, bb::crypto::Keccak>;
 
 /**
- * @brief Whether the final Chonk proof's native transcripts (the shared one and the TripleIPA's) hash with Keccak:
- * `BB_CHONK_TRANSCRIPT=keccak` in the environment, for a verifier outside any circuit.
+ * @brief The oracle of the final Chonk proof's native transcripts (the shared one and the TripleIPA's), for a verifier
+ * outside any circuit: `BB_CHONK_TRANSCRIPT=keccak` or `sha256` in the environment, Poseidon2 otherwise.
  */
-inline bool chonk_transcript_is_keccak()
+inline TranscriptOracle chonk_transcript_oracle()
 {
     const char* value = std::getenv("BB_CHONK_TRANSCRIPT");
-    return value != nullptr && std::string_view(value) == "keccak";
+    const std::string_view name = value == nullptr ? std::string_view() : std::string_view(value);
+    if (name == "keccak") {
+        return TranscriptOracle::KECCAK;
+    }
+    if (name == "sha256") {
+        return TranscriptOracle::SHA256;
+    }
+    return TranscriptOracle::HASH_FUNCTION;
 }
 
 template <typename Builder>
