@@ -3,14 +3,16 @@
 //! proved them for the tx bases) beside their tx base proofs.
 //!
 //! The fixture's node computed Poseidon2 tx hashes, as the tx bases do; chonk-epoch computes the
-//! node's SHA-256 ones (`compute_tx_hash`). So its route verifies the fixture's proofs, to the tx
-//! bases' outputs but for the tx hash, and the program then rejects the epoch at its first public
-//! transaction, whose AVM input holds the old hash.
+//! node's SHA-256 ones (`compute_tx_hash`). So its route verifies the fixture's proofs, with their
+//! TripleIPA openings through their fold, to the tx bases' outputs but for the tx hash, and the
+//! program then rejects the epoch at its first public transaction, whose AVM input holds the old
+//! hash.
 
 use std::path::PathBuf;
+use std::sync::OnceLock;
 
-use avm_sim_chonk::Oracle;
 use avm_sim_chonk::host::ArkworksPairing;
+use avm_sim_chonk::{Oracle, VerifyError};
 use avm_sim_crypto::advice::InPlace;
 use avm_sim_epoch::fixture::Loaded;
 use avm_sim_epoch::input::{EpochInput, Frame, FrameReader};
@@ -37,12 +39,28 @@ fn run<R: Route>(frames: &[Frame], route: &R) -> Result<Outcome, EpochError> {
     avm_sim_epoch::run(&input, route, &ArkworksPairing::new(), &InPlace)
 }
 
-fn frames(loaded: &Loaded) -> Vec<Frame> {
-    avm_sim_epoch_chonk::fixture::frames(loaded).expect("the frames")
+/// The fixture's input for [`route`], made once: the loader reduces every Chonk proof and proves
+/// the fold of their TripleIPA openings.
+fn frames() -> Vec<Frame> {
+    static FRAMES: OnceLock<Vec<Frame>> = OnceLock::new();
+    FRAMES
+        .get_or_init(|| avm_sim_epoch_chonk::fixture::frames(&loaded(), &route()).expect("frames"))
+        .clone()
 }
 
 /// The first transaction's Chonk proof: the frame after the header.
 const FIRST_PROOF: usize = 1;
+
+/// The folded claim's IPA proof and the slopes of its SRS MSM: the route's frames, before the
+/// witness's.
+fn tail(frames: &mut [Frame]) -> (&mut Frame, &mut Frame) {
+    let [.., proof, slopes, _witness] = frames else { panic!("an input ends with its tail") };
+    (proof, slopes)
+}
+
+/// The error of an input that the route verifies: the fixture's Poseidon2 tx hash in a public
+/// transaction's AVM input.
+const VERIFIED: Option<EpochError> = Some(EpochError::Mismatch("tx hash"));
 
 /// Verifying the Chonk proofs, with one pairing check for all, gives each tx base's output with
 /// the node's tx hash in place of the tx base's: the kernel's public inputs and the anchor block
@@ -50,7 +68,7 @@ const FIRST_PROOF: usize = 1;
 #[test]
 fn the_kernel_outputs_are_the_tx_bases_with_the_sha256_tx_hash() {
     let loaded = loaded();
-    let frames = frames(&loaded);
+    let frames = frames();
     let input = EpochInput::<ChonkEpoch>::read(&mut FrameReader::new(&frames)).expect("reads");
     let outputs = route().verify(&input, &ArkworksPairing::new(), &InPlace).expect("verifies");
     let tx_bases = loaded.tx_files(&["public_inputs"]).expect("the tx bases' public inputs");
@@ -71,7 +89,7 @@ fn the_kernel_outputs_are_the_tx_bases_with_the_sha256_tx_hash() {
 /// the program computes.
 #[test]
 fn an_avm_input_with_another_tx_hash_is_rejected() {
-    assert_eq!(run(&frames(&loaded()), &route()).err(), Some(EpochError::Mismatch("tx hash")));
+    assert_eq!(run(&frames(), &route()).err(), VERIFIED);
 }
 
 /// The program's oracle is Keccak: it rejects the fixture's Poseidon2 transcripts.
@@ -79,12 +97,43 @@ fn an_avm_input_with_another_tx_hash_is_rejected() {
 fn the_programs_oracle_rejects_poseidon2_transcripts() {
     let program = ChonkEpoch::compiled_in().expect("the hiding kernels' VKs parse");
     assert_eq!(program.oracle, Oracle::Keccak);
-    assert!(matches!(run(&frames(&loaded()), &program), Err(EpochError::Proof(_))));
+    assert!(matches!(run(&frames(), &program), Err(EpochError::Proof(_))));
+}
+
+/// Without the slopes, the folded claim's SRS MSM takes inverses, and the route verifies the same.
+#[test]
+fn the_slopes_are_optional() {
+    let mut frames = frames();
+    let (_, slopes) = tail(&mut frames);
+    assert!(matches!(slopes, Frame::Words(words) if !words.is_empty()));
+    *slopes = Frame::Words(Vec::new());
+    assert_eq!(run(&frames, &route()).err(), VERIFIED);
+}
+
+/// A changed field of one transaction's TripleIPA proof, a cross-sum, which the Chonk proof's main
+/// transcript does not hash: its opening no longer folds.
+#[test]
+fn a_changed_triple_ipa_proof_is_rejected() {
+    let mut frames = frames();
+    let Frame::Bytes(proof) = &mut frames[FIRST_PROOF] else { panic!("a proof is bytes") };
+    // The TripleIPA proof (70 fields) comes before the joint proof's 478, which end the proof.
+    let cross_sum = proof.len() / 32 - 478 - 70;
+    proof[cross_sum * 32 + 31] ^= 1;
+    assert!(matches!(run(&frames, &route()), Err(EpochError::Proof(VerifyError::Rejected(_)))));
+}
+
+#[test]
+fn a_changed_folded_ipa_proof_is_rejected() {
+    let mut frames = frames();
+    let (Frame::Bytes(proof), _) = tail(&mut frames) else { panic!("an IPA proof is bytes") };
+    // The low bit of `a_0`, the proof's last field.
+    *proof.last_mut().expect("a proof") ^= 1;
+    assert!(matches!(run(&frames, &route()), Err(EpochError::Proof(VerifyError::Rejected(_)))));
 }
 
 #[test]
 fn a_tampered_chonk_proof_is_rejected() {
-    let mut frames = frames(&loaded());
+    let mut frames = frames();
     let Frame::Bytes(proof) = &mut frames[FIRST_PROOF] else { panic!("a proof is bytes") };
     // The low bit of a field in the middle of the proof, in the shared transcript.
     let at = proof.len() / 64 * 32 + 31;
@@ -98,5 +147,5 @@ fn a_tampered_chonk_proof_is_rejected() {
 fn every_proof_fails_against_the_exchanged_vks() {
     let ChonkEpoch { vks: [private, public], oracle } = route();
     let exchanged = ChonkEpoch { vks: [public, private], oracle };
-    assert!(matches!(run(&frames(&loaded()), &exchanged), Err(EpochError::Proof(_))));
+    assert!(matches!(run(&frames(), &exchanged), Err(EpochError::Proof(_))));
 }

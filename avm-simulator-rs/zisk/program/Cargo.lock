@@ -399,6 +399,7 @@ dependencies = [
  "avm-sim-core",
  "avm-sim-crypto",
  "avm-sim-epoch",
+ "avm-sim-ipa",
 ]
 
 [[package]]

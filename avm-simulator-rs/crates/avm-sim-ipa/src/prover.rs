@@ -1,19 +1,20 @@
 //! The IPA prover, for the host: the proof of a claim that [`crate::verify`] checks, as bb's
 //! `IPA::compute_opening_proof` makes it, with arkworks' Grumpkin arithmetic. It makes the proof
-//! of the claims' fold ([`crate::fold`]) that [`crate::verify_folded`] takes.
+//! of the claims' fold ([`crate::fold`]) that [`crate::verify_folded`] takes, and of TripleIPA
+//! openings' ([`crate::fold_triple_ipa`]) that [`crate::verify_folded_triple_ipa`] takes.
 
 use alloc::vec::Vec;
 
 use ark_ec::{AffineRepr, CurveGroup, VariableBaseMSM};
 use ark_ff::{BigInteger, Field, PrimeField};
 use ark_grumpkin::{Affine, Projective};
-use avm_sim_chonk::VerifyError;
 use avm_sim_chonk::codec::Transcriptable;
 use avm_sim_chonk::transcript::{Oracle, Transcript};
+use avm_sim_chonk::{DeferredTripleIpa, VerifyError};
 use avm_sim_crypto::advice::{InPlace, SlopeRecorder};
 use avm_sim_crypto::{Fq, Fr, Point};
 
-use crate::{Claim, LOG_N, N, PROOF_FIELDS, fold, srs};
+use crate::{Claim, LOG_N, N, PROOF_FIELDS, fold, fold_triple_ipa, srs};
 
 type Scalar = ark_grumpkin::Fr;
 
@@ -76,6 +77,17 @@ pub fn prove_folded(claims: &[(Claim, &[Fr])], threads: usize) -> Result<Vec<Fr>
     Ok(prove(&folded.claim, &folded.polynomial(), threads))
 }
 
+/// [`prove_folded`] for TripleIPA openings ([`crate::fold_triple_ipa`]), for
+/// [`crate::verify_folded_triple_ipa`].
+pub fn prove_folded_triple_ipa(
+    openings: &[DeferredTripleIpa],
+    oracle: Oracle,
+    threads: usize,
+) -> Result<Vec<Fr>, VerifyError> {
+    let folded = fold_triple_ipa(openings, oracle, &InPlace)?;
+    Ok(prove(&folded.claim, &folded.polynomial(), threads))
+}
+
 /// The slopes [`crate::verify_folded`] asks its advisor for when the advisor gives slopes, in
 /// order: a native run of it with [`SlopeRecorder`], for a guest to run it with the same claims and
 /// proof and a [`avm_sim_crypto::advice::SlopeTape`] of these slopes.
@@ -85,6 +97,17 @@ pub fn folded_slopes(
 ) -> Result<Vec<[u64; 4]>, VerifyError> {
     let recorder = SlopeRecorder::new(InPlace);
     crate::verify_folded(claims, proof, &recorder)?;
+    Ok(recorder.into_slopes())
+}
+
+/// [`folded_slopes`] for TripleIPA openings: those of [`crate::verify_folded_triple_ipa`].
+pub fn folded_triple_ipa_slopes(
+    openings: &[DeferredTripleIpa],
+    oracle: Oracle,
+    proof: &[Fr],
+) -> Result<Vec<[u64; 4]>, VerifyError> {
+    let recorder = SlopeRecorder::new(InPlace);
+    crate::verify_folded_triple_ipa(openings, oracle, proof, &recorder)?;
     Ok(recorder.into_slopes())
 }
 

@@ -34,7 +34,9 @@
 # with the chonk-epoch program (chonk-epoch.rs) on the fixture directory of --chonk-epoch, whose
 # transactions' Chonk proofs it verifies itself, with Keccak transcripts: a fixture of
 # gen_epoch_fixture.sh -c, proven with BB_CHONK_TRANSCRIPT=keccak. chonk-epoch computes the tx
-# hashes as the node does (SHA-256); honk-epoch takes the tx bases' (Poseidon2).
+# hashes as the node does (SHA-256); honk-epoch takes the tx bases' (Poseidon2). Both check the
+# proofs' IPA openings through their fold, whose IPA proof and SRS MSM slopes the host makes when
+# it loads the fixture.
 # execute --steps-only, for these programs, reports only the steps and the emulation time from
 # ziskemu's metrics, which emulate about twice as fast as its statistics (precompile counts, free
 # calls and the cost estimate).

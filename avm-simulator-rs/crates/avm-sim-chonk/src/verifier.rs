@@ -1,7 +1,7 @@
 //! Chonk verification (bb `ChonkVerifier<false>`): the hiding kernel's Oink, its IO consistency,
 //! the merge, the ECCVM and the joint MegaZK + Translator proof, each reduced to a pairing check,
-//! the three aggregated into one; the TripleIPA claim the ECCVM reduces to is returned, not
-//! checked.
+//! the three aggregated into one; the TripleIPA claim the ECCVM reduces to is returned, for
+//! `avm-sim-ipa` to check.
 //!
 //! From bb-ref `src/chonk/verifier.rs` (`chonk_verify` without `triple_ipa_verify`).
 

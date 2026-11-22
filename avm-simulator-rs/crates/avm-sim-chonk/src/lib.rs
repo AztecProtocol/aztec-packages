@@ -3,7 +3,8 @@
 //! Extracted from bb-ref (a Rust reimplementation of barretenberg) and adapted to `no_std` and to
 //! `avm-sim-crypto`'s field and curve types, which use the zkVMs' precompiles. Each module names
 //! the bb-ref file it follows. The verifier reduces a proof to its pairing checks and its TripleIPA
-//! claim; the TripleIPA check itself is not done here.
+//! claim; the TripleIPA check itself is in `avm-sim-ipa` (`verify_triple_ipa`, or several through
+//! their fold), which holds the SRS.
 //!
 //! The transcript derives its challenges with Poseidon2, as bb does by default, or with Keccak-256,
 //! as bb does with `BB_CHONK_TRANSCRIPT=keccak` ([`Oracle`]). The zkVM programs verify Keccak

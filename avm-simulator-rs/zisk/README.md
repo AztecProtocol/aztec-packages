@@ -111,14 +111,16 @@ scripts/zisk.sh prove --avm-inputs corpus/avm/avm_msm_scalar_modulus.002.bin --c
 scripts/zisk.sh prove --avm-inputs corpus/avm --cpu-quota 32
 scripts/zisk.sh profile --no-dma --avm-inputs corpus/avm/avm_check_circuit_token.003.bin
 scripts/zisk.sh vkey --program honk-epoch --honk-epoch testdata/epoch
-scripts/zisk.sh execute --steps-only --thin-lto --program chonk-epoch --chonk-epoch corpus/epoch-32k
+scripts/zisk.sh execute --steps-only --thin-lto --program chonk-epoch --chonk-epoch corpus/epoch-32s
 ```
 
 There are two epoch programs: `honk-epoch` verifies the transactions' tx base proofs
 (`--honk-epoch`, a fixture of `gen_epoch_fixture.sh`), whose tx hashes are Poseidon2, and
 `chonk-epoch` their Chonk proofs, itself, with Keccak transcripts, computing the tx hashes as the
 node does, with SHA-256 (`--chonk-epoch`, a fixture of `gen_epoch_fixture.sh -c` proven with
-`BB_CHONK_TRANSCRIPT=keccak`).
+`BB_CHONK_TRANSCRIPT=keccak`). Both check the proofs' IPA openings (the tx bases' IPA claims, the
+Chonk proofs' TripleIPA openings) through one fold: the host proves the folded claim and records
+the slopes of its SRS MSM when it loads the fixture, and the input carries both.
 
 `execute` and `prove` take several `--avm-inputs`, and a directory stands for its inputs, as
 `corpus` finds them: the guest simulates all their transactions in one run, in order, as one batch

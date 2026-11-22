@@ -12,8 +12,9 @@
 //!      outside the program), whose public inputs are its kernel output; the IPA claims of the tx
 //!      base proofs are checked through their fold;
 //!    - `avm-sim-epoch-chonk`, the `chonk-epoch` program: every transaction comes with its Chonk
-//!      proof, which the program verifies itself, without a tx base, and it computes the two
-//!      hashes, the tx hash as the node does (SHA-256, [`kernel::compute_tx_hash`]);
+//!      proof, which the program verifies itself, without a tx base, with the proofs' TripleIPA
+//!      openings checked through their fold, and it computes the two hashes, the tx hash as the
+//!      node does (SHA-256, [`kernel::compute_tx_hash`]);
 //! 2. reads each kernel output ([`kernel`]);
 //! 3. checks each block's chain id and version, and each kernel's chain id, version, VK tree root
 //!    and protocol contracts hash, against the epoch's constants;

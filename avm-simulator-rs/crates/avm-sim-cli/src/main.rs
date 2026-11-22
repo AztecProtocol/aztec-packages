@@ -469,9 +469,9 @@ fn epoch_run(args: &EpochRunArgs) -> Result<bool> {
         "chonk-epoch" => {
             let oracle = oracle(args.transcript.as_deref())?;
             println!("transcript: {oracle:?}");
-            let frames =
-                avm_sim_epoch_chonk::fixture::frames(&loaded).map_err(anyhow::Error::msg)?;
             let route = avm_sim_epoch_chonk::ChonkEpoch::with_oracle(oracle).map_err(bad_vk)?;
+            let frames = avm_sim_epoch_chonk::fixture::frames(&loaded, &route)
+                .map_err(anyhow::Error::msg)?;
             epoch_run_route(&loaded, &frames, &route)
         }
         other => bail!("unknown program {other}: honk-epoch or chonk-epoch"),
