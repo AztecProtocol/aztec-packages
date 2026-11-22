@@ -19,6 +19,15 @@ const SHM_RING_SIZE = 1024 * 1024 * 4;
 const BB_PROCESS_LIFETIME = { unref: true };
 
 /**
+ * The caller's environment variables that bb reads, for the wasm module's WASI environ (a spawned bb
+ * inherits the whole environment): BB_CHONK_TRANSCRIPT selects the final Chonk proof's transcript.
+ */
+function wasmEnv(): Record<string, string> | undefined {
+  const transcript = process.env.BB_CHONK_TRANSCRIPT;
+  return transcript === undefined ? undefined : { BB_CHONK_TRANSCRIPT: transcript };
+}
+
+/**
  * Create backend of specific type (no fallback). Everything here is bb's choice of options over
  * @aztec-foundation/bb.js-api's backends: thread defaults, ring sizes, artifact overrides.
  */
@@ -67,7 +76,7 @@ export async function createAsyncBackend(
         threads: options.threads,
         logger: options.logger,
         unref: options.unref,
-        wasm: { module: wasmPath, memory: options.memory, worker },
+        wasm: { module: wasmPath, memory: options.memory, worker, env: wasmEnv() },
       });
     }
 
@@ -109,7 +118,7 @@ export async function createSyncBackend(
         backend: 'wasm',
         logger: options.logger,
         unref: options.unref,
-        wasm: { module: wasmPath, memory: options.memory },
+        wasm: { module: wasmPath, memory: options.memory, env: wasmEnv() },
       });
 
     default:

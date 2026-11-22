@@ -243,4 +243,34 @@ TEST(TranscriptConsumption, RejectsUnreadTrailingData)
     EXPECT_NO_THROW(transcript.enforce_proof_fully_consumed("test"));
 }
 
+/**
+ * @brief With the Keccak oracle, a native transcript's challenge is Keccak-256 of the round's canonical words, the
+ * previous challenge first; a verifier derives the same challenges only with the same oracle.
+ */
+TEST(NativeTranscriptKeccakOracle, ChallengesAreKeccakOfTheRound)
+{
+    const fr a = fr::random_element();
+    const fr b = fr::random_element();
+    NativeTranscript prover;
+    prover.set_keccak_oracle(true);
+    prover.send_to_verifier("a", a);
+    prover.send_to_verifier("b", b);
+    const auto c = prover.get_challenge<fr>("c");
+    EXPECT_EQ(c, bb::crypto::Keccak::hash({ static_cast<uint256_t>(a), static_cast<uint256_t>(b) }));
+    const auto d = prover.get_challenge<fr>("d");
+    EXPECT_EQ(d, bb::crypto::Keccak::hash({ static_cast<uint256_t>(c) }));
+    const auto proof = prover.export_proof();
+
+    const auto replay = [&](bool keccak) {
+        NativeTranscript verifier;
+        verifier.set_keccak_oracle(keccak);
+        verifier.load_proof(proof);
+        verifier.receive_from_prover<fr>("a");
+        verifier.receive_from_prover<fr>("b");
+        return verifier.get_challenge<fr>("c");
+    };
+    EXPECT_EQ(replay(true), c);
+    EXPECT_NE(replay(false), c);
+}
+
 } // namespace bb::test

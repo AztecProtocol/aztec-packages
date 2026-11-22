@@ -15,6 +15,8 @@
 #include "transcript_manifest.hpp"
 #include <atomic>
 #include <concepts>
+#include <cstdlib>
+#include <string_view>
 
 namespace bb {
 
@@ -52,6 +54,18 @@ template <typename Codec_, typename HashFunction_> class BaseTranscript {
         }
     }
 
+    /**
+     * @brief Derive this transcript's challenges with Keccak-256 over the elements' canonical 32-byte encodings
+     * instead of `HashFunction`; the proof's encoding is unchanged.
+     * @details For proofs that no circuit verifies. Each challenge hashes the previous challenge first, so the hash
+     * may change at a round boundary of a live transcript.
+     */
+    void set_keccak_oracle(bool enabled)
+        requires std::same_as<Codec, FrCodec>
+    {
+        keccak_oracle = enabled;
+    }
+
   protected:
     Proof proof_data; // Contains the raw data sent by the prover.
 
@@ -63,6 +77,8 @@ template <typename Codec_, typename HashFunction_> class BaseTranscript {
     size_t transcript_index = 0;             // Unique transcript ID (PRIVATE - access via extract_transcript_tag)
     size_t round_index = 0;                  // Current FS round (PRIVATE - access via extract_transcript_tag)
     bool challenge_generation_phase = false; // Whether currently generating challenges (vs sending/receiving data)
+
+    bool keccak_oracle = false; // see set_keccak_oracle
 
     // Challenge generatopm state==
     bool is_first_challenge = true;           // Indicates if this is the first challenge this transcript is generating
@@ -112,7 +128,21 @@ template <typename Codec_, typename HashFunction_> class BaseTranscript {
         current_round_data.clear();
 
         // Hash the full buffer
-        DataType new_challenge = HashFunction::hash(full_buffer);
+        DataType new_challenge;
+        if constexpr (std::same_as<Codec, FrCodec>) {
+            if (keccak_oracle) {
+                std::vector<uint256_t> words;
+                words.reserve(full_buffer.size());
+                for (const auto& element : full_buffer) {
+                    words.push_back(static_cast<uint256_t>(element));
+                }
+                new_challenge = bb::crypto::Keccak::hash(words);
+            } else {
+                new_challenge = HashFunction::hash(full_buffer);
+            }
+        } else {
+            new_challenge = HashFunction::hash(full_buffer);
+        }
         // update previous challenge buffer for next time we call this function
         previous_challenge = new_challenge;
         return new_challenge;
@@ -584,6 +614,16 @@ template <typename Codec_, typename HashFunction_> class BaseTranscript {
 
 using NativeTranscript = BaseTranscript<FrCodec, bb::crypto::Poseidon2<bb::crypto::Poseidon2Bn254ScalarFieldParams>>;
 using KeccakTranscript = BaseTranscript<U256Codec, bb::crypto::Keccak>;
+
+/**
+ * @brief Whether the final Chonk proof's native transcripts (the shared one and the TripleIPA's) hash with Keccak:
+ * `BB_CHONK_TRANSCRIPT=keccak` in the environment, for a verifier outside any circuit.
+ */
+inline bool chonk_transcript_is_keccak()
+{
+    const char* value = std::getenv("BB_CHONK_TRANSCRIPT");
+    return value != nullptr && std::string_view(value) == "keccak";
+}
 
 template <typename Builder>
 using StdlibTranscript = BaseTranscript<stdlib::StdlibCodec<stdlib::field_t<Builder>>, stdlib::poseidon2<Builder>>;
