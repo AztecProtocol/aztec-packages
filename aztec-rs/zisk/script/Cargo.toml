@@ -21,6 +21,10 @@ avm-guest.workspace = true
 avm-simulator.workspace = true
 aztec-ipa = { workspace = true, features = ["host"] }
 aztec-wire.workspace = true
+aztec-crypto.workspace = true
+zisk-pilfflonk = { workspace = true, features = ["host"] }
+serde_json.workspace = true
+hex.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 

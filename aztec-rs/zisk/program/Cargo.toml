@@ -18,6 +18,7 @@ aztec-epoch = { path = "../../crates/aztec-epoch", features = ["zisk"] }
 aztec-epoch-honk = { path = "../../crates/aztec-epoch-honk", features = ["zisk"] }
 aztec-epoch-chonk = { path = "../../crates/aztec-epoch-chonk", features = ["zisk"] }
 aztec-ipa = { path = "../../crates/aztec-ipa", features = ["zisk"] }
+zisk-pilfflonk = { path = "../../crates/zisk-pilfflonk", features = ["zisk"] }
 
 [features]
 default = ["dlmalloc"]

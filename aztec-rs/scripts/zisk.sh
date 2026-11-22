@@ -15,6 +15,7 @@
 #   zisk.sh build|execute|prove|profile --program honk ... --honk <dir>...
 #   zisk.sh build|execute|prove|profile --program honk-epoch ... --honk-epoch <dir>
 #   zisk.sh build|execute|prove|profile --program chonk-epoch ... --chonk-epoch <dir>
+#   zisk.sh build|execute|prove|profile --program pilfflonk ... --pilfflonk-proof <file.json>
 #   zisk.sh build|execute|prove|profile --program ipa ... --ipa <dir>... [--ipa-fold [--ipa-slopes]]
 #   zisk.sh vkey [--program honk-epoch --honk-epoch <dir> [-o keys.json]] [--proving-key <dir>]
 #   zisk.sh vkey --program chonk-epoch --chonk-epoch <dir> [-o keys.json] [--proving-key <dir>]
@@ -40,6 +41,11 @@
 # execute --steps-only, for these programs, reports only the steps and the emulation time from
 # ziskemu's metrics, which emulate about twice as fast as its statistics (precompile counts, free
 # calls and the cost estimate).
+# --program pilfflonk runs ZisK's pilfflonk verifier's program (pilfflonk.rs, crate zisk-pilfflonk) on
+# the JSON proof of --pilfflonk-proof, as the release's sample
+# l1-contracts/test/vendor/zisk/blake3_pilfflonk.json (programVK, publicValues, proofBytes): it
+# verifies a ZisK blake3 SNARK inside a ZisK program, and commits the program key and the SHA-256
+# of the public values.
 # --program ipa runs the IPA check's program (ipa.rs) on the IPA claims and IPA proofs of the tx
 # base proofs of --ipa (directories with a `proof`, as for --honk): one claim with aztec_ipa's
 # verify, several as one combination with verify_combined, or, with --ipa-fold, through their fold
@@ -148,9 +154,9 @@ while [ $# -gt 0 ]; do
     --program)
       program=${2:-}
       case "$program" in
-        avm | chonk | honk | honk-epoch | chonk-epoch | ipa) ;;
+        avm | chonk | honk | honk-epoch | chonk-epoch | ipa | pilfflonk) ;;
         *)
-          echo "--program takes avm, chonk, honk, honk-epoch, chonk-epoch or ipa" >&2
+          echo "--program takes avm, chonk, honk, honk-epoch, chonk-epoch, ipa or pilfflonk" >&2
           exit 1
           ;;
       esac

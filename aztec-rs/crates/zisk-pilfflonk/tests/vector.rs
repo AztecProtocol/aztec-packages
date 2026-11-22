@@ -55,6 +55,19 @@ fn changed_proof_bytes_are_rejected() {
     }
 }
 
+/// `[W']` replaced by another point of the curve, which the transcript does not absorb: only the
+/// pairing check notices.
+#[test]
+fn changed_w_prime_fails_the_pairing() {
+    let mut v = vector();
+    let at = 8 * 64;
+    v.proof[at..at + 31].fill(0);
+    v.proof[at + 31] = 1;
+    v.proof[at + 32..at + 63].fill(0);
+    v.proof[at + 63] = 2;
+    assert_eq!(run(&v), Err(Error::Pairing));
+}
+
 #[test]
 fn changed_public_value_is_rejected() {
     let mut v = vector();

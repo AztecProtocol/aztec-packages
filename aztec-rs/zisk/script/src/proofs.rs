@@ -27,6 +27,7 @@ pub enum Verifier {
     HonkEpoch,
     ChonkEpoch,
     Ipa,
+    Pilfflonk,
 }
 
 impl Verifier {
@@ -35,7 +36,7 @@ impl Verifier {
         match self {
             Verifier::Chonk => &["vk", "proof"],
             Verifier::Honk => &["vk", "public_inputs", "proof"],
-            Verifier::HonkEpoch | Verifier::ChonkEpoch => &[],
+            Verifier::HonkEpoch | Verifier::ChonkEpoch | Verifier::Pilfflonk => &[],
             // The tx base proof, from which `load` extracts the claim and the IPA proof.
             Verifier::Ipa => &["proof"],
         }
@@ -48,6 +49,7 @@ impl Verifier {
             Verifier::Honk => "Honk verification failed",
             Verifier::HonkEpoch | Verifier::ChonkEpoch => "epoch program failed",
             Verifier::Ipa => "IPA verification failed",
+            Verifier::Pilfflonk => "pilfflonk verification failed",
         }
     }
 
@@ -57,6 +59,7 @@ impl Verifier {
             Verifier::Chonk | Verifier::Honk => "proof",
             Verifier::HonkEpoch | Verifier::ChonkEpoch => "transaction",
             Verifier::Ipa => "claim",
+            Verifier::Pilfflonk => "proof",
         }
     }
 }
@@ -85,6 +88,8 @@ pub fn from_args(input: &InputArgs, ipa: &IpaArgs) -> Result<Option<Batch>> {
         load_epoch(Verifier::HonkEpoch, fixture).map(Some)
     } else if let Some(fixture) = &input.chonk_epoch {
         load_epoch(Verifier::ChonkEpoch, fixture).map(Some)
+    } else if let Some(path) = &input.pilfflonk_proof {
+        load_pilfflonk(path).map(Some)
     } else if !input.ipa.is_empty() {
         let mut batch = load(Verifier::Ipa, &input.ipa)?;
         if ipa.fold {
@@ -123,6 +128,31 @@ pub fn load_epoch(verifier: Verifier, fixture: &Path) -> Result<Batch> {
         name,
         proofs: vec![Vec::new(); txs],
         epoch,
+        folded_proof: None,
+        slopes: None,
+    })
+}
+
+/// The pilfflonk proof of the JSON file `path`, as the release's sample
+/// (`blake3_pilfflonk.json`): the program's key, its public values and the proof, which the
+/// program reads in this order.
+pub fn load_pilfflonk(path: &Path) -> Result<Batch> {
+    let json: serde_json::Value = serde_json::from_slice(&read(path)?)
+        .with_context(|| format!("cannot parse {}", path.display()))?;
+    let field = |key: &str| -> Result<Vec<u8>> {
+        let text = json[key].as_str().with_context(|| format!("no {key} in {}", path.display()))?;
+        hex::decode(text.trim_start_matches("0x")).with_context(|| format!("bad {key}"))
+    };
+    let root_c = field("rootCVadcopFinal")?;
+    if root_c != zisk_pilfflonk::ROOT_C_VADCOP_FINAL {
+        bail!("{} is not for the release's final aggregation key", path.display());
+    }
+    let files = vec![field("programVK")?, field("publicValues")?, field("proofBytes")?];
+    Ok(Batch {
+        verifier: Verifier::Pilfflonk,
+        name: path.display().to_string(),
+        proofs: vec![files],
+        epoch: Vec::new(),
         folded_proof: None,
         slopes: None,
     })
@@ -193,6 +223,8 @@ pub fn write_input(batch: &Batch, work_dir: &Path) -> Result<PathBuf> {
     let mut frames: Vec<&[u8]> = Vec::new();
     if let Verifier::HonkEpoch | Verifier::ChonkEpoch = batch.verifier {
         frames.extend(epoch.iter().map(Vec::as_slice));
+    } else if let Verifier::Pilfflonk = batch.verifier {
+        frames.extend(batch.proofs[0].iter().map(Vec::as_slice));
     } else {
         frames.push(&count);
         for files in &batch.proofs {
@@ -210,17 +242,19 @@ pub fn write_input(batch: &Batch, work_dir: &Path) -> Result<PathBuf> {
     Ok(path)
 }
 
-/// The digest the program commits, from a native run, or the native verifier's error; and that
-/// run's time in milliseconds.
-pub fn native_digest(batch: &Batch) -> (Result<[u8; 32]>, f64) {
+/// The public output the program commits (a digest, or for the pilfflonk verifier the program key
+/// and the digest of the public values), from a native run, or the native verifier's error; and
+/// that run's time in milliseconds.
+pub fn native_digest(batch: &Batch) -> (Result<Vec<u8>>, f64) {
     let pairing = ArkworksPairing::new();
     let start = Instant::now();
-    let digest = match batch.verifier {
+    let digest: Result<Vec<u8>, String> = match batch.verifier {
         Verifier::Chonk => {
             let encoded: Vec<(&[u8], &[u8])> =
                 batch.proofs.iter().map(|f| (f[0].as_slice(), f[1].as_slice())).collect();
             let oracle = aztec_chonk::PROGRAM_ORACLE;
             aztec_chonk::batch::verify_encoded(&encoded, oracle, &pairing, &InPlace)
+                .map(|d| d.to_vec())
                 .map_err(|e| format!("{e:?}"))
         }
         Verifier::Honk => {
@@ -230,6 +264,7 @@ pub fn native_digest(batch: &Batch) -> (Result<[u8; 32]>, f64) {
                 .map(|f| (f[0].as_slice(), f[1].as_slice(), f[2].as_slice()))
                 .collect();
             aztec_honk::batch::verify_encoded(&encoded, &pairing, &InPlace)
+                .map(|d| d.to_vec())
                 .map_err(|e| format!("{e:?}"))
         }
         Verifier::HonkEpoch => HonkEpoch::compiled_in()
@@ -241,6 +276,7 @@ pub fn native_digest(batch: &Batch) -> (Result<[u8; 32]>, f64) {
                     &InPlace,
                 )
             })
+            .map(|d| d.to_vec())
             .map_err(|e| format!("{e:?}")),
         Verifier::ChonkEpoch => ChonkEpoch::compiled_in()
             .and_then(|route| {
@@ -251,6 +287,7 @@ pub fn native_digest(batch: &Batch) -> (Result<[u8; 32]>, f64) {
                     &InPlace,
                 )
             })
+            .map(|d| d.to_vec())
             .map_err(|e| format!("{e:?}")),
         Verifier::Ipa => {
             let encoded: Vec<&[u8]> = batch.proofs.iter().map(|f| f[0].as_slice()).collect();
@@ -258,7 +295,20 @@ pub fn native_digest(batch: &Batch) -> (Result<[u8; 32]>, f64) {
                 Some(proof) => aztec_ipa::verify_encoded_folded(&encoded, proof, &InPlace),
                 None => aztec_ipa::verify_encoded(&encoded, &InPlace),
             }
+            .map(|d| d.to_vec())
             .map_err(|e| format!("{e:?}"))
+        }
+        Verifier::Pilfflonk => {
+            let [vk, public_values, proof] = batch.proofs[0].as_slice() else {
+                unreachable!("a pilfflonk batch has three files")
+            };
+            let pairing = zisk_pilfflonk::host::ArkworksPairing::new();
+            match <&[u8; 32]>::try_from(vk.as_slice()) {
+                Ok(vk) => zisk_pilfflonk::verify_program(vk, public_values, proof, &pairing, &InPlace)
+                    .map(|()| [vk.as_slice(), &aztec_crypto::sha256(public_values)].concat())
+                    .map_err(|e| format!("{e:?}")),
+                Err(_) => Err("the program key is not 32 bytes".to_string()),
+            }
         }
     };
     let digest = digest.map_err(|e| anyhow!("the native verifier rejects the batch: {e}"));
