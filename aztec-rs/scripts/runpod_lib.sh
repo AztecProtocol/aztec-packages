@@ -233,15 +233,31 @@ function runpod_sample_gpu {
   done
 }
 
+# Prints the bytes of /dev/shm that the files matching the glob $1 (relative to /dev/shm) hold:
+# their allocated pages, which is what a tmpfs charges, not their sizes. 0 if none match.
+function runpod_shm_bytes {
+  local -a files
+  mapfile -t files < <(compgen -G "/dev/shm/$1" || true)
+  if [ ${#files[@]} -eq 0 ]; then
+    echo 0
+    return
+  fi
+  { stat -c '%b %B' -- "${files[@]}" 2>/dev/null || true; } | awk '{ s += $1 * $2 } END { printf "%.0f\n", s }'
+}
+
 # Writes, until killed, the samples of the container's cgroups (v1 or v2) into the directory $1,
 # every 500 ms, in files with the Unix time first:
-#   mem.csv   bytes in use (with the page cache), bytes of anonymous and shared memory
+#   mem.csv   bytes in use (with the page cache), bytes of anonymous and shared memory, bytes of
+#             shared memory alone (the cgroup's shmem: /dev/shm and other tmpfs files)
 #   cpu.csv   CPU time used in microseconds (all, user, system), throttled periods
 #   disk.csv  bytes used on the filesystem of $HOME (every 2 s), bytes read and written by the
 #             container's block I/O
+#   shm.csv   every 2 s, bytes used in /dev/shm in all, then those of ZisK's assembly emulator's
+#             minimal trace (ZISK_*_MT_output*) and memory operations (ZISK_*_MO_output*), and of
+#             SP1's executor (sp1_*)
 # The columns of a counter the cgroup does not have are 0.
 function runpod_sample_cgroup {
-  local dir=$1 version tick=0 used=0 t k v w dev op n f cur anon usage user system throttled rb wb
+  local dir=$1 version tick=0 used=0 t k v w dev op n f cur anon shmem usage user system throttled rb wb
   local memfile cpudir=/sys/fs/cgroup/cpu,cpuacct iofile=/sys/fs/cgroup/blkio/blkio.throttle.io_service_bytes
   local memcur=/sys/fs/cgroup/memory/memory.usage_in_bytes memstat=/sys/fs/cgroup/memory/memory.stat
   local -a fields
@@ -256,11 +272,14 @@ function runpod_sample_cgroup {
     t=${EPOCHREALTIME/,/.}
     t=${t%????}
     cur=$(<"$memcur")
-    anon=0
+    anon=0 shmem=0
     while read -r k v; do
-      case $k in anon | rss | shmem) anon=$((anon + v)) ;; esac
+      case $k in
+        anon | rss) anon=$((anon + v)) ;;
+        shmem) shmem=$v ;;
+      esac
     done <"$memstat"
-    echo "$t,$cur,$anon" >>"$dir/mem.csv"
+    echo "$t,$cur,$((anon + shmem)),$shmem" >>"$dir/mem.csv"
     usage=0 user=0 system=0 throttled=0
     if [ "$version" -eq 2 ] && [ -r "$cpudir/cpu.stat" ]; then
       while read -r k v; do
@@ -305,6 +324,7 @@ function runpod_sample_cgroup {
         done <"$iofile"
       fi
       echo "$t,$used,$rb,$wb" >>"$dir/disk.csv"
+      echo "$t,$(df --output=used -B1 /dev/shm | awk 'NR == 2 { print $1 }'),$(runpod_shm_bytes 'ZISK_*_MT_output*'),$(runpod_shm_bytes 'ZISK_*_MO_output*'),$(runpod_shm_bytes 'sp1_*')" >>"$dir/shm.csv"
     fi
     tick=$((tick + 1))
     sleep 0.5
@@ -313,26 +333,27 @@ function runpod_sample_cgroup {
 
 # Prints the heading of the rows runpod_window prints.
 function runpod_window_header {
-  printf '%-30s %7s %7s %8s %8s %5s %5s %6s %7s %8s %8s\n' stage seconds anon_GB cache_GB vram_GiB gpu_% gpu_W cpus read_GB write_GB disk_GB
+  printf '%-30s %7s %7s %6s %8s %8s %5s %5s %6s %7s %8s %8s\n' stage seconds anon_GB shm_GB cache_GB vram_GiB gpu_% gpu_W cpus read_GB write_GB disk_GB
 }
 
 # Prints a row for the label $4, from the samples in the run directory $1 taken from the Unix time
-# $2 to $3: the seconds; the peak of anonymous and shared memory, and of memory with the page
-# cache; the peak GPU memory, the mean GPU utilization and power; the mean number of CPUs busy; the
-# GB read and written by block I/O; and the GB used on the disk at the end. A "-" is a column
-# without samples.
+# $2 to $3: the seconds; the peak of anonymous and shared memory, of shared memory alone, and of
+# memory with the page cache; the peak GPU memory, the mean GPU utilization and power; the mean
+# number of CPUs busy; the GB read and written by block I/O; and the GB used on the disk at the end.
+# A "-" is a column without samples (runs sampled before mem.csv had its shared-memory column have
+# none for it).
 function runpod_window {
-  local dir=$1 t0=$2 t1=$3 label=$4 anon cache vram gpu watts cpus rd wr disk
-  read -r anon cache < <(awk -F, -v a="$t0" -v b="$t1" '$1 >= a && $1 <= b { n++; if ($3 > m) m = $3; if ($2 > c) c = $2 }
-    END { if (n) printf "%.1f %.1f\n", m / 1e9, c / 1e9; else print "- -" }' "$dir/mem.csv" 2>/dev/null || echo "- -")
+  local dir=$1 t0=$2 t1=$3 label=$4 anon shm cache vram gpu watts cpus rd wr disk
+  read -r anon shm cache < <(awk -F, -v a="$t0" -v b="$t1" '$1 >= a && $1 <= b { n++; if ($3 > m) m = $3; if ($2 > c) c = $2; if (NF >= 4) { ns++; if ($4 > s) s = $4 } }
+    END { if (n) printf "%.1f %s %.1f\n", m / 1e9, ns ? sprintf("%.1f", s / 1e9) : "-", c / 1e9; else print "- - -" }' "$dir/mem.csv" 2>/dev/null || echo "- - -")
   read -r vram gpu watts < <(awk -F', *' -v a="$t0" -v b="$t1" '$1 >= a && $1 <= b { n++; u += $2; if ($3 > m) m = $3; if ($6 + 0 > 0) { p += $6; np++ } }
     END { if (n) printf "%.1f %.0f %s\n", m / 1024, u / n, np ? sprintf("%.0f", p / np) : "-"; else print "- - -" }' "$dir/gpu.csv" 2>/dev/null || echo "- - -")
   cpus=$(awk -F, -v a="$t0" -v b="$t1" '$1 >= a && $1 <= b { if (!n) { t1 = $1; u1 = $2 } t2 = $1; u2 = $2; n++ }
     END { if (n > 1 && t2 > t1) printf "%.1f", (u2 - u1) / 1e6 / (t2 - t1); else printf "-" }' "$dir/cpu.csv" 2>/dev/null || echo "-")
   read -r rd wr disk < <(awk -F, -v a="$t0" -v b="$t1" '$1 >= a && $1 <= b { if (!n) { r1 = $3; w1 = $4 } r2 = $3; w2 = $4; u = $2; n++ }
     END { if (n) printf "%.1f %.1f %.1f\n", (r2 - r1) / 1e9, (w2 - w1) / 1e9, u / 1e9; else print "- - -" }' "$dir/disk.csv" 2>/dev/null || echo "- - -")
-  printf '%-30s %7d %7s %8s %8s %5s %5s %6s %7s %8s %8s\n' "$(echo "$label" | cut -c 1-30)" \
-    "$((t1 - t0))" "$anon" "$cache" "$vram" "$gpu" "$watts" "$cpus" "$rd" "$wr" "$disk"
+  printf '%-30s %7d %7s %6s %8s %8s %5s %5s %6s %7s %8s %8s\n' "$(echo "$label" | cut -c 1-30)" \
+    "$((t1 - t0))" "$anon" "$shm" "$cache" "$vram" "$gpu" "$watts" "$cpus" "$rd" "$wr" "$disk"
 }
 
 # Prints the table of a run's stages, from the run directory $1's log.timed and samples: a row for
@@ -369,7 +390,8 @@ function runpod_stages {
 # command's status. Besides log, the directory holds:
 #   log.timed    the log with the Unix time and time of day in front of every line
 #   gpu.csv      the GPU every 500 ms (runpod_sample_gpu)
-#   mem.csv, cpu.csv, disk.csv   the container's memory, CPU and disk (runpod_sample_cgroup)
+#   mem.csv, cpu.csv, disk.csv, shm.csv   the container's memory, CPU and disk, and /dev/shm
+#                (runpod_sample_cgroup)
 #   pidstat.log  every 5 s, each process's CPU, memory and disk I/O (sysstat's pidstat)
 #   before.txt, after.txt   the machine's state before and after (runpod_snapshot), which keeps the
 #                evidence of a crash: the exit status, the kernel's out-of-memory kills, the GPU
@@ -412,9 +434,14 @@ function runpod_measured {
   oom1=$(runpod_cgroup_event oom_kill)
   {
     if [ -s "$dir/mem.csv" ]; then
-      awk -F, '{ if ($2 > used) used = $2; if ($3 > anon) anon = $3 }
-        END { printf "container peak memory: %.1f GB anonymous and shared, %.1f GB with the page cache (%d samples)\n", anon / 1e9, used / 1e9, NR }' \
+      awk -F, '{ if ($2 > used) used = $2; if ($3 > anon) anon = $3; if ($4 > shm) shm = $4 }
+        END { printf "container peak memory: %.1f GB anonymous and shared, %.1f GB shared alone, %.1f GB with the page cache (%d samples)\n", anon / 1e9, shm / 1e9, used / 1e9, NR }' \
         "$dir/mem.csv"
+    fi
+    if [ -s "$dir/shm.csv" ]; then
+      awk -F, '{ if ($2 > all) all = $2; if ($3 > mt) mt = $3; if ($4 > mo) mo = $4; if ($5 > sp1) sp1 = $5 }
+        END { printf "/dev/shm peaks: %.1f GB in all; ZisK minimal trace %.1f GB, memory operations %.1f GB; SP1 %.1f GB (%d samples, every 2 s)\n", all / 1e9, mt / 1e9, mo / 1e9, sp1 / 1e9, NR }' \
+        "$dir/shm.csv"
     fi
     if [ -s "$dir/gpu.csv" ]; then
       awk -F', *' '{ if ($3 > mem) mem = $3; util += $2; if ($2 < 5) idle++; n++ }

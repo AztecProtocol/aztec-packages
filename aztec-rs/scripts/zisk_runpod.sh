@@ -43,13 +43,15 @@
 #
 # ZisK's files for an epoch go in ~/work/zisk-<epoch>. Each run prints info first and writes
 # its log in a directory of its own, ~/work/runs/zisk-<epoch>-<start time>. prove also
-# also writes there log.timed (the log with the time of each line), the samples every 500 ms of the
-# GPU (gpu.csv) and of the container's memory, CPU and disk (mem.csv, cpu.csv, disk.csv), each
-# process's CPU, memory and disk I/O every 5 s (pidstat.log), and the machine's state before and
-# after (before.txt, after.txt: the GPU, disk, kernel messages and out-of-memory kills, which are
-# the evidence of a crash). After the run it prints the wall time, the largest process, the peaks,
-# the exit status with the signal that killed it, and a row for the whole run; runpod_stages.sh,
-# which runs on the pod or on a copy of the run's directory, prints the same row per stage.
+# writes there log.timed (the log with the time of each line), the samples every 500 ms of the
+# GPU (gpu.csv) and of the container's memory, CPU and disk (mem.csv, cpu.csv, disk.csv), every 2 s
+# of /dev/shm, where the assembly emulator's traces are, split into its minimal trace and memory
+# operations (shm.csv), each process's CPU, memory and disk I/O every 5 s (pidstat.log), and the
+# machine's state before and after (before.txt, after.txt: the GPU, disk, kernel messages and
+# out-of-memory kills, which are the evidence of a crash). After the run it prints the wall time,
+# the largest process, the peaks, the exit status with the signal that killed it, and a row for the
+# whole run; runpod_stages.sh, which runs on the pod or on a copy of the run's directory, prints the
+# same row per stage.
 set -euo pipefail
 # Input paths are relative to the caller's directory, so the script does not cd.
 here=$(dirname "$(realpath "${BASH_SOURCE[0]}")")

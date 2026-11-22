@@ -48,7 +48,8 @@
 # ~/work/runs/sp1-<epoch>-<start time>. prove also writes there log.timed (the log with the time of
 # each line), the samples every 500 ms of the GPU (gpu.csv) and of the container's memory, CPU and
 # disk (mem.csv, cpu.csv, disk.csv), which cover both processes of the prover, the tool and the
-# server, each process's CPU, memory and disk I/O every 5 s (pidstat.log), and the machine's state
+# server, every 2 s /dev/shm, where the executor maps its trace and the guest's memory (shm.csv),
+# each process's CPU, memory and disk I/O every 5 s (pidstat.log), and the machine's state
 # before and after (before.txt, after.txt: the GPU, disk, kernel messages and out-of-memory kills,
 # which are the evidence of a crash). After the run it prints the wall time, the largest process,
 # the peaks, the exit status with the signal that killed it, and a row for the whole run;

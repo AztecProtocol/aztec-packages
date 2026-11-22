@@ -8,10 +8,10 @@
 #
 # The table has a row for the whole run, then a row for each line of the log whose text matches the
 # regex (from that line to the next matching one), or, with --every (60 seconds by default), a row
-# per interval. A row gives the seconds; the peaks of anonymous and shared memory, and of memory
-# with the page cache; the peak GPU memory, the mean GPU utilization and power; the mean number of
-# CPUs busy; the GB read and written by the container's block I/O; and the GB used on the disk at
-# its end.
+# per interval. A row gives the seconds; the peaks of anonymous and shared memory, of shared memory
+# alone (/dev/shm and other tmpfs files), and of memory with the page cache; the peak GPU memory,
+# the mean GPU utilization and power; the mean number of CPUs busy; the GB read and written by the
+# container's block I/O; and the GB used on the disk at its end.
 set -euo pipefail
 here=$(dirname "$(realpath "${BASH_SOURCE[0]}")")
 source "$here/runpod_lib.sh"
