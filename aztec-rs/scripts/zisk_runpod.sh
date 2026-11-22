@@ -21,9 +21,11 @@
 # the log gives the time of each download, unpacking and check. The container disk holds it all,
 # about 115 GB.
 #
-# info prints the machine: OS and glibc (it fails below 2.39, which the host tool needs), CPUs,
-# memory and the container's limits (the CPU quota, which nproc ignores, and the memory limit),
-# /dev/shm, free disk, the GPU, and the ZisK build installed.
+# info prints the bundle (BUILD_INFO's commit, whether the tree had changes, when it was built and
+# the program), so every run's log names what it ran, then the machine: OS and glibc (it fails
+# below 2.39, which the host tool needs), CPUs, memory and the container's limits (the CPU quota,
+# which nproc ignores, and the memory limit), /dev/shm, free disk, the GPU, and the ZisK build
+# installed.
 #
 # --input is the epoch's ZisK input file, inputs/<epoch>.input.bin, which zisk_runpod_prepare.sh
 # wrote and checked on the dev host: this machine neither loads the epoch nor checks it.

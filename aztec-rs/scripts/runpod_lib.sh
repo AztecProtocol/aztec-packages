@@ -135,11 +135,20 @@ function runpod_df {
   df -h --output=size,avail "$1" | tail -n 1 | awk '{ print $1 " size, " $2 " free" }'
 }
 
-# Prints the machine: OS, glibc, CPUs, memory and the container's limit, /dev/shm (where ZisK's
-# assembly emulator and SP1's executor map their memory), free disk and the GPU. Fails below glibc
-# 2.39, which the host tools built on the dev host (Ubuntu 24.04) need.
+# Prints the bundle this file came in, from the BUILD_INFO beside it (the commit it was built from,
+# whether the tree had changes, when, and the program), then the machine: OS, glibc, CPUs, memory
+# and the container's limit, /dev/shm (where ZisK's assembly emulator and SP1's executor map their
+# memory), free disk and the GPU. Fails below glibc 2.39, which the host tools built on the dev host
+# (Ubuntu 24.04) need.
 function runpod_info {
-  local glibc limit
+  local glibc limit build_info
+  build_info=$(dirname "$(realpath "${BASH_SOURCE[0]}")")/BUILD_INFO
+  if [ -f "$build_info" ]; then
+    awk '$1 == "commit" || $1 == "dirty" || $1 == "built" || $1 == "program" { s = s (s ? ", " : "") $0 }
+      END { print "bundle: " s }' "$build_info"
+  else
+    echo "bundle: no BUILD_INFO beside $(basename "${BASH_SOURCE[0]}")"
+  fi
   echo "OS: $(. /etc/os-release && echo "$PRETTY_NAME")"
   glibc=$(ldd --version | awk 'NR == 1 { print $NF }')
   echo "glibc: $glibc"
