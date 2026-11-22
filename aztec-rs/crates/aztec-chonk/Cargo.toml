@@ -1,0 +1,27 @@
+[package]
+name = "aztec-chonk"
+description = "A Chonk (client IVC) proof verifier for Aztec's zkVM guests (no_std)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+aztec-crypto.workspace = true
+ark-bn254 = { workspace = true, optional = true, features = ["curve"] }
+ark-ec = { workspace = true, optional = true }
+ark-ff = { workspace = true, optional = true }
+
+[features]
+# The zkVMs' field multiplication precompiles (see aztec-crypto).
+sp1 = ["aztec-crypto/sp1"]
+zisk = ["aztec-crypto/zisk"]
+# The KZG pairing check on arkworks, for the host (tests and the CLI). The guests bring their own.
+host = ["dep:ark-bn254", "dep:ark-ec", "dep:ark-ff"]
+# Counts the verifier's operations (native only): see `stats`.
+stats = []
+# Prints every transcript read and challenge to stderr (needs std), to compare with bb-ref's trace.
+trace = []
+
+[lints]
+workspace = true

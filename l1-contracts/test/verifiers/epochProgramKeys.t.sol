@@ -56,7 +56,7 @@ contract PilfflonkVerifierExpecting is IPilfflonkVerifier {
 
 /**
  * Tests that each adapter gives its zkVM's verifier the public values the epoch program's guest commits for the
- * digest, with the program's keys, on the committed epoch fixture. avm-simulator-rs/scripts/gen_epoch_program_keys.sh
+ * digest, with the program's keys, on the committed epoch fixture. aztec-rs/scripts/gen_epoch_program_keys.sh
  * records them in test/fixtures/epoch_program_keys.json: the keys from each zkVM's setup of the guest, the public
  * values from executing it. No proof of the epoch program exists, so the zkVMs' verifiers are replaced by ones that
  * accept exactly what a proof would be verified against.

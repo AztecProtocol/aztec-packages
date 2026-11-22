@@ -1,0 +1,26 @@
+[package]
+name = "aztec-tests"
+description = "Fixture, corpus parity and equivalence tests of the aztec-rs crates."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+aztec-chonk = { workspace = true, features = ["host"] }
+aztec-honk = { workspace = true, features = ["host"] }
+aztec-epoch = { workspace = true, features = ["host"] }
+aztec-epoch-honk = { workspace = true, features = ["host"] }
+aztec-epoch-chonk = { workspace = true, features = ["host"] }
+aztec-core.workspace = true
+aztec-crypto.workspace = true
+avm-guest.workspace = true
+aztec-ipa = { workspace = true, features = ["host"] }
+aztec-wire.workspace = true
+
+[dev-dependencies]
+aztec-kzg.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

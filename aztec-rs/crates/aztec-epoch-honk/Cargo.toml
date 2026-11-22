@@ -1,0 +1,25 @@
+[package]
+name = "aztec-epoch-honk"
+description = "The honk-epoch programs' route: the transactions' tx base proofs, and their IPA claims through their fold (no_std)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+aztec-chonk.workspace = true
+aztec-crypto.workspace = true
+aztec-epoch.workspace = true
+aztec-honk.workspace = true
+aztec-ipa.workspace = true
+
+[features]
+# The zkVMs' precompiles (see aztec-crypto).
+sp1 = ["aztec-epoch/sp1", "aztec-honk/sp1", "aztec-ipa/sp1"]
+zisk = ["aztec-epoch/zisk", "aztec-honk/zisk", "aztec-ipa/zisk"]
+# Loading a fixture directory into an input (`fixture`), with the IPA proof of its claims' fold,
+# for the host: tests, the CLI and the zkVM host tools.
+host = ["aztec-epoch/host", "aztec-honk/host", "aztec-ipa/host"]
+
+[lints]
+workspace = true

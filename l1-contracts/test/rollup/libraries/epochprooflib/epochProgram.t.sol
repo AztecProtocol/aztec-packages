@@ -12,7 +12,7 @@ import {EpochProgramWrapper} from "./EpochProgramWrapper.sol";
 
 /**
  * Tests L1's rebuild of the epoch program's output on the program's own values, exported from the committed epoch
- * fixture by `avm-sim` into test/fixtures/epoch_program.json.
+ * fixture by `aztec-rs` into test/fixtures/epoch_program.json.
  */
 contract EpochProgramTest is EpochProgramFixtureBase {
   bytes internal constant POINT_AT_INFINITY =

@@ -1,0 +1,33 @@
+[package]
+name = "aztec-cli"
+description = "Command-line driver of aztec-rs: the AVM simulator, the proof verifiers and the epoch programs."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "aztec-rs"
+path = "src/main.rs"
+
+[dependencies]
+aztec-chonk = { workspace = true, features = ["host", "stats"] }
+aztec-honk = { workspace = true, features = ["host", "stats"] }
+aztec-epoch = { workspace = true, features = ["host"] }
+aztec-epoch-honk = { workspace = true, features = ["host"] }
+aztec-epoch-chonk = { workspace = true, features = ["host"] }
+aztec-core.workspace = true
+aztec-crypto.workspace = true
+avm-guest.workspace = true
+aztec-wire.workspace = true
+aztec-kzg.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+hex.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+aztec-wire.workspace = true
+avm-guest.workspace = true

@@ -1,0 +1,13 @@
+[package]
+name = "aztec-wire"
+description = "msgpack encoding of the AVM simulator's inputs and outputs, compatible with barretenberg."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+aztec-core.workspace = true
+
+[lints]
+workspace = true

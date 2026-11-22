@@ -8,7 +8,7 @@ import {EpochOutput} from "@aztec/core/libraries/rollup/EpochProofLib.sol";
 import {ProposedHeader, ProposedHeaderLib} from "@aztec/core/libraries/rollup/ProposedHeaderLib.sol";
 
 /**
- * The epoch program's own values on the committed epoch fixture, exported by `avm-sim` into
+ * The epoch program's own values on the committed epoch fixture, exported by `aztec-rs` into
  * test/fixtures/epoch_program.json, and the epoch output proof submission assembles from them.
  */
 abstract contract EpochProgramFixtureBase is DecoderBase {

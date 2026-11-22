@@ -1,0 +1,76 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/aztec-crypto",
+  "crates/aztec-chonk",
+  "crates/aztec-honk",
+  "crates/aztec-epoch",
+  "crates/aztec-epoch-honk",
+  "crates/aztec-epoch-chonk",
+  "crates/aztec-core",
+  "crates/avm-guest",
+  "crates/aztec-wire",
+  "crates/aztec-cli",
+  "crates/aztec-tests",
+  "crates/aztec-kzg",
+  "crates/aztec-ipa",
+  "crates/aztec-ipa-srs",
+  "zisk/script",
+]
+# The SP1 program and host tool are standalone workspaces with their own toolchain (sp1/README.md),
+# and so is the ZisK program (zisk/README.md).
+exclude = ["sp1", "zisk/program"]
+default-members = [
+  "crates/aztec-crypto",
+  "crates/aztec-chonk",
+  "crates/aztec-honk",
+  "crates/aztec-epoch",
+  "crates/aztec-epoch-honk",
+  "crates/aztec-epoch-chonk",
+  "crates/aztec-core",
+  "crates/avm-guest",
+  "crates/aztec-wire",
+  "crates/aztec-cli",
+  "crates/aztec-tests",
+  "crates/aztec-kzg",
+  "crates/aztec-ipa",
+  "crates/aztec-ipa-srs",
+  "zisk/script",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+aztec-crypto = { path = "crates/aztec-crypto" }
+aztec-chonk = { path = "crates/aztec-chonk" }
+aztec-honk = { path = "crates/aztec-honk" }
+aztec-epoch = { path = "crates/aztec-epoch" }
+aztec-epoch-honk = { path = "crates/aztec-epoch-honk" }
+aztec-epoch-chonk = { path = "crates/aztec-epoch-chonk" }
+aztec-core = { path = "crates/aztec-core" }
+avm-guest = { path = "crates/avm-guest" }
+aztec-wire = { path = "crates/aztec-wire" }
+aztec-kzg = { path = "crates/aztec-kzg" }
+aztec-ipa = { path = "crates/aztec-ipa" }
+
+ark-bn254 = { version = "0.6.0", default-features = false, features = ["scalar_field"] }
+ark-grumpkin = { version = "0.6.0", default-features = false }
+ark-bls12-381 = { version = "0.6.0", default-features = false, features = ["curve"] }
+ark-ff = { version = "0.6.0", default-features = false }
+ark-ec = { version = "0.6.0", default-features = false }
+serde = { version = "1.0", default-features = false, features = ["derive", "alloc"] }
+
+clap = { version = "4.5", features = ["derive"] }
+anyhow = "1.0"
+serde_json = "1.0"
+hex = "0.4"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[profile.test]
+overflow-checks = true

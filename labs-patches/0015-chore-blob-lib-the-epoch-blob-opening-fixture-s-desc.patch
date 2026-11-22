@@ -1,0 +1,19 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Facundo <facundo@aztec-labs.com>
+Date: Sun, 22 Nov 2026 16:58:51 +0000
+Subject: [PATCH] chore(blob-lib): the epoch blob opening fixture's description
+ names aztec-rs
+
+The fixture is written by the Rust epoch program tooling, which moved from avm-simulator-rs to aztec-rs.
+
+diff --git a/yarn-project/blob-lib/fixtures/epoch_blob_opening.json b/yarn-project/blob-lib/fixtures/epoch_blob_opening.json
+index 3ff4207d4d1c14b02dcde5a9fc431ce15bbcdb78..bbb3aff7252d841741220cb751d632c851410efb 100644
+--- a/yarn-project/blob-lib/fixtures/epoch_blob_opening.json
++++ b/yarn-project/blob-lib/fixtures/epoch_blob_opening.json
+@@ -676,5 +676,5 @@
+       "name": "two checkpoints whose data ends at the last slot of a blob: of one blob, then of two"
+     }
+   ],
+-  "description": "Test vectors of the epoch program's blob opening (avm-simulator-rs/crates/avm-sim-epoch/src/blobs.rs), written by `avm-sim epoch blob-vectors testdata/epoch -o ../labs/yarn-project/blob-lib/fixtures/epoch_blob_opening.json` in avm-simulator-rs; do not edit by hand. Each case is a range of checkpoints whose opening starts from alpha = 0. For each checkpoint: its blocks' blob fields in order, without the checkpoint end marker; the SHA-256 chain value h_b after each block (blockHashes); the end marker; F; the KZG commitments C_l to its blobs; z; each blob's evaluation y_l at z (ys); gamma; the combined KZG proof Q; and alpha. Then the range's D and E, which the point-evaluation precompile accepts as (D, 0, 0, E). Points are 48-byte compressed G1 points; z, ys, gamma and alpha are 32-byte big-endian scalars; fields and chain values are 32 bytes. A block is either an array of its fields or {\"count\": N, \"seed\": S}, which stands for the N fields S+1, S+2, ..., S+N. The first case is the committed epoch fixture (avm-simulator-rs/testdata/epoch); the others are synthetic."
++  "description": "Test vectors of the epoch program's blob opening (aztec-rs/crates/aztec-epoch/src/blobs.rs), written by `aztec-rs epoch blob-vectors testdata/epoch -o ../labs/yarn-project/blob-lib/fixtures/epoch_blob_opening.json` in aztec-rs; do not edit by hand. Each case is a range of checkpoints whose opening starts from alpha = 0. For each checkpoint: its blocks' blob fields in order, without the checkpoint end marker; the SHA-256 chain value h_b after each block (blockHashes); the end marker; F; the KZG commitments C_l to its blobs; z; each blob's evaluation y_l at z (ys); gamma; the combined KZG proof Q; and alpha. Then the range's D and E, which the point-evaluation precompile accepts as (D, 0, 0, E). Points are 48-byte compressed G1 points; z, ys, gamma and alpha are 32-byte big-endian scalars; fields and chain values are 32 bytes. A block is either an array of its fields or {\"count\": N, \"seed\": S}, which stands for the N fields S+1, S+2, ..., S+N. The first case is the committed epoch fixture (aztec-rs/testdata/epoch); the others are synthetic."
+ }

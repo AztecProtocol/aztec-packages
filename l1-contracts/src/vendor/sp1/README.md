@@ -17,4 +17,4 @@ The repository has no licence file; each file's SPDX header is its licence.
 `SP1VerifierPlonk.sol` verifies PLONK proofs of SP1 6.x provers whose PLONK verifying key has the
 SHA-256 `VERIFIER_HASH()`, `0x5a093a2fcb46394f5cadfe55c44d4d572fad9cec7aeb38026b0278322ef07fac`.
 It is the SHA-256 of `vk-artifacts/plonk_vk.bin` in the `sp1-verifier` 6.10.0 crate, the SP1
-version of `avm-simulator-rs/sp1`.
+version of `aztec-rs/sp1`.

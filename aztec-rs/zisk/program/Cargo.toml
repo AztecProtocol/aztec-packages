@@ -1,0 +1,35 @@
+[package]
+name = "aztec-zisk-program"
+description = "The AVM simulator guest as a ZisK program."
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[workspace]
+
+[dependencies]
+ziskos = { version = "=1.4.0-alpha", default-features = false }
+avm-guest = { path = "../../crates/avm-guest", features = ["zisk"] }
+aztec-crypto = { path = "../../crates/aztec-crypto", features = ["zisk"] }
+aztec-chonk = { path = "../../crates/aztec-chonk", features = ["zisk"] }
+aztec-honk = { path = "../../crates/aztec-honk", features = ["zisk"] }
+aztec-epoch = { path = "../../crates/aztec-epoch", features = ["zisk"] }
+aztec-epoch-honk = { path = "../../crates/aztec-epoch-honk", features = ["zisk"] }
+aztec-epoch-chonk = { path = "../../crates/aztec-epoch-chonk", features = ["zisk"] }
+aztec-ipa = { path = "../../crates/aztec-ipa", features = ["zisk"] }
+
+[features]
+default = ["dlmalloc"]
+# ZisK's dlmalloc heap, which frees, like SP1's default heap. Without it, ziskos's bump allocator,
+# which never frees (`zisk.sh --bump`).
+dlmalloc = ["ziskos/zisk-embedded-dlmalloc-alloc"]
+# memcpy, memmove, memset and memcmp as ordinary instructions, as in SP1, instead of ZisK's DMA
+# precompiles, each kind of which adds fixed-size segments to every proof (src/mem.rs). ZisK's
+# compiler also lowers copies to DMA instructions itself unless it builds with
+# `-C target-feature=-zisk-dma`, which `zisk.sh --no-dma` adds.
+no-dma = []
+
+[profile.release]
+lto = "fat"
+codegen-units = 1

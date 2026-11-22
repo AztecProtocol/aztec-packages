@@ -5,7 +5,7 @@ linters and coverage skip this directory.
 
 - **Repository:** https://github.com/0xPolygonHermez/zisk
 - **Tag:** `v1.4.0-alpha` (commit `64a1f1664184e76053686745d50c6b9aaa51b034`), the release of the
-  ZisK that `avm-simulator-rs/zisk` uses
+  ZisK that `aztec-rs/zisk` uses
 
 | File here | Path in the repository | Licence (its SPDX header) |
 | --- | --- | --- |
