@@ -188,6 +188,13 @@ struct ProveArgs {
     /// ZisK's `-v`, repeated: more of the prover's log, with the time of each step.
     #[arg(short = 'v', action = clap::ArgAction::Count)]
     verbose: u8,
+    /// Prove with this many processes under OpenMPI's `mpirun` on this machine, which share the
+    /// proofs of the execution's segments. ZisK gives each process a GPU of its own while there
+    /// are enough. Each process runs the whole emulation, so host memory grows about as many
+    /// times. The processes take `OMP_NUM_THREADS` and `RAYON_NUM_THREADS` from the environment,
+    /// which should be their share of the CPUs.
+    #[arg(long, value_parser = clap::value_parser!(u32).range(2..))]
+    mpi: Option<u32>,
 }
 
 #[derive(Args)]
@@ -688,14 +695,18 @@ fn run_streaming(command: &mut Command) -> Result<(bool, Vec<String>)> {
 }
 
 /// The proving time ZisK reports: `Proof generated in <s>s` (cargo-zisk prove) or
-/// `Proof Time: <s> seconds` (cargo-zisk-dev prove).
+/// `Proof Time: <s> seconds` (cargo-zisk-dev prove). Under `mpirun` each process reports its own,
+/// and the longest is the proof's.
 fn proving_seconds(lines: &[String]) -> Option<f64> {
-    lines.iter().find_map(|line| {
-        ["Proof generated in ", "Proof Time: "].iter().find_map(|prefix| {
-            let rest = &line[line.find(prefix)? + prefix.len()..];
-            rest.split(|c: char| c != '.' && !c.is_ascii_digit()).next()?.parse().ok()
+    lines
+        .iter()
+        .filter_map(|line| {
+            ["Proof generated in ", "Proof Time: "].iter().find_map(|prefix| {
+                let rest = &line[line.find(prefix)? + prefix.len()..];
+                rest.split(|c: char| c != '.' && !c.is_ascii_digit()).next()?.parse().ok()
+            })
         })
-    })
+        .reduce(f64::max)
 }
 
 fn prove(args: &ProveArgs) -> Result<bool> {
@@ -722,19 +733,29 @@ fn prove(args: &ProveArgs) -> Result<bool> {
     };
     let proof = args.guest.work_dir.join("proof");
 
-    let mut command = if args.pilfflonk {
-        let mut command = Command::new("cargo-zisk-dev");
-        command.args(["prove", "--pilfflonk"]);
-        command
+    let (program, mode): (&str, &[&str]) = if args.pilfflonk {
+        ("cargo-zisk-dev", &["prove", "--pilfflonk"])
     } else if args.aggregate {
-        let mut command = Command::new("cargo-zisk");
-        command.arg("prove");
-        command
+        ("cargo-zisk", &["prove"])
     } else {
-        let mut command = Command::new("cargo-zisk-dev");
-        command.args(["prove", "--no-aggregation"]);
-        command
+        ("cargo-zisk-dev", &["prove", "--no-aggregation"])
     };
+    let mut command = match args.mpi {
+        Some(processes) => {
+            // As ZisK documents it: no CPU binding, and each process gets the thread counts.
+            let mut command = Command::new("mpirun");
+            command.args(["--bind-to", "none", "-np"]).arg(processes.to_string());
+            for name in ["PATH", "OMP_NUM_THREADS", "RAYON_NUM_THREADS"] {
+                if std::env::var_os(name).is_some() {
+                    command.args(["-x", name]);
+                }
+            }
+            command.arg(program);
+            command
+        }
+        None => Command::new(program),
+    };
+    command.args(mode);
     command.arg("-e").arg(&args.guest.elf).arg("-i").arg(&input_file).arg("-o").arg(&proof);
     command.arg("-y");
     if args.minimal_memory {

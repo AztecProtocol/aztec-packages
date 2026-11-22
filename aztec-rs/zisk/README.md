@@ -175,7 +175,10 @@ another.
 `prove` also passes three of ZisK's options through: `--gpu` proves on the GPU, which only ZisK's
 GPU build has (`ziskup --gpu`); `--asm` executes with the assembly emulator instead of the Rust
 one; and `--unlock-mapped-memory`, with `--asm` only, unlocks the memory map of the ROM file.
-`scripts/zisk_runpod.sh` runs the tool with `--gpu` on a GPU machine, and
+`prove --mpi <n>` runs the prover as n processes under OpenMPI's `mpirun`, which is how a machine
+with several GPUs proves: ZisK gives each process a GPU of its own, while one process with several
+GPUs fails in the final aggregation at this version. Each process runs the whole emulation, so it
+takes about n times the host memory of one. `scripts/zisk_runpod.sh` runs the tool with `--gpu` on a GPU machine, and
 `scripts/zisk_runpod_prepare.sh` gathers what it needs there (see the scripts' headers).
 
 ## Proving

@@ -8,7 +8,8 @@
 #   zisk_runpod.sh info
 #   zisk_runpod.sh execute --input <file>
 #   zisk_runpod.sh prove --input <file> [--cpu] [--pilfflonk] [--minimal-memory]
-#                        [--number-threads-witness <n>] [--asm [--unlock-mapped-memory]] [-v...]
+#                        [--number-threads-witness <n>] [--asm [--unlock-mapped-memory]]
+#                        [--mpi <processes>] [-v...]
 #
 # setup installs, as root or with sudo, everything proving needs, wrapped proofs included, and can
 # be run again after an interruption: the apt packages (OpenMPI, GMP and its headers, libsodium,
@@ -34,6 +35,12 @@
 # verifier takes, in ~/work/zisk-<epoch>/proof. Both commands use the bundle's ELF
 # (elf/<program>.elf), built with DMA. The other options go to `aztec-zisk prove` (see
 # zisk/README.md). RAYON_NUM_THREADS and OMP_NUM_THREADS are the CPUs the container's quota allows.
+#
+# prove --mpi <n> proves with n ZisK processes under mpirun, one per GPU on a machine with n GPUs,
+# each with RAYON_NUM_THREADS and OMP_NUM_THREADS of 1/n of the CPUs. That is how a machine with
+# several GPUs proves: one process with several GPUs fails in the final aggregation at this
+# version of ZisK. Each process runs the whole emulation, so it takes about n times the host memory
+# of one.
 #
 # prove --asm first copies the bundle's asm-cache (the assembly emulator's binaries for the ELF,
 # built on the dev host by zisk_runpod_prepare.sh) into ~/.zisk/cache without overwriting, where the
@@ -79,11 +86,17 @@ shift
 
 input=
 cpu=0
+mpi=1
 args=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --input)
       input=${2:?--input needs a file}
+      shift
+      ;;
+    --mpi)
+      mpi=${2:?--mpi needs a number of processes}
+      args+=(--mpi "$mpi")
       shift
       ;;
     --cpu) cpu=1 ;;
@@ -151,8 +164,10 @@ function install_packages {
   fi
 }
 
-# Runs no `check-setup --snark`: on the GPU build it only loads and checks the keys (73 s on a 3090
-# pod) and writes no files, and every proof loads them again.
+# Runs no `check-setup --snark` (73 s on a 3090 pod), which checks the keys and writes the
+# aggregation circuits' GPU const files (60 .const_gpu files, 6.2 GB, in ~/.zisk/provingKey): the
+# first proof on a machine writes the same files itself when they are missing
+# (REGENERATING_VADCOP_CONST_POLS, 18 s of its initialization on an A40); later proofs reuse them.
 function setup {
   local start apt_log apt_pid status=0
   start=$(date +%s)
@@ -223,6 +238,11 @@ case "$cmd" in
     elf=$(bundle_elf)
     label=zisk-$name
     threads=$(runpod_cpus)
+    if [ "$cmd" = prove ] && [ "$mpi" -gt 1 ]; then
+      threads=$((threads / mpi > 0 ? threads / mpi : 1))
+      # mpirun refuses to start as root without these.
+      export OMPI_ALLOW_RUN_AS_ROOT=1 OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1
+    fi
     export RAYON_NUM_THREADS=$threads OMP_NUM_THREADS=$threads
     dir=$(runpod_run_dir "$label")
     runpod_logged "$dir" info
