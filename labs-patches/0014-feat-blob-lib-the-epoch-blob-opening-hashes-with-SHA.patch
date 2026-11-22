@@ -1,0 +1,479 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Facundo <facundo@aztec-labs.com>
+Date: Sun, 22 Nov 2026 16:28:56 +0000
+Subject: [PATCH] feat(blob-lib)!: the epoch blob opening hashes with SHA-256
+
+The chain over each checkpoint's blob data (h_b and F) and the challenges
+z, gamma and alpha are SHA-256 instead of Keccak-256, as in the epoch
+program (avm-simulator-rs/crates/avm-sim-epoch/src/blobs.rs), whose zkVM
+precompiles make SHA-256 cheaper. Tags, byte layouts and the first 31
+bytes of each challenge are unchanged. L1 computes none of these hashes:
+it checks the point evaluation on (D, E) and the blobs' versioned hashes.
+
+fixtures/epoch_blob_opening.json is regenerated from the epoch program
+(avm-sim epoch blob-vectors).
+
+diff --git a/yarn-project/blob-lib/fixtures/epoch_blob_opening.json b/yarn-project/blob-lib/fixtures/epoch_blob_opening.json
+index 66fde133101edc6999cc3e1ef819b2b4d0af2e79..3ff4207d4d1c14b02dcde5a9fc431ce15bbcdb78 100644
+--- a/yarn-project/blob-lib/fixtures/epoch_blob_opening.json
++++ b/yarn-project/blob-lib/fixtures/epoch_blob_opening.json
+@@ -3,9 +3,9 @@
+     {
+       "checkpoints": [
+         {
+-          "alpha": "0x00aa73d22709e33738def4f86d79f29a6dd995cf06e5092d9076a42c4bdb080b",
++          "alpha": "0x00cf33127081c80d18796da1e420a5fbe996b045d019bca815480d220e1aff80",
+           "blockHashes": [
+-            "0xbaa383f764e33f770a65b1e398ac254cd0c23791c629a986eb7c57eb8588c3e4"
++            "0xa7875bccfb8239f39d9f46985f8f3ced04aa8f063f47ee8adb4ac54e5add48db"
+           ],
+           "blocks": [
+             [
+@@ -230,18 +230,18 @@
+             "0x8c1fa79cee802eacb58ce5c516788399bc2da75f5ba3ca760f2db0e14d2666e3232b2da7f00914c197e24ae0683d28e3"
+           ],
+           "endMarker": "0x0000000000000000000000000000000000000000000000008c637443000000d8",
+-          "f": "0xf45450546c1d0932f383c555ff6bb2f4cc3772ab774845948bd62901cb526dab",
+-          "gamma": "0x00d3ea9d090bd72afb81c188b3544c61b196548188f96f901927b364f98ab36f",
+-          "q": "0x863b53af952eafd17920b4f2fe6b8fb2405e1cbf21b079c1d5ff82f25b19527d9908048eaab8909b9c9f1cbd6c72b17e",
++          "f": "0x0d5b5d60e6f394257a18e3b484309fcc0490fb7cd5bc9a992322092a195a75d5",
++          "gamma": "0x0059ba08e5dcff827e7a410a6b0c80c3c3945385af77ce65dd813887ba6eb99e",
++          "q": "0x97d0e677be0a94d0c06b19849b4fae7b31e33caf836be6d2f5deeead0577c84df1666bd4673b19708f239760cb83518e",
+           "ys": [
+-            "0x3094229feddfb803105108dca8da3bb112e4e93f566beeff3ec7e19e66e8bcde"
++            "0x212fc3f7f7d25502bdcf4f2b768108cd8f4caf8405a40248d4d4f5955a3dfbd8"
+           ],
+-          "z": "0x00f68857826a2ac19f0b8aba286878425a5e67b2cfd99d9a160796add6419202"
++          "z": "0x00e055fcafd80ddb10b949115971a314a60827c19034d38f6045c31694ea6eaa"
+         },
+         {
+-          "alpha": "0x00d2cfc81d3e4df946d7aa91322ab1fc5f8b29bb25831e1274da44f72152855c",
++          "alpha": "0x00dfe87d80a18d87e034f71e1665cf203a162d30ed410e9ae55e73f949eb6a3d",
+           "blockHashes": [
+-            "0x6829f262d95da64ff514908293949c7b6cb464cedd83ca22c68b9f76b8cac7b0"
++            "0x9283738929ad6763685a2be8a67c11860225afe042d1ba7ecb43c3b2ddda35c0"
+           ],
+           "blocks": [
+             [
+@@ -362,18 +362,18 @@
+             "0xb114a6287ab4bc58ab230b401d5f1614a5c614186d694e27955a7f4e4bdc355c09df38d1e7bf534adf29656544be2da4"
+           ],
+           "endMarker": "0x0000000000000000000000000000000000000000000000008c63744300000070",
+-          "f": "0x2d9ac2f43561859a31a0d4cfb4d945bf9fd089c3ff04963409ea7cb846f737f4",
+-          "gamma": "0x00426a1b2e74c84880588db3658d0cc6cdf3fa32ce4909729503de43e619c8cb",
+-          "q": "0x83371a28e426fe52c9f8c4630feecdddd38e80f0e0053a3c5c091fdd8654730b5e35873debe79c63fd41558c1bf55407",
++          "f": "0xfa3507f4160de8c8baa6c42191cd99a8c21bc84518fe5c8b420d24f63e5d03b1",
++          "gamma": "0x002158b077edf0eea0120647247ea14caa3e9727672421e7ba66c16f7c310afc",
++          "q": "0x93cbb1bff9f0d1ad9d28b76501065a006273b4513e69c5a90c92d2071e2541fb0e537d532a37cb88166c8a196893088d",
+           "ys": [
+-            "0x10b909964c886568941dbf579f22e59bb80cf9f53a5f9ceba5c48e17358f5d4c"
++            "0x5c7576a92eb3f9804e6342d74f9551d72ea3d3025c95f5946bc822b2c1c447e4"
+           ],
+-          "z": "0x0035c2851de83e313a763e98d07a5e131519bf57019a33c26bb5c67571cd42ba"
++          "z": "0x0078a937f58ff201cf2414e64f809d0db5f90cff0cbc40bf84d90cbed57a642f"
+         },
+         {
+-          "alpha": "0x001c228c7b8e12453653dd7deb97954ff533a40385dab3f55123011a832ff47b",
++          "alpha": "0x003901b9cc8d18914200d85350c6320d51992a4ff50d81512e3fe0b4430c0f04",
+           "blockHashes": [
+-            "0x165fb08bc5fe0621e1747badde59023b2c40ec679f99a5e35a868ee5fa924e16"
++            "0x026942264261b7e8c33d61f7bc18330d2d5a65c723d693818affcbd945760ed7"
+           ],
+           "blocks": [
+             [
+@@ -390,27 +390,27 @@
+             "0x970c0fd8ff9fe6d4c7287489235622b2a5dffd46fd85ca51ea6f90257755ecaf9f6ec6cbb29a200baddfc81ef83cb717"
+           ],
+           "endMarker": "0x0000000000000000000000000000000000000000000000008c63744300000008",
+-          "f": "0x7061a0d9e65c707122b99a35e0e1fe1ca29de2d9fa4901e4c49925ceb50c3f49",
+-          "gamma": "0x003f08e4ae71feae0fcca79fefc3e18ab418400434d41b36fe6c6606f9f52720",
+-          "q": "0xa1e2ca970ad903f0b845809f0fee8727344f493e0c662499af2c4ae3d1aed9e2ed5cc6e5187b4088cc00f59deaf3a4ea",
++          "f": "0xe421bef32bf6afab3d6fe8192d34096f14744e8550c5908785de17aa6a841cb0",
++          "gamma": "0x0067ec3a6d1a24737cbbdcb017f27f90d00414d2b00c0b4e969185ba263cca6d",
++          "q": "0x949de2a56103f5817c5419d84efba5a70a6afb7a05ebe6ccbc290c210931e4147a2aa755d8908fc2fd9b68714048f1ea",
+           "ys": [
+-            "0x3a04d5083682369860cb9309e9626a462f56443bba6361c0b093804033d14f86"
++            "0x173065e76f709c25041c242f23036de1351b157e8c047365353a584664db8151"
+           ],
+-          "z": "0x0011208645ff656722960c5a806097a06baf31a7e76c99fde7d72381c3d7f170"
++          "z": "0x000b25ee73c9d6e1655d9c3b4f13a5aae436d799db8ec7942c7fbd44e8f77888"
+         }
+       ],
+-      "d": "0xa7a4c6757bdd00db63776d7301122397bf52f78c0429d36fbb209545d4136e63afa8430b7ab5e77268afca7e23bd12a3",
+-      "e": "0xb9de1fe62d1130e78e9af7d1e0b47de4c15dbea5e3c1a7ac40fc48e883297295a72ca9d2cf3f87ba7d06f543176a1f8a",
++      "d": "0x88626c21d8e5bd41861d63d2c6d43a304ab5528d08555caa0ccc51153f307d848ded2d449b9f4370f03f1c55f07dfcb9",
++      "e": "0xad3c3a772d0cb13946fcef617043775860be178af8f8f4661eef4b2b5d1d4e3d28f521a9326694f1c29857d3d582efec",
+       "name": "the committed epoch fixture"
+     },
+     {
+       "checkpoints": [
+         {
+-          "alpha": "0x00b4c84d41586165fd3827d817052d2930588238d179ad59788e3675b603b993",
++          "alpha": "0x000ad98ca157f6899d7c46caa7ea43dbceb5791820721519d40e22459cf9ae84",
+           "blockHashes": [
+-            "0x9ee3e41d173534d4e1b11742939f6f9789da1861f28f7fcca2c42a627f8c2690",
+-            "0x58f78a1759775ebb0e5d76fe95a7c0b9556a9f67835ac7e48510c2c79b7ffde4",
+-            "0x4c13911829b8f5085dcd14b147981cef61efe3ec839049bed2e8ec894d0c2a9c"
++            "0x15a0905c7e1d3b9946a93637a315b120a9c3c9a3e0f3d7f8709bfb8e746ee08f",
++            "0xa2e0c27df9911b4d73bb82ccff226afcd0ee2d25fea23c1fe20e423fbd63cff9",
++            "0x724c6c63e5131f8abe240e75696b53de6dd42bcf39312e6d0c584157e74180d3"
+           ],
+           "blocks": [
+             {
+@@ -432,31 +432,31 @@
+             "0xa4292185d3d00e635bdf2d1061c891759a47f1e0b4524abfd3970e199de34c37a2b8294a3c2478d92b3a75540b2f3ec9"
+           ],
+           "endMarker": "0x0000000000000000000000000000000000000000000000008c6374430000206d",
+-          "f": "0x3dd3542416a9f1582d911a2d4d2a6293212233489c3db9a60a754a58fe7fbab6",
+-          "gamma": "0x00e9cfcb1216e3b00bc52fbb2201a427bedce241c09a372a5fe7ddb1acd8fb3a",
+-          "q": "0x90b0ef932d444329d80051e56fe5f89695c9f82ced3dc97f8ee779d18e6b5e1ad110aefa388d68f3846d5a41c1d2bd2d",
++          "f": "0xbc6ee576f186182a6e8dad3976e0150e1ff359d1e4e510b5c293621548c2e4b3",
++          "gamma": "0x002af7e0add60e172efcf22e504eeb11cd252920ad98ffff6aa4b6d6404aa76a",
++          "q": "0xa856a9ef1fa93055498aa3023b0990bc4989c7118d40209abfd8de5aef464cc697c5ade6ab2c70f35b07cd51386e09c2",
+           "ys": [
+-            "0x43a3027fc16da82bdf5bf916e5ece094ee26a9b2dd540dfd1abda146452b6588",
+-            "0x64f670474c4ea83ec64eb97bcc6665f91b45828cb84f7847557dbd5a47891ca9",
+-            "0x1c653dd868d530c7eb6600b7204125b51137266c9e93d831e463e3a57e57c9a7"
++            "0x4c0b00eb748053a18c04e2790e4b8726b61c567d11c740eae75596a9f4f27af9",
++            "0x02eb0216926ccccc1b2bca4442f50242e2504e7de94ef35b1ada5fa7eb2c070b",
++            "0x3fd87e92f73f8a4fdbcc3cc5e87a55377152796badab2fe595e4412a2a381ef7"
+           ],
+-          "z": "0x009a7bbc7b639feaf33306310b8cfea762164a6943b1092f3dac3dc6917de8e9"
++          "z": "0x00412ac6644be360d3b6732e5d3d950634d2ca9c7e6eb60efe0670639fa392d9"
+         }
+       ],
+-      "d": "0xaf89fa6e94c6119eac14a2b7e92e8447ae125bbf446cc43ecda016398a9a488ce71e8d464e7f7eb10c81437060ac9600",
+-      "e": "0xa80b58f7cb941541fa47fcddd4af3caf3ce1606d47a3fbb3d9e159b11b69c27351490d5fc5d3de2ea2e3f0812dc30e27",
++      "d": "0xadd3d8c3e0f67cebc48905fa1c790044f64590d126f23fd7aa0d43c99a20f92b69086df61e563884c43acd2cc7e28149",
++      "e": "0xab2f7f433f5391334f63cd6c67bf632fc60807af681fb4094c8b6cb40fde3e4c202b6db039c82113b90ec33abed1d4ec",
+       "name": "one checkpoint of three blobs, whose first block ends in its second blob"
+     },
+     {
+       "checkpoints": [
+         {
+-          "alpha": "0x00dacffa94a0b6b7dc6ae8674073495b001b9c2a9fa636b2052b3a3a4fcf7ffd",
++          "alpha": "0x00deb8f854884a62e4180bb2013834129250b0a692d64ba77fd68988bf820c17",
+           "blockHashes": [
+-            "0xb12de8fbde21ea79cd7947ce26754438f86feba36faf4ffa53dff9bcf247f755",
+-            "0xcb17b214b4822f1a5c0b2735911df33ca15fac25ca57627a701c655667e89c56",
+-            "0xe87d7e42aeef5d6e8332dd4a5d53606602000f05f0d805172a5199de3e4167e0",
+-            "0x2d8a61283cb0290a9634e9307ebb506cfa06dd03aa7fd64481d79ee515dc06d9",
+-            "0xd29c996871ed97d530c9db4aeedc07c59ceaa64df385674b3742e5fb86d4392b"
++            "0x51396b31d6cfcfd5c46194b684f2805203177d3544a3c451fa1b041c79742a3a",
++            "0x3368a371b48c9e1c7d09528f0d1fb6c6d398885cbbb8f5b695f7894e007e1d7e",
++            "0xef9946429d5439ad9772165607abe22c0bf0dd623466fe34ccf42ee5b33e6344",
++            "0x2e74756c46c19e7d081827c58ec25a7bcb47d21b50404cd7316fa2519af4e82b",
++            "0x07c69077c751cb9c52d72af12f4bf6805159d516a32e86080fbad11d68a74633"
+           ],
+           "blocks": [
+             {
+@@ -484,26 +484,26 @@
+             "0xb2d0a0024b7b0ab9692919f0bb6d544651cfbf5b7e3912d802fe5261059a2bb2b76f265336010475c4829726e5c661e5"
+           ],
+           "endMarker": "0x0000000000000000000000000000000000000000000000008c637443000000bd",
+-          "f": "0x71ae7a09f3c3e4b796979afd789ae6444c2416bd2e368947106d81f813bbd367",
+-          "gamma": "0x0013185a9683d0b8c86913d3e82e228b129db5a9d270e4fa21e08147af0e02f3",
+-          "q": "0xa19b00edcfdab5c30c152b331f3e2f5f4e6bdc1c2fb0a3cba6bb2a5e16b0090e0d0a3100be5b971b9f61e1aaed62a610",
++          "f": "0x9472186e541345a0f71a0514c7e4b00ec2e7ff7bb742502fe54f4b72980c5765",
++          "gamma": "0x0028fefb23033ff371c93396e102994faed5ae2496b0c29c36dd51950dcb517e",
++          "q": "0x8717888b307d8ae2f11bbb9ec85fc9159017f0fac9f17ac9ba1ef0481a6a4fef05ff148c964e28ac59eda2f8e753efcf",
+           "ys": [
+-            "0x5be9c08a65630ae4324b0e850047cec55e4e73c3b30d4232af1ecbcd4e9324f1"
++            "0x29c6eeb9baca119123a2a09edab15ab1b9f2b74e5a2c38c61bea73fa724ba56e"
+           ],
+-          "z": "0x007db41238692ec9d946070b23c06981eae488cdff68533ed1233fdd3c57efe8"
++          "z": "0x004645dbe127d9d108ca722c2d0154c21dc5d1ec03339e65551845a828875d27"
+         }
+       ],
+-      "d": "0x8cc57ac46d1a149ccd9f7e2373cfd3e7e5709ad7a1d281fff0a254bd7ba2c630a25c8c4ddd55b62b0cf74cb7c73c42be",
+-      "e": "0xb67b60702ba6141d81ecfc32d97465f8b2b4595bafd51e196b20f5eeb69b0d0d6521345170c357e029fa3c1df9ede23b",
++      "d": "0xb0eade72a05b58b2a2d0e0e82b08d5d31fc627700aaf7c273bfc23e03daa54628e2655b720ef3d40c06baf983c3db35e",
++      "e": "0x8d6c4b44d376c27275aace35a3f8bb43750c8b20543ce7e6ef6d76297d0beb4f64cf5fdf3b93e6f80b51195d8e1a3197",
+       "name": "one checkpoint of five blocks in one blob"
+     },
+     {
+       "checkpoints": [
+         {
+-          "alpha": "0x00fa6698d1377df2b71983f78649946007051471fc3fd3f3feef0f6644b67267",
++          "alpha": "0x00e98e4744e1567846dc802e9892c42833127870b02d97e5b63552b4995d9c8a",
+           "blockHashes": [
+-            "0xb12de8fbde21ea79cd7947ce26754438f86feba36faf4ffa53dff9bcf247f755",
+-            "0xcb17b214b4822f1a5c0b2735911df33ca15fac25ca57627a701c655667e89c56"
++            "0x51396b31d6cfcfd5c46194b684f2805203177d3544a3c451fa1b041c79742a3a",
++            "0x3368a371b48c9e1c7d09528f0d1fb6c6d398885cbbb8f5b695f7894e007e1d7e"
+           ],
+           "blocks": [
+             {
+@@ -519,20 +519,20 @@
+             "0x8b83c545f303f1dc8dd4bfc68a30f6a992d62d59005715d8afa634324495723e01d8d18803a2e2384ac34e5553e3c8f8"
+           ],
+           "endMarker": "0x0000000000000000000000000000000000000000000000008c63744300000051",
+-          "f": "0x4d652ed627fb5d795465a52b2d64b2a6d05daffc74e3197eebb1a4658de1211e",
+-          "gamma": "0x000efe951a836432f3eda9dfda3ff14c3365c702af55d5eec74aba7265735d8c",
+-          "q": "0xa5978f2e7f907bedc6b01fdc4d7d030bc45db05722405c55e3b67e3349b3893ed784581ab9e24c693713ae8d7b65b49c",
++          "f": "0x5808b4ebaf4dfac50c6b55c51d956b2a83256bc667e486f2bd97e04c66b72c47",
++          "gamma": "0x00bd4bbed45f283eee215018594ab4b2c9996223464da4781828224ab9a2b9e4",
++          "q": "0x82995518efa9f4cba54185e4ef9ebc60e859bbe70c4e62de09e618f041cef77ba302319e5c575d92b73f504e493937a2",
+           "ys": [
+-            "0x63fc0d0a6d0102e8625919f9d79d038dcffa1eb631680ceadeb4fb49aa648937"
++            "0x4b4ccd334b2055e4e6548263538714667fa2c2c26586897e31da217ee7de6fde"
+           ],
+-          "z": "0x0027aa05033294b46e27e3cd85c992da05950b5ce6ae881d39927b9ca3946cf2"
++          "z": "0x0091449bbc50027a27acb7f515027b92fbb851346abcb54ec65291d1a8217fca"
+         },
+         {
+-          "alpha": "0x0056f947c8e205e707bdebddb389335ec3ccfce9cb9a8a28718dd4915db47074",
++          "alpha": "0x00e8b9c983f5b8e95853396c4f34b283edd75cc879acc6bab8a373576a3c5d6c",
+           "blockHashes": [
+-            "0x81c2cf966b09b55888bf709680334a080ed5b8a7d90df972526670d27d3a4b9e",
+-            "0x97eb06a8d600630e0a69528cf4da0b1bc7b9dc5b718d9958a394039bc9a4e755",
+-            "0x5b374c27780afcc75e50b1f52e322e6d2fd0fe90b5f2172f982a5b90d450e456"
++            "0xd915bd7213a455b0ec0b8a994304f1f5a0de1768c609266842b4b9d4e0fb94f8",
++            "0x9bce7e1bcc5b3cf0fdf8ae6a094a6c78e289475d297f22b70a372cac426fe834",
++            "0x14d03768e286cbad67cbaf2612dbf2d1e89a81b65f4181f3150890466ebc4d5b"
+           ],
+           "blocks": [
+             {
+@@ -554,20 +554,20 @@
+             "0xa4292185d3d00e635bdf2d1061c891759a47f1e0b4524abfd3970e199de34c37a2b8294a3c2478d92b3a75540b2f3ec9"
+           ],
+           "endMarker": "0x0000000000000000000000000000000000000000000000008c6374430000206d",
+-          "f": "0x6cacc002425db86d1047f8c66bc5b0eb369e3ad6b2f22f7a5106f42dc1bcb5a7",
+-          "gamma": "0x00eaaabec9e53cea2ab5036f36391089d2e7ffbf6971431a35d05fd3e4600060",
+-          "q": "0x8fbcd5d9cb8062c893a3d4088c580dde999100ac845192525c662dd86d4ac305d03cb39ca41f2ac4264e0c6af5344b9b",
++          "f": "0x5669ed8aafe402d7fd33c49e1df301ef4f87d09783a55677b538d8f68239996f",
++          "gamma": "0x00f828d6c07903db45c139a6ed067ccc0a877426bb4232ea725bd868fab34b01",
++          "q": "0xb547b8233c279008d35cd00615af822f2eb0a2e960819134c55f90b22061b1b27bfe92443672b556579208deeff770a8",
+           "ys": [
+-            "0x500e93f1d89fc8b18511e4f4225e2713ac1f974b8c648fcae630ca0019c43a79",
+-            "0x6e88d1fe3806b110ffc143d9eee406566e1e760cb86982445ef18d19bc5e9c25",
+-            "0x4c311a067738ba0c1ae3ae988179fa3e881b6ace7f2d4aa4912271bd44919898"
++            "0x6a199321857c324f75a54b2099076da8861861d30098625ef0dbd018d220cc61",
++            "0x66229957f75f827c46a014406f415aca2f1072dfb7e315889d7962cf428e37dd",
++            "0x16a098e903ff422d46f1b6bffe7948833b9b92e6cb9d9c824cd27c91d61b74f1"
+           ],
+-          "z": "0x00c30254d1c5c28a30585ebde3be9c2929bb264daa0d70be45bce601287e366f"
++          "z": "0x00090ea916de8000be183550de4ecd82806853f96e6187cac3e57a009821d4f5"
+         },
+         {
+-          "alpha": "0x003035d7b5ac31ed8aba71e574b8fdc038753227902d9291c68ae84f7113c0e6",
++          "alpha": "0x00378b90ebce67b32993705992ae9b7a923ea755e4c226a909f036cce8c7ac16",
+           "blockHashes": [
+-            "0xfe4563d46bc0f1e03e060433a173924acb9ac643a0d6ba9f5532b13ec9bc81f0"
++            "0xa4688cd7c98a522408248d60390e58644f0974a440f1e85bf7ead84ef5c73bbb"
+           ],
+           "blocks": [
+             {
+@@ -579,18 +579,18 @@
+             "0x92d9cef3af8938fa735805aba9bfe75ab21c7396f8ff5063b03f23d7950eee08dad4d7f625ee85a0975ea44ffa87c6c1"
+           ],
+           "endMarker": "0x0000000000000000000000000000000000000000000000008c63744300000008",
+-          "f": "0x441e8a2433694252a6d60495be5e530a89c7f358daa87c69d49f7971ec0128ef",
+-          "gamma": "0x00cad208a4dd881828f861e4920d4c61e88e94d1b305870ba9027c480fd89eae",
+-          "q": "0x8426c60f405a6c20c084d29946c973616aaee801c09c8b7ef9482fbdec6f12696cecb747b9edaf0d115ab5fcf8163b47",
++          "f": "0x2425aa2289a43bcb022693c05b783bbcd8da9bc9901e1445e71beadd227d4e93",
++          "gamma": "0x003bf578c44d84c2ca86fd5f040e29eaafcbfcbdc3dfa2c4faf488d5885637ff",
++          "q": "0xab85a20a4fcd6d70e71712be40c99cc59441443243ffd5b39ffac958504c15d0951ae98d49114247c3680937417c4fce",
+           "ys": [
+-            "0x395aff09098a860affba12861c3883359e7505e1a13e652635efdfb3a8ba9569"
++            "0x59882acd3239096c735dcc6620d90b9330bf6288ff1a814de9fcadbb62538972"
+           ],
+-          "z": "0x00e801b0bb5a70b50af3e04aeb9defe267b70da7ac097e2cf0a61c396e364d81"
++          "z": "0x00c70dd5778f8201ccb57bc9b088456b19e7832ac7848c34ea7fea3898a71574"
+         },
+         {
+-          "alpha": "0x0096d002b8988077123f1068170ab6dfc97fccae6f50d628fcbbf6ae236dc43f",
++          "alpha": "0x00dad83e4e488a8c163a97e8abe34f1d9a837f6f61ab19fddf5697b4180f57dc",
+           "blockHashes": [
+-            "0xd67703e7bbe13e61570c1999dd45091922afce722a55cc55ff6d7728ae8239ee"
++            "0xbda056c5b805944942892c8545387b7cd0cf49863fa60639aefd7954fd46d2e9"
+           ],
+           "blocks": [
+             {
+@@ -602,25 +602,25 @@
+             "0xb5d742bc311675df570fd0b29be5b30967be62f2058c76ab1c02dcc04a8d5cd8c618e2b0264711ee4c0657f47e58aed4"
+           ],
+           "endMarker": "0x0000000000000000000000000000000000000000000000008c637443000000c9",
+-          "f": "0x622008295832346cf7921e0169a8ae7c348f5fe6271d988a023b86bec6ff8220",
+-          "gamma": "0x000c0934230b8ba808a838c84f332520d6243cfd01d7a20509d7910c5bc2c659",
+-          "q": "0x879eb3bfdfcfb422b4e03e3072d4415b62af678b1081ae8ed5d7c626fecce44482149a7588610c40c21994bd9e6746bd",
++          "f": "0xdac725cc411367335aff3f56ecaa44780765c2642b3c3d1ddf1f4fc5a84a73b8",
++          "gamma": "0x00af660a2ca59131d66b58beb0299b6c135894cb76832149a10d8a66bc5be77c",
++          "q": "0x813c6eb867f0db70c690ab60ba1abb893672c0424b46e2dcf74af7c101511d0726cc2b952073e8ab39a88a5522bd147c",
+           "ys": [
+-            "0x3f2e10b400e11828c353aae850cefba8cf31c6920247255642ea6fae5b844093"
++            "0x41d67f6ab7c4d20ea80f9181903362285993752a92900bb64457661cc50b7f07"
+           ],
+-          "z": "0x00ecbe0b859608d1bd1d161cf9018bdce089268ae6cc6a1046b2014fd1c29fcd"
++          "z": "0x0029e2a6935aa09381df6b914ca2bd7296d32f3d2811a543cdc578aad3290d5b"
+         }
+       ],
+-      "d": "0x966724ef0f8a026aa0a6262e598cb386d2ec07f2d5a5fcbfa163bb39bc8090a63ea777cc81bdb0da87e870b6347ebf79",
+-      "e": "0xa263312688d83a842b6c445dc0b97cdc23c28be6f83ad282fc787fe65f60c185c87b5cded3319ed920bdff23ef50fcd5",
++      "d": "0xb82f8639cb5045a3cdbe911aeec27c7cf15a3ca5630cb9e0bbfad1e61c403ae039abf3c97b6eefffde147565e8728d32",
++      "e": "0x84dc73de7cd59af7d590f7604116a1b7f05390592256547049273a133fad252daf5825d277fa461b1d38ca75b6a21114",
+       "name": "an epoch of four checkpoints, the second of three blobs"
+     },
+     {
+       "checkpoints": [
+         {
+-          "alpha": "0x00c01d97799f529b7b4438703d1c1ffd46dc2a15c5ea556403ae013d5c49d537",
++          "alpha": "0x009d5331fb6626d54b7a6d7fbbcb0efd3026b8f62c074af7085ce4154d69cacf",
+           "blockHashes": [
+-            "0x7fa2eee670156ed1830976b68f9a9781332853f64451565383562d8ff16170df"
++            "0x7ae84bb879d13a794dd9c0a4842b9064241079151cf5d369c7edd366552a6e19"
+           ],
+           "blocks": [
+             {
+@@ -632,19 +632,19 @@
+             "0x8e80f3c18a52f51d160459164510eaa0a8188f7dfeda4cc9f09441c3270daecd16903540624925a2f272b31a410526d4"
+           ],
+           "endMarker": "0x0000000000000000000000000000000000000000000000008c63744300001000",
+-          "f": "0x1711b2f6b63a3b76c3a33be9e49128498b4446b62fc7fdaeb63270958ebe3714",
+-          "gamma": "0x00be4bce411788fba986f87b93b01fa8a287196ab6d9b6ceac0144233ce685fe",
+-          "q": "0xb39119b8ae14190e377f379f77afedf8f355a7ed87fbb127150fd35a9c0aeda7fa922a0821b680f6b04887c64ccc9405",
++          "f": "0x53ebc5dac81c3b3ce53cd11515c116ff1224f0fc2799a6e93bb583be99b2de26",
++          "gamma": "0x009610b86c9e9dc5e8d5001e1c4bfc50895678032fee38b4b1d7eb64e8045b5e",
++          "q": "0x887698d860d62ac2146d815077ea38ab52e9a9004be47c141fda63c78a7e2e25afb98facc3393130b1d639fb35fad22f",
+           "ys": [
+-            "0x4c01218ffede89f45925379baa85088e12641163cf338a6a61e7ad64e02cb626"
++            "0x6dc7270c4582c409097912b90281bdaf7bab1f6bf04fd18944240f279b452760"
+           ],
+-          "z": "0x00e4cbe1843bfd2f78662b9865d3d7583b03d2c2f50e53fdcf70260458c37a41"
++          "z": "0x00315973964cc2191f743764fe01f2c51bdcb9962fc3d404182bec62795c6ada"
+         },
+         {
+-          "alpha": "0x00a40fc73bf01353948129963b6516fa13fdcd5250a8be025dab3826b466f06f",
++          "alpha": "0x00eabe7eb63639070fb29b0d94266410f5c51a5241f8a0db1185c3ba809a2541",
+           "blockHashes": [
+-            "0x9a7e90be5113be43d8791d8b767649e9f7a75b14a8f4a1f3acaa0ceef58dcb1d",
+-            "0x0d1adbaca0aadd07495d2a47b1e42d130aad40f93d63660536bc26fcb9b9f5da"
++            "0x81a5f4a6fadb722b7c3604c6dcb746a04ed3d14dbf324665a7b4262072596a91",
++            "0x1f53f080109f3280ebf39eaa6c27a748e9b660e0ef820527b6903d6c932e775c"
+           ],
+           "blocks": [
+             {
+@@ -661,20 +661,20 @@
+             "0x8cfd19020c7cd2de603d80ce53b1a81a75e3e6f3c719c2eef00284a1bd5741d68ae1b269d376d3b2743f298b96693fde"
+           ],
+           "endMarker": "0x0000000000000000000000000000000000000000000000008c63744300002000",
+-          "f": "0xa83c97413aa5de4ece4c14e702d71b0125f7c5d62827abb1e5811e513aedab00",
+-          "gamma": "0x003e2cdf120578d47b67b1bfc09cd08937960445fbc7c411dab368afdd2539fb",
+-          "q": "0xa667066a65edeaf27bee8c0d3e95ea88b97aecdfaddbd86d5d728c298fc14c4795a19eb07c9e738d59bb1ebd42782db8",
++          "f": "0x41b3f461561d8faa304c39cf73b2f2d2d2a836bdfc2c2eb9780a7c809919b0f9",
++          "gamma": "0x001f8b51bb712537ba69a3d6c98f2f3ec8db3c8a7ae339b6f03a0b83a9b00edb",
++          "q": "0xacc1e1fbfe48fa627cd1db50a56c7bb84ddf3dcd29ab40bece87e9dce5eec6ef5dc22bcc632ed2b1db82b485b8afaf9a",
+           "ys": [
+-            "0x0aa68c5e2283f1d3b25f70d7a5c3dde9ea6b957d4fdcfd4ed079c0454cb7b5fa",
+-            "0x0c0ea0b90a0e9894ae53bfae8ea5daa45c13965b7bf723d2618f6cc636ed4f45"
++            "0x622b29e882d0310e857cc10c1c5c863442f4772b02401177b684a2ad6c46074e",
++            "0x5db01d1e9f2afe7f81edb29d7005fae1ef3f6ffd16b34f2104c9b69299ab3f4d"
+           ],
+-          "z": "0x003cadd8047825bd05ffec7eaa5c8b0d9bbb17db98eb5a331dff0b4388d7d592"
++          "z": "0x00ae83f9e563e8ae07fa743b2db18b4bf33308649990b9077a01886906249517"
+         }
+       ],
+-      "d": "0xa00d1f3168c59f63b530df8d6ad12097774b036eb7ab24dab134aaa83fd2501825cd02a597f291171f4c83590a9c0661",
+-      "e": "0xb54ba7371238bc241feecd598f2992a81678de575802d200d68c2b4da109550d3c97a3d00fb1efa38477ce63264ae2e2",
++      "d": "0x8e4f937850f7cb935bc6c473f05a43fe88971bad195a3a430a52fd0d983b54a03c567d26af3fbcfdf0077ff4f4369fe2",
++      "e": "0xaf010bb77b761c05af358b317982687efb988a1b86b28259208e1b3a5042e3a582586b8c1b3dcf6cba0f29d7fc8c1063",
+       "name": "two checkpoints whose data ends at the last slot of a blob: of one blob, then of two"
+     }
+   ],
+-  "description": "Test vectors of the epoch program's blob opening (avm-simulator-rs/crates/avm-sim-epoch/src/blobs.rs), written by `avm-sim epoch blob-vectors testdata/epoch -o ../labs/yarn-project/blob-lib/fixtures/epoch_blob_opening.json` in avm-simulator-rs; do not edit by hand. Each case is a range of checkpoints whose opening starts from alpha = 0. For each checkpoint: its blocks' blob fields in order, without the checkpoint end marker; the Keccak chain value h_b after each block (blockHashes); the end marker; F; the KZG commitments C_l to its blobs; z; each blob's evaluation y_l at z (ys); gamma; the combined KZG proof Q; and alpha. Then the range's D and E, which the point-evaluation precompile accepts as (D, 0, 0, E). Points are 48-byte compressed G1 points; z, ys, gamma and alpha are 32-byte big-endian scalars; fields and chain values are 32 bytes. A block is either an array of its fields or {\"count\": N, \"seed\": S}, which stands for the N fields S+1, S+2, ..., S+N. The first case is the committed epoch fixture (avm-simulator-rs/testdata/epoch); the others are synthetic."
++  "description": "Test vectors of the epoch program's blob opening (avm-simulator-rs/crates/avm-sim-epoch/src/blobs.rs), written by `avm-sim epoch blob-vectors testdata/epoch -o ../labs/yarn-project/blob-lib/fixtures/epoch_blob_opening.json` in avm-simulator-rs; do not edit by hand. Each case is a range of checkpoints whose opening starts from alpha = 0. For each checkpoint: its blocks' blob fields in order, without the checkpoint end marker; the SHA-256 chain value h_b after each block (blockHashes); the end marker; F; the KZG commitments C_l to its blobs; z; each blob's evaluation y_l at z (ys); gamma; the combined KZG proof Q; and alpha. Then the range's D and E, which the point-evaluation precompile accepts as (D, 0, 0, E). Points are 48-byte compressed G1 points; z, ys, gamma and alpha are 32-byte big-endian scalars; fields and chain values are 32 bytes. A block is either an array of its fields or {\"count\": N, \"seed\": S}, which stands for the N fields S+1, S+2, ..., S+N. The first case is the committed epoch fixture (avm-simulator-rs/testdata/epoch); the others are synthetic."
+ }
+diff --git a/yarn-project/blob-lib/src/epoch_blob_opening.ts b/yarn-project/blob-lib/src/epoch_blob_opening.ts
+index 2408d93eb8874a11d41ea46902ae936807258902..524b1472f651c772367f0fb98d142abe401892b3 100644
+--- a/yarn-project/blob-lib/src/epoch_blob_opening.ts
++++ b/yarn-project/blob-lib/src/epoch_blob_opening.ts
+@@ -1,6 +1,6 @@
+ import { BLOBS_PER_CHECKPOINT, FIELDS_PER_BLOB } from '@aztec-labs/constants';
+ import { sum } from '@aztec-labs/foundation/collection';
+-import { keccak256 } from '@aztec-labs/foundation/crypto/keccak';
++import { sha256 } from '@aztec-labs/foundation/crypto/sha256';
+ import { BLS12Fr, BLS12Point } from '@aztec-labs/foundation/curves/bls12';
+ import type { Fr } from '@aztec-labs/foundation/curves/bn254';
+ import { bufferToHex } from '@aztec-labs/foundation/string';
+@@ -14,19 +14,19 @@ import { getKzg } from './kzg_context.js';
+  * The opening of the blobs of a range of checkpoints that L1 checks with one call of the point evaluation precompile,
+  * on `(D, 0, 0, E)`: it verifies `e(D, [1]_2) = e(E, [s]_2)`.
+  *
+- * Each checkpoint's blob data is hashed with Keccak-256 (`K`) in a chain over its blocks, from `h_0` = 32 zero bytes:
++ * Each checkpoint's blob data is hashed with SHA-256 (`S`) in a chain over its blocks, from `h_0` = 32 zero bytes:
+  *
+  * ```text
+- * h_b   = K(BLOCK || h_{b-1} || block b's fields)       F = K(CHECKPOINT || h_B || end marker)
+- * z     = K31(Z || F || C_0 .. C_{n-1})                 y_l = p_l(z)
+- * gamma = K31(GAMMA || z || y_0 .. y_{n-1})
++ * h_b   = S(BLOCK || h_{b-1} || block b's fields)       F = S(CHECKPOINT || h_B || end marker)
++ * z     = S31(Z || F || C_0 .. C_{n-1})                 y_l = p_l(z)
++ * gamma = S31(GAMMA || z || y_0 .. y_{n-1})
+  * Q     = Σ_l gamma^l π_l                               π_l: blob l's KZG proof at z
+- * alpha = K31(ALPHA || previous alpha || gamma || Q)
++ * alpha = S31(ALPHA || previous alpha || gamma || Q)
+  * D    += alpha (Σ_l gamma^l C_l - (Σ_l gamma^l y_l) G + z Q)
+  * E    += alpha Q
+  * ```
+  *
+- * `K31` is the first 31 bytes of `K` as a big-endian integer; a point is hashed in its 48-byte compressed form, a
++ * `S31` is the first 31 bytes of `S` as a big-endian integer; a point is hashed in its 48-byte compressed form, a
+  * scalar as 32 big-endian bytes. `alpha` starts at zero, and `D` and `E` at the point at infinity, at the range's
+  * first checkpoint. These definitions are the epoch program's, which proves the same `D` and `E` from the data it
+  * builds; `fixtures/epoch_blob_opening.json` holds its values.
+@@ -45,7 +45,7 @@ export enum EpochBlobOpeningTag {
+   ALPHA = 0x05,
+ }
+ 
+-/** A checkpoint's blob data, with the Keccak chain over its blocks. */
++/** A checkpoint's blob data, with the SHA-256 chain over its blocks. */
+ export type CheckpointBlobDataHash = {
+   /** The checkpoint's blob fields: its blocks' fields, then the end marker. */
+   fields: Fr[];
+@@ -73,8 +73,8 @@ function tag(value: EpochBlobOpeningTag): Buffer {
+   return Buffer.from([value]);
+ }
+ 
+-function k31(...parts: Buffer[]): BLS12Fr {
+-  return new BLS12Fr(keccak256(Buffer.concat(parts)).subarray(0, 31));
++function s31(...parts: Buffer[]): BLS12Fr {
++  return new BLS12Fr(sha256(Buffer.concat(parts)).subarray(0, 31));
+ }
+ 
+ function fieldsToBuffer(fields: Fr[]): Buffer {
+@@ -99,11 +99,11 @@ export function hashCheckpointBlobData(blocks: Fr[][]): CheckpointBlobDataHash {
+   const blockHashes: Buffer[] = [];
+   let previous: Buffer = Buffer.alloc(32);
+   for (const block of blocks) {
+-    previous = keccak256(Buffer.concat([tag(EpochBlobOpeningTag.BLOCK), previous, fieldsToBuffer(block)]));
++    previous = sha256(Buffer.concat([tag(EpochBlobOpeningTag.BLOCK), previous, fieldsToBuffer(block)]));
+     blockHashes.push(previous);
+   }
+   const endMarker = encodeCheckpointEndMarker({ numBlobFields });
+-  const dataHash = keccak256(Buffer.concat([tag(EpochBlobOpeningTag.CHECKPOINT), previous, endMarker.toBuffer()]));
++  const dataHash = sha256(Buffer.concat([tag(EpochBlobOpeningTag.CHECKPOINT), previous, endMarker.toBuffer()]));
+   return { fields: [...blocks.flat(), endMarker], blockHashes, endMarker, dataHash };
+ }
+ 
+@@ -111,10 +111,10 @@ async function openCheckpoint(blocks: Fr[][], previousAlpha: BLS12Fr): Promise<C
+   const data = hashCheckpointBlobData(blocks);
+   const blobs = await getBlobsPerL1Block(data.fields);
+ 
+-  const z = k31(tag(EpochBlobOpeningTag.Z), data.dataHash, ...blobs.map(blob => blob.commitment));
++  const z = s31(tag(EpochBlobOpeningTag.Z), data.dataHash, ...blobs.map(blob => blob.commitment));
+   const evaluations = await Promise.all(blobs.map(blob => blob.evaluate(z)));
+   const ys = evaluations.map(({ y }) => y);
+-  const gamma = k31(tag(EpochBlobOpeningTag.GAMMA), z.toBuffer(), ...ys.map(y => y.toBuffer()));
++  const gamma = s31(tag(EpochBlobOpeningTag.GAMMA), z.toBuffer(), ...ys.map(y => y.toBuffer()));
+ 
+   let q = BLS12Point.ZERO;
+   let power = BLS12Fr.ONE;
+@@ -122,7 +122,7 @@ async function openCheckpoint(blocks: Fr[][], previousAlpha: BLS12Fr): Promise<C
+     q = q.add(BLS12Point.decompress(proof).mul(power));
+     power = power.mul(gamma);
+   }
+-  const alpha = k31(tag(EpochBlobOpeningTag.ALPHA), previousAlpha.toBuffer(), gamma.toBuffer(), q.compress());
++  const alpha = s31(tag(EpochBlobOpeningTag.ALPHA), previousAlpha.toBuffer(), gamma.toBuffer(), q.compress());
+ 
+   return {
+     ...data,
