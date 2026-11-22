@@ -9,7 +9,7 @@
 #   zisk_runpod.sh execute --input <file>
 #   zisk_runpod.sh prove --input <file> [--cpu] [--pilfflonk] [--minimal-memory]
 #                        [--number-threads-witness <n>] [--asm [--unlock-mapped-memory]]
-#                        [--mpi <processes>] [-v...]
+#                        [--mpi <processes>] [--thp] [-v...]
 #
 # setup installs, as root or with sudo, everything proving needs, wrapped proofs included, and can
 # be run again after an interruption: the apt packages (OpenMPI, GMP and its headers, libsodium,
@@ -42,6 +42,12 @@
 # deliver wrong bytes though CUDA reports them fine, and the prover merges the GPUs' lookup counts
 # with them (cuda_peer_shim.c). The copies then go through host memory, at no measurable cost.
 # cuda_peer_check.py checks a machine's direct copies.
+#
+# prove disables transparent huge pages for the prover (prctl PR_SET_THP_DISABLE, which the
+# processes it starts inherit) unless --thp is given. The prover marks its large host buffers for
+# huge pages, and on a host whose THP defrag is madvise (info prints the host's settings) and whose
+# memory is fragmented, each 2 MB page fault compacts memory: allocating the trace pool took 61 to
+# 110 s there instead of 6, with the CPUs in the kernel, and no stage was slower without them.
 #
 # prove --mpi <n> instead proves with n ZisK processes under mpirun, one per GPU on a machine with
 # n GPUs, each with RAYON_NUM_THREADS and OMP_NUM_THREADS of 1/n of the CPUs. Each process runs the
@@ -93,6 +99,7 @@ shift
 input=
 cpu=0
 mpi=1
+thp=0
 args=()
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -106,6 +113,7 @@ while [ $# -gt 0 ]; do
       shift
       ;;
     --cpu) cpu=1 ;;
+    --thp) thp=1 ;;
     *) args+=("$1") ;;
   esac
   shift
@@ -277,11 +285,20 @@ case "$cmd" in
         install_asm_cache | tee -a "$dir/log"
       fi
       launcher=()
+      if [ "$thp" -eq 0 ]; then
+        # prctl is syscall 157 on x86_64 and PR_SET_THP_DISABLE option 41; perl-base is in every
+        # Ubuntu, python3 is not.
+        no_thp='syscall(157, 41, 1, 0, 0, 0) == 0 or die "prctl(PR_SET_THP_DISABLE): $!\n"; '
+        no_thp+='exec @ARGV or die "exec $ARGV[0]: $!\n"'
+        launcher=(perl -e "$no_thp" --)
+        echo "transparent huge pages: disabled for the prover (--thp keeps them)" \
+          | tee -a "$dir/log"
+      fi
       gpus=$(visible_gpus)
       if [ "$cpu" -eq 0 ] && [ "$mpi" -eq 1 ] && [ "$gpus" -gt 1 ]; then
         shim=$here/lib/cuda_peer_shim.so
         if [ -f "$shim" ]; then
-          launcher=(env "LD_PRELOAD=$shim${LD_PRELOAD:+:$LD_PRELOAD}" CUDA_SHIM_NO_P2P=1 CUDA_SHIM_LOG_PEER=1)
+          launcher+=(env "LD_PRELOAD=$shim${LD_PRELOAD:+:$LD_PRELOAD}" CUDA_SHIM_NO_P2P=1 CUDA_SHIM_LOG_PEER=1)
           echo "peer access: hidden from the prover ($gpus GPUs in one process, lib/cuda_peer_shim.so)" \
             | tee -a "$dir/log"
         else

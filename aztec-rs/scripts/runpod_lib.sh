@@ -138,10 +138,10 @@ function runpod_df {
 # Prints the bundle this file came in, from the BUILD_INFO beside it (the commit it was built from,
 # whether the tree had changes, when, and the program), then the machine: OS, glibc, CPUs, memory
 # and the container's limit, /dev/shm (where ZisK's assembly emulator and SP1's executor map their
-# memory), free disk and the GPU. Fails below glibc 2.39, which the host tools built on the dev host
-# (Ubuntu 24.04) need.
+# memory), the host's transparent huge page settings, free disk and the GPU. Fails below glibc
+# 2.39, which the host tools built on the dev host (Ubuntu 24.04) need.
 function runpod_info {
-  local glibc limit build_info
+  local glibc limit build_info thp=/sys/kernel/mm/transparent_hugepage
   build_info=$(dirname "$(realpath "${BASH_SOURCE[0]}")")/BUILD_INFO
   if [ -f "$build_info" ]; then
     awk '$1 == "commit" || $1 == "dirty" || $1 == "built" || $1 == "program" { s = s (s ? ", " : "") $0 }
@@ -161,6 +161,10 @@ function runpod_info {
   limit=$(runpod_mem_limit)
   echo "container memory limit: $(awk -v l="$limit" 'BEGIN { if (l == "none") print "none"; else printf "%.1f GB (the page cache and /dev/shm count)\n", l / 1e9 }')"
   echo "/dev/shm: $(runpod_df /dev/shm)"
+  if [ -r "$thp/enabled" ]; then
+    echo "transparent huge pages (the host's): $(sed 's/.*\[\(.*\)\].*/\1/' "$thp/enabled")," \
+      "defrag $(sed 's/.*\[\(.*\)\].*/\1/' "$thp/defrag")"
+  fi
   echo "disk of $HOME: $(runpod_df "$HOME")"
   if command -v nvidia-smi >/dev/null; then
     nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader | sed 's/^/GPU: /'
