@@ -1,0 +1,60 @@
+//! The pairing check on arkworks, for the host (tests).
+
+use ark_bn254::{Bn254, Fq, Fq2, G1Affine, G2Affine};
+use ark_ec::AffineRepr;
+use ark_ec::pairing::Pairing;
+use ark_ff::{BigInt, One, PrimeField};
+use aztec_crypto::G1;
+
+use crate::generated::{G2, G2_ONE, G2_X};
+use crate::verifier::PairingCheck;
+
+/// `e(p0, [1]₂) · e(p1, [x]₂) == 1` with arkworks' pairing.
+pub struct ArkworksPairing {
+    g2: [G2Affine; 2],
+}
+
+impl Default for ArkworksPairing {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ArkworksPairing {
+    pub fn new() -> ArkworksPairing {
+        ArkworksPairing { g2: [g2(&G2_ONE), g2(&G2_X)] }
+    }
+}
+
+fn g2(coordinates: &G2) -> G2Affine {
+    let fq = |limbs: &[u64; 4]| Fq::from_bigint(BigInt(*limbs)).unwrap_or_default();
+    let [x0, x1, y0, y1] = coordinates;
+    G2Affine::new_unchecked(Fq2::new(fq(x0), fq(x1)), Fq2::new(fq(y0), fq(y1)))
+}
+
+fn to_ark(p: &G1) -> G1Affine {
+    if p.is_infinity() {
+        G1Affine::zero()
+    } else {
+        let fq = |v: &aztec_crypto::Fq| Fq::from_be_bytes_mod_order(&v.to_be_bytes());
+        G1Affine::new_unchecked(fq(&p.x), fq(&p.y))
+    }
+}
+
+impl PairingCheck for ArkworksPairing {
+    fn check(&self, p0: &G1, p1: &G1) -> bool {
+        Bn254::multi_pairing([to_ark(p0), to_ark(p1)], self.g2).0.is_one()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reference_points_are_in_g2() {
+        let [one, x] = ArkworksPairing::new().g2;
+        assert_eq!(one, G2Affine::generator());
+        assert!(x.is_on_curve() && x.is_in_correct_subgroup_assuming_on_curve());
+    }
+}

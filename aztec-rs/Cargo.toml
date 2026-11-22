@@ -16,6 +16,7 @@ members = [
   "crates/aztec-kzg",
   "crates/aztec-ipa",
   "crates/aztec-ipa-srs",
+  "crates/zisk-pilfflonk",
   "zisk/script",
 ]
 # The SP1 program and host tool are standalone workspaces with their own toolchain (sp1/README.md),
@@ -37,6 +38,7 @@ default-members = [
   "crates/aztec-kzg",
   "crates/aztec-ipa",
   "crates/aztec-ipa-srs",
+  "crates/zisk-pilfflonk",
   "zisk/script",
 ]
 
@@ -59,6 +61,7 @@ avm-simulator = { path = "crates/avm-simulator" }
 aztec-wire = { path = "crates/aztec-wire" }
 aztec-kzg = { path = "crates/aztec-kzg" }
 aztec-ipa = { path = "crates/aztec-ipa" }
+zisk-pilfflonk = { path = "crates/zisk-pilfflonk" }
 
 ark-bn254 = { version = "0.6.0", default-features = false, features = ["scalar_field"] }
 ark-grumpkin = { version = "0.6.0", default-features = false }

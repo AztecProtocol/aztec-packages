@@ -922,6 +922,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "zisk-pilfflonk"
+version = "0.1.0"
+dependencies = [
+ "ark-bn254",
+ "ark-ec",
+ "ark-ff",
+ "aztec-crypto",
+ "hex",
+ "serde_json",
+]
+
+[[package]]
 name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
