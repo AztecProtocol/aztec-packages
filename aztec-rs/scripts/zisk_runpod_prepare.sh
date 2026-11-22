@@ -30,12 +30,12 @@
 # writes it: epoch-72 by default for honk-epoch. chonk-epoch has no default and needs --epoch: its
 # fixture is one of gen_epoch_fixture.sh -c, whose transactions hold a chonk_proof (made with
 # BB_CHONK_TRANSCRIPT=sha256).
-# It executes each epoch from corpus/ once, with the host tool on the ELF it ships and ziskemu's
-# metrics (steps only), which compares its public output with a native run's and writes the input
-# file and the output, and checks that the input file it ships is that one, byte for byte. So the
-# machine proves the input file as it is, without loading or checking the epoch, and packs it into
-# <dir>.tar.gz, the file to copy. It then removes <dir>, which holds the same files unpacked
-# (380 MB), unless --keep-dir is given; the tarball is what gets reused.
+# It executes the epochs from corpus/ at the same time, each once, with the host tool on the ELF it
+# ships and ziskemu's metrics (steps only), which compares its public output with a native run's and
+# writes the input file and the output, and checks that the input file it ships is that one, byte
+# for byte. So the machine proves the input file as it is, without loading or checking the epoch,
+# and packs it into <dir>.tar.gz, the file to copy. It then removes <dir>, which holds the same
+# files unpacked (380 MB), unless --keep-dir is given; the tarball is what gets reused.
 # Before it touches <dir>, it runs ZisK's program-setup on the ELF: the assembly generation and
 # build that `zisk_runpod.sh prove --asm` starts with, which fails for an ELF whose initialised
 # data is over 2^22 words. It first counts those words itself, from the program headers, and stops
@@ -173,17 +173,37 @@ if [ "$asm_check" -eq 1 ]; then
 fi
 steps=()
 outputs=()
+mkdir -p "$root/target/zisk-work"
+echo "executing ${epochs[*]} at the same time"
+pids=()
 for epoch in "${epochs[@]}"; do
-  echo "executing $epoch"
+  "$out/bin/aztec-zisk" execute --elf "$out/elf/$program.elf" \
+    "--$program" "$root/corpus/$epoch" --work-dir "$root/target/zisk-work/runpod-$epoch" \
+    --steps-only >"$root/target/zisk-work/runpod-$epoch.log" 2>&1 &
+  pids+=($!)
+done
+statuses=()
+for pid in "${pids[@]}"; do
+  status=0
+  wait "$pid" || status=$?
+  statuses+=("$status")
+done
+for i in "${!epochs[@]}"; do
+  epoch=${epochs[$i]}
   work=$root/target/zisk-work/runpod-$epoch
-  output=$("$out/bin/aztec-zisk" execute --elf "$out/elf/$program.elf" \
-    "--$program" "$root/corpus/$epoch" --work-dir "$work" --steps-only)
-  grep -E '^(steps|public output):' <<<"$output" | sed 's/^/  /' || true
-  if ! grep -q '^public output: equal' <<<"$output"; then
+  log=$work.log
+  if [ "${statuses[$i]}" -ne 0 ]; then
+    cat "$log" >&2
+    echo "$epoch: aztec-zisk execute exited with status ${statuses[$i]}" >&2
+    exit 1
+  fi
+  echo "$epoch:"
+  grep -E '^(steps|public output):' "$log" | sed 's/^/  /' || true
+  if ! grep -q '^public output: equal' "$log"; then
     echo "$epoch: the public output differs from the native run's" >&2
     exit 1
   fi
-  steps+=("steps $epoch $(sed -n 's/^steps: \([0-9]*\).*/\1/p' <<<"$output")")
+  steps+=("steps $epoch $(sed -n 's/^steps: \([0-9]*\).*/\1/p' "$log")")
   outputs+=("outputs $epoch $(sha256sum "$work/outputs.bin" | cut -d' ' -f1)")
   cp "$work/input.bin" "$out/inputs/$epoch.input.bin"
   if ! cmp -s "$work/input.bin" "$out/inputs/$epoch.input.bin"; then
