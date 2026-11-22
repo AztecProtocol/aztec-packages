@@ -16,7 +16,11 @@
 #
 #   zisk_runpod.sh, ziskup.sh, runpod_lib.sh, runpod_stages.sh, runpod_watchlog.sh
 #                                  the scripts the machine runs
+#   cuda_peer_check.py             checks the machine's direct GPU-to-GPU copies (a diagnostic)
 #   bin/aztec-zisk               the host tool
+#   lib/cuda_peer_shim.so          hides direct GPU-to-GPU access from the prover, which
+#                                  zisk_runpod.sh prove preloads with several GPUs in one process
+#                                  (built here from scripts/cuda_peer_shim.c with gcc)
 #   elf/<program>.elf              the program's ELF
 #   inputs/<epoch>.input.bin       each epoch's ZisK input file (6 MB for honk-epoch's epoch-72)
 #   asm-cache/*.bin                the four binaries of ZisK's assembly emulator for the ELF (360 MB,
@@ -162,10 +166,12 @@ if [ "$asm_check" -eq 1 ]; then
 fi
 
 runpod_new_output "$out"
-mkdir -p "$out/bin" "$out/elf" "$out/inputs"
+mkdir -p "$out/bin" "$out/lib" "$out/elf" "$out/inputs"
 cp "$root/scripts/zisk_runpod.sh" "$root/scripts/ziskup.sh" "$root/scripts/runpod_lib.sh" \
-  "$root/scripts/runpod_stages.sh" "$root/scripts/runpod_watchlog.sh" "$out/"
+  "$root/scripts/runpod_stages.sh" "$root/scripts/runpod_watchlog.sh" \
+  "$root/scripts/cuda_peer_check.py" "$out/"
 cp "$root/target/release/aztec-zisk" "$out/bin/"
+gcc -O2 -Wall -shared -fPIC -o "$out/lib/cuda_peer_shim.so" "$root/scripts/cuda_peer_shim.c" -ldl
 cp "$built_elf" "$out/elf/$program.elf"
 if [ "$asm_check" -eq 1 ]; then
   mkdir -p "$out/asm-cache"
@@ -216,7 +222,7 @@ done
   runpod_build_info "$root"
   echo "program $program"
   echo "zisk $zisk_version ($(cargo-zisk-dev --version) on the dev host)"
-  (cd "$out" && files=(bin/aztec-zisk "elf/$program.elf" inputs/*.input.bin) \
+  (cd "$out" && files=(bin/aztec-zisk lib/cuda_peer_shim.so "elf/$program.elf" inputs/*.input.bin) \
     && { [ ! -d asm-cache ] || files+=(asm-cache/*); } && sha256sum "${files[@]}") | sed 's/^/sha256 /'
   printf '%s\n' "${steps[@]}" "${outputs[@]}"
 } >"$out/BUILD_INFO"

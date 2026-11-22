@@ -36,11 +36,17 @@
 # (elf/<program>.elf), built with DMA. The other options go to `aztec-zisk prove` (see
 # zisk/README.md). RAYON_NUM_THREADS and OMP_NUM_THREADS are the CPUs the container's quota allows.
 #
-# prove --mpi <n> proves with n ZisK processes under mpirun, one per GPU on a machine with n GPUs,
-# each with RAYON_NUM_THREADS and OMP_NUM_THREADS of 1/n of the CPUs. That is how a machine with
-# several GPUs proves: one process with several GPUs fails in the final aggregation at this
-# version of ZisK. Each process runs the whole emulation, so it takes about n times the host memory
-# of one.
+# prove on a machine with several GPUs (as CUDA_VISIBLE_DEVICES or nvidia-smi lists them) runs one
+# process on all of them and preloads the bundle's lib/cuda_peer_shim.so, which hides direct
+# GPU-to-GPU access from the prover and logs the prover's peer copies: on some hosts those copies
+# deliver wrong bytes though CUDA reports them fine, and the prover merges the GPUs' lookup counts
+# with them (cuda_peer_shim.c). The copies then go through host memory, at no measurable cost.
+# cuda_peer_check.py checks a machine's direct copies.
+#
+# prove --mpi <n> instead proves with n ZisK processes under mpirun, one per GPU on a machine with
+# n GPUs, each with RAYON_NUM_THREADS and OMP_NUM_THREADS of 1/n of the CPUs. Each process runs the
+# whole emulation, so it takes about n times the host memory of one; one process does the same
+# work in the same time.
 #
 # prove --asm first copies the bundle's asm-cache (the assembly emulator's binaries for the ELF,
 # built on the dev host by zisk_runpod_prepare.sh) into ~/.zisk/cache without overwriting, where the
@@ -129,6 +135,20 @@ function install_asm_cache {
   mkdir -p "$cache"
   cp --update=none "$here"/asm-cache/* "$cache"/
   echo "asm-cache: $(find "$here/asm-cache" -type f | wc -l) files ($(du -sh "$here/asm-cache" | cut -f1)) of the bundle are in $cache"
+}
+
+# The number of GPUs the prover would see: CUDA_VISIBLE_DEVICES's entries when it is set, else
+# nvidia-smi's list.
+function visible_gpus {
+  local ids
+  if [ -n "${CUDA_VISIBLE_DEVICES+set}" ]; then
+    IFS=, read -ra ids <<<"$CUDA_VISIBLE_DEVICES"
+    echo "${#ids[@]}"
+  elif command -v nvidia-smi >/dev/null; then
+    nvidia-smi -L 2>/dev/null | grep -c '^GPU ' || true
+  else
+    echo 0
+  fi
 }
 
 function timestamped {
@@ -256,7 +276,20 @@ case "$cmd" in
       if [[ " ${args[*]} " == *" --asm "* ]]; then
         install_asm_cache | tee -a "$dir/log"
       fi
-      runpod_measured "$dir" "$tool" prove "${tool_args[@]}" "${args[@]}" || status=$?
+      launcher=()
+      gpus=$(visible_gpus)
+      if [ "$cpu" -eq 0 ] && [ "$mpi" -eq 1 ] && [ "$gpus" -gt 1 ]; then
+        shim=$here/lib/cuda_peer_shim.so
+        if [ -f "$shim" ]; then
+          launcher=(env "LD_PRELOAD=$shim${LD_PRELOAD:+:$LD_PRELOAD}" CUDA_SHIM_NO_P2P=1 CUDA_SHIM_LOG_PEER=1)
+          echo "peer access: hidden from the prover ($gpus GPUs in one process, lib/cuda_peer_shim.so)" \
+            | tee -a "$dir/log"
+        else
+          echo "peer access: NOT hidden ($gpus GPUs in one process, but this bundle has no lib/cuda_peer_shim.so)" \
+            | tee -a "$dir/log"
+        fi
+      fi
+      runpod_measured "$dir" "${launcher[@]}" "$tool" prove "${tool_args[@]}" "${args[@]}" || status=$?
     fi
     check_steps "$dir/log" || status=1
     exit "$status"
