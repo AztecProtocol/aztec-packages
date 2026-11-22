@@ -10,13 +10,14 @@
 #                [-o proof.bin] [--bump] [--full-output] [--shard-log2 <n>]
 #                [--cpus 32|64 | --cpu-list <list>] [--max-memory-gb <n>]
 #   sp1.sh vkey [--bump] [--full-output]
-#   sp1.sh vkey --program epoch --epoch <dir> [-o keys.json]
+#   sp1.sh vkey --program honk-epoch --honk-epoch <dir> [-o keys.json]
 #   sp1.sh execute --program chonk --chonk <dir>... [--no-profiling]
 #   sp1.sh execute --program honk --honk <dir>... [--no-profiling]
-#   sp1.sh execute --program epoch --epoch <dir> [--no-profiling]
+#   sp1.sh execute --program honk-epoch --honk-epoch <dir> [--no-profiling]
 #   sp1.sh execute --program ipa --ipa <dir>... [--no-profiling]
-#   sp1.sh prove --program epoch --epoch <dir> [--mode core|compressed|plonk|groth16] [-o proof.bin]
-#                [--shard-log2 <n>] [--cpus 32|64 | --cpu-list <list>] [--max-memory-gb <n>]
+#   sp1.sh prove --program honk-epoch --honk-epoch <dir> [--mode core|compressed|plonk|groth16]
+#                [-o proof.bin] [--shard-log2 <n>] [--cpus 32|64 | --cpu-list <list>]
+#                [--max-memory-gb <n>]
 #
 # --program chonk executes the Chonk verifier's program (program/src/bin/chonk.rs) instead of the
 # AVM simulator's, on the Chonk proofs of --chonk: directories with a `proof` and a `vk`, as
@@ -24,20 +25,21 @@
 # proofs made with BB_CHONK_TRANSCRIPT=keccak, as in testdata/chonk-keccak. It commits a digest of
 # the proofs' results, compared with a native run's. --program honk does the same with the Keccak
 # UltraHonk verifier's program (honk.rs) on the rollup proofs of --honk: directories with a
-# `proof`, `public_inputs` and `vk`, as gen_honk_vectors.sh writes them. --program epoch executes
-# the epoch program (epoch.rs) on the fixture directory of --epoch, as gen_epoch_fixture.sh writes
-# it, and compares the digest of its output with a native run's; prove --program epoch proves it
-# (the tool's epoch-prove). --program ipa executes the IPA check's program (ipa.rs) on the IPA
-# claims and IPA proofs of the tx base proofs of --ipa (directories with a `proof`, as for --honk):
-# one claim with avm_sim_ipa's verify, several as one batch with verify_batch; it commits a digest
-# of the claims. All the programs are built together, and the build first runs gen_ipa_srs.sh for
-# the IPA check's SRS data.
+# `proof`, `public_inputs` and `vk`, as gen_honk_vectors.sh writes them. --program honk-epoch
+# executes the honk-epoch program (honk-epoch.rs), which verifies the transactions' tx base proofs,
+# on the fixture directory of --honk-epoch, as gen_epoch_fixture.sh writes it, and compares the
+# digest of its output with a native run's; prove --program honk-epoch proves it (the tool's
+# honk-epoch-prove). The chonk-epoch program is ZisK's only (zisk.sh). --program ipa executes the
+# IPA check's program (ipa.rs) on the IPA claims and IPA proofs of the tx base proofs of --ipa
+# (directories with a `proof`, as for --honk): one claim with avm_sim_ipa's verify, several as one
+# batch with verify_batch; it commits a digest of the claims. All the programs are built together,
+# and the build first runs gen_ipa_srs.sh for the IPA check's SRS data.
 #
 # vkey prints the verification key hash of the guest, `vk.bytes32()` of SP1's setup of its ELF: the
-# program key SP1's verifier contract takes. With --program epoch --epoch <dir> it prints the epoch
-# program's, which the light node and the CPU prover both compute and must agree on, and the public
-# values the program commits on the fixture, from an execution; -o writes them, the key and the
-# digest as JSON. No proof is made.
+# program key SP1's verifier contract takes. With --program honk-epoch --honk-epoch <dir> it
+# prints the honk-epoch program's, which the light node and the CPU prover both compute and must
+# agree on, and the public values the program commits on the fixture, from an execution; -o writes
+# them, the key and the digest as JSON. No proof is made.
 #
 # check runs cargo fmt and clippy in both SP1 workspaces (the main workspace excludes them), checks
 # that the guest resolves the same versions as the main workspace for every package of
@@ -106,9 +108,9 @@ while [ $# -gt 0 ]; do
     --program)
       program=${2:-}
       case "$program" in
-        avm | chonk | honk | epoch | ipa) ;;
+        avm | chonk | honk | honk-epoch | ipa) ;;
         *)
-          echo "--program takes avm, chonk, honk, epoch or ipa" >&2
+          echo "--program takes avm, chonk, honk, honk-epoch or ipa" >&2
           exit 1
           ;;
       esac
@@ -248,9 +250,9 @@ case "$cmd" in
   prove)
     case "$program" in
       avm) prove_cmd=prove ;;
-      epoch) prove_cmd=epoch-prove ;;
+      honk-epoch) prove_cmd=honk-epoch-prove ;;
       *)
-        echo "prove takes --program avm or epoch" >&2
+        echo "prove takes --program avm or honk-epoch" >&2
         exit 1
         ;;
     esac
@@ -278,9 +280,9 @@ case "$cmd" in
     if [ "$program" != avm ]; then
       case "$cmd/$program" in
         execute/*) exec "$tool" "$program-execute" "${args[@]}" ;;
-        vkey/epoch) exec "$tool" epoch-vkey "${args[@]}" ;;
+        vkey/honk-epoch) exec "$tool" honk-epoch-vkey "${args[@]}" ;;
         *)
-          echo "--program $program takes execute, and vkey for epoch" >&2
+          echo "--program $program takes execute, and vkey for honk-epoch" >&2
           exit 1
           ;;
       esac

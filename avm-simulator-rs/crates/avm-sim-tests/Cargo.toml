@@ -10,6 +10,8 @@ publish.workspace = true
 avm-sim-chonk = { workspace = true, features = ["host"] }
 avm-sim-honk = { workspace = true, features = ["host"] }
 avm-sim-epoch = { workspace = true, features = ["host"] }
+avm-sim-epoch-honk = { workspace = true, features = ["host"] }
+avm-sim-epoch-chonk = { workspace = true, features = ["host"] }
 avm-sim-core.workspace = true
 avm-sim-crypto.workspace = true
 avm-sim-guest.workspace = true

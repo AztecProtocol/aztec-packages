@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Copies the tx base VKs that the epoch program has compiled in (crates/avm-sim-epoch/vks/private
-# and public) from two VK files as bb writes them: by default the epoch fixture's,
-# testdata/epoch/vks/{private,public}, which gen_epoch_fixture.sh copies from the circuits' build.
+# Copies the tx base VKs that the honk-epoch programs have compiled in
+# (crates/avm-sim-epoch-honk/vks/private and public) from two VK files as bb writes them: by default
+# the epoch fixture's, testdata/epoch/vks/{private,public}, which gen_epoch_fixture.sh copies from
+# the circuits' build.
 # Prints each copy it changes. With --check, changes nothing and fails if a copy differs from its
 # file (run by the bootstrap).
 #
@@ -23,7 +24,7 @@ case $# in
     ;;
 esac
 
-dir=$here/crates/avm-sim-epoch/vks
+dir=$here/crates/avm-sim-epoch-honk/vks
 [ "$check" = 1 ] || mkdir -p "$dir"
 failed=0
 for i in 0 1; do
@@ -34,12 +35,12 @@ for i in 0 1; do
     continue
   fi
   if [ "$check" = 1 ]; then
-    echo "crates/avm-sim-epoch/vks/$kind differs from $src:" \
+    echo "crates/avm-sim-epoch-honk/vks/$kind differs from $src:" \
       "run avm-simulator-rs/scripts/gen_tx_base_vks.sh" >&2
     failed=1
   else
     cp "$src" "$dir/$kind"
-    echo "updated crates/avm-sim-epoch/vks/$kind from $src"
+    echo "updated crates/avm-sim-epoch-honk/vks/$kind from $src"
   fi
 done
 if [ "$check" = 1 ] && [ "$failed" = 0 ]; then

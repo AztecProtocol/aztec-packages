@@ -25,12 +25,13 @@ fn main() {
         .expect("cargo metadata of the guest");
     let elfs = sp1_build::generate_elf_paths(&metadata, Some(&args)).expect("guest ELF paths");
     let out_dir = PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR is set"));
-    // The AVM simulator's program, the proof verifiers', the epoch program and the IPA check's.
+    // The AVM simulator's program, the proof verifiers', the honk-epoch program and the IPA
+    // check's.
     for (binary, variable) in [
         ("avm-sim-sp1-program", "AVM_SIM_SP1_ELF"),
         ("chonk", "AVM_SIM_SP1_CHONK_ELF"),
         ("honk", "AVM_SIM_SP1_HONK_ELF"),
-        ("epoch", "AVM_SIM_SP1_EPOCH_ELF"),
+        ("honk-epoch", "AVM_SIM_SP1_HONK_EPOCH_ELF"),
         ("ipa", "AVM_SIM_SP1_IPA_ELF"),
     ] {
         let Some((_, elf)) = elfs.iter().find(|(name, _)| name == binary) else {

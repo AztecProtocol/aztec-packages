@@ -1,12 +1,12 @@
 //! The keys ZisK's Solidity verifier takes for a program, derived without proving: the program's
 //! key from its ROM setup, the key of the release's final aggregation circuit from the proving
-//! key, and the epoch program's public values from an emulator run.
+//! key, and an epoch program's public values from an emulator run.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context, Result, bail};
-use clap::Args;
+use clap::{ArgGroup, Args};
 
 use crate::{GuestArgs, PUBLIC_OUTPUT_BYTES, read};
 
@@ -14,6 +14,7 @@ use crate::{GuestArgs, PUBLIC_OUTPUT_BYTES, read};
 const HASH_FAMILY: &str = "blake3";
 
 #[derive(Args)]
+#[command(group(ArgGroup::new("epoch").args(["honk_epoch", "chonk_epoch"])))]
 pub struct VkeyArgs {
     #[command(flatten)]
     guest: GuestArgs,
@@ -21,10 +22,13 @@ pub struct VkeyArgs {
     #[arg(long = "proving-key")]
     proving_key: Option<PathBuf>,
     /// An epoch fixture directory, as `scripts/gen_epoch_fixture.sh` writes it: also executes the
-    /// epoch program on it in ZisK's emulator, and reports the public values it commits.
-    #[arg(long)]
-    epoch: Option<PathBuf>,
-    /// Writes the keys, the public values and the digest they are for as JSON (needs --epoch).
+    /// honk-epoch program on it in ZisK's emulator, and reports the public values it commits.
+    #[arg(long = "honk-epoch")]
+    honk_epoch: Option<PathBuf>,
+    /// As --honk-epoch, for the chonk-epoch program.
+    #[arg(long = "chonk-epoch")]
+    chonk_epoch: Option<PathBuf>,
+    /// Writes the keys, the public values and the digest they are for as JSON (needs an epoch).
     #[arg(short = 'o', long = "output", requires = "epoch")]
     output: Option<PathBuf>,
 }
@@ -133,10 +137,12 @@ pub fn vkey(args: &VkeyArgs) -> Result<bool> {
     println!("programVK: {}", hex(&program_vk));
     println!("rootCVadcopFinal: {}", hex(&root_c));
 
-    let Some(fixture) = &args.epoch else {
-        return Ok(true);
+    use crate::proofs::Verifier;
+    let batch = match (&args.honk_epoch, &args.chonk_epoch) {
+        (Some(fixture), _) => crate::proofs::load_epoch(Verifier::HonkEpoch, fixture)?,
+        (_, Some(fixture)) => crate::proofs::load_epoch(Verifier::ChonkEpoch, fixture)?,
+        (None, None) => return Ok(true),
     };
-    let batch = crate::proofs::load_epoch(fixture)?;
     let (_, matched) = crate::proofs::execute(&batch, &args.guest, true)?;
     if !matched {
         return Ok(false);

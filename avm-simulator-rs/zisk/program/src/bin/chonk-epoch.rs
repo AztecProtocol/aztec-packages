@@ -1,12 +1,14 @@
-//! The epoch program as a ZisK program (`avm_sim_epoch`). It reads the epoch's input frame by frame
-//! (`avm_sim_epoch::input`), verifies the tx base proofs against the compiled-in tx base VKs and
-//! their IPA claims through their fold, whose IPA proof the input carries, ties the public
-//! transactions to their kernels, runs the state transition on the world-state trees and
-//! the archive, opens the checkpoints' blobs, and commits the output's Keccak-256 digest as its
-//! public output. A rejected epoch panics, so no valid proof of the execution exists.
+//! The chonk-epoch program as a ZisK program (`avm_sim_epoch` on the route of
+//! `avm_sim_epoch_chonk`). It reads the epoch's input frame by frame (`avm_sim_epoch::input`),
+//! verifies the transactions' Chonk proofs, with Keccak transcripts, against the compiled-in hiding
+//! kernels' VKs, without tx bases, ties the public transactions to their kernels, runs the state
+//! transition on the world-state trees and the archive, opens the checkpoints' blobs, and commits
+//! the output's Keccak-256 digest as its public output: the honk-epoch program's, for the same
+//! epoch. A rejected epoch panics, so no valid proof of the execution exists. The TripleIPA claims
+//! are not checked yet.
 //!
 //! Field inverses come from ZisK's free calls, the pairing check from ziskos's BN254 pairing, and
-//! Keccak-f from ZisK's precompile, as in the Honk verifier's program. The blobs' BLS12-381
+//! Keccak-f from ZisK's precompile, as in the Chonk verifier's program. The blobs' BLS12-381
 //! arithmetic runs on ZisK's BLS12-381 curve and 256- and 384-bit modular arithmetic precompiles.
 //!
 //! **Partly unconstrained**: the simulations trust their contract DB answers (see `avm-sim-guest`);
@@ -43,9 +45,9 @@ impl Frames<'static> for ZiskFrames {
 }
 
 fn main() {
-    let vks = avm_sim_epoch::tx_base_vks()
-        .unwrap_or_else(|e| panic!("epoch program failed: a tx base VK: {e:?}"));
-    let digest = avm_sim_epoch::run_frames(&mut ZiskFrames, &vks, &ZiskPairing, &FreeCalls)
+    let route = avm_sim_epoch_chonk::ChonkEpoch::compiled_in()
+        .unwrap_or_else(|e| panic!("epoch program failed: a hiding kernel's VK: {e:?}"));
+    let digest = avm_sim_epoch::run_frames(&mut ZiskFrames, &route, &ZiskPairing, &FreeCalls)
         .unwrap_or_else(|e| panic!("epoch program failed: {e:?}"));
     ziskos::io::commit_slice(&digest);
 }

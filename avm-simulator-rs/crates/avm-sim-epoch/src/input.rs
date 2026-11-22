@@ -1,27 +1,22 @@
-//! The epoch program's input: a header, then each transaction's tx base public inputs and proof
-//! and, for a public one, its simulation input, then the IPA proof of the fold of the tx base
-//! proofs' IPA claims and the slopes of its SRS MSM, then the trees' witness.
+//! The epoch program's input: a header, then each transaction's proof frames, those of the
+//! program's [`Route`], and for a public one its simulation input, then the route's frames after
+//! the transactions', then the trees' witness.
 //!
 //! The input is a sequence of frames, which the zkVM programs read one by one where their zkVM puts
 //! them, without copies:
 //!
 //! 1. the [`Header`], in the guest's encoding (`avm_sim_guest::codec`), as words;
-//! 2. for each transaction, in the order of the header's blocks: its tx base public inputs and
-//!    proof, as bb writes them (bytes), then for a public transaction its encoded `GuestInput`
+//! 2. for each transaction, in the order of the header's blocks: its proof frames
+//!    ([`Route::read_tx`]), then for a public transaction its encoded `GuestInput`
 //!    (`avm_sim_guest::encode_input`, made in order for the whole epoch with one
 //!    `BatchBytecodes`), as words: its contract DB's answers, and no world-state DB answers, since
 //!    the program simulates it on its own trees;
-//! 3. the IPA proof of the fold of the tx base proofs' IPA claims (`avm_sim_ipa::fold`), which the
-//!    host makes (`avm_sim_ipa::prover`), as bb writes fields (bytes); empty for an epoch without
-//!    transactions;
-//! 4. the slopes of the bucket additions of the folded claim's SRS MSM, which the host records
-//!    (`avm_sim_ipa::prover::folded_slopes`), four limbs each (words); empty, the additions take
-//!    inverses instead;
-//! 5. the witness of the world-state trees and the archive for the whole epoch, as words, in the
+//! 3. the route's frames after the transactions' ([`Route::read_tail`]);
+//! 4. the witness of the world-state trees and the archive for the whole epoch, as words, in the
 //!    order the program asks for it (`avm_sim_core::trees::WitnessReplay`).
 //!
-//! The tx base VKs are not part of the input: the program verifies every tx base proof against the
-//! VK of its kind that it has compiled in ([`crate::TX_BASE_VKS`]), which pins the tx base circuits.
+//! The VKs the proofs verify against are not part of the input: each route compiles in its own,
+//! which pins the circuits whose proofs it accepts.
 
 use alloc::vec::Vec;
 
@@ -32,9 +27,12 @@ use avm_sim_crypto::bls12_381::{Fp, G1};
 use avm_sim_guest::codec;
 use serde::{Deserialize, Serialize};
 
-use crate::EpochError;
 use crate::header::BlockHeader;
 use crate::kernel::TxKind;
+use crate::{EpochError, Route};
+
+/// The rejection of an input that ends before a frame it needs.
+pub const MISSING: EpochError = EpochError::Input("a frame is missing");
 
 /// The rejection of an epoch of more than `MAX_CHECKPOINTS_PER_EPOCH` checkpoints, the leaves of
 /// its out hash tree.
@@ -133,23 +131,21 @@ impl Header {
     }
 }
 
-/// A transaction's frames.
+/// A transaction's frames: its proof frames, of type `P` ([`Route::Tx`]), and its simulation
+/// input.
 #[derive(Clone, Copy, Debug)]
-pub struct Tx<'a> {
-    pub public_inputs: &'a [u8],
-    pub proof: &'a [u8],
+pub struct Tx<'a, P> {
+    pub proof: P,
     /// The encoded `GuestInput` of a public transaction.
     pub simulation: Option<&'a [u64]>,
 }
 
-/// An epoch input, read from its frames.
-pub struct EpochInput<'a> {
+/// An epoch input for the route `R`, read from its frames.
+pub struct EpochInput<'a, R: Route> {
     pub header: Header,
-    pub txs: Vec<Tx<'a>>,
-    /// The IPA proof of the fold of the tx base proofs' IPA claims.
-    pub ipa_proof: &'a [u8],
-    /// The slopes of the bucket additions of the folded claim's SRS MSM.
-    pub ipa_slopes: &'a [[u64; 4]],
+    pub txs: Vec<Tx<'a, R::Tx<'a>>>,
+    /// The route's frames after the transactions'.
+    pub tail: R::Tail<'a>,
     /// The trees' witness.
     pub witness: &'a [u64],
 }
@@ -160,10 +156,9 @@ pub trait Frames<'a> {
     fn words(&mut self) -> Option<&'a [u64]>;
 }
 
-impl<'a> EpochInput<'a> {
+impl<'a, R: Route> EpochInput<'a, R> {
     /// Reads an input from its frames.
-    pub fn read(frames: &mut impl Frames<'a>) -> Result<EpochInput<'a>, EpochError> {
-        const MISSING: EpochError = EpochError::Input("a frame is missing");
+    pub fn read(frames: &mut impl Frames<'a>) -> Result<EpochInput<'a, R>, EpochError> {
         let header: Header = codec::decode(frames.words().ok_or(MISSING)?)
             .map_err(|_| EpochError::Input("the header does not decode"))?;
         if header.format_version != FORMAT_VERSION {
@@ -175,21 +170,16 @@ impl<'a> EpochInput<'a> {
         let mut txs = Vec::new();
         for (_, kind) in header.txs() {
             txs.push(Tx {
-                public_inputs: frames.bytes().ok_or(MISSING)?,
-                proof: frames.bytes().ok_or(MISSING)?,
+                proof: R::read_tx(frames)?,
                 simulation: match kind {
                     TxKind::Private => None,
                     TxKind::Public => Some(frames.words().ok_or(MISSING)?),
                 },
             });
         }
-        let ipa_proof = frames.bytes().ok_or(MISSING)?;
-        let (ipa_slopes, rest) = frames.words().ok_or(MISSING)?.as_chunks::<4>();
-        if !rest.is_empty() {
-            return Err(EpochError::Input("the slopes are not whole"));
-        }
+        let tail = R::read_tail(frames)?;
         let witness = frames.words().ok_or(MISSING)?;
-        Ok(EpochInput { header, txs, ipa_proof, ipa_slopes, witness })
+        Ok(EpochInput { header, txs, tail, witness })
     }
 }
 
@@ -210,24 +200,22 @@ impl Frame {
     }
 }
 
-/// The frames of an input, in order.
+/// The frames of an input, in order: `txs` holds each transaction's proof frames and, for a public
+/// one, its simulation input, and `tail` the route's frames after the transactions'.
 pub fn frames(
     header: &Header,
-    txs: impl IntoIterator<Item = (Vec<u8>, Vec<u8>, Option<Vec<u64>>)>,
-    ipa_proof: Vec<u8>,
-    ipa_slopes: Vec<u64>,
+    txs: impl IntoIterator<Item = (Vec<Frame>, Option<Vec<u64>>)>,
+    tail: Vec<Frame>,
     witness: Vec<u64>,
 ) -> Result<Vec<Frame>, EpochError> {
     let header =
         codec::encode(header).map_err(|_| EpochError::Input("the header does not encode"))?;
     let mut frames = alloc::vec![Frame::Words(header)];
-    for (public_inputs, proof, simulation) in txs {
-        frames.push(Frame::Bytes(public_inputs));
-        frames.push(Frame::Bytes(proof));
+    for (proof, simulation) in txs {
+        frames.extend(proof);
         frames.extend(simulation.map(Frame::Words));
     }
-    frames.push(Frame::Bytes(ipa_proof));
-    frames.push(Frame::Words(ipa_slopes));
+    frames.extend(tail);
     frames.push(Frame::Words(witness));
     Ok(frames)
 }

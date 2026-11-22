@@ -1,7 +1,8 @@
 //! The private kernels' outputs as the tx base circuits expose them: the serialized
 //! `PrivateToRollupKernelCircuitPublicInputs` of a private-only transaction, or
 //! `PrivateToPublicKernelCircuitPublicInputs` of one with public calls, then the tx hash and the
-//! anchor block header's hash (`noir/crates/tx_base_{private,public}`).
+//! anchor block header's hash (`noir/crates/tx_base_{private,public}`). Each route's kernel outputs
+//! have this layout ([`crate::Route::verify`]).
 //!
 //! Only the fields the epoch program reads are decoded, at their offsets in the serialization.
 
@@ -147,12 +148,13 @@ impl<'a> Kernel<'a> {
         self.kind
     }
 
-    /// The tx hash, computed by the tx base circuit.
+    /// The tx hash, computed by the tx base circuit (or by the chonk-epoch program in its place).
     pub fn tx_hash(&self) -> Fr {
         self.at(self.kind.kernel_length())
     }
 
-    /// The hash of the anchor block header, computed by the tx base circuit.
+    /// The hash of the anchor block header, computed by the tx base circuit (or by the chonk-epoch
+    /// program in its place).
     pub fn anchor_block_header_hash(&self) -> Fr {
         self.at(self.kind.kernel_length() + 1)
     }

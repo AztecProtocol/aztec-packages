@@ -9,8 +9,9 @@ DB's answers: each class's id must derive from the payload of the contract class
 published its bytecode, whose SHA-256 digest is the class's bytecode commitment, and each contract
 instance must derive its address and have the class its updates give. A proof of its execution
 only shows that the outputs follow from whatever the world-state answers claim, and cycle counts
-measured here are a lower bound for a sound guest. The epoch program (`epoch.rs`) also checks
-every world-state read against the trees' roots.
+measured here are a lower bound for a sound guest. The honk-epoch program (`honk-epoch.rs`) also
+checks every world-state read against the trees' roots. The chonk-epoch program is ZisK's only, for
+now.
 
 ## Layout
 
@@ -101,8 +102,8 @@ The host reports the cycles of each stage when it is built with `sp1-sdk`'s `pro
 ../scripts/sp1.sh corpus <dir> [-o results.csv] [--bump] [--full-output]
 ../scripts/sp1.sh prove --avm-inputs <file> [--mode core|compressed|plonk|groth16] [--full-output] [--shard-log2 <n>] [--cpus 32|64] [--max-memory-gb <n>]
 ../scripts/sp1.sh vkey
-../scripts/sp1.sh vkey --program epoch --epoch ../testdata/epoch [-o keys.json]
-../scripts/sp1.sh prove --program epoch --epoch <dir> [--mode core|compressed|plonk|groth16] [-o proof.bin] [--shard-log2 <n>] [--cpus 32|64] [--max-memory-gb <n>]
+../scripts/sp1.sh vkey --program honk-epoch --honk-epoch ../testdata/epoch [-o keys.json]
+../scripts/sp1.sh prove --program honk-epoch --honk-epoch <dir> [--mode core|compressed|plonk|groth16] [-o proof.bin] [--shard-log2 <n>] [--cpus 32|64] [--max-memory-gb <n>]
 ```
 
 Every command that takes an input accepts `--avm-inputs` (msgpack `AvmProvingInputs`, the input of
@@ -128,13 +129,13 @@ Every command that takes an input accepts `--avm-inputs` (msgpack `AvmProvingInp
   `SP1_PROVER=mock` checks the plumbing without proving. `plonk` needs SP1's PLONK circuit
   artifacts, which the prover downloads to `~/.sp1/circuits/plonk` on first use (2.3 GB), and
   gnark: `sp1-gpu-server` links it, while SP1's CPU prover runs it in Docker. `groth16` is the same
-  with SP1's Groth16 artifacts (`~/.sp1/circuits/groth16`, 6.2 GB). With `--program epoch --epoch <dir>` it
-  proves the epoch program on the fixture (the tool's `epoch-prove`) and compares the public values
-  with the native run's digest.
+  with SP1's Groth16 artifacts (`~/.sp1/circuits/groth16`, 6.2 GB). With
+  `--program honk-epoch --honk-epoch <dir>` it proves the honk-epoch program on the fixture (the
+  tool's `honk-epoch-prove`) and compares the public values with the native run's digest.
 - `vkey` prints the verification key hash of the embedded guest, the program key SP1's verifier
-  contract takes. With `--program epoch --epoch <dir>` it prints the epoch program's, computed by
-  the light node and by the CPU prover, which must agree, and the public values the program commits
-  on the fixture; `scripts/gen_epoch_program_keys.sh` writes them, and ZisK's, to
+  contract takes. With `--program honk-epoch --honk-epoch <dir>` it prints the honk-epoch
+  program's, computed by the light node and by the CPU prover, which must agree, and the public
+  values the program commits on the fixture; `scripts/gen_epoch_program_keys.sh` writes them, and ZisK's, to
   `l1-contracts/test/fixtures/epoch_program_keys.json`.
 - `check` runs `cargo fmt --check` and clippy in both SP1 workspaces, which the main workspace's
   checks do not see; checks that the guest's lockfile resolves every package of `avm-sim-guest`'s

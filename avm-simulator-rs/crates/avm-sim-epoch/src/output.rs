@@ -16,9 +16,9 @@
 //! The digest is the Keccak-256 of the encoding, which a Solidity contract can rebuild from the
 //! same values with one `abi.encodePacked`.
 //!
-//! **The tx bases are not in the output.** Every transaction's tx base proof is verified against
-//! the tx base VK of its kind that the program has compiled in ([`crate::TX_BASE_VKS`]), so the
-//! program's identity pins the tx base circuits, and the output need not name them.
+//! **The VKs are not in the output.** Every transaction's proof is verified against the VK of its
+//! kind that the program's route has compiled in ([`crate::Route`]), so the program's identity pins
+//! the circuits, and the output need not name them. Both routes give the same output.
 //!
 //! **The transactions reach the output twice**: through `new_archive_root`, the archive after the
 //! epoch's blocks, each block's header built from the trees' roots after its transactions; and

@@ -1,0 +1,24 @@
+[package]
+name = "avm-sim-epoch-chonk"
+description = "The chonk-epoch program's route: the transactions' Chonk proofs, verified without a tx base (no_std)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+avm-sim-chonk.workspace = true
+avm-sim-core.workspace = true
+avm-sim-crypto.workspace = true
+avm-sim-epoch.workspace = true
+
+[features]
+# The zkVMs' precompiles (see avm-sim-crypto).
+sp1 = ["avm-sim-epoch/sp1"]
+zisk = ["avm-sim-epoch/zisk"]
+# Loading a fixture directory into an input (`fixture`), for the host: tests, the CLI and the zkVM
+# host tools.
+host = ["avm-sim-epoch/host"]
+
+[lints]
+workspace = true

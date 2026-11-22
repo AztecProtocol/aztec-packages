@@ -1,6 +1,7 @@
 //! Runs of the programs that commit a digest: the Chonk verifier's (`../program/src/bin/chonk.rs`),
-//! the Keccak UltraHonk verifier's (`../program/src/bin/honk.rs`), the epoch program
-//! (`../program/src/bin/epoch.rs`) and the IPA check's (`../program/src/bin/ipa.rs`).
+//! the Keccak UltraHonk verifier's (`../program/src/bin/honk.rs`), the honk-epoch program
+//! (`../program/src/bin/honk-epoch.rs`) and the IPA check's (`../program/src/bin/ipa.rs`). The
+//! chonk-epoch program is ZisK's only, for now.
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -8,6 +9,7 @@ use std::time::Instant;
 use anyhow::{Context, Result, anyhow, bail};
 use avm_sim_chonk::host::ArkworksPairing;
 use avm_sim_epoch::input::{EpochInput, FrameReader};
+use avm_sim_epoch_honk::HonkEpoch;
 use avm_sim_guest::advice::InPlace;
 use clap::Args;
 use sp1_sdk::blocking::{LightProver, Prover, ProverClient};
@@ -108,11 +110,11 @@ pub fn execute_ipa(args: &IpaArgs) -> Result<bool> {
 #[derive(Args)]
 pub struct EpochArgs {
     /// An epoch fixture directory, as `scripts/gen_epoch_fixture.sh` writes it.
-    #[arg(long = "epoch", required = true)]
+    #[arg(long = "honk-epoch", required = true)]
     dir: PathBuf,
 }
 
-/// An epoch fixture as the epoch program takes it, with the native run's result.
+/// An epoch fixture as the honk-epoch program takes it, with the native run's result.
 struct Epoch {
     /// The fixture's frames, in the order the program reads them.
     stdin: SP1Stdin,
@@ -122,18 +124,18 @@ struct Epoch {
     native_ms: f64,
 }
 
-/// Loads the epoch fixture of `dir` and runs the epoch program on it natively.
+/// Loads the epoch fixture of `dir` and runs the honk-epoch program on it natively.
 fn load_epoch(dir: &Path) -> Result<Epoch> {
-    let frames = avm_sim_epoch::fixture::load(dir).map_err(|e| anyhow!(e))?;
-    let txs = EpochInput::read(&mut FrameReader::new(&frames))
+    let frames = avm_sim_epoch_honk::fixture::load(dir).map_err(|e| anyhow!(e))?;
+    let txs = EpochInput::<HonkEpoch>::read(&mut FrameReader::new(&frames))
         .map_err(|e| anyhow!("bad epoch input: {e:?}"))?
         .txs
         .len();
-    let vks = avm_sim_epoch::tx_base_vks().map_err(|e| anyhow!("a tx base VK: {e:?}"))?;
+    let route = HonkEpoch::compiled_in().map_err(|e| anyhow!("a tx base VK: {e:?}"))?;
     let start = Instant::now();
     let digest = avm_sim_epoch::run_frames(
         &mut FrameReader::new(&frames),
-        &vks,
+        &route,
         &ArkworksPairing::new(),
         &InPlace,
     )
@@ -146,8 +148,8 @@ fn load_epoch(dir: &Path) -> Result<Epoch> {
     Ok(Epoch { stdin, txs, digest, native_ms })
 }
 
-/// Executes the epoch program on the fixture of `args` in SP1's executor and compares its public
-/// values with the native run's digest.
+/// Executes the honk-epoch program on the fixture of `args` in SP1's executor and compares its
+/// public values with the native run's digest.
 pub fn execute_epoch(args: &EpochArgs) -> Result<bool> {
     let epoch = load_epoch(&args.dir)?;
     println!("input: {} ({} transactions)", args.dir.display(), epoch.txs);
@@ -179,7 +181,7 @@ pub fn execute_epoch(args: &EpochArgs) -> Result<bool> {
 #[derive(Args)]
 pub struct EpochVkeyArgs {
     /// An epoch fixture directory, as `scripts/gen_epoch_fixture.sh` writes it.
-    #[arg(long = "epoch", required = true)]
+    #[arg(long = "honk-epoch", required = true)]
     dir: PathBuf,
     /// Writes the program key, the public values and the digest they are for as JSON.
     #[arg(short = 'o', long = "output")]
@@ -191,7 +193,7 @@ fn hex(bytes: &[u8]) -> String {
     format!("0x{digits}")
 }
 
-/// Prints the epoch program's key as SP1's verifier contract takes it, `vk.bytes32()` of SP1's
+/// Prints the honk-epoch program's key as SP1's verifier contract takes it, `vk.bytes32()` of SP1's
 /// setup of the program, and the public values the program commits on the fixture of `args`, from
 /// an execution in SP1's executor; with `-o`, writes them as JSON. No proof is made.
 pub fn vkey_epoch(args: &EpochVkeyArgs) -> Result<bool> {
@@ -240,7 +242,7 @@ pub fn vkey_epoch(args: &EpochVkeyArgs) -> Result<bool> {
 #[derive(Args)]
 pub struct EpochProveArgs {
     /// An epoch fixture directory, as `scripts/gen_epoch_fixture.sh` writes it.
-    #[arg(long = "epoch", required = true)]
+    #[arg(long = "honk-epoch", required = true)]
     dir: PathBuf,
     #[arg(long, value_enum, default_value = "core")]
     mode: Mode,
@@ -249,7 +251,7 @@ pub struct EpochProveArgs {
     output: Option<PathBuf>,
 }
 
-/// Proves the epoch program on the fixture of `args` with the prover `SP1_PROVER` selects,
+/// Proves the honk-epoch program on the fixture of `args` with the prover `SP1_PROVER` selects,
 /// verifies the proof and compares its public values with the native run's digest.
 pub fn prove_epoch(args: &EpochProveArgs) -> Result<bool> {
     let epoch = load_epoch(&args.dir)?;
@@ -262,9 +264,9 @@ pub fn prove_epoch(args: &EpochProveArgs) -> Result<bool> {
     prove_elf(epoch_elf(), epoch.stdin, &epoch.digest, args.mode, args.output.as_deref(), "digest")
 }
 
-/// The epoch program, as `build.rs` built it.
+/// The honk-epoch program, as `build.rs` built it.
 fn epoch_elf() -> Elf {
-    Elf::Static(include_bytes!(env!("AVM_SIM_SP1_EPOCH_ELF")))
+    Elf::Static(include_bytes!(env!("AVM_SIM_SP1_HONK_EPOCH_ELF")))
 }
 
 /// Executes the verifier's program on the batch of `dirs` in SP1's executor and compares its public

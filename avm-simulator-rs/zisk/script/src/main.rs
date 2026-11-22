@@ -49,8 +49,9 @@ enum Action {
     Profile(ProfileArgs),
     /// Prints the keys ZisK's Solidity verifier takes for the guest, without proving: its program
     /// key, from ZisK's ROM setup of the ELF, and the key of the release's final aggregation
-    /// circuit, from the proving key. With --epoch, also executes the epoch program on the fixture
-    /// and prints, or writes as JSON, the public values it commits, as the verifier takes them.
+    /// circuit, from the proving key. With --honk-epoch or --chonk-epoch, also executes that epoch
+    /// program on the fixture and prints, or writes as JSON, the public values it commits, as the
+    /// verifier takes them.
     Vkey(keys::VkeyArgs),
 }
 
@@ -74,10 +75,14 @@ struct InputArgs {
     /// as one batch.
     #[arg(long = "honk", num_args = 1..)]
     honk: Vec<PathBuf>,
-    /// For the epoch program: an epoch fixture directory, as `scripts/gen_epoch_fixture.sh`
-    /// writes it.
-    #[arg(long = "epoch")]
-    epoch: Option<PathBuf>,
+    /// For the honk-epoch program: an epoch fixture directory, as `scripts/gen_epoch_fixture.sh`
+    /// writes it, whose transactions have their tx base proofs.
+    #[arg(long = "honk-epoch")]
+    honk_epoch: Option<PathBuf>,
+    /// For the chonk-epoch program: an epoch fixture directory, whose transactions have their Chonk
+    /// proofs with Keccak transcripts (`gen_epoch_fixture.sh -c` with BB_CHONK_TRANSCRIPT=keccak).
+    #[arg(long = "chonk-epoch")]
+    chonk_epoch: Option<PathBuf>,
     /// For the IPA check's program: tx base proofs, each a directory with the `proof` (as for
     /// --honk), whose IPA claims and IPA proofs it checks: one alone, several as one batch.
     #[arg(long = "ipa", num_args = 1..)]
@@ -125,7 +130,7 @@ struct ExecuteArgs {
     ipa: IpaArgs,
     #[command(flatten)]
     guest: GuestArgs,
-    /// For the programs that commit a digest (--chonk, --honk, --epoch, --ipa): only the steps
+    /// For the programs that commit a digest (all but the AVM simulator's): only the steps
     /// and the emulation time, from ziskemu's metrics, without its statistics (precompile counts,
     /// free calls and cost), which take about twice as long to emulate.
     #[arg(long = "steps-only")]

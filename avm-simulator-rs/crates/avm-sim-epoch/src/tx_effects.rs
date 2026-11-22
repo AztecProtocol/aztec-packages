@@ -31,7 +31,7 @@ use crate::unbalanced;
 pub const CATEGORIES: usize = 7;
 
 /// Poseidon2 of `separator`, then `fields`.
-fn hash_with_separator(separator: u128, fields: &[Fr]) -> Fr {
+pub fn hash_with_separator(separator: u128, fields: &[Fr]) -> Fr {
     let mut sponge = poseidon2::Sponge::new(1 + fields.len());
     sponge.absorb(Fr::from_u128(separator));
     for f in fields {

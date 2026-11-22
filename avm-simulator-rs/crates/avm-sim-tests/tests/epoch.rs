@@ -1,8 +1,9 @@
-//! The epoch program on the committed fixture of `testdata/epoch`, made by
-//! `scripts/gen_epoch_fixture.sh`: three checkpoints of one block each, with real tx base proofs,
-//! the node's block and checkpoint headers and blob fields, the versioned hashes of the blobs L1
-//! saw, witnesses of the world state the epoch starts from, and the blobs' commitments and KZG
-//! proofs.
+//! The honk-epoch program (`avm_sim_epoch_honk`) on the committed fixture of `testdata/epoch`, made
+//! by `scripts/gen_epoch_fixture.sh`: three checkpoints of one block each, with real tx base
+//! proofs, the node's block and checkpoint headers and blob fields, the versioned hashes of the
+//! blobs L1 saw, witnesses of the world state the epoch starts from, and the blobs' commitments and
+//! KZG proofs. The chonk-epoch program's tests (`chonk_epoch.rs`) run the same epoch from its
+//! transactions' Chonk proofs.
 //!
 //! - The first block holds a private and a public transfer, a transaction that publishes the Child
 //!   contract's class and deploys an instance of it, and a private-only transaction that sends three
@@ -37,8 +38,8 @@ use avm_sim_epoch::input::{EpochInput, Frame, FrameReader, Header};
 use avm_sim_epoch::kernel::{Half, Kernel, TxKind};
 use avm_sim_epoch::out_hash::{EpochTree, block_out_hash, checkpoint_out_hash, tx_out_hash};
 use avm_sim_epoch::{EpochError, Outcome, tx_effects};
+use avm_sim_epoch_honk::HonkEpoch;
 use avm_sim_guest::{GuestError, GuestInput, codec};
-use avm_sim_honk::HonkVk;
 use avm_sim_honk::batch::verify_with_vks;
 use avm_sim_tests::{check_parity, load_inputs, public_tx_fixtures, testdata_dir};
 
@@ -57,13 +58,13 @@ fn node_fixture_dir() -> PathBuf {
 }
 
 fn node_fixture() -> Vec<Frame> {
-    avm_sim_epoch::fixture::load(&node_fixture_dir()).expect("the fixture loads")
+    avm_sim_epoch_honk::fixture::load(&node_fixture_dir()).expect("the fixture loads")
 }
 
 /// The frames of the fixture: the header, each transaction's, the IPA proof of their claims' fold
 /// and its SRS MSM's slopes, then the witness.
 fn fixture() -> Vec<Frame> {
-    avm_sim_epoch::fixture::load(&fixture_dir()).expect("the fixture loads")
+    avm_sim_epoch_honk::fixture::load(&fixture_dir()).expect("the fixture loads")
 }
 
 const HEADER: usize = 0;
@@ -93,14 +94,14 @@ fn witness(frames: &mut [Frame]) -> &mut Vec<u64> {
     words
 }
 
-/// The compiled-in tx base VKs.
-fn vks() -> [HonkVk; 2] {
-    avm_sim_epoch::tx_base_vks().expect("the tx base VKs parse")
+/// The route with the compiled-in tx base VKs.
+fn route() -> HonkEpoch {
+    HonkEpoch::compiled_in().expect("the tx base VKs parse")
 }
 
 fn run(frames: &[Frame]) -> Result<Outcome, EpochError> {
-    let input = EpochInput::read(&mut FrameReader::new(frames))?;
-    avm_sim_epoch::run(&input, &vks(), &ArkworksPairing::new(), &InPlace)
+    let input = EpochInput::<HonkEpoch>::read(&mut FrameReader::new(frames))?;
+    avm_sim_epoch::run(&input, &route(), &ArkworksPairing::new(), &InPlace)
 }
 
 fn with_header(frames: &mut [Frame], change: impl FnOnce(&mut Header)) {
@@ -142,7 +143,7 @@ fn field(v: &serde_json::Value) -> String {
 /// made with.
 #[test]
 fn the_compiled_in_tx_base_vks_are_the_fixtures() {
-    for (kind, vk) in ["private", "public"].into_iter().zip(avm_sim_epoch::TX_BASE_VKS) {
+    for (kind, vk) in ["private", "public"].into_iter().zip(avm_sim_epoch_honk::TX_BASE_VKS) {
         let fixture = std::fs::read(fixture_dir().join("vks").join(kind)).expect("reads");
         assert!(
             vk == fixture.as_slice(),
@@ -331,7 +332,8 @@ fn an_input_of_more_than_32_checkpoints_is_rejected() {
             let extra = checkpoints - h.checkpoints.len();
             h.checkpoints.extend(std::iter::repeat_n(empty, extra));
         });
-        EpochInput::read(&mut FrameReader::new(&frames)).map(|input| input.header.checkpoints.len())
+        EpochInput::<HonkEpoch>::read(&mut FrameReader::new(&frames))
+            .map(|input| input.header.checkpoints.len())
     };
     assert_eq!(read(32), Ok(32));
     assert_eq!(read(33).err(), Some(EpochError::Input("more checkpoints than an epoch holds")));
@@ -360,8 +362,9 @@ fn with_last_block_txs(name: &str, change: impl FnOnce(&mut Vec<serde_json::Valu
 
     let loaded = avm_sim_epoch::fixture::load_with_report(&dir).expect("the variant loads");
     assert!(!loaded.mismatches.is_empty(), "the variant's last block cannot be the node's");
+    let frames = avm_sim_epoch_honk::fixture::frames(&loaded).expect("the variant's frames");
     let _ = std::fs::remove_dir_all(&dir);
-    loaded.frames
+    frames
 }
 
 /// Without the last transaction the epoch still runs, to another archive and digest: the output
@@ -469,24 +472,24 @@ fn a_proof_of_the_other_kind_is_rejected() {
     assert!(matches!(run(&frames), Err(EpochError::Proof(_))), "{:?}", run(&frames).err());
 }
 
-/// With the two tx base VKs exchanged in [`avm_sim_epoch::run`]'s argument, the epoch is rejected:
+/// With the two tx base VKs exchanged in the route, the epoch is rejected:
 /// every transaction's proof fails to verify against the VK of the other kind, and verifies
 /// against its own.
 #[test]
 fn every_proof_fails_against_the_exchanged_tx_base_vks() {
     let frames = fixture();
-    let input = EpochInput::read(&mut FrameReader::new(&frames)).expect("the input reads");
-    let [private, public] = vks();
-    let exchanged = [public, private];
+    let input = EpochInput::<HonkEpoch>::read(&mut FrameReader::new(&frames)).expect("reads");
+    let HonkEpoch { vks: [private, public] } = route();
+    let exchanged = HonkEpoch { vks: [public, private] };
     let pairing = ArkworksPairing::new();
     assert!(matches!(
         avm_sim_epoch::run(&input, &exchanged, &pairing, &InPlace),
         Err(EpochError::Proof(_))
     ));
     for (i, ((_, kind), tx)) in input.header.txs().zip(&input.txs).enumerate() {
-        let proof = [(kind.vk_index(), tx.public_inputs, tx.proof)];
-        assert!(verify_with_vks(&exchanged, &proof, &pairing, &InPlace).is_err(), "tx {i}");
-        assert!(verify_with_vks(&vks(), &proof, &pairing, &InPlace).is_ok(), "tx {i}");
+        let proof = [(kind.vk_index(), tx.proof.public_inputs, tx.proof.proof)];
+        assert!(verify_with_vks(&exchanged.vks, &proof, &pairing, &InPlace).is_err(), "tx {i}");
+        assert!(verify_with_vks(&route().vks, &proof, &pairing, &InPlace).is_ok(), "tx {i}");
     }
 }
 

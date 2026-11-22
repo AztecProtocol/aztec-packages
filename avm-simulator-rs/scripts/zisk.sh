@@ -13,9 +13,11 @@
 #                   [--top <n>]
 #   zisk.sh build|execute|prove|profile --program chonk ... --chonk <dir>...
 #   zisk.sh build|execute|prove|profile --program honk ... --honk <dir>...
-#   zisk.sh build|execute|prove|profile --program epoch ... --epoch <dir>
+#   zisk.sh build|execute|prove|profile --program honk-epoch ... --honk-epoch <dir>
+#   zisk.sh build|execute|prove|profile --program chonk-epoch ... --chonk-epoch <dir>
 #   zisk.sh build|execute|prove|profile --program ipa ... --ipa <dir>... [--ipa-fold [--ipa-slopes]]
-#   zisk.sh vkey [--program epoch --epoch <dir> [-o keys.json]] [--proving-key <dir>]
+#   zisk.sh vkey [--program honk-epoch --honk-epoch <dir> [-o keys.json]] [--proving-key <dir>]
+#   zisk.sh vkey --program chonk-epoch --chonk-epoch <dir> [-o keys.json] [--proving-key <dir>]
 #
 # Every command takes the CPU options, which apply to builds too, and --thin-lto.
 #
@@ -26,8 +28,13 @@
 # a digest of the proofs' results, which execute and prove compare with a native run. --program honk
 # does the same with the Keccak UltraHonk verifier's program (honk.rs) on the rollup proofs of
 # --honk: directories with a `proof`, `public_inputs` and `vk`, as gen_honk_vectors.sh writes them.
-# --program epoch runs the epoch program (epoch.rs) on the fixture directory of --epoch, as
-# gen_epoch_fixture.sh writes it, and compares the digest of its output with a native run's.
+# --program honk-epoch runs the honk-epoch program (honk-epoch.rs) on the fixture directory of
+# --honk-epoch, as gen_epoch_fixture.sh writes it, and compares the digest of its output with a
+# native run's: it verifies the transactions' tx base proofs. --program chonk-epoch does the same
+# with the chonk-epoch program (chonk-epoch.rs) on the fixture directory of --chonk-epoch, whose
+# transactions' Chonk proofs it verifies itself, with Keccak transcripts: a fixture of
+# gen_epoch_fixture.sh -c, proven with BB_CHONK_TRANSCRIPT=keccak. Both commit the same output
+# for the same epoch.
 # execute --steps-only, for these programs, reports only the steps and the emulation time from
 # ziskemu's metrics, which emulate about twice as fast as its statistics (precompile counts, free
 # calls and the cost estimate).
@@ -80,9 +87,9 @@
 # vkey prints the keys ZisK's Solidity verifier takes for the guest, without proving: the program
 # key, which ZisK's ROM setup (cargo-zisk-dev program-setup, run in the work directory) derives
 # from the ELF, and the key of the release's final aggregation circuit, from the proving key
-# (~/.zisk/provingKey by default). With --program epoch --epoch it also executes the epoch program
-# on the fixture and prints the 512 bytes of public values its proof would carry, and -o writes
-# them, the keys and the digest as JSON. Like every command, it uses the default build unless
+# (~/.zisk/provingKey by default). With an epoch program and its fixture it also executes the
+# program on the fixture and prints the 512 bytes of public values its proof would carry, and -o
+# writes them, the keys and the digest as JSON. Like every command, it uses the default build unless
 # given --bump, --no-dma or --thin-lto. The ROM setup goes on to build the assembly emulator, which
 # the key does not need and which fails to link without libgmp; vkey notes such a failure.
 #
@@ -137,9 +144,9 @@ while [ $# -gt 0 ]; do
     --program)
       program=${2:-}
       case "$program" in
-        avm | chonk | honk | epoch | ipa) ;;
+        avm | chonk | honk | honk-epoch | chonk-epoch | ipa) ;;
         *)
-          echo "--program takes avm, chonk, honk, epoch or ipa" >&2
+          echo "--program takes avm, chonk, honk, honk-epoch, chonk-epoch or ipa" >&2
           exit 1
           ;;
       esac

@@ -357,11 +357,20 @@ dependencies = [
  "avm-sim-core",
  "avm-sim-crypto",
  "avm-sim-guest",
- "avm-sim-honk",
- "avm-sim-ipa",
  "avm-sim-wire",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "avm-sim-epoch-honk"
+version = "0.1.0"
+dependencies = [
+ "avm-sim-chonk",
+ "avm-sim-crypto",
+ "avm-sim-epoch",
+ "avm-sim-honk",
+ "avm-sim-ipa",
 ]
 
 [[package]]
@@ -399,6 +408,7 @@ dependencies = [
  "avm-sim-chonk",
  "avm-sim-core",
  "avm-sim-epoch",
+ "avm-sim-epoch-honk",
  "avm-sim-guest",
  "avm-sim-honk",
  "avm-sim-ipa",

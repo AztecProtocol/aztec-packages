@@ -1,6 +1,6 @@
 //! Inputs and runs of the programs that commit a digest: the Chonk verifier's
 //! (`zisk/program/src/bin/chonk.rs`), the Keccak UltraHonk verifier's (`.../honk.rs`), the epoch
-//! program (`.../epoch.rs`) and the IPA check's (`.../ipa.rs`).
+//! programs (`.../honk-epoch.rs` and `.../chonk-epoch.rs`) and the IPA check's (`.../ipa.rs`).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -8,7 +8,10 @@ use std::time::Instant;
 
 use anyhow::{Context, Result, anyhow, bail};
 use avm_sim_chonk::host::ArkworksPairing;
+use avm_sim_epoch::Route;
 use avm_sim_epoch::input::{EpochInput, Frame, FrameReader};
+use avm_sim_epoch_chonk::ChonkEpoch;
+use avm_sim_epoch_honk::HonkEpoch;
 use avm_sim_guest::advice::InPlace;
 
 use crate::{
@@ -21,7 +24,8 @@ use crate::{
 pub enum Verifier {
     Chonk,
     Honk,
-    Epoch,
+    HonkEpoch,
+    ChonkEpoch,
     Ipa,
 }
 
@@ -31,7 +35,7 @@ impl Verifier {
         match self {
             Verifier::Chonk => &["vk", "proof"],
             Verifier::Honk => &["vk", "public_inputs", "proof"],
-            Verifier::Epoch => &[],
+            Verifier::HonkEpoch | Verifier::ChonkEpoch => &[],
             // The tx base proof, from which `load` extracts the claim and the IPA proof.
             Verifier::Ipa => &["proof"],
         }
@@ -42,7 +46,7 @@ impl Verifier {
         match self {
             Verifier::Chonk => "Chonk verification failed",
             Verifier::Honk => "Honk verification failed",
-            Verifier::Epoch => "epoch program failed",
+            Verifier::HonkEpoch | Verifier::ChonkEpoch => "epoch program failed",
             Verifier::Ipa => "IPA verification failed",
         }
     }
@@ -51,7 +55,7 @@ impl Verifier {
     fn unit(self) -> &'static str {
         match self {
             Verifier::Chonk | Verifier::Honk => "proof",
-            Verifier::Epoch => "transaction",
+            Verifier::HonkEpoch | Verifier::ChonkEpoch => "transaction",
             Verifier::Ipa => "claim",
         }
     }
@@ -71,14 +75,16 @@ pub struct Batch {
     pub slopes: Option<Vec<u8>>,
 }
 
-/// The batch of `--chonk`, `--honk`, `--epoch` or `--ipa`, if one is given.
+/// The batch of `--chonk`, `--honk`, `--honk-epoch`, `--chonk-epoch` or `--ipa`, if one is given.
 pub fn from_args(input: &InputArgs, ipa: &IpaArgs) -> Result<Option<Batch>> {
     if !input.chonk.is_empty() {
         load(Verifier::Chonk, &input.chonk).map(Some)
     } else if !input.honk.is_empty() {
         load(Verifier::Honk, &input.honk).map(Some)
-    } else if let Some(fixture) = &input.epoch {
-        load_epoch(fixture).map(Some)
+    } else if let Some(fixture) = &input.honk_epoch {
+        load_epoch(Verifier::HonkEpoch, fixture).map(Some)
+    } else if let Some(fixture) = &input.chonk_epoch {
+        load_epoch(Verifier::ChonkEpoch, fixture).map(Some)
     } else if !input.ipa.is_empty() {
         let mut batch = load(Verifier::Ipa, &input.ipa)?;
         if ipa.fold {
@@ -91,15 +97,29 @@ pub fn from_args(input: &InputArgs, ipa: &IpaArgs) -> Result<Option<Batch>> {
     }
 }
 
-/// The epoch of the fixture directory `fixture`.
-pub fn load_epoch(fixture: &Path) -> Result<Batch> {
-    let epoch = avm_sim_epoch::fixture::load(fixture).map_err(|e| anyhow!(e))?;
-    let input = EpochInput::read(&mut FrameReader::new(&epoch))
-        .map_err(|e| anyhow!("bad epoch input: {e:?}"))?;
-    let txs = input.txs.len();
+/// The epoch of the fixture directory `fixture`, for the epoch program `verifier`.
+pub fn load_epoch(verifier: Verifier, fixture: &Path) -> Result<Batch> {
+    fn txs<R: Route>(frames: &[Frame]) -> Result<usize> {
+        let input = EpochInput::<R>::read(&mut FrameReader::new(frames))
+            .map_err(|e| anyhow!("bad epoch input: {e:?}"))?;
+        Ok(input.txs.len())
+    }
+    let (epoch, txs) = match verifier {
+        Verifier::HonkEpoch => {
+            let frames = avm_sim_epoch_honk::fixture::load(fixture).map_err(|e| anyhow!(e))?;
+            let txs = txs::<HonkEpoch>(&frames)?;
+            (frames, txs)
+        }
+        Verifier::ChonkEpoch => {
+            let frames = avm_sim_epoch_chonk::fixture::load(fixture).map_err(|e| anyhow!(e))?;
+            let txs = txs::<ChonkEpoch>(&frames)?;
+            (frames, txs)
+        }
+        _ => bail!("not an epoch program"),
+    };
     let name = format!("{} ({txs} transactions)", fixture.display());
     Ok(Batch {
-        verifier: Verifier::Epoch,
+        verifier,
         name,
         proofs: vec![Vec::new(); txs],
         epoch,
@@ -171,7 +191,7 @@ pub fn write_input(batch: &Batch, work_dir: &Path) -> Result<PathBuf> {
     let count = (batch.proofs.len() as u64).to_le_bytes();
     let epoch: Vec<Vec<u8>> = batch.epoch.iter().map(Frame::to_bytes).collect();
     let mut frames: Vec<&[u8]> = Vec::new();
-    if let Verifier::Epoch = batch.verifier {
+    if let Verifier::HonkEpoch | Verifier::ChonkEpoch = batch.verifier {
         frames.extend(epoch.iter().map(Vec::as_slice));
     } else {
         frames.push(&count);
@@ -212,11 +232,21 @@ pub fn native_digest(batch: &Batch) -> (Result<[u8; 32]>, f64) {
             avm_sim_honk::batch::verify_encoded(&encoded, &pairing, &InPlace)
                 .map_err(|e| format!("{e:?}"))
         }
-        Verifier::Epoch => avm_sim_epoch::tx_base_vks()
-            .and_then(|vks| {
+        Verifier::HonkEpoch => HonkEpoch::compiled_in()
+            .and_then(|route| {
                 avm_sim_epoch::run_frames(
                     &mut FrameReader::new(&batch.epoch),
-                    &vks,
+                    &route,
+                    &pairing,
+                    &InPlace,
+                )
+            })
+            .map_err(|e| format!("{e:?}")),
+        Verifier::ChonkEpoch => ChonkEpoch::compiled_in()
+            .and_then(|route| {
+                avm_sim_epoch::run_frames(
+                    &mut FrameReader::new(&batch.epoch),
+                    &route,
                     &pairing,
                     &InPlace,
                 )

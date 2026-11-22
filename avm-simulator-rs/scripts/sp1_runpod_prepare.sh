@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Gathers on the dev host everything a GPU machine needs to prove the epoch program with SP1
-# through sp1_runpod.sh, into a directory and a tarball of it.
+# Gathers on the dev host everything a GPU machine needs to prove the honk-epoch program with SP1
+# through sp1_runpod.sh, into a directory and a tarball of it. (SP1 has no chonk-epoch program.)
 #
 #   sp1_runpod_prepare.sh [-o <dir>]
 #
@@ -9,15 +9,15 @@
 # <dir>, target/sp1-runpod by default:
 #
 #   sp1_runpod.sh, runpod_lib.sh, runpod_stages.sh, runpod_watchlog.sh  the scripts the machine runs
-#   bin/avm-sim-sp1               the host tool, with the epoch program
+#   bin/avm-sim-sp1               the host tool, with the honk-epoch program
 #   inputs/epoch-72               the epoch of corpus/, which gen_epoch_fixture.sh writes
 #   BUILD_INFO                    the commit, whether the tree was dirty, the tool's sha256, SP1's
 #                                 version, and the cycles of each epoch here
 #
-# It checks the directory by executing the epoch with the tool from it, which also gives
-# BUILD_INFO's cycles, and packs it into <dir>.tar.gz, the file to copy. An epoch whose execution
-# does not fit this host's /dev/shm is executed with sp1.sh's default build instead. sp1-gpu-server
-# is not in the directory: sp1_runpod.sh setup downloads it on the machine.
+# It checks the directory by executing the epoch with the tool from it (honk-epoch-execute), which
+# also gives BUILD_INFO's cycles, and packs it into <dir>.tar.gz, the file to copy. An epoch whose
+# execution does not fit this host's /dev/shm is executed with sp1.sh's default build instead.
+# sp1-gpu-server is not in the directory: sp1_runpod.sh setup downloads it on the machine.
 set -euo pipefail
 # Output paths are relative to the caller's directory, so the script does not cd.
 root=$(realpath "$(dirname "${BASH_SOURCE[0]}")/..")
@@ -61,14 +61,14 @@ for epoch in "${epochs[@]}"; do
   # The tool's native executor maps the guest's memory in /dev/shm, which can be too small here
   # (2 GB does not fit epoch-72); sp1.sh's default build executes the same program with SP1's
   # portable executor instead, to the same cycle count.
-  if ! output=$("$out/bin/avm-sim-sp1" epoch-execute --epoch "$out/inputs/$epoch" 2>&1); then
+  if ! output=$("$out/bin/avm-sim-sp1" honk-epoch-execute --honk-epoch "$out/inputs/$epoch" 2>&1); then
     if ! grep -q 'native executor crashed' <<<"$output"; then
       echo "$output" >&2
       exit 1
     fi
     echo "  the tool's native executor crashed, /dev/shm ($(runpod_df /dev/shm)) being too small;" \
       "executing with SP1's portable executor (sp1.sh execute) instead"
-    output=$("$root/scripts/sp1.sh" execute --program epoch --epoch "$out/inputs/$epoch" 2>&1)
+    output=$("$root/scripts/sp1.sh" execute --program honk-epoch --honk-epoch "$out/inputs/$epoch" 2>&1)
   fi
   grep -E '^(cycles|public values):' <<<"$output" | sed 's/^/  /' || true
   if ! grep -q '^public values: equal' <<<"$output"; then

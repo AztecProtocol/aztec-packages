@@ -39,23 +39,40 @@ enum Command {
 
 #[derive(Subcommand)]
 enum EpochCommand {
-    /// Runs the epoch program natively on a fixture directory (scripts/gen_epoch_fixture.sh), and
+    /// Runs an epoch program natively on a fixture directory (scripts/gen_epoch_fixture.sh), and
     /// prints its output, the digest, the transactions, each checkpoint's blobs, the operations it
     /// took, and whether L1's point-evaluation check accepts the blobs' opening.
     Run(EpochRunArgs),
     /// Makes each checkpoint's blob commitments and KZG proof for a fixture directory, from the
     /// node's blob fields and the program's challenges, and writes them to its blobs.json.
-    Blobs(EpochRunArgs),
+    Blobs(EpochFixtureArgs),
     /// Writes the test vectors of the blobs' opening for the node's blob library: the fixture's
     /// checkpoints and synthetic ones, with every value the opening derives (avm_sim_kzg::vectors).
     /// The committed file is labs/yarn-project/blob-lib/fixtures/epoch_blob_opening.json, from
     /// testdata/epoch.
     BlobVectors(EpochExportArgs),
-    /// Runs the epoch program natively on a fixture directory and writes its values for the L1
-    /// contracts' tests: each checkpoint's header and hash, the output by name, its encoding and
+    /// Runs the honk-epoch program natively on a fixture directory and writes its values for the
+    /// L1 contracts' tests: each checkpoint's header and hash, the output by name, its encoding and
     /// the digest (avm_sim_epoch::l1_fixture). The committed file is
     /// l1-contracts/test/fixtures/epoch_program.json, from testdata/epoch.
     L1Fixture(EpochExportArgs),
+    /// Writes what a transaction's tx base circuit outputs (avm_sim_epoch_chonk::tx_base_output):
+    /// its hiding kernel's public inputs, then the tx hash and the anchor block header's hash, 32
+    /// big-endian bytes per field.
+    TxBaseOutput(TxBaseOutputArgs),
+}
+
+#[derive(Args)]
+struct TxBaseOutputArgs {
+    /// The transaction's kind, `private` or `public`.
+    #[arg(long)]
+    kind: String,
+    /// The hiding kernel's public inputs (gen_epoch_fixture.sh's txs/<tx hash>/kernel_public_inputs).
+    #[arg(long)]
+    kernel: PathBuf,
+    /// Where to write the output.
+    #[arg(short = 'o', long = "output")]
+    output: PathBuf,
 }
 
 #[derive(Args)]
@@ -68,9 +85,23 @@ struct EpochExportArgs {
 }
 
 #[derive(Args)]
+struct EpochFixtureArgs {
+    /// The fixture directory, such as testdata/epoch.
+    fixture: PathBuf,
+}
+
+#[derive(Args)]
 struct EpochRunArgs {
     /// The fixture directory, such as testdata/epoch.
     fixture: PathBuf,
+    /// The program: `honk-epoch`, which verifies the transactions' tx base proofs
+    /// (avm_sim_epoch_honk), or `chonk-epoch`, which verifies their Chonk proofs
+    /// (avm_sim_epoch_chonk).
+    #[arg(long, default_value = "honk-epoch")]
+    program: String,
+    /// For chonk-epoch: the Chonk proofs' transcript, as for `chonk verify`.
+    #[arg(long)]
+    transcript: Option<String>,
 }
 
 #[derive(Subcommand)]
@@ -108,6 +139,16 @@ struct ChonkVerifyArgs {
     /// BB_CHONK_TRANSCRIPT is `keccak`.
     #[arg(long)]
     transcript: Option<String>,
+}
+
+/// The oracle of a `--transcript` option.
+fn oracle(transcript: Option<&str>) -> Result<avm_sim_chonk::Oracle> {
+    Ok(match transcript {
+        None => avm_sim_chonk::host::oracle_from_env(),
+        Some("poseidon2") => avm_sim_chonk::Oracle::Poseidon2,
+        Some("keccak") => avm_sim_chonk::Oracle::Keccak,
+        Some(other) => bail!("unknown transcript {other}: poseidon2 or keccak"),
+    })
 }
 
 #[derive(Args)]
@@ -321,12 +362,7 @@ fn chonk_verify(args: &ChonkVerifyArgs) -> Result<bool> {
         .map_err(|e| anyhow::anyhow!("bad VK: {e:?}"))?;
     let proof =
         fields_from_bytes(&read(&args.proof)?).map_err(|e| anyhow::anyhow!("bad proof: {e:?}"))?;
-    let oracle = match args.transcript.as_deref() {
-        None => avm_sim_chonk::host::oracle_from_env(),
-        Some("poseidon2") => avm_sim_chonk::Oracle::Poseidon2,
-        Some("keccak") => avm_sim_chonk::Oracle::Keccak,
-        Some(other) => bail!("unknown transcript {other}: poseidon2 or keccak"),
-    };
+    let oracle = oracle(args.transcript.as_deref())?;
     avm_sim_chonk::stats::take();
     let advisor = CountingAdvisor::default();
     let start = std::time::Instant::now();
@@ -419,18 +455,42 @@ fn honk_verify(args: &HonkVerifyArgs) -> Result<bool> {
 }
 
 fn epoch_run(args: &EpochRunArgs) -> Result<bool> {
-    use avm_sim_epoch::input::{EpochInput, FrameReader};
     let loaded =
         avm_sim_epoch::fixture::load_with_report(&args.fixture).map_err(anyhow::Error::msg)?;
-    let frames = loaded.frames;
-    let input = EpochInput::read(&mut FrameReader::new(&frames))
+    let bad_vk = |e| anyhow::anyhow!("bad VK: {e:?}");
+    match args.program.as_str() {
+        "honk-epoch" => {
+            anyhow::ensure!(args.transcript.is_none(), "--transcript is for chonk-epoch");
+            let frames =
+                avm_sim_epoch_honk::fixture::frames(&loaded).map_err(anyhow::Error::msg)?;
+            let route = avm_sim_epoch_honk::HonkEpoch::compiled_in().map_err(bad_vk)?;
+            epoch_run_route(&loaded, &frames, &route)
+        }
+        "chonk-epoch" => {
+            let oracle = oracle(args.transcript.as_deref())?;
+            println!("transcript: {oracle:?}");
+            let frames =
+                avm_sim_epoch_chonk::fixture::frames(&loaded).map_err(anyhow::Error::msg)?;
+            let route = avm_sim_epoch_chonk::ChonkEpoch::with_oracle(oracle).map_err(bad_vk)?;
+            epoch_run_route(&loaded, &frames, &route)
+        }
+        other => bail!("unknown program {other}: honk-epoch or chonk-epoch"),
+    }
+}
+
+fn epoch_run_route<R: avm_sim_epoch::Route>(
+    loaded: &avm_sim_epoch::fixture::Loaded,
+    frames: &[avm_sim_epoch::input::Frame],
+    route: &R,
+) -> Result<bool> {
+    use avm_sim_epoch::input::{EpochInput, FrameReader};
+    let input = EpochInput::<R>::read(&mut FrameReader::new(frames))
         .map_err(|e| anyhow::anyhow!("bad input: {e:?}"))?;
-    let vks = avm_sim_epoch::tx_base_vks().map_err(|e| anyhow::anyhow!("bad tx base VK: {e:?}"))?;
     avm_sim_honk::stats::take();
     let advisor = CountingAdvisor::default();
     let start = std::time::Instant::now();
     let verdict =
-        avm_sim_epoch::run(&input, &vks, &avm_sim_chonk::host::ArkworksPairing::new(), &advisor);
+        avm_sim_epoch::run(&input, route, &avm_sim_chonk::host::ArkworksPairing::new(), &advisor);
     let elapsed = start.elapsed();
     let stats = avm_sim_honk::stats::take();
     let outcome = match verdict {
@@ -534,7 +594,26 @@ fn epoch_run(args: &EpochRunArgs) -> Result<bool> {
     Ok(true)
 }
 
-fn epoch_blobs(args: &EpochRunArgs) -> Result<bool> {
+fn epoch_tx_base_output(args: &TxBaseOutputArgs) -> Result<bool> {
+    use avm_sim_epoch::kernel::TxKind;
+    let kind = match args.kind.as_str() {
+        "private" => TxKind::Private,
+        "public" => TxKind::Public,
+        other => bail!("unknown kind {other}: private or public"),
+    };
+    let bytes = std::fs::read(&args.kernel)
+        .with_context(|| format!("cannot read {}", args.kernel.display()))?;
+    let kernel = avm_sim_chonk::proof::fields_from_bytes(&bytes)
+        .map_err(|e| anyhow::anyhow!("bad kernel public inputs: {e:?}"))?;
+    let output = avm_sim_epoch_chonk::tx_base_output(kind, kernel)
+        .map_err(|e| anyhow::anyhow!("bad kernel public inputs: {e:?}"))?;
+    let bytes: Vec<u8> = output.iter().flat_map(|f| f.to_be_bytes()).collect();
+    std::fs::write(&args.output, bytes)
+        .with_context(|| format!("cannot write {}", args.output.display()))?;
+    Ok(true)
+}
+
+fn epoch_blobs(args: &EpochFixtureArgs) -> Result<bool> {
     let openings = avm_sim_kzg::fixture_openings(&args.fixture).map_err(anyhow::Error::msg)?;
     for (i, o) in openings.iter().enumerate() {
         println!("checkpoint {i}: {} blobs", o.commitments.len());
@@ -556,13 +635,14 @@ fn epoch_blob_vectors(args: &EpochExportArgs) -> Result<bool> {
 
 fn epoch_l1_fixture(args: &EpochExportArgs) -> Result<bool> {
     use avm_sim_epoch::input::{EpochInput, FrameReader};
-    let frames = avm_sim_epoch::fixture::load(&args.fixture).map_err(anyhow::Error::msg)?;
-    let input = EpochInput::read(&mut FrameReader::new(&frames))
+    use avm_sim_epoch_honk::HonkEpoch;
+    let frames = avm_sim_epoch_honk::fixture::load(&args.fixture).map_err(anyhow::Error::msg)?;
+    let input = EpochInput::<HonkEpoch>::read(&mut FrameReader::new(&frames))
         .map_err(|e| anyhow::anyhow!("bad input: {e:?}"))?;
-    let vks = avm_sim_epoch::tx_base_vks().map_err(|e| anyhow::anyhow!("bad tx base VK: {e:?}"))?;
+    let route = HonkEpoch::compiled_in().map_err(|e| anyhow::anyhow!("bad tx base VK: {e:?}"))?;
     let outcome = avm_sim_epoch::run(
         &input,
-        &vks,
+        &route,
         &avm_sim_chonk::host::ArkworksPairing::new(),
         &avm_sim_crypto::advice::InPlace,
     )
@@ -589,6 +669,7 @@ fn main() -> ExitCode {
         Command::Epoch(EpochCommand::Blobs(args)) => epoch_blobs(args),
         Command::Epoch(EpochCommand::BlobVectors(args)) => epoch_blob_vectors(args),
         Command::Epoch(EpochCommand::L1Fixture(args)) => epoch_l1_fixture(args),
+        Command::Epoch(EpochCommand::TxBaseOutput(args)) => epoch_tx_base_output(args),
     };
     match outcome {
         Ok(true) => ExitCode::SUCCESS,

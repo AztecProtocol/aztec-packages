@@ -50,16 +50,16 @@ enum Command {
     /// Executes the Keccak UltraHonk verifier's program on rollup proofs in SP1's executor (no
     /// proof) and compares its public values with a native run's digest.
     HonkExecute(proofs::HonkArgs),
-    /// Executes the epoch program on an epoch fixture in SP1's executor (no proof) and compares
-    /// its public values with a native run's digest.
-    EpochExecute(proofs::EpochArgs),
-    /// Prints the epoch program's verification key hash and the public values it commits on an
-    /// epoch fixture (an execution, no proof), as SP1's verifier contract takes them.
-    EpochVkey(proofs::EpochVkeyArgs),
-    /// Proves the epoch program on an epoch fixture with the prover `SP1_PROVER` selects (`cpu` by
-    /// default, `cuda` with the `cuda` feature), verifies the proof and compares its public values
-    /// with a native run's digest.
-    EpochProve(proofs::EpochProveArgs),
+    /// Executes the honk-epoch program on an epoch fixture in SP1's executor (no proof) and
+    /// compares its public values with a native run's digest.
+    HonkEpochExecute(proofs::EpochArgs),
+    /// Prints the honk-epoch program's verification key hash and the public values it commits on
+    /// an epoch fixture (an execution, no proof), as SP1's verifier contract takes them.
+    HonkEpochVkey(proofs::EpochVkeyArgs),
+    /// Proves the honk-epoch program on an epoch fixture with the prover `SP1_PROVER` selects
+    /// (`cpu` by default, `cuda` with the `cuda` feature), verifies the proof and compares its
+    /// public values with a native run's digest.
+    HonkEpochProve(proofs::EpochProveArgs),
     /// Executes the IPA check's program on the IPA claims of tx base proofs in SP1's executor (no
     /// proof) and compares its public values with a native run's digest.
     IpaExecute(proofs::IpaArgs),
@@ -509,9 +509,9 @@ fn main() -> ExitCode {
         Command::Vkey => vkey(),
         Command::ChonkExecute(args) => proofs::execute_chonk(args),
         Command::HonkExecute(args) => proofs::execute_honk(args),
-        Command::EpochExecute(args) => proofs::execute_epoch(args),
-        Command::EpochVkey(args) => proofs::vkey_epoch(args),
-        Command::EpochProve(args) => proofs::prove_epoch(args),
+        Command::HonkEpochExecute(args) => proofs::execute_epoch(args),
+        Command::HonkEpochVkey(args) => proofs::vkey_epoch(args),
+        Command::HonkEpochProve(args) => proofs::prove_epoch(args),
         Command::IpaExecute(args) => proofs::execute_ipa(args),
     };
     match outcome {

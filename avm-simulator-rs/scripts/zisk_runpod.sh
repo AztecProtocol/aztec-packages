@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Proves the epoch program with ZisK's GPU prover on a RunPod pod, or any x86_64 machine with Ubuntu
-# 24.04 and an NVIDIA GPU. It runs from the directory zisk_runpod_prepare.sh writes on the dev host,
-# which holds this script, the host tool, the guest's ELFs and the epochs.
+# Proves an epoch program (honk-epoch or chonk-epoch) with ZisK's GPU prover on a RunPod pod, or any
+# x86_64 machine with Ubuntu 24.04 and an NVIDIA GPU. It runs from the directory
+# zisk_runpod_prepare.sh writes on the dev host, which holds this script, the host tool, the
+# program's ELF and the epochs. A bundle is for one program: the one ELF in elf/, named after it.
 #
 #   zisk_runpod.sh setup
 #   zisk_runpod.sh info
@@ -27,15 +28,15 @@
 # --input is the epoch's ZisK input file, inputs/<epoch>.input.bin, which zisk_runpod_prepare.sh
 # wrote and checked on the dev host: this machine neither loads the epoch nor checks it.
 #
-# execute runs the epoch program on it in ZisK's emulator and compares the steps and the sha256 of
-# its public output with those BUILD_INFO records from the dev host. prove proves every segment
+# execute runs the bundle's program on it in ZisK's emulator and compares the steps and the sha256
+# of its public output with those BUILD_INFO records from the dev host. prove proves every segment
 # without aggregation and verifies the proofs, on the GPU unless --cpu is given; --pilfflonk
 # instead aggregates them and wraps the final proof in the pilfflonk SNARK that ZisK's Solidity
-# verifier takes, in ~/work/zisk-<epoch>/proof. Both commands use the epoch program
-# (elf/epoch.elf), built with DMA. The other options go to `avm-sim-zisk prove` (see
+# verifier takes, in ~/work/zisk-<epoch>/proof. Both commands use the bundle's ELF
+# (elf/<program>.elf), built with DMA. The other options go to `avm-sim-zisk prove` (see
 # zisk/README.md). RAYON_NUM_THREADS and OMP_NUM_THREADS are the CPUs the container's quota allows.
 #
-# prove --asm first copies the bundle's asm-cache (the assembly emulator's binaries for elf/epoch.elf,
+# prove --asm first copies the bundle's asm-cache (the assembly emulator's binaries for the ELF,
 # built on the dev host by zisk_runpod_prepare.sh) into ~/.zisk/cache without overwriting, where the
 # prover looks for them: with them it skips ROM_SETUP, which takes about a minute and a half here. A
 # bundle without asm-cache (prepared with --no-asm-check) makes the prover build them.
@@ -93,6 +94,16 @@ done
 
 function as_root {
   if [ "$(id -u)" -eq 0 ]; then "$@"; else sudo "$@"; fi
+}
+
+# Prints the path of the bundle's ELF, the one elf/<program>.elf zisk_runpod_prepare.sh wrote.
+function bundle_elf {
+  local elfs=("$here"/elf/*.elf)
+  if [ ${#elfs[@]} -ne 1 ] || [ ! -f "${elfs[0]}" ]; then
+    echo "$here/elf must hold exactly one <program>.elf: this is not a bundle of zisk_runpod_prepare.sh" >&2
+    return 1
+  fi
+  echo "${elfs[0]}"
 }
 
 # Puts the bundle's assembly emulator binaries in ZisK's cache, keeping any file already there.
@@ -212,7 +223,7 @@ case "$cmd" in
   execute | prove)
     [ -n "$input" ] || usage
     name=$(basename "$input" .input.bin)
-    elf=$here/elf/epoch.elf
+    elf=$(bundle_elf)
     label=zisk-$name
     threads=$(runpod_cpus)
     export RAYON_NUM_THREADS=$threads OMP_NUM_THREADS=$threads

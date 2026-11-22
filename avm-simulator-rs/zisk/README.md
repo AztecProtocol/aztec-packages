@@ -110,8 +110,14 @@ scripts/zisk.sh corpus corpus/avm -o zisk.csv
 scripts/zisk.sh prove --avm-inputs corpus/avm/avm_msm_scalar_modulus.002.bin --cpus 32 --max-memory-gb 50
 scripts/zisk.sh prove --avm-inputs corpus/avm --cpu-quota 32
 scripts/zisk.sh profile --no-dma --avm-inputs corpus/avm/avm_check_circuit_token.003.bin
-scripts/zisk.sh vkey --program epoch --epoch testdata/epoch
+scripts/zisk.sh vkey --program honk-epoch --honk-epoch testdata/epoch
+scripts/zisk.sh execute --steps-only --thin-lto --program chonk-epoch --chonk-epoch corpus/epoch-32k
 ```
+
+There are two epoch programs, which commit the same output for the same epoch: `honk-epoch`
+verifies the transactions' tx base proofs (`--honk-epoch`, a fixture of `gen_epoch_fixture.sh`),
+and `chonk-epoch` their Chonk proofs, itself, with Keccak transcripts (`--chonk-epoch`, a fixture
+of `gen_epoch_fixture.sh -c` proven with `BB_CHONK_TRANSCRIPT=keccak`).
 
 `execute` and `prove` take several `--avm-inputs`, and a directory stands for its inputs, as
 `corpus` finds them: the guest simulates all their transactions in one run, in order, as one batch
@@ -137,8 +143,8 @@ the work directory.
 `vkey` prints what ZisK's Solidity verifier takes to identify a proof, without proving: the
 program key, the Merkle root of the ELF's ROM, which ZisK's ROM setup (`cargo-zisk-dev
 program-setup`, the setup `prove` runs first) computes; and the key of the release's final
-aggregation circuit, from the proving key. With `--epoch` it also executes the epoch program and
-prints its 512 bytes of public values: the 64 public outputs, each as 8 little-endian bytes.
+aggregation circuit, from the proving key. With an epoch program's fixture (`--honk-epoch` or
+`--chonk-epoch`) it also executes the program and prints its 512 bytes of public values: the 64 public outputs, each as 8 little-endian bytes.
 `scripts/gen_epoch_program_keys.sh` writes these, and SP1's, to
 `l1-contracts/test/fixtures/epoch_program_keys.json`.
 

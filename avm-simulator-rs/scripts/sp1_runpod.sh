@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Proves the epoch program with SP1's GPU prover on a RunPod pod, or any x86_64 machine with Ubuntu
-# 24.04 and an NVIDIA GPU of at least 20 GB. It runs from the directory sp1_runpod_prepare.sh
-# writes on the dev host, which holds this script, the host tool (with the epoch program) and the
-# epochs.
+# Proves the honk-epoch program with SP1's GPU prover on a RunPod pod, or any x86_64 machine with
+# Ubuntu 24.04 and an NVIDIA GPU of at least 20 GB. It runs from the directory sp1_runpod_prepare.sh
+# writes on the dev host, which holds this script, the host tool (with the honk-epoch program) and
+# the epochs. SP1 has no chonk-epoch program.
 #
 #   sp1_runpod.sh setup [--no-circuits]
 #   sp1_runpod.sh info
@@ -28,21 +28,21 @@
 # below 12.8), the libcudart.so.12 the server loads, whether /tmp allows executables (SP1's
 # executor runs its runner from there), the sp1_* files in /dev/shm, and the server's version.
 #
-# execute runs the epoch program on the fixture directory of --epoch in SP1's executor, compares its
-# public values with a native run's digest, and its cycles with those BUILD_INFO records from the dev
-# host. prove proves it (`--mode core`, one proof per shard, by default; `compressed` adds the
-# recursion into one proof; `plonk` wraps that in the PLONK proof SP1's verifier contract takes,
-# which the server makes with the gnark it links; `groth16` wraps it in a Groth16 proof, which the
-# server also makes on the CPU), verifies the proof and compares its public values; -o saves it. It
-# uses the GPU (SP1_PROVER=cuda: the SDK starts sp1-gpu-server, which executes on the CPU and proves
-# on the GPU, one shard at a time) and sets no sharding variables: the server sizes its shards to
-# the GPU's memory, and takes FULL_SIZE_SHARDS, HEIGHT_THRESHOLD and SP1_WORKER_* from the caller's
-# environment, which prove prints. --cpu proves with SP1's CPU prover instead, with sp1.sh's
-# sharding: ELEMENT_THRESHOLD = 48 * 2^21, HEIGHT_THRESHOLD = SHARD_SIZE = 2^21, but not for plonk
-# or groth16, whose gnark the CPU prover runs in Docker. -v sets
+# execute runs the honk-epoch program on the fixture directory of --epoch in SP1's executor,
+# compares its public values with a native run's digest, and its cycles with those BUILD_INFO
+# records from the dev host. prove proves it (`--mode core`, one proof per shard, by default;
+# `compressed` adds the recursion into one proof; `plonk` wraps that in the PLONK proof SP1's
+# verifier contract takes, which the server makes with the gnark it links; `groth16` wraps it in a
+# Groth16 proof, which the server also makes on the CPU), verifies the proof and compares its public
+# values; -o saves it. It uses the GPU (SP1_PROVER=cuda: the SDK starts sp1-gpu-server, which
+# executes on the CPU and proves on the GPU, one shard at a time) and sets no sharding variables:
+# the server sizes its shards to the GPU's memory, and takes FULL_SIZE_SHARDS, HEIGHT_THRESHOLD and
+# SP1_WORKER_* from the caller's environment, which prove prints. --cpu proves with SP1's CPU prover
+# instead, with sp1.sh's sharding: ELEMENT_THRESHOLD = 48 * 2^21, HEIGHT_THRESHOLD = SHARD_SIZE =
+# 2^21, but not for plonk or groth16, whose gnark the CPU prover runs in Docker. -v sets
 # RUST_LOG=info, which the server follows too; -vv adds sp1_prover=debug, which times each shard.
-# Before a run, it removes the sp1_* files in /dev/shm that no process has open, which a killed
-# run leaves behind.
+# Before a run, it removes the sp1_* files in /dev/shm that no process has open, which a killed run
+# leaves behind.
 #
 # Each run prints info first and writes its log in a directory of its own,
 # ~/work/runs/sp1-<epoch>-<start time>. prove also writes there log.timed (the log with the time of
@@ -293,7 +293,7 @@ case "$cmd" in
     clean_shm | tee -a "$dir/log"
     status=0
     if [ "$cmd" = execute ]; then
-      runpod_logged "$dir" "$tool" epoch-execute --epoch "$epoch" "${args[@]}" || status=$?
+      runpod_logged "$dir" "$tool" honk-epoch-execute --honk-epoch "$epoch" "${args[@]}" || status=$?
       check_cycles "$dir/log" || status=1
     else
       if [ "$cpu" -eq 1 ]; then
@@ -311,7 +311,7 @@ case "$cmd" in
       settings=$(env | grep -E '^(SP1_PROVER|FULL_SIZE_SHARDS|ELEMENT_THRESHOLD|HEIGHT_THRESHOLD|SHARD_SIZE|SP1_WORKER_[A-Z_]*|RUST_LOG)=' \
         | sort | paste -sd' ' || true)
       echo "prover settings: $settings" | tee -a "$dir/log"
-      runpod_measured "$dir" "$tool" epoch-prove --epoch "$epoch" "${args[@]}" || status=$?
+      runpod_measured "$dir" "$tool" honk-epoch-prove --honk-epoch "$epoch" "${args[@]}" || status=$?
     fi
     exit "$status"
     ;;

@@ -1,13 +1,17 @@
-//! Loads an epoch fixture directory (`scripts/gen_epoch_fixture.sh`) as the frames of an input.
+//! Loads an epoch fixture directory (`scripts/gen_epoch_fixture.sh`): what the routes share of an
+//! input. Each route's crate adds its proof frames ([`Loaded::frames`]).
 //!
 //! The directory holds `fixture.json` (the epoch's constants, the hinted output fields, the header
 //! of the block before the epoch, the checkpoints with their headers, blob fields and blocks and
 //! transactions, and the witnesses of the world state the epoch starts from), for each transaction
-//! its directory with `public_inputs` and `proof`, and `avm_inputs.bin` for a public one, and
-//! `blobs.json`: each checkpoint's blob commitments and KZG proof, which the host makes
-//! (`avm-sim epoch blobs`, crate `avm-sim-kzg`) from the transition this loader runs. It also holds
-//! `vks/{private,public}`, the tx base VKs its proofs were made with, which are not part of the
-//! input: the program verifies the proofs against its own ([`crate::TX_BASE_VKS`]).
+//! its directory, and `blobs.json`: each checkpoint's blob commitments and KZG proof, which the
+//! host makes (`avm-sim epoch blobs`, crate `avm-sim-kzg`) from the transition this loader runs.
+//! A transaction's directory holds `public_inputs`, what its tx base outputs (its kernel output),
+//! `avm_inputs.bin` for a public one, and its proofs: `proof`, its tx base proof, for the
+//! honk-epoch programs, and `chonk_proof`, its Chonk proof, for the chonk-epoch program. A
+//! fixture of `gen_epoch_fixture.sh -c` has no tx base proofs. `vks/{private,public}` are the tx
+//! base VKs its tx base proofs were made with, which are not part of the input: the honk-epoch
+//! programs verify the proofs against their own.
 //!
 //! Each public transaction's simulation input is made here from its AVM inputs, by simulating it
 //! natively to record its contract DB's answers. The trees' witness is recorded by running the
@@ -19,7 +23,7 @@
 use std::borrow::Cow;
 use std::format;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::string::{String, ToString};
 use std::vec::Vec;
 
@@ -44,9 +48,15 @@ use crate::snapshot::{SnapshotSource, StartTree, leaf_from_fields};
 use crate::state::{self, Env, Transition, TxIn};
 use crate::tie::parse_tx_hash;
 
-/// A loaded fixture, with what recording its witness found.
+/// A loaded fixture, without the transactions' proofs, with what recording its witness found.
 pub struct Loaded {
-    pub frames: Vec<Frame>,
+    pub header: Header,
+    /// Each transaction's directory, in order.
+    pub tx_dirs: Vec<PathBuf>,
+    /// Each public transaction's encoded simulation input.
+    pub simulations: Vec<Option<Vec<u64>>>,
+    /// The trees' witness.
+    pub witness: Vec<u64>,
     pub transition: Transition,
     /// The witness items of public transactions that their hints lacked, taken from the start
     /// state.
@@ -58,11 +68,38 @@ pub struct Loaded {
     pub has_blobs: bool,
 }
 
+impl Loaded {
+    /// The frames of the input, with `txs` each transaction's proof frames and `tail` the route's
+    /// frames after the transactions' ([`input::frames`]).
+    pub fn frames(&self, txs: Vec<Vec<Frame>>, tail: Vec<Frame>) -> Result<Vec<Frame>, String> {
+        if txs.len() != self.tx_dirs.len() {
+            return Err(format!("{} transactions' proofs for {}", txs.len(), self.tx_dirs.len()));
+        }
+        input::frames(
+            &self.header,
+            txs.into_iter().zip(self.simulations.iter().cloned()),
+            tail,
+            self.witness.clone(),
+        )
+        .map_err(|e| format!("{e:?}"))
+    }
+
+    /// The files `names` of each transaction's directory, in order.
+    pub fn tx_files(&self, names: &[&str]) -> Result<Vec<Vec<Vec<u8>>>, String> {
+        let read = |path: PathBuf| fs::read(&path).map_err(|e| format!("{}: {e}", path.display()));
+        self.tx_dirs
+            .iter()
+            .map(|dir| names.iter().map(|name| read(dir.join(name))).collect())
+            .collect()
+    }
+}
+
 /// The name of the file of each checkpoint's blob commitments and proof.
 pub const BLOBS_FILE: &str = "blobs.json";
 
-/// The frames of the input of the fixture in `dir`, whose computed blocks must be the node's.
-pub fn load(dir: &Path) -> Result<Vec<Frame>, String> {
+/// The fixture in `dir`, whose computed blocks must be the node's, with its blobs' commitments and
+/// proofs.
+pub fn load(dir: &Path) -> Result<Loaded, String> {
     let loaded = load_with_report(dir)?;
     if !loaded.mismatches.is_empty() {
         return Err(loaded.mismatches.join("; "));
@@ -74,7 +111,7 @@ pub fn load(dir: &Path) -> Result<Vec<Frame>, String> {
             dir.display()
         ));
     }
-    Ok(loaded.frames)
+    Ok(loaded)
 }
 
 /// The node's blob fields of each checkpoint of the fixture in `dir`.
@@ -139,7 +176,8 @@ pub(crate) fn hex_bytes(text: &str) -> Result<Vec<u8>, String> {
         .collect()
 }
 
-/// [`load`], with what recording the witness found, and the blocks computed whatever they are.
+/// The fixture in `dir`, with what recording the witness found, and the blocks computed whatever
+/// they are.
 pub fn load_with_report(dir: &Path) -> Result<Loaded, String> {
     let fixture = read_json(&dir.join("fixture.json"))?;
     let blobs = blob_hints(dir)?;
@@ -204,12 +242,10 @@ pub fn load_with_report(dir: &Path) -> Result<Loaded, String> {
     let read = |path: &Path| fs::read(path).map_err(|e| format!("{}: {e}", path.display()));
     let mut batch = BatchCache::default();
     let mut public_inputs = Vec::new();
-    let mut proofs = Vec::new();
     let mut avm_inputs = Vec::new();
     let mut simulations = Vec::new();
     for (kind, tx_dir) in &tx_dirs {
         public_inputs.push(read(&tx_dir.join("public_inputs"))?);
-        proofs.push(read(&tx_dir.join("proof"))?);
         let (inputs, simulation) = match kind {
             TxKind::Private => (None, None),
             TxKind::Public => {
@@ -300,43 +336,16 @@ pub fn load_with_report(dir: &Path) -> Result<Loaded, String> {
                 .transpose()
         })
         .collect::<Result<Vec<_>, String>>()?;
-    let (ipa_proof, ipa_slopes) = ipa_proof(&proofs)?;
-    let frames = input::frames(
-        &header,
-        public_inputs.into_iter().zip(proofs).zip(encoded).map(|((p, q), s)| (p, q, s)),
-        ipa_proof,
-        ipa_slopes,
-        recorder.stream,
-    )
-    .map_err(|e| format!("{e:?}"))?;
     Ok(Loaded {
-        frames,
+        header,
+        tx_dirs: tx_dirs.into_iter().map(|(_, dir)| dir).collect(),
+        simulations: encoded,
+        witness: recorder.stream,
         transition,
         fallbacks: recorder.fallbacks,
         mismatches,
         has_blobs: blobs.is_some(),
     })
-}
-
-/// The IPA proof of the fold of the tx base proofs' IPA claims ([`avm_sim_ipa::prover`]), encoded
-/// as the input carries it, and the slopes of the folded claim's SRS MSM, as words; both empty
-/// without transactions.
-fn ipa_proof(proofs: &[Vec<u8>]) -> Result<(Vec<u8>, Vec<u64>), String> {
-    if proofs.is_empty() {
-        return Ok((Vec::new(), Vec::new()));
-    }
-    let decoded = proofs
-        .iter()
-        .map(|proof| avm_sim_ipa::encode_tx_base_proof(proof).and_then(|e| avm_sim_ipa::decode(&e)))
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| format!("a tx base proof's IPA claim: {e:?}"))?;
-    let claims: Vec<_> = decoded.iter().map(|(claim, proof)| (*claim, proof.as_slice())).collect();
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(8));
-    let proof = avm_sim_ipa::prover::prove_folded(&claims, threads)
-        .map_err(|e| format!("the tx base proofs' IPA claims do not fold: {e:?}"))?;
-    let slopes = avm_sim_ipa::prover::folded_slopes(&claims, &proof)
-        .map_err(|e| format!("the fold of the tx base proofs' IPA claims: {e:?}"))?;
-    Ok((avm_sim_ipa::encode_proof(&proof), slopes.into_iter().flatten().collect()))
 }
 
 /// Records the trees' witness: from each public transaction's AVM hints, and the start state.

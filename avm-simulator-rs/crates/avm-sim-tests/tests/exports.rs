@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use avm_sim_chonk::host::ArkworksPairing;
 use avm_sim_crypto::advice::InPlace;
 use avm_sim_epoch::input::{EpochInput, FrameReader};
+use avm_sim_epoch_honk::HonkEpoch;
 use avm_sim_kzg::vectors::{self, Block};
 use avm_sim_tests::{repo_root, testdata_dir};
 
@@ -41,10 +42,10 @@ fn the_nodes_blob_opening_vectors_are_current() {
 
 #[test]
 fn the_l1_contracts_epoch_program_values_are_current() {
-    let frames = avm_sim_epoch::fixture::load(&fixture_dir()).expect("the fixture loads");
-    let input = EpochInput::read(&mut FrameReader::new(&frames)).expect("the input reads");
-    let vks = avm_sim_epoch::tx_base_vks().expect("the tx base VKs parse");
-    let outcome = avm_sim_epoch::run(&input, &vks, &ArkworksPairing::new(), &InPlace)
+    let frames = avm_sim_epoch_honk::fixture::load(&fixture_dir()).expect("the fixture loads");
+    let input = EpochInput::<HonkEpoch>::read(&mut FrameReader::new(&frames)).expect("reads");
+    let route = HonkEpoch::compiled_in().expect("the tx base VKs parse");
+    let outcome = avm_sim_epoch::run(&input, &route, &ArkworksPairing::new(), &InPlace)
         .expect("the fixture runs");
     let file = avm_sim_epoch::l1_fixture::file(&fixture_dir(), &outcome).expect("the file");
     assert_current(
@@ -61,10 +62,10 @@ fn the_l1_contracts_epoch_program_values_are_current() {
 /// challenges, `alpha`s, `D` and `E`.
 #[test]
 fn the_blob_vectors_fixture_case_is_the_programs_opening() {
-    let frames = avm_sim_epoch::fixture::load(&fixture_dir()).expect("the fixture loads");
-    let input = EpochInput::read(&mut FrameReader::new(&frames)).expect("the input reads");
-    let vks = avm_sim_epoch::tx_base_vks().expect("the tx base VKs parse");
-    let outcome = avm_sim_epoch::run(&input, &vks, &ArkworksPairing::new(), &InPlace)
+    let frames = avm_sim_epoch_honk::fixture::load(&fixture_dir()).expect("the fixture loads");
+    let input = EpochInput::<HonkEpoch>::read(&mut FrameReader::new(&frames)).expect("reads");
+    let route = HonkEpoch::compiled_in().expect("the tx base VKs parse");
+    let outcome = avm_sim_epoch::run(&input, &route, &ArkworksPairing::new(), &InPlace)
         .expect("the fixture runs");
 
     let case = &vectors::cases(&fixture_dir()).expect("the cases")[0];
