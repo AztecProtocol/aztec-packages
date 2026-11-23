@@ -85,7 +85,7 @@ and commits the 88-byte summary of the first one's output
 (`avm_guest::summarize_output`) with `ziskos::io::commit_slice`: a batch has one output, so the
 others are not summarized.
 ZisK's public outputs are 64 words of 32 bits, so the whole encoded `GuestOutput` (about 157 KB)
-does not fit, and the program has no `full-output` mode. A guest error panics, so the program exits
+does not fit. A guest error panics, so the program exits
 with a non-zero code and no valid proof exists.
 
 **Precompiles.** As in SP1, field multiplication is the zkVM's 256-bit modular multiplication:

@@ -1,18 +1,22 @@
 # aztec-rs/sp1
 
-Guest programs for [SP1](https://github.com/succinctlabs/sp1), and a host tool that executes them in
-SP1, measures their cost and proves them. The first program is the AVM simulator's generic guest
+Guest programs for [SP1](https://github.com/succinctlabs/sp1), and a driver that executes them in
+SP1, measures their cost and proves them. The programs' inputs come from the input builders
+(`../input-builders/`), which also make ZisK's. The first program is the AVM simulator's generic guest
 (`avm-guest`); the proof verifiers and the honk-epoch and IPA programs came after it.
 
-| Program | What it does | `sp1.sh` |
+| Program (`--program`) | What it does | Input builder options |
 |---|---|---|
-| AVM simulator (`src/main.rs`) | simulates a public transaction | no `--program` |
-| `chonk` | verifies Chonk proofs, with SHA-256 transcripts | `--program chonk --chonk` |
-| `honk` | verifies UltraHonk rollup proofs, with Keccak transcripts | `--program honk --honk` |
-| `honk-epoch` | verifies an epoch's tx base proofs | `--program honk-epoch --honk-epoch` |
-| `ipa` | checks IPA claims and proofs | `--program ipa --ipa` |
+| `avm` | simulates public transactions (the AVM simulator's guest) | `--avm-inputs`, `--guest-input` |
+| `chonk` | verifies Chonk proofs, with SHA-256 transcripts | `--chonk` |
+| `honk` | verifies UltraHonk rollup proofs, with Keccak transcripts | `--honk` |
+| `honk-epoch` | verifies an epoch's tx base proofs | `--honk-epoch` |
+| `ipa` | checks IPA claims and proofs, optionally through their fold | `--ipa`, `--ipa-fold`, `--ipa-slopes` |
 
-The header of `scripts/sp1.sh` describes each program and its input.
+A guest reads its input as a list of byte frames, the same ones as ZisK's guest of the same name:
+`scripts/input_builder.sh <program> --help` describes a program's input, and the file it writes
+(`-o`) is the driver's `--input`. The driver passes each frame to the guest as one
+`SP1Stdin::write_vec`. Nothing between building the ELF and proving knows a program by name.
 
 **The AVM guest checks the contracts it runs, not the world state.** Like the simulator it wraps, it
 trusts the world-state answers it is given and performs no Merkle checks. It checks the contract
@@ -28,8 +32,8 @@ now.
 
 | Directory | Contents |
 |---|---|
-| `program/` | The guests, built for `riscv64im-succinct-zkvm-elf`: the AVM simulator's (`src/main.rs`, package `aztec-sp1-program`) and one binary per other program in `src/bin/` |
-| `script/` | The host tool, `aztec-sp1` |
+| `program/` | The guests, built for `riscv64im-succinct-zkvm-elf`, one binary per program in `src/bin/` (package `aztec-sp1-program`) |
+| `script/` | The driver, `aztec-sp1`: executes, proves and derives the key of a guest ELF on an input file. Its build script builds the guests |
 
 Each is a standalone cargo workspace with its own `Cargo.lock`. The main workspace excludes `sp1/`:
 the SP1 SDK needs a newer Rust than the main workspace is pinned to, and its dependencies would
@@ -56,7 +60,7 @@ The SDK's build also needs `protoc` (`apt-get install protobuf-compiler`).
 | Toolchain | Version | Used for |
 |---|---|---|
 | `succinct` (`rustc +succinct --version`) | `rustc 1.96.0-dev`, LLVM 22.1.2 | the guest, target `riscv64im-succinct-zkvm-elf` |
-| `1.91.1` (`rust-toolchain.toml`) | `rustc 1.91.1 (ed61e7d7e 2025-11-07)` | the host tool |
+| `1.91.1` (`rust-toolchain.toml`) | `rustc 1.91.1 (ed61e7d7e 2025-11-07)` | the driver |
 
 The guest target is 64-bit RISC-V with no compressed instructions and no atomics (`rv64im`), the
 simulator's primary target. The guest crate is a `std` crate (SP1's `std` for that target); the
@@ -65,13 +69,13 @@ from the host toolchain.
 
 ## The AVM guest
 
-`program/src/main.rs` reads an encoded `GuestInput` with `sp1_zkvm::io::read_vec`, decodes it and
-simulates the transaction (`decode_input`, `simulate`), then commits a summary of the output with
+`program/src/bin/avm.rs` reads the number of transactions of a batch, then each transaction's encoded
+`GuestInput` with `sp1_zkvm::io::read_vec`, and simulates them in order, sharing the bytecodes they
+retrieve (`avm_guest::summarize_batch`). It commits a summary of the first transaction's output with
 `sp1_zkvm::io::commit_slice`. The summary (`avm_guest::summarize_output`, 88 bytes) holds the
 revert code, the gas used, the side-effect counts and a fingerprint of the end state and side
 effects. It replaces the whole encoded `GuestOutput` (about 157 KB), whose encoding and hashing
-cost a fixed 12 M cycles that would hide everything else in the measurements. With the
-`full-output` feature the guest commits the whole output, as `avm_guest::run` returns it. SP1
+cost a fixed 12 M cycles that would hide everything else in the measurements. SP1
 hashes the committed bytes with SHA-256 inside the guest, in software. A guest error panics, so the program exits with a non-zero code and
 no valid proof exists; a reverted transaction is a successful run whose output says so. There are
 no `[patch]` entries.
@@ -100,37 +104,27 @@ byte offset it would be eight), and the answers are decoded only when their quer
 an unconstrained block's memory writes when it ends, so their state would not survive from one
 query to the next, and allows no syscall but `write` inside one, so it could not read the input.
 
-The guest prints `cycle-tracker-report-start/end` lines around each stage (`decode`, `simulate`,
-and `encode` with `full-output`) and around the commit.
-The host reports the cycles of each stage when it is built with `sp1-sdk`'s `profiling` feature.
-
-## The host tool
+## The driver
 
 ```bash
-../scripts/sp1.sh build [--bump] [--full-output] [--no-profiling]
+../scripts/input_builder.sh avm --avm-inputs ../testdata/epoch/txs/1/avm_inputs.bin -o /tmp/avm.bin --expected-output /tmp/avm.out
+../scripts/sp1.sh build [--bump] [--cuda]
 ../scripts/sp1.sh check
-../scripts/sp1.sh execute --avm-inputs <file> [--bump] [--full-output]
-../scripts/sp1.sh corpus <dir> [-o results.csv] [--bump] [--full-output]
-../scripts/sp1.sh prove --avm-inputs <file> [--mode core|compressed|plonk|groth16] [--full-output] [--shard-log2 <n>] [--cpus 32|64] [--max-memory-gb <n>]
-../scripts/sp1.sh vkey
-../scripts/sp1.sh vkey --program honk-epoch --honk-epoch ../testdata/epoch [-o keys.json]
-../scripts/sp1.sh prove --program honk-epoch --honk-epoch <dir> [--mode core|compressed|plonk|groth16] [-o proof.bin] [--shard-log2 <n>] [--cpus 32|64] [--max-memory-gb <n>]
+../scripts/sp1.sh execute --program avm --input /tmp/avm.bin --expected-output /tmp/avm.out [--bump]
+../scripts/sp1.sh prove --program avm --input /tmp/avm.bin [--expected-output <file>] [--mode core|compressed|plonk|groth16] [-o proof.bin] [--shard-log2 <n>] [--cpus 32|64] [--max-memory-gb <n>]
+../scripts/sp1.sh vkey --program honk-epoch [--input <file> [--expected-output <file>] -o keys.json]
 ```
 
-Every command that takes an input accepts `--avm-inputs` (msgpack `AvmProvingInputs`, the input of
-`bb avm_simulate`) or `--guest-input` (encoded `GuestInput`).
-
-- `execute` runs the guest in SP1's executor without proving, prints the cycle count with its
-  breakdown by stage, cycles per AVM instruction and per L2 gas, the precompile calls and SP1's gas
-  estimate, and compares the committed public values byte for byte with those of the same guest run
-  natively: the summary, or the whole output with `--full-output`. It fails on a difference or a
-  non-zero exit code.
-- `corpus` does the same for every `*.bin` of a directory (except `*.cpp_result.bin`), writes one
-  CSV row per input and a summary, and continues past failures.
+- `execute` runs the guest in SP1's executor without proving and prints the cycle count, the
+  precompile calls and SP1's gas estimate. With `--expected-output`, the file an input builder's
+  `--expected-output` writes (the public values of a native run of the program), it compares the
+  committed public values byte for byte and fails on a difference. A non-zero exit code of the
+  guest is an error. The steps of every input of a directory, such as the AVM corpus, come from one
+  `execute` each (see `../zisk/README.md` for the loop).
 - `prove` sets up the keys, proves (`core`: one proof per shard; `compressed`: one recursive proof;
   `plonk`: the compressed proof wrapped in PLONK over BN254, which SP1's verifier contract takes;
   `groth16`: the same wrapped in Groth16 over BN254, a smaller proof that is cheaper to verify),
-  verifies, and compares the proof's public values with the native guest's. `sp1.sh` runs it under
+  verifies, and with `--expected-output` compares the proof's public values with it. `sp1.sh` runs it under
   `taskset`, on 32 CPUs by default (0-15,96-111: 16 cores with both threads, one NUMA node;
   `--cpus 64` is 0-31,96-127), with shards of at most 48 × 2^21 trace elements (`--shard-log2`, see below), and
   kills the prover once its resident memory exceeds `--max-memory-gb` (default 50). It prints the
@@ -140,13 +134,11 @@ Every command that takes an input accepts `--avm-inputs` (msgpack `AvmProvingInp
   `SP1_PROVER=mock` checks the plumbing without proving. `plonk` needs SP1's PLONK circuit
   artifacts, which the prover downloads to `~/.sp1/circuits/plonk` on first use (2.3 GB), and
   gnark: `sp1-gpu-server` links it, while SP1's CPU prover runs it in Docker. `groth16` is the same
-  with SP1's Groth16 artifacts (`~/.sp1/circuits/groth16`, 6.2 GB). With
-  `--program honk-epoch --honk-epoch <dir>` it proves the honk-epoch program on the fixture (the
-  tool's `honk-epoch-prove`) and compares the public values with the native run's digest.
-- `vkey` prints the verification key hash of the embedded guest, the program key SP1's verifier
-  contract takes. With `--program honk-epoch --honk-epoch <dir>` it prints the honk-epoch
-  program's, computed by the light node and by the CPU prover, which must agree, and the public
-  values the program commits on the fixture; `scripts/gen_epoch_program_keys.sh` writes them, and ZisK's, to
+  with SP1's Groth16 artifacts (`~/.sp1/circuits/groth16`, 6.2 GB).
+- `vkey` prints the verification key hash of the guest, the program key SP1's verifier
+  contract takes, computed by the light node and by the CPU prover, which must agree. With
+  `--input` it also executes the guest and prints the public values it commits;
+  `scripts/gen_epoch_program_keys.sh` writes the honk-epoch program's, and ZisK's, to
   `l1-contracts/test/fixtures/epoch_program_keys.json`.
 - `check` runs `cargo fmt --check` and clippy in both SP1 workspaces, which the main workspace's
   checks do not see; checks that the guest's lockfile resolves every package of `avm-guest`'s
@@ -154,24 +146,28 @@ Every command that takes an input accepts `--avm-inputs` (msgpack `AvmProvingInp
   `asm` or `parallel` enabled in the guest build (`serde/std` is on there, through `sp1-lib`, which
   is expected); then executes the epoch fixture's first public transaction.
 
-`--bump` builds the guest with SP1's bump allocator (never frees) instead of its default TLSF heap.
-`--full-output` builds it with its `full-output` feature. `build.rs` copies the guest's ELF into the
-host build's `OUT_DIR`, which cargo keeps per feature set, so each variant embeds its own guest.
+`--bump` builds the guests with SP1's bump allocator (never frees) instead of their default TLSF
+heap. The driver's `build.rs` builds every guest and copies each ELF to
+`program/target/<program>-<variant>.elf` (`default` or `bump`; `sp1.sh elf` prints the path), since
+the guests' own target directory holds one ELF per program for all variants.
 
 **The default heap is the chosen variant.** On the 64 corpus inputs the bump allocator saves 0.5%
 of the cycles (0.9% of the simulation's; at most 6.8% on one input) while SP1's gas estimate is
 0.2% higher (at most 2.4%), and a heap that never frees grows without bound on long transactions.
 
-`execute` and `corpus` use SP1's `LightProver`, which executes without the proving machinery; the
-CPU prover takes about 30 s to start. The `profiling` feature, on by default, makes SP1's executor
-use its portable backend instead of the native x86_64 one, about 25% slower; `--no-profiling`
-builds the tool without it in `script/target/no-profiling`, and `prove` always uses that build.
+`execute` uses SP1's `LightProver`, which executes without the proving machinery; the CPU prover
+takes about 30 s to start. The `portable` feature, on by default, makes SP1's executor use its
+portable backend instead of the native x86_64 one, about 25% slower; the native one maps the
+guest's memory in `/dev/shm`, which the larger programs need several GB of. `--cuda` builds the
+driver without it.
 
-That build also has the `cuda` feature, which lets `SP1_PROVER=cuda` prove on an NVIDIA GPU: the
+The `cuda` feature (`sp1.sh build --cuda`, in `script/target/cuda` and without `portable`, which `prove` always uses) lets
+`SP1_PROVER=cuda` prove on an NVIDIA GPU: the
 SDK starts Succinct's prebuilt `sp1-gpu-server` (`~/.sp1/bin`, version 6.10.0) and talks to it over
 a Unix socket. The feature builds without CUDA; the server needs the CUDA 12 runtime and a GPU of at
-least 20 GB. `scripts/sp1_runpod_prepare.sh` gathers the tool and the epochs for a GPU machine, and
-`scripts/sp1_runpod.sh` sets that machine up and proves there (see the scripts' headers).
+least 20 GB. `scripts/sp1_runpod_prepare.sh` gathers the driver, the honk-epoch ELF and the epochs'
+inputs for a GPU machine, and `scripts/sp1_runpod.sh` sets that machine up and proves there (see the
+scripts' headers).
 
 ### Proving memory
 
@@ -197,24 +193,5 @@ measured, and 65 to 200 since field multiplication uses `UINT256_MUL`. `sp1.sh p
 `SHARD_SIZE = 2^n`, unless they are set in the environment: shards of about 0.5 M to 2.4 M cycles
 at the default, depending on the transaction. Smaller shards cost
 little proving time on CPU (each shard uses every CPU), but a core proof has one proof per shard.
-With these defaults and the full output, barretenberg's `minimal_tx` test input (one app-logic call) proves in 136 s with a peak of 32 GB at 32 CPUs, against 143 s and
+With these defaults, and a guest that committed the whole output (a variant since removed), barretenberg's `minimal_tx` test input (one app-logic call) proves in 136 s with a peak of 32 GB at 32 CPUs, against 143 s and
 49 GB with SP1's own sharding.
-
-### CSV columns of `corpus`
-
-| Column | Meaning |
-|---|---|
-| `guest_input_bytes` | Size of the encoded input |
-| `public_values_bytes` | Size of the committed public values: 88 for the summary, the encoded output's size with `--full-output` |
-| `revert_code` | 0 ok, 1 app logic reverted, 2 teardown reverted, 3 both |
-| `avm_instructions` | AVM instructions executed (native run of the simulator) |
-| `l2_gas_used` | Public L2 gas used: setup, app logic and teardown, as used rather than billed |
-| `cycles` | RISC-V instructions executed in SP1 |
-| `cycles_per_avm_instruction`, `cycles_per_l2_gas` | `cycles` divided by the two above |
-| `cycles_decode`, `cycles_simulate`, `cycles_encode`, `cycles_commit` | Per stage (empty without `profiling`; `cycles_encode` only with `--full-output`) |
-| `precompile_calls` | SP1 6.10 counts only syscalls with their own chip, so this is the number of precompile calls (`UINT256_MUL`, one per field multiplication) |
-| `sp1_gas` | SP1's gas estimate for proving |
-| `execute_ms` | Wall time of the SP1 execution |
-
-SP1 6.10's execution report also has `touched_memory_addresses`, but it is always 0, so the CSV
-leaves it out.
