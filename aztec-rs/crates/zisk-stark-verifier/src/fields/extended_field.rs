@@ -245,44 +245,32 @@ fn cubic_square(a: &[Goldilocks]) -> [Goldilocks; 3] {
     [c0, c1, c2]
 }
 
-/// `a * b` under `x^3 = x + 1`, as the `(a index, b index)` products of each output coordinate.
-/// The one place the relation lives: `cubic_mul` and [`cubic_mul_acc`] both read it.
-const CUBIC_C0: [(usize, usize); 3] = [(0, 0), (2, 1), (1, 2)];
-const CUBIC_C1: [(usize, usize); 5] = [(1, 0), (0, 1), (2, 1), (1, 2), (2, 2)];
-const CUBIC_C2: [(usize, usize); 4] = [(2, 0), (1, 1), (0, 2), (2, 2)];
-
-fn gather<F: Copy, const N: usize>(
-    terms: &[(usize, usize); N],
-    a: &[F],
-    b: &[F],
-) -> ([F; N], [F; N]) {
-    (terms.map(|(i, _)| a[i]), terms.map(|(_, j)| b[j]))
-}
-
+/// `a * b` under `x^3 = x + 1`: c0 = a0 b0 + a2 b1 + a1 b2, c1 = a1 b0 + a0 b1 + a2 b1 + a1 b2 + a2 b2,
+/// c2 = a2 b0 + a1 b1 + a0 b2 + a2 b2.
 /// `acc += a * b`, the reduction deferred to `DotAcc::finish` with whatever else is summed in.
-pub fn cubic_mul_acc(acc: &mut [DotAcc; 3], a: &[Goldilocks; 3], b: &[Goldilocks; 3]) {
-    for (acc, terms) in acc.iter_mut().zip([&CUBIC_C0[..], &CUBIC_C1, &CUBIC_C2]) {
-        for &(i, j) in terms {
-            acc.add(a[i], b[j]);
-        }
-    }
-}
-
 #[inline(always)]
-fn dot<const N: usize>(a: [Goldilocks; N], b: [Goldilocks; N]) -> Goldilocks {
-    let mut acc = DotAcc::default();
-    for i in 0..N {
-        acc.add(a[i], b[i]);
-    }
-    acc.finish()
+pub fn cubic_mul_acc(acc: &mut [DotAcc; 3], a: &[Goldilocks; 3], b: &[Goldilocks; 3]) {
+    let [a0, a1, a2] = *a;
+    let [b0, b1, b2] = *b;
+    acc[0].add(a0, b0);
+    acc[0].add(a2, b1);
+    acc[0].add(a1, b2);
+    acc[1].add(a1, b0);
+    acc[1].add(a0, b1);
+    acc[1].add(a2, b1);
+    acc[1].add(a1, b2);
+    acc[1].add(a2, b2);
+    acc[2].add(a2, b0);
+    acc[2].add(a1, b1);
+    acc[2].add(a0, b2);
+    acc[2].add(a2, b2);
 }
 
 #[inline]
 fn cubic_mul(a: &[Goldilocks], b: &[Goldilocks]) -> [Goldilocks; 3] {
-    let (a0, b0) = gather(&CUBIC_C0, a, b);
-    let (a1, b1) = gather(&CUBIC_C1, a, b);
-    let (a2, b2) = gather(&CUBIC_C2, a, b);
-    [dot(a0, b0), dot(a1, b1), dot(a2, b2)]
+    let mut acc = [DotAcc::default(); 3];
+    cubic_mul_acc(&mut acc, a.try_into().unwrap(), b.try_into().unwrap());
+    [acc[0].finish(), acc[1].finish(), acc[2].finish()]
 }
 
 fn cubic_inv(a: &[Goldilocks]) -> [Goldilocks; 3] {
