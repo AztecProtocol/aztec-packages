@@ -488,7 +488,7 @@ impl Env for Recorder<'_> {
             state::simulation_error(e)
         })?;
         let started = Instant::now();
-        let end = trees.clone().snapshots()?;
+        let end = trees.snapshots()?;
         self.snapshotting += started.elapsed();
         if end != inputs.public_inputs.end_tree_snapshots {
             self.failure = Some(format!(
