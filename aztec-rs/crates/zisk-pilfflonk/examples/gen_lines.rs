@@ -1,0 +1,6 @@
+//! Writes `src/fixed/lines.rs`:
+//! `cargo run --release --example gen_lines --features host > src/fixed/lines.rs`.
+
+fn main() {
+    print!("{}", zisk_pilfflonk::host_pairing::lines_source());
+}

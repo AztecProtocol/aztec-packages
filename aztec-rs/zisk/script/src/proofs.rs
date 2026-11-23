@@ -134,8 +134,8 @@ pub fn load_epoch(verifier: Verifier, fixture: &Path) -> Result<Batch> {
 }
 
 /// The pilfflonk proof of the JSON file `path`, as the release's sample
-/// (`blake3_pilfflonk.json`): the program's key, its public values and the proof, which the
-/// program reads in this order.
+/// (`blake3_pilfflonk.json`): the program's key, its public values and the proof, then the host's
+/// witness for the pairing check's final exponentiation, which the program reads in this order.
 pub fn load_pilfflonk(path: &Path) -> Result<Batch> {
     let json: serde_json::Value = serde_json::from_slice(&read(path)?)
         .with_context(|| format!("cannot parse {}", path.display()))?;
@@ -147,7 +147,13 @@ pub fn load_pilfflonk(path: &Path) -> Result<Batch> {
     if root_c != zisk_pilfflonk::ROOT_C_VADCOP_FINAL {
         bail!("{} is not for the release's final aggregation key", path.display());
     }
-    let files = vec![field("programVK")?, field("publicValues")?, field("proofBytes")?];
+    let (program_vk, public_values, proof) =
+        (field("programVK")?, field("publicValues")?, field("proofBytes")?);
+    let witness = match <&[u8; 32]>::try_from(program_vk.as_slice()) {
+        Ok(vk) => zisk_pilfflonk::host_pairing::proof_witness(vk, &public_values, &proof),
+        Err(_) => vec![0; 384],
+    };
+    let files = vec![program_vk, public_values, proof, witness];
     Ok(Batch {
         verifier: Verifier::Pilfflonk,
         name: path.display().to_string(),
@@ -299,8 +305,8 @@ pub fn native_digest(batch: &Batch) -> (Result<Vec<u8>>, f64) {
             .map_err(|e| format!("{e:?}"))
         }
         Verifier::Pilfflonk => {
-            let [vk, public_values, proof] = batch.proofs[0].as_slice() else {
-                unreachable!("a pilfflonk batch has three files")
+            let [vk, public_values, proof, _witness] = batch.proofs[0].as_slice() else {
+                unreachable!("a pilfflonk batch has four files")
             };
             let pairing = zisk_pilfflonk::host::ArkworksPairing::new();
             match <&[u8; 32]>::try_from(vk.as_slice()) {

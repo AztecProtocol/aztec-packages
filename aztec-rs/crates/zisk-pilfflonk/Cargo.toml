@@ -11,6 +11,7 @@ aztec-crypto.workspace = true
 ark-bn254 = { workspace = true, optional = true, features = ["curve"] }
 ark-ec = { workspace = true, optional = true }
 ark-ff = { workspace = true, optional = true }
+num-bigint = { version = "0.4", optional = true }
 
 [dev-dependencies]
 serde_json.workspace = true
@@ -20,7 +21,7 @@ hex.workspace = true
 # The zkVM's field multiplication precompile (see aztec-crypto).
 zisk = ["aztec-crypto/zisk"]
 # The pairing check on arkworks, for the host (tests). The guest brings its own.
-host = ["dep:ark-bn254", "dep:ark-ec", "dep:ark-ff"]
+host = ["dep:ark-bn254", "dep:ark-ec", "dep:ark-ff", "dep:num-bigint"]
 
 [lints]
 workspace = true

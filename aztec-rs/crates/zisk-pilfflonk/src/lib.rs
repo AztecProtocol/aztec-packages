@@ -10,10 +10,16 @@
 #![no_std]
 
 extern crate alloc;
+#[cfg(feature = "host")]
+#[macro_use]
+extern crate std;
 
 mod generated;
+pub mod fixed;
 #[cfg(feature = "host")]
 pub mod host;
+#[cfg(feature = "host")]
+pub mod host_pairing;
 pub mod verifier;
 
 pub use generated::{G2, G2_ONE, G2_X};
