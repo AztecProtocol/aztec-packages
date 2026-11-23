@@ -6,10 +6,11 @@
 use std::format;
 use std::path::Path;
 use std::string::String;
+use std::time::{Duration, Instant};
 use std::vec::Vec;
 
 use aztec_crypto::advice::InPlace;
-use aztec_epoch::fixture::Loaded;
+use aztec_epoch::fixture::{Loaded, Timings};
 use aztec_epoch::input::Frame;
 use aztec_ipa::triple_ipa::{AdvisedOpening, advice, encode_advice};
 
@@ -18,16 +19,31 @@ use crate::ChonkEpoch;
 /// The frames of the input of the fixture in `dir`, whose computed blocks must be the node's, for
 /// the program's route ([`ChonkEpoch::compiled_in`]).
 pub fn load(dir: &Path) -> Result<Vec<Frame>, String> {
+    load_timed(dir, &mut Timings::default())
+}
+
+/// [`load`], recording the phases of making the input in `timings`.
+pub fn load_timed(dir: &Path, timings: &mut Timings) -> Result<Vec<Frame>, String> {
     let route = ChonkEpoch::compiled_in().map_err(|e| format!("a hiding kernel's VK: {e:?}"))?;
-    frames(&aztec_epoch::fixture::load(dir)?, &route)
+    frames_timed(&aztec_epoch::fixture::load_timed(dir, timings)?, &route, timings)
 }
 
 /// The frames of the input of `loaded`, whose Chonk proofs `route` verifies.
 pub fn frames(loaded: &Loaded, route: &ChonkEpoch) -> Result<Vec<Frame>, String> {
+    frames_timed(loaded, route, &mut Timings::default())
+}
+
+/// [`frames`], recording the phases of making them in `timings`.
+pub fn frames_timed(
+    loaded: &Loaded,
+    route: &ChonkEpoch,
+    timings: &mut Timings,
+) -> Result<Vec<Frame>, String> {
     let files = loaded.tx_files(&["chonk_proof"])?;
     let proofs: Vec<&[u8]> = files.iter().map(|f| f[0].as_slice()).collect();
-    let openings = advised_openings(loaded, &proofs, route)?;
-    let (ipa_proof, ipa_slopes) = ipa_proof(&openings, route)?;
+    let openings = advised_openings(loaded, &proofs, route, timings)?;
+    let (ipa_proof, ipa_slopes) = ipa_proof(&openings, route, timings)?;
+    let assembling = Instant::now();
     let advice: Vec<_> = openings.iter().map(|o| o.advice).collect();
     let txs = files.into_iter().map(|f| f.into_iter().map(Frame::Bytes).collect()).collect();
     let tail = std::vec![
@@ -35,7 +51,9 @@ pub fn frames(loaded: &Loaded, route: &ChonkEpoch) -> Result<Vec<Frame>, String>
         Frame::Bytes(ipa_proof),
         Frame::Words(ipa_slopes),
     ];
-    loaded.frames(txs, tail)
+    let frames = loaded.frames(txs, tail);
+    timings.record("assembling the frames", assembling.elapsed());
+    frames
 }
 
 /// Each Chonk proof's TripleIPA opening as the route checks it: reduced with its claim's
@@ -44,21 +62,31 @@ fn advised_openings(
     loaded: &Loaded,
     proofs: &[&[u8]],
     route: &ChonkEpoch,
+    timings: &mut Timings,
 ) -> Result<Vec<AdvisedOpening>, String> {
-    loaded
-        .header
-        .txs()
-        .zip(proofs)
-        .map(|((_, kind), proof)| {
-            let proof = aztec_chonk::proof::fields_from_bytes(proof)?;
-            let vk = &route.vks[kind.vk_index()];
-            let reduced = aztec_chonk::reduce_deferred(vk, &proof, route.oracle, &InPlace)?;
-            let advice = advice(&reduced.triple_ipa, route.oracle, &InPlace)?;
-            let binding = reduced.pairing_terms.binding;
-            Ok(AdvisedOpening { opening: reduced.triple_ipa, binding, advice })
-        })
-        .collect::<Result<Vec<_>, aztec_chonk::VerifyError>>()
-        .map_err(|e| format!("a Chonk proof: {e:?}"))
+    let (mut reducing, mut advising) = (Duration::ZERO, Duration::ZERO);
+    let openings = timings.time("openings: reduce each Chonk proof, make its advice", || {
+        loaded
+            .header
+            .txs()
+            .zip(proofs)
+            .map(|((_, kind), proof)| {
+                let started = Instant::now();
+                let proof = aztec_chonk::proof::fields_from_bytes(proof)?;
+                let vk = &route.vks[kind.vk_index()];
+                let reduced = aztec_chonk::reduce_deferred(vk, &proof, route.oracle, &InPlace)?;
+                reducing += started.elapsed();
+                let started = Instant::now();
+                let advice = advice(&reduced.triple_ipa, route.oracle, &InPlace)?;
+                advising += started.elapsed();
+                let binding = reduced.pairing_terms.binding;
+                Ok(AdvisedOpening { opening: reduced.triple_ipa, binding, advice })
+            })
+            .collect::<Result<Vec<_>, aztec_chonk::VerifyError>>()
+    });
+    timings.nested("reduce_deferred, summed over the proofs", reducing);
+    timings.nested("advice, summed over the proofs", advising);
+    openings.map_err(|e| format!("a Chonk proof: {e:?}"))
 }
 
 /// The IPA proof of the fold of the advised TripleIPA openings ([`aztec_ipa::prover`]), encoded
@@ -67,14 +95,21 @@ fn advised_openings(
 fn ipa_proof(
     openings: &[AdvisedOpening],
     route: &ChonkEpoch,
+    timings: &mut Timings,
 ) -> Result<(Vec<u8>, Vec<u64>), String> {
     if openings.is_empty() {
         return Ok((Vec::new(), Vec::new()));
     }
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(8));
-    let proof = aztec_ipa::prover::prove_folded_advised(openings, route.oracle, threads)
+    let proof = timings
+        .time("folded IPA proof", || {
+            aztec_ipa::prover::prove_folded_advised(openings, route.oracle, threads)
+        })
         .map_err(|e| format!("the Chonk proofs' TripleIPA openings do not fold: {e:?}"))?;
-    let slopes = aztec_ipa::prover::folded_advised_slopes(openings, route.oracle, &proof)
+    let slopes = timings
+        .time("slopes of the SRS MSM", || {
+            aztec_ipa::prover::folded_advised_slopes(openings, route.oracle, &proof)
+        })
         .map_err(|e| format!("the fold of the Chonk proofs' TripleIPA openings: {e:?}"))?;
     Ok((aztec_ipa::encode_proof(&proof), slopes.into_iter().flatten().collect()))
 }

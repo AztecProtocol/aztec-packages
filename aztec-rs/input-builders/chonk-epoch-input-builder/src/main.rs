@@ -6,10 +6,12 @@
 
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::time::Instant;
 
 use anyhow::{Result, anyhow};
 use aztec_chonk::host::ArkworksPairing;
 use aztec_crypto::advice::InPlace;
+use aztec_epoch::fixture::Timings;
 use aztec_epoch::input::{EpochInput, FrameReader};
 use aztec_epoch_chonk::ChonkEpoch;
 use clap::Parser;
@@ -25,13 +27,18 @@ struct Cli {
     /// transcripts (`gen_epoch_fixture.sh -c` with BB_CHONK_TRANSCRIPT=sha256).
     #[arg(long = "chonk-epoch")]
     chonk_epoch: PathBuf,
+    /// Prints how long each phase of making the input took, to stderr.
+    #[arg(long)]
+    timings: bool,
     #[command(flatten)]
     output: OutputArgs,
 }
 
 fn build(cli: &Cli) -> Result<()> {
     let fixture = &cli.chonk_epoch;
-    let epoch = aztec_epoch_chonk::fixture::load(fixture).map_err(|e| anyhow!(e))?;
+    let mut timings = Timings::default();
+    let epoch =
+        aztec_epoch_chonk::fixture::load_timed(fixture, &mut timings).map_err(|e| anyhow!(e))?;
     let transactions = EpochInput::<ChonkEpoch>::read(&mut FrameReader::new(&epoch))
         .map_err(|e| anyhow!("bad epoch input: {e:?}"))?
         .txs
@@ -39,17 +46,28 @@ fn build(cli: &Cli) -> Result<()> {
     let bytes: Vec<Vec<u8>> = epoch.iter().map(aztec_epoch::input::Frame::to_bytes).collect();
     let frames: Vec<&[u8]> = bytes.iter().map(Vec::as_slice).collect();
     let name = format!("{} ({transactions} transactions)", fixture.display());
-    cli.output.write(&name, &frames, || {
+    let mut native_run = None;
+    let written = cli.output.write(&name, &frames, || {
+        let started = Instant::now();
         let route = ChonkEpoch::compiled_in().map_err(|e| anyhow!("{e:?}"))?;
-        aztec_epoch::run_frames(
+        let digest = aztec_epoch::run_frames(
             &mut FrameReader::new(&epoch),
             &route,
             &ArkworksPairing::new(),
             &InPlace,
         )
         .map(|digest| digest.to_vec())
-        .map_err(|e| anyhow!("{e:?}"))
-    })
+        .map_err(|e| anyhow!("{e:?}"));
+        native_run = Some(started.elapsed());
+        digest
+    });
+    if cli.timings {
+        eprintln!("{}", timings.table());
+        if let Some(time) = native_run {
+            eprintln!("native run of the program: {:.1} ms", time.as_secs_f64() * 1e3);
+        }
+    }
+    written
 }
 
 fn main() -> ExitCode {

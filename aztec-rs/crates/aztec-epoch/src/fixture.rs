@@ -25,6 +25,7 @@ use std::format;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::string::{String, ToString};
+use std::time::{Duration, Instant};
 use std::vec::Vec;
 
 use avm_guest::GuestInput;
@@ -47,6 +48,62 @@ use crate::kernel::{Kernel, TxKind};
 use crate::snapshot::{SnapshotSource, StartTree, leaf_from_fields};
 use crate::state::{self, Env, Transition, TxIn};
 use crate::tie::parse_tx_hash;
+
+/// How long the phases of making an input took, in the order they ran. A phase nested in another
+/// ([`Timings::nested`]) is part of what its enclosing phase measured.
+#[derive(Clone, Debug, Default)]
+pub struct Timings {
+    phases: Vec<Phase>,
+}
+
+#[derive(Clone, Debug)]
+struct Phase {
+    name: String,
+    time: Duration,
+    nested: bool,
+}
+
+impl Timings {
+    /// Runs `f` and records how long it took as the phase `name`.
+    pub fn time<T>(&mut self, name: &str, f: impl FnOnce() -> T) -> T {
+        let start = Instant::now();
+        let result = f();
+        self.record(name, start.elapsed());
+        result
+    }
+
+    /// Records the phase `name`, which took `time`.
+    pub fn record(&mut self, name: &str, time: Duration) {
+        self.phases.push(Phase { name: name.to_string(), time, nested: false });
+    }
+
+    /// Records `time` as part of the phase before it, which `name` says what of it it is.
+    pub fn nested(&mut self, name: &str, time: Duration) {
+        self.phases.push(Phase { name: name.to_string(), time, nested: true });
+    }
+
+    /// The sum of the phases that are not nested in another.
+    pub fn total(&self) -> Duration {
+        self.phases.iter().filter(|p| !p.nested).map(|p| p.time).sum()
+    }
+
+    /// A table of the phases, in milliseconds, with their total.
+    pub fn table(&self) -> String {
+        let width = self.phases.iter().map(|p| p.name.len() + 2 * usize::from(p.nested)).max();
+        let width = width.unwrap_or(0).max("total".len());
+        let mut out = String::new();
+        for p in &self.phases {
+            let name = if p.nested { format!("  {}", p.name) } else { p.name.clone() };
+            out.push_str(&format!("{name:<width$}  {:>9.1} ms\n", p.time.as_secs_f64() * 1e3));
+        }
+        out.push_str(&format!(
+            "{:<width$}  {:>9.1} ms\n",
+            "total",
+            self.total().as_secs_f64() * 1e3
+        ));
+        out
+    }
+}
 
 /// A loaded fixture, without the transactions' proofs, with what recording its witness found.
 pub struct Loaded {
@@ -100,7 +157,12 @@ pub const BLOBS_FILE: &str = "blobs.json";
 /// The fixture in `dir`, whose computed blocks must be the node's, with its blobs' commitments and
 /// proofs.
 pub fn load(dir: &Path) -> Result<Loaded, String> {
-    let loaded = load_with_report(dir)?;
+    load_timed(dir, &mut Timings::default())
+}
+
+/// [`load`], recording the phases of loading in `timings`.
+pub fn load_timed(dir: &Path, timings: &mut Timings) -> Result<Loaded, String> {
+    let loaded = load_with_report_timed(dir, timings)?;
     if !loaded.mismatches.is_empty() {
         return Err(loaded.mismatches.join("; "));
     }
@@ -179,6 +241,12 @@ pub(crate) fn hex_bytes(text: &str) -> Result<Vec<u8>, String> {
 /// The fixture in `dir`, with what recording the witness found, and the blocks computed whatever
 /// they are.
 pub fn load_with_report(dir: &Path) -> Result<Loaded, String> {
+    load_with_report_timed(dir, &mut Timings::default())
+}
+
+/// [`load_with_report`], recording the phases of loading in `timings`.
+pub fn load_with_report_timed(dir: &Path, timings: &mut Timings) -> Result<Loaded, String> {
+    let parse = Instant::now();
     let fixture = read_json(&dir.join("fixture.json"))?;
     let blobs = blob_hints(dir)?;
     let constants = Constants {
@@ -283,15 +351,27 @@ pub fn load_with_report(dir: &Path) -> Result<Loaded, String> {
         })
         .collect::<Result<Vec<_>, String>>()?;
 
+    timings.record("parse fixture, blobs, header and AVM inputs", parse.elapsed());
+
+    let start = timings.time("start state's witness paths", || {
+        start_state(&fixture["start"], &header.previous_block)
+    })?;
     let mut recorder = Recorder {
         stream: Vec::new(),
-        start: start_state(&fixture["start"], &header.previous_block)?,
+        start,
         avm_inputs: &avm_inputs,
         fallbacks: 0,
         failure: None,
+        simulating: Duration::ZERO,
+        snapshotting: Duration::ZERO,
     };
+    let transition_start = Instant::now();
     let transition = state::run(&header, &txs, &mut recorder, &InPlace)
         .map_err(|e| recorder.failure.take().unwrap_or_else(|| format!("{e:?}")))?;
+    timings.record("transition, recording the witness", transition_start.elapsed());
+    timings.nested("public transactions' simulations", recorder.simulating);
+    timings.nested("public transactions' end state checks", recorder.snapshotting);
+    let checks = Instant::now();
     let mut mismatches: Vec<String> = transition
         .headers
         .iter()
@@ -336,6 +416,7 @@ pub fn load_with_report(dir: &Path) -> Result<Loaded, String> {
                 .transpose()
         })
         .collect::<Result<Vec<_>, String>>()?;
+    timings.record("checks against the node's blocks and encoding", checks.elapsed());
     Ok(Loaded {
         header,
         tx_dirs: tx_dirs.into_iter().map(|(_, dir)| dir).collect(),
@@ -356,6 +437,9 @@ struct Recorder<'a> {
     fallbacks: u32,
     /// What a failed public transaction did, for the error.
     failure: Option<String>,
+    /// The time spent simulating public transactions, and checking their end states.
+    simulating: Duration,
+    snapshotting: Duration,
 }
 
 impl Env for Recorder<'_> {
@@ -382,6 +466,7 @@ impl Env for Recorder<'_> {
             .and_then(Option::as_ref)
             .ok_or(EpochError::Input("a public transaction without AVM inputs"))?;
         let hints = &inputs.hints;
+        let started = Instant::now();
         let mut db =
             HintedTrees::new(trees, &mut self.stream, hints).with_fallback(&mut self.start);
         let result = simulate_fast_in_batch(
@@ -395,11 +480,14 @@ impl Env for Recorder<'_> {
             batch,
         );
         self.fallbacks += db.fallbacks();
+        self.simulating += started.elapsed();
         let result = result.map_err(|e| {
             self.failure = Some(format!("transaction {index}: {e:?}"));
             state::simulation_error(e)
         })?;
+        let started = Instant::now();
         let end = trees.clone().snapshots()?;
+        self.snapshotting += started.elapsed();
         if end != inputs.public_inputs.end_tree_snapshots {
             self.failure = Some(format!(
                 "transaction {index}: the trees end at {end:?}, its AVM inputs at {:?}",
