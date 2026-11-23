@@ -6,13 +6,14 @@
 use std::format;
 use std::path::Path;
 use std::string::String;
-use std::time::{Duration, Instant};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Instant;
 use std::vec::Vec;
 
 use aztec_crypto::advice::InPlace;
 use aztec_epoch::fixture::{Loaded, Timings};
 use aztec_epoch::input::Frame;
-use aztec_ipa::triple_ipa::{AdvisedOpening, advice, encode_advice};
+use aztec_ipa::triple_ipa::{AdvisedOpening, encode_advice};
 
 use crate::ChonkEpoch;
 
@@ -57,36 +58,65 @@ pub fn frames_timed(
 }
 
 /// Each Chonk proof's TripleIPA opening as the route checks it: reduced with its claim's
-/// commitments left as their terms, with its binding challenge and its advice.
+/// commitments left as their terms, with its binding challenge and its advice
+/// ([`aztec_ipa::prover::advice`]). The proofs are taken by one thread for each core, and the
+/// openings come back in the proofs' order.
 fn advised_openings(
     loaded: &Loaded,
     proofs: &[&[u8]],
     route: &ChonkEpoch,
     timings: &mut Timings,
 ) -> Result<Vec<AdvisedOpening>, String> {
-    let (mut reducing, mut advising) = (Duration::ZERO, Duration::ZERO);
+    let kinds: Vec<_> = loaded.header.txs().map(|(_, kind)| kind).collect();
     let openings = timings.time("openings: reduce each Chonk proof, make its advice", || {
-        loaded
-            .header
-            .txs()
-            .zip(proofs)
-            .map(|((_, kind), proof)| {
-                let started = Instant::now();
-                let proof = aztec_chonk::proof::fields_from_bytes(proof)?;
-                let vk = &route.vks[kind.vk_index()];
-                let reduced = aztec_chonk::reduce_deferred(vk, &proof, route.oracle, &InPlace)?;
-                reducing += started.elapsed();
-                let started = Instant::now();
-                let advice = advice(&reduced.triple_ipa, route.oracle, &InPlace)?;
-                advising += started.elapsed();
-                let binding = reduced.pairing_terms.binding;
-                Ok(AdvisedOpening { opening: reduced.triple_ipa, binding, advice })
-            })
-            .collect::<Result<Vec<_>, aztec_chonk::VerifyError>>()
+        parallel_map(proofs.len(), |i| {
+            let proof = aztec_chonk::proof::fields_from_bytes(proofs[i])?;
+            let vk = &route.vks[kinds[i].vk_index()];
+            let reduced = aztec_chonk::reduce_deferred(vk, &proof, route.oracle, &InPlace)?;
+            let advice = aztec_ipa::prover::advice(&reduced.triple_ipa, route.oracle)?;
+            let binding = reduced.pairing_terms.binding;
+            Ok(AdvisedOpening { opening: reduced.triple_ipa, binding, advice })
+        })
+        .into_iter()
+        .collect::<Result<Vec<_>, aztec_chonk::VerifyError>>()
     });
-    timings.nested("reduce_deferred, summed over the proofs", reducing);
-    timings.nested("advice, summed over the proofs", advising);
     openings.map_err(|e| format!("a Chonk proof: {e:?}"))
+}
+
+/// `f(0), ..., f(len - 1)`, in that order, computed by one thread for each core, each taking the
+/// next index not taken yet. Each thread runs `f` in a rayon pool of its own with one thread:
+/// `f` calls arkworks' MSMs, which split into rayon tasks, and on a pool shared by all the
+/// threads small MSMs would spend more on handing out tasks, and on their waiting tasks taking
+/// other indices' work, than on the multiplications.
+fn parallel_map<T: Send>(len: usize, f: impl Fn(usize) -> T + Sync) -> Vec<T> {
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(len.max(1));
+    let next = AtomicUsize::new(0);
+    let mut results: Vec<(usize, T)> = std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..threads)
+            .map(|_| {
+                scope.spawn(|| {
+                    let pool = rayon::ThreadPoolBuilder::new()
+                        .num_threads(1)
+                        .build()
+                        .unwrap_or_else(|e| panic!("a thread pool: {e}"));
+                    let mut done = Vec::new();
+                    loop {
+                        let i = next.fetch_add(1, Ordering::Relaxed);
+                        if i >= len {
+                            return done;
+                        }
+                        done.push((i, pool.install(|| f(i))));
+                    }
+                })
+            })
+            .collect();
+        workers
+            .into_iter()
+            .flat_map(|w| w.join().unwrap_or_else(|_| panic!("a worker thread panicked")))
+            .collect()
+    });
+    results.sort_unstable_by_key(|(i, _)| *i);
+    results.into_iter().map(|(_, value)| value).collect()
 }
 
 /// The IPA proof of the fold of the advised TripleIPA openings ([`aztec_ipa::prover`]), encoded

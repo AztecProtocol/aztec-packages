@@ -37,7 +37,8 @@ pub fn verify<A: Advisor + ?Sized>(
     oracle: Oracle,
     advisor: &A,
 ) -> Result<(), VerifyError> {
-    let (reduced, _) = read(&opening.claim, &opening.proof, oracle, None, &advisor)?;
+    let dynamic: &dyn Advisor = &advisor;
+    let (reduced, _) = read(&opening.claim, &opening.proof, oracle, combine(dynamic), dynamic)?;
     check(reduced, advisor)
 }
 
@@ -55,7 +56,9 @@ pub fn fold<A: Advisor + ?Sized>(
     }
     let reduced = openings
         .iter()
-        .map(|o| read(&o.claim, &o.proof, oracle, None, dynamic).map(|(reduced, _)| reduced))
+        .map(|o| {
+            read(&o.claim, &o.proof, oracle, combine(dynamic), dynamic).map(|(reduced, _)| reduced)
+        })
         .collect::<Result<Vec<_>, _>>()?;
     let challenges =
         Challenges::of(openings.iter().map(|o| (claim_fields(&o.claim), &o.proof[..])));
@@ -106,7 +109,7 @@ pub fn advice(
 ) -> Result<Advice, VerifyError> {
     let commitments = opening.claim.commitments(advisor);
     let claim = opening.claim.claim(commitments);
-    let (reduced, _) = read(&claim, &opening.proof, oracle, None, advisor)?;
+    let (reduced, _) = read(&claim, &opening.proof, oracle, combine(advisor), advisor)?;
     let [unshifted, shifted, univariate] = commitments;
     Ok([unshifted, shifted, univariate, reduced.commitment])
 }
@@ -131,7 +134,7 @@ pub fn fold_advised<A: Advisor + ?Sized>(
     let (reduced, zetas): (Vec<Opening>, Vec<[Fq; 3]>) = openings
         .iter()
         .zip(&claims)
-        .map(|(o, claim)| read(claim, &o.opening.proof, oracle, Some(o.advice[3]), dynamic))
+        .map(|(o, claim)| read(claim, &o.opening.proof, oracle, |_, _| o.advice[3], dynamic))
         .collect::<Result<Vec<_>, _>>()?
         .into_iter()
         .unzip();
@@ -196,6 +199,20 @@ pub fn decode_advice(bytes: &[u8]) -> Result<Vec<Advice>, VerifyError> {
         .collect()
 }
 
+/// `C = Σ zeta_k·C_k` over the claim's commitments, by `advisor`'s MSM: what [`read`] takes to
+/// compute `C` itself.
+pub(crate) fn combine(
+    advisor: &dyn Advisor,
+) -> impl FnOnce(&TripleIpaClaim, &[Fq; 3]) -> Point + '_ {
+    move |claim, zetas| {
+        msm(
+            &[claim.unshifted_commitment, claim.shifted_commitment, claim.univariate_commitment],
+            zetas,
+            advisor,
+        )
+    }
+}
+
 /// The fields of a TripleIPA claim, in the order bb `TripleIPA::add_claim_to_hash_buffer` absorbs
 /// them: each commitment then its evaluation, the univariate challenge, then the multilinear
 /// challenge.
@@ -218,13 +235,14 @@ fn claim_fields(claim: &TripleIpaClaim) -> Vec<Fr> {
 /// runs the proof's own transcript, which starts empty, and reduces the claim to one IPA opening:
 /// of `C` against `Σ zeta_k·b_k`, to `v = Σ zeta_k²·v_k + Σ_{j<k} zeta_j·zeta_k·cross_jk` (bb
 /// `combined_inner_product`), with the prover's cross-sums `cross_jk = <A_j, b_k> + <A_k, b_j>`.
-/// `C` is `combined` if given (advice, which the caller checks), else computed from the claim's
-/// commitments. Returns the opening and the zetas.
-fn read(
+/// `C` is what `combined` makes of the claim and the zetas: [`combine`] computes it from the
+/// claim's commitments, or it is advice, which the caller checks. Returns the opening and the
+/// zetas.
+pub(crate) fn read(
     claim: &TripleIpaClaim,
     proof: &[Fr],
     oracle: Oracle,
-    combined: Option<Point>,
+    combined: impl FnOnce(&TripleIpaClaim, &[Fq; 3]) -> Point,
     advisor: &dyn Advisor,
 ) -> Result<(Opening, [Fq; 3]), VerifyError> {
     if proof.len() != PROOF_FIELDS {
@@ -247,13 +265,7 @@ fn read(
     else {
         unreachable!("three labels, three challenges")
     };
-    let commitment = combined.unwrap_or_else(|| {
-        msm(
-            &[claim.unshifted_commitment, claim.shifted_commitment, claim.univariate_commitment],
-            &[zeta_f, zeta_shift, zeta_p],
-            advisor,
-        )
-    });
+    let commitment = combined(claim, &[zeta_f, zeta_shift, zeta_p]);
     let evaluation = zeta_f.square() * claim.unshifted_evaluation
         + zeta_shift.square() * claim.shifted_evaluation
         + zeta_p.square() * claim.univariate_evaluation

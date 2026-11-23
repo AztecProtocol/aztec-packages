@@ -8,6 +8,7 @@ use alloc::vec::Vec;
 use ark_ec::{AffineRepr, CurveGroup, VariableBaseMSM};
 use ark_ff::{BigInteger, Field, PrimeField};
 use ark_grumpkin::{Affine, Projective};
+use aztec_chonk::claim::TripleIpaTerms;
 use aztec_chonk::codec::Transcriptable;
 use aztec_chonk::transcript::{Oracle, Transcript};
 use aztec_chonk::{DeferredTripleIpa, VerifyError};
@@ -100,6 +101,32 @@ pub fn prove_folded_advised(
 /// The IPA proof of a fold's claim.
 fn prove_fold(folded: &Folded, threads: usize) -> Vec<Fr> {
     prove(&folded.claim, &folded.polynomial(), threads)
+}
+
+/// [`triple_ipa::advice`] on the host: the same three commitments and `C`, each as one arkworks
+/// MSM instead of the guest's bucket method.
+pub fn advice(
+    opening: &DeferredTripleIpa<TripleIpaTerms>,
+    oracle: Oracle,
+) -> Result<triple_ipa::Advice, VerifyError> {
+    let terms = &opening.claim;
+    let points: Vec<Affine> = terms.points.iter().map(affine).collect();
+    let commitments = terms.scalars.each_ref().map(|scalars| {
+        let scalars: Vec<Scalar> = scalars.iter().map(scalar).collect();
+        point(msm(&points, &scalars).into_affine())
+    });
+    let claim = terms.claim(commitments);
+    let combined = |claim: &aztec_chonk::claim::TripleIpaClaim, zetas: &[Fq; 3]| {
+        let bases = [
+            affine(&claim.unshifted_commitment),
+            affine(&claim.shifted_commitment),
+            affine(&claim.univariate_commitment),
+        ];
+        point(msm(&bases, &zetas.map(|z| scalar(&z))).into_affine())
+    };
+    let (reduced, _) = triple_ipa::read(&claim, &opening.proof, oracle, combined, &InPlace)?;
+    let [unshifted, shifted, univariate] = commitments;
+    Ok([unshifted, shifted, univariate, reduced.commitment])
 }
 
 /// The slopes [`crate::verify_folded`] asks its advisor for when the advisor gives slopes, in

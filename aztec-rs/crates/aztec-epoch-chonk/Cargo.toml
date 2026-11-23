@@ -12,6 +12,7 @@ aztec-core.workspace = true
 aztec-crypto.workspace = true
 aztec-epoch.workspace = true
 aztec-ipa.workspace = true
+rayon = { version = "1.10", optional = true }
 
 [features]
 # The zkVMs' precompiles (see aztec-crypto).
@@ -19,7 +20,7 @@ sp1 = ["aztec-epoch/sp1", "aztec-ipa/sp1"]
 zisk = ["aztec-epoch/zisk", "aztec-ipa/zisk"]
 # Loading a fixture directory into an input (`fixture`), with the IPA proof of its TripleIPA
 # openings' fold, for the host: tests, the CLI and the zkVM host tools.
-host = ["aztec-epoch/host", "aztec-ipa/host"]
+host = ["aztec-epoch/host", "aztec-ipa/host", "dep:rayon"]
 
 [lints]
 workspace = true

@@ -135,6 +135,36 @@ fn a_changed_folded_ipa_proof_is_rejected() {
     assert!(matches!(run(&frames, &route()), Err(EpochError::Proof(VerifyError::Rejected(_)))));
 }
 
+/// The host's advice (arkworks' MSMs) is the guest code's (`triple_ipa::advice`, the bucket
+/// method) for each of the fixture's Chonk proofs, and the loader's frames carry it.
+#[test]
+fn the_hosts_advice_is_the_guest_codes() {
+    let loaded = loaded();
+    let route = route();
+    let files = loaded.tx_files(&["chonk_proof"]).expect("the Chonk proofs");
+    let mut advice = Vec::new();
+    for ((_, kind), file) in loaded.header.txs().zip(&files) {
+        let proof = aztec_chonk::proof::fields_from_bytes(&file[0]).expect("fields");
+        let reduced = aztec_chonk::reduce_deferred(
+            &route.vks[kind.vk_index()],
+            &proof,
+            route.oracle,
+            &InPlace,
+        )
+        .expect("the proof reduces");
+        let expected = aztec_ipa::triple_ipa::advice(&reduced.triple_ipa, route.oracle, &InPlace)
+            .expect("the guest code's advice");
+        let host = aztec_ipa::prover::advice(&reduced.triple_ipa, route.oracle)
+            .expect("the host's advice");
+        assert_eq!(host, expected);
+        advice.push(host);
+    }
+    assert_eq!(advice.len(), 10);
+    let mut frames = frames();
+    let [Frame::Bytes(bytes), _, _] = tail(&mut frames) else { panic!("the advice is bytes") };
+    assert_eq!(decode_advice(bytes).expect("the advice decodes"), advice);
+}
+
 /// One transaction's advice, a point negated: still on the curve, but not its claim's.
 #[test]
 fn changed_advice_is_rejected() {

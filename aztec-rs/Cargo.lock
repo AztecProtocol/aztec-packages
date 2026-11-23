@@ -351,6 +351,7 @@ dependencies = [
  "aztec-crypto",
  "aztec-epoch",
  "aztec-ipa",
+ "rayon",
 ]
 
 [[package]]
