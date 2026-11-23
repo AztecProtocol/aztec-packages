@@ -28,7 +28,8 @@ use crate::fields::{
 use crate::layout::{merkle_proof_levels, sibling_words};
 use crate::multiproof::{Proven, expand_stir_checked};
 use crate::replay::{StirTranscript, prefix_transcript, stir_transcript};
-use crate::verifier::{Boundary, DeepQueryConsts, FriEvalGroup, deep_denominators_inv};
+use crate::deep::Deep;
+use crate::verifier::{Boundary, FriEvalGroup};
 
 type E3 = CubicExtensionField<Goldilocks>;
 
@@ -1095,17 +1096,6 @@ where
     // ---- Shared machinery at the round-1 query set: kept in sync with `stark_verify` ----------
     let xi_challenge = challenges[verifier_info.n_challenges as usize - 3];
 
-    let Some(xdivxsub) = deep_denominators_inv(
-        &queries_l0,
-        &verifier_info.opening_points,
-        xi_challenge,
-        verifier_info.n_bits,
-        verifier_info.n_bits_ext,
-    ) else {
-        v_error!("DEEP denominator x - xi * w^o is zero");
-        return false;
-    };
-
     let x_n = xi_challenge.pow(1 << verifier_info.n_bits);
 
     let z_n = x_n - Goldilocks::ONE;
@@ -1123,11 +1113,14 @@ where
 
     v_debug!("Verifying proof");
 
-    let deep_consts = DeepQueryConsts::new(
+    let deep = Deep::new(
         &verifier_info.fri_ev_groups,
         verifier_info.n_challenges,
         &challenges,
         &evals,
+        &verifier_info.opening_points,
+        xi_challenge,
+        verifier_info.n_bits,
     );
 
     // The multiproof check opened the stage trees at its own round-1 indices: pin them to ours.
@@ -1175,7 +1168,12 @@ where
 
         // 3) DEEP consistency: the recomputed DEEP polynomial at this row must equal what T_0's
         //    leaf claimed for f_0 there — the STIR counterpart of FRI's s1_vals comparison.
-        let deep = deep_consts.eval(&verifier_info.fri_ev_groups, &s0_vals[q], &xdivxsub[q]);
+        let x = Goldilocks::new(Goldilocks::SHIFT)
+            * Goldilocks::new(Goldilocks::W[verifier_info.n_bits_ext as usize]).exp_u64(queries_l0[q]);
+        let Some(deep) = deep.eval(&verifier_info.fri_ev_groups, x, &s0_vals[q]) else {
+            v_error!("DEEP denominator x - xi * w^o is zero");
+            return false;
+        };
         if deep != f0_claims[q] {
             v_error!("DEEP/f_0 consistency check failed for query {}", q);
             return false;

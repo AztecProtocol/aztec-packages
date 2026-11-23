@@ -1,5 +1,6 @@
 #[cfg(all(target_os = "zkvm", target_vendor = "zisk"))]
 mod blake3_core;
+mod advice;
 mod blake3_transcript;
 mod extended_field;
 mod field;
@@ -10,6 +11,7 @@ mod merkle;
 mod transcript;
 mod utils;
 
+pub use advice::*;
 pub use blake3_transcript::*;
 pub use extended_field::*;
 pub use field::*;

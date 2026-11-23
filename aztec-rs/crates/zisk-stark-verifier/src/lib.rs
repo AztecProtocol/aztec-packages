@@ -6,6 +6,9 @@ extern crate alloc;
 mod log;
 
 pub mod blake3;
+mod deep;
+#[cfg(test)]
+mod deep_tests;
 pub mod fields;
 mod keys;
 mod layout;

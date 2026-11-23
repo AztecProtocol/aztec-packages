@@ -6,6 +6,7 @@ use crate::fields::{
     CubicExtensionField, DotAcc, Field, Goldilocks, Hash, PrimeField64, TranscriptLike,
     cubic_mul_acc, intt_tiny, partial_merkle_tree, verify_fold, verify_mt,
 };
+use crate::deep::Deep;
 use crate::layout::{merkle_proof_levels, sibling_words};
 use crate::replay::{fri_transcript, prefix_transcript};
 
@@ -67,164 +68,6 @@ impl FriEvalRef {
 pub struct FriEvalGroup {
     pub opening: u16,
     pub refs: Vec<FriEvalRef>,
-}
-
-/// Evaluates the FRI polynomial at one query point, mirroring the setup's
-/// `fri_poly.rs`: terms weighted by vf2^col, scaled by `xDivXSubXi`, Horner on `vf1` across openings.
-pub fn fri_query_verify(
-    info: &VerifierInfo,
-    challenges: &[CubicExtensionField<Goldilocks>],
-    evals: &[CubicExtensionField<Goldilocks>],
-    vals: &[Vec<Goldilocks>],
-    xdivxsub: &[CubicExtensionField<Goldilocks>],
-) -> CubicExtensionField<Goldilocks> {
-    deep_query_eval(&info.fri_ev_groups, info.n_challenges, challenges, evals, vals, xdivxsub)
-}
-
-/// `1 / (x_q - xi * w^o)` for every query `q` and opening point `o`, one row per query. The
-/// `xi * w^o` terms do not depend on the query, and the whole table shares one inversion
-/// (Montgomery's trick). `None` if any denominator is zero.
-pub(crate) fn deep_denominators_inv(
-    queries: &[u64],
-    opening_points: &[i64],
-    xi: CubicExtensionField<Goldilocks>,
-    n_bits: u64,
-    n_bits_ext: u64,
-) -> Option<Vec<Vec<CubicExtensionField<Goldilocks>>>> {
-    let w_ext = Goldilocks::new(Goldilocks::W[n_bits_ext as usize]);
-    let w_bits = Goldilocks::new(Goldilocks::W[n_bits as usize]);
-    let xi_wi: Vec<CubicExtensionField<Goldilocks>> = opening_points
-        .iter()
-        // w has order 2^n_bits, so its exponents work mod 2^n_bits: a negative o needs no inversion.
-        .map(|&o| xi * w_bits.exp_u64(o as u64 & ((1u64 << n_bits) - 1)))
-        .collect();
-
-    let n_open = opening_points.len();
-    if n_open == 0 {
-        return Some(vec![Vec::new(); queries.len()]);
-    }
-    let mut den = Vec::with_capacity(queries.len() * n_open);
-    for &q in queries {
-        let x = Goldilocks::new(Goldilocks::SHIFT) * w_ext.exp_u64(q);
-        den.extend(
-            xi_wi.iter().map(|&s| {
-                CubicExtensionField { value: [x, Goldilocks::ZERO, Goldilocks::ZERO] } - s
-            }),
-        );
-    }
-
-    // prefix[i] = den[0] * ... * den[i-1]
-    let mut prefix = Vec::with_capacity(den.len());
-    let mut acc = CubicExtensionField::<Goldilocks>::one();
-    for &d in &den {
-        prefix.push(acc);
-        acc *= d;
-    }
-    if acc.is_zero() {
-        return None;
-    }
-    let mut inv = acc.inverse();
-    for i in (0..den.len()).rev() {
-        let d = den[i];
-        den[i] = inv * prefix[i];
-        inv *= d;
-    }
-    Some(den.chunks(n_open).map(|c| c.to_vec()).collect())
-}
-
-/// The DEEP polynomial at one query point from its `FriEvalGroup` table: FRI's first-layer value
-/// and STIR's f_0 alike (both are the setup's `deepExpId`).
-pub fn deep_query_eval(
-    fri_ev_groups: &[FriEvalGroup],
-    n_challenges: u64,
-    challenges: &[CubicExtensionField<Goldilocks>],
-    evals: &[CubicExtensionField<Goldilocks>],
-    vals: &[Vec<Goldilocks>],
-    xdivxsub: &[CubicExtensionField<Goldilocks>],
-) -> CubicExtensionField<Goldilocks> {
-    let consts = DeepQueryConsts::new(fri_ev_groups, n_challenges, challenges, evals);
-    consts.eval(fri_ev_groups, vals, xdivxsub)
-}
-
-/// The query-independent half of [`deep_query_eval`], built once per proof.
-pub(crate) struct DeepQueryConsts {
-    vf1: CubicExtensionField<Goldilocks>,
-    vf2_pow: Vec<CubicExtensionField<Goldilocks>>,
-    /// Per group, `sum(eval * vf2^col)`: the evals are the same at every query.
-    group_evals: Vec<CubicExtensionField<Goldilocks>>,
-}
-
-impl DeepQueryConsts {
-    pub(crate) fn new(
-        fri_ev_groups: &[FriEvalGroup],
-        n_challenges: u64,
-        challenges: &[CubicExtensionField<Goldilocks>],
-        evals: &[CubicExtensionField<Goldilocks>],
-    ) -> Self {
-        let vf1 = challenges[n_challenges as usize - 2];
-        let vf2 = challenges[n_challenges as usize - 1];
-
-        let n_cols = fri_ev_groups
-            .iter()
-            .flat_map(|g| g.refs.iter())
-            .map(|e| e.col as usize + 1)
-            .max()
-            .unwrap_or(0);
-        let mut vf2_pow = Vec::with_capacity(n_cols);
-        let mut p = CubicExtensionField::<Goldilocks>::one();
-        for _ in 0..n_cols {
-            vf2_pow.push(p);
-            p *= vf2;
-        }
-
-        // ev_map is sorted by opening point, so the groups walk `evals` in order.
-        let mut eval_idx = 0;
-        let group_evals = fri_ev_groups
-            .iter()
-            .map(|group| {
-                let mut acc = CubicExtensionField::<Goldilocks>::zero();
-                for e in &group.refs {
-                    acc += evals[eval_idx] * vf2_pow[e.col as usize];
-                    eval_idx += 1;
-                }
-                acc
-            })
-            .collect();
-
-        Self { vf1, vf2_pow, group_evals }
-    }
-
-    /// `sum((col - eval) * vf2^col)` split as `sum(col * vf2^col) - group_evals`, so a base-field
-    /// column costs a base-by-extension product instead of a full extension one.
-    pub(crate) fn eval(
-        &self,
-        fri_ev_groups: &[FriEvalGroup],
-        vals: &[Vec<Goldilocks>],
-        xdivxsub: &[CubicExtensionField<Goldilocks>],
-    ) -> CubicExtensionField<Goldilocks> {
-        let mut fri = CubicExtensionField::<Goldilocks>::zero();
-        for (g, group) in fri_ev_groups.iter().enumerate() {
-            // One reduction per coordinate per group, not per term.
-            let mut acc = [DotAcc::default(); 3];
-            for e in &group.refs {
-                let leaf = &vals[e.bucket as usize];
-                let off = e.offset as usize;
-                let p = self.vf2_pow[e.col as usize].value;
-                if e.dim == 1 {
-                    for (acc, p) in acc.iter_mut().zip(p) {
-                        acc.add(leaf[off], p);
-                    }
-                } else {
-                    cubic_mul_acc(&mut acc, &[leaf[off], leaf[off + 1], leaf[off + 2]], &p);
-                }
-            }
-            let acc =
-                CubicExtensionField { value: [acc[0].finish(), acc[1].finish(), acc[2].finish()] };
-            let scaled = (acc - self.group_evals[g]) * xdivxsub[group.opening as usize];
-            fri = if g == 0 { scaled } else { fri * self.vf1 + scaled };
-        }
-        fri
-    }
 }
 
 #[allow(clippy::type_complexity)]
@@ -561,20 +404,6 @@ where
 
     let xi_challenge = challenges[verifier_info.n_challenges as usize - 3];
 
-    let xdivxsub = match deep_denominators_inv(
-        &fri_queries[..n_queries.min(fri_queries.len())],
-        &verifier_info.opening_points,
-        xi_challenge,
-        verifier_info.n_bits,
-        verifier_info.n_bits_ext,
-    ) {
-        Some(t) => t,
-        None => {
-            v_error!("DEEP denominator x - xi * w^o is zero");
-            return false;
-        }
-    };
-
     let x_n = xi_challenge.pow(1 << verifier_info.n_bits);
 
     let z_n = x_n - Goldilocks::ONE;
@@ -596,11 +425,14 @@ where
 
     v_debug!("Verifying proof");
 
-    let deep_consts = DeepQueryConsts::new(
+    let deep = Deep::new(
         &verifier_info.fri_ev_groups,
         verifier_info.n_challenges,
         &challenges,
         &evals,
+        &verifier_info.opening_points,
+        xi_challenge,
+        verifier_info.n_bits,
     );
 
     let check_query = |q: usize| -> bool {
@@ -636,7 +468,12 @@ where
 
         // 3) FRI Query
         let idx = fri_queries[q] % (1 << verifier_info.fri_steps[0]);
-        let query_fri = deep_consts.eval(&verifier_info.fri_ev_groups, &s0_vals[q], &xdivxsub[q]);
+        let x = Goldilocks::new(Goldilocks::SHIFT)
+            * Goldilocks::new(Goldilocks::W[verifier_info.n_bits_ext as usize]).exp_u64(fri_queries[q]);
+        let Some(query_fri) = deep.eval(&verifier_info.fri_ev_groups, x, &s0_vals[q]) else {
+            v_error!("DEEP denominator x - xi * w^o is zero");
+            return false;
+        };
 
         let valid_query = if verifier_info.n_fri_steps > 1 {
             let group_idx = (idx / (1 << verifier_info.fri_steps[1])) as usize;
