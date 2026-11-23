@@ -1,7 +1,7 @@
 //! The verifier: the steps of the Solidity contract it ports, in its order.
 
 use aztec_crypto::advice::Advisor;
-use aztec_crypto::msm::msm_unmerged;
+
 use aztec_crypto::{Fq, Fr, G1, Keccak256, Sha256};
 
 use crate::generated::{
@@ -306,6 +306,6 @@ pub fn verify(
     scalars[13] = y;
 
     // e(F - E - J + y [W'], [1]₂) == e([W'], [X]₂).
-    let lhs = msm_unmerged(&bases, &scalars, advisor);
+    let lhs = crate::msm::msm(&bases, &scalars, advisor);
     if pairing.check(&lhs, &wp.neg()) { Ok(()) } else { Err(Error::Pairing) }
 }

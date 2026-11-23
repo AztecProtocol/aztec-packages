@@ -20,6 +20,7 @@ pub mod fixed;
 pub mod host;
 #[cfg(feature = "host")]
 pub mod host_pairing;
+mod msm;
 pub mod verifier;
 
 pub use generated::{G2, G2_ONE, G2_X};
