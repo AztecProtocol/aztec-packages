@@ -209,6 +209,13 @@ pub fn hash_le64_words(n: usize, word: impl Fn(usize) -> u64) -> [u64; 4] {
     first4(&compress64(&cv, &block, counter, len, flags | ROOT))
 }
 
+/// BLAKE3-256 of one block of eight words, the node compression's case of [`hash_le64_words`]: the
+/// first four digest words.
+#[inline]
+pub fn hash_le64_block(words: &[u64; 8]) -> [u64; 4] {
+    first4(&compress64(&IV64, words, 0, BLOCK_LEN as u32, CHUNK_START | CHUNK_END | ROOT))
+}
+
 /// Chunks `[c0, c0 + nc)` of the input, as their pending top compression.
 fn subtree<W: Fn(usize) -> u64>(word: &W, n: usize, c0: usize, nc: usize) -> Pending {
     if nc == 1 {

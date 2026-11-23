@@ -51,8 +51,13 @@ pub struct Blake3_8;
 /// Mirrors `blake3core::hash_le64` + `pack4`, canonicalisation included.
 fn blake3_hash_le64<F: PrimeField64>(input: &[F]) -> [F; 4] {
     #[cfg(all(target_os = "zkvm", target_vendor = "zisk"))]
-    let digest =
-        crate::fields::blake3_core::hash_le64_words(input.len(), |i| input[i].as_canonical_u64());
+    let digest = if input.len() == 8 {
+        crate::fields::blake3_core::hash_le64_block(&core::array::from_fn(|i| {
+            input[i].as_canonical_u64()
+        }))
+    } else {
+        crate::fields::blake3_core::hash_le64_words(input.len(), |i| input[i].as_canonical_u64())
+    };
     #[cfg(not(all(target_os = "zkvm", target_vendor = "zisk")))]
     let digest = {
         // Whole chunks per `update`: the crate's per-call overhead dominates 8-byte updates.
