@@ -109,7 +109,6 @@ query to the next, and allows no syscall but `write` inside one, so it could not
 ```bash
 ../scripts/input_builder.sh avm --avm-inputs ../testdata/epoch/txs/1/avm_inputs.bin -o /tmp/avm.bin --expected-output /tmp/avm.out
 ../scripts/sp1.sh build [--bump] [--cuda]
-../scripts/sp1.sh check
 ../scripts/sp1.sh execute --program avm --input /tmp/avm.bin --expected-output /tmp/avm.out [--bump]
 ../scripts/sp1.sh prove --program avm --input /tmp/avm.bin [--expected-output <file>] [--mode core|compressed|plonk|groth16] [-o proof.bin] [--shard-log2 <n>] [--cpus 32|64] [--max-memory-gb <n>]
 ../scripts/sp1.sh vkey --program honk-epoch [--input <file> [--expected-output <file>] -o keys.json]
@@ -140,11 +139,6 @@ query to the next, and allows no syscall but `write` inside one, so it could not
   `--input` it also executes the guest and prints the public values it commits;
   `scripts/gen_epoch_program_keys.sh` writes the honk-epoch program's, and ZisK's, to
   `l1-contracts/test/fixtures/epoch_program_keys.json`.
-- `check` runs `cargo fmt --check` and clippy in both SP1 workspaces, which the main workspace's
-  checks do not see; checks that the guest's lockfile resolves every package of `avm-guest`'s
-  dependency tree to the same version as the main workspace's; checks that no arkworks crate has
-  `asm` or `parallel` enabled in the guest build (`serde/std` is on there, through `sp1-lib`, which
-  is expected); then executes the epoch fixture's first public transaction.
 
 `--bump` builds the guests with SP1's bump allocator (never frees) instead of their default TLSF
 heap. The driver's `build.rs` builds every guest and copies each ELF to

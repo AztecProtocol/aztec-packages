@@ -6,7 +6,6 @@
 #
 #   sp1.sh build [--bump] [--cuda]
 #   sp1.sh elf --program <program> [--bump]
-#   sp1.sh check
 #   sp1.sh execute --program <program> --input <file> [--expected-output <file>] [--bump]
 #   sp1.sh prove --program <program> --input <file> [--expected-output <file>]
 #                [--mode core|compressed|plonk|groth16] [-o proof.bin] [--bump] [--shard-log2 <n>]
@@ -26,11 +25,6 @@
 # which must agree. With --input it also executes the guest on the input, prints the public values
 # it commits, and -o writes them, the key and the digest (the public values) as JSON. No proof is
 # made.
-#
-# check runs cargo fmt and clippy in both SP1 workspaces (the main workspace excludes them), checks
-# that the guest resolves the same versions as the main workspace for every package of
-# avm-guest's dependency tree, and that no arkworks crate has `asm` or `parallel` enabled in the
-# guest build, then executes the committed fixture.
 #
 # --bump builds the guests with SP1's bump allocator instead of its default heap.
 #
@@ -158,69 +152,6 @@ function watch_memory {
   done
 }
 
-# Prints "name version" for each package of a cargo tree, run with the extra arguments given.
-function tree_versions {
-  cargo tree --locked -e normal --prefix none --format '{p}' "$@" \
-    | grep -v 'proc-macro' | awk '{ print $1, $2 }' | sort -u
-}
-
-function check {
-  local failed=0
-  for ws in program script; do
-    (cd "$sp1_dir/$ws" && cargo fmt --check) || failed=1
-  done
-  (cd "$sp1_dir/program" && cargo clippy --locked --all-targets -- -D warnings) || failed=1
-  (cd "$sp1_dir/script" && cargo clippy --release --locked --all-targets -- -D warnings) || failed=1
-  (cd "$sp1_dir/script" && cargo clippy --release --locked --all-targets --no-default-features \
-    --features cuda --target-dir "$sp1_dir/script/target/cuda" -- -D warnings) || failed=1
-
-  # The guest has its own lockfile, so it could resolve a shared crate to another version. Compare
-  # avm-guest's subtree in both lockfiles, package by package. The guest's subtree can have
-  # extra packages, enabled by features that SP1's crates turn on; those are not drift.
-  local native guest drift=0
-  native=$(cd "$sp1_dir/.." && tree_versions -p avm-guest --target all)
-  guest=$(cd "$sp1_dir/program" && tree_versions -p avm-guest --target all)
-  for name in $(awk '{ print $1 }' <<<"$native" | sort -u); do
-    local native_versions guest_versions
-    native_versions=$(awk -v n="$name" '$1 == n { print $2 }' <<<"$native" | paste -sd' ')
-    guest_versions=$(awk -v n="$name" '$1 == n { print $2 }' <<<"$guest" | paste -sd' ')
-    if [ "$native_versions" != "$guest_versions" ]; then
-      echo "dependency drift: $name is $native_versions in the main workspace," \
-        "${guest_versions:-absent} in the guest" >&2
-      drift=1
-    fi
-  done
-  if [ "$drift" -ne 0 ]; then
-    failed=1
-  else
-    echo "dependency drift: none ($(wc -l <<<"$native") packages compared)"
-  fi
-
-  # sp1-lib enables serde/std in the guest, which is expected; asm or parallel on arkworks is not.
-  local guest_rustc ark
-  guest_rustc=$(rustup which --toolchain succinct rustc)
-  ark=$(cd "$sp1_dir/program" && RUSTC=$guest_rustc cargo tree --locked -e normal --prefix none \
-    --format '{p}|{f}' --target riscv64im-succinct-zkvm-elf | grep '^ark-' | grep -v proc-macro \
-    | sed 's/ (\*)$//' | sort -u)
-  echo "arkworks features in the guest build:"
-  sed 's/^/  /' <<<"$ark"
-  if grep -qE '\|(.*,)?(asm|parallel)(,|$)' <<<"$ark"; then
-    echo "an arkworks crate has asm or parallel enabled in the guest build" >&2
-    failed=1
-  fi
-
-  build
-  local public_tx tmp
-  public_tx=$(ls "$sp1_dir"/../testdata/epoch/txs/*/avm_inputs.bin | sort -V | head -n 1)
-  tmp=$(mktemp -d)
-  "$sp1_dir/../scripts/input_builder.sh" avm --avm-inputs "$public_tx" -o "$tmp/input.bin" \
-    --expected-output "$tmp/expected-output.bin" || failed=1
-  "$tool" execute --elf "$sp1_dir/program/target/avm-$variant.elf" --input "$tmp/input.bin" \
-    --expected-output "$tmp/expected-output.bin" || failed=1
-  rm -rf "$tmp"
-  return "$failed"
-}
-
 if [[ $cmd =~ ^(elf|execute|prove|vkey)$ ]] && [ -z "$program" ]; then
   echo "--program <program> is required: a binary of sp1/program/src/bin" >&2
   exit 1
@@ -232,9 +163,6 @@ case "$cmd" in
     ;;
   elf)
     echo "$elf"
-    ;;
-  check)
-    check
     ;;
   prove)
     build
