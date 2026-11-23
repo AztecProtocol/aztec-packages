@@ -3,15 +3,15 @@
 # zisk_runpod.sh, into a directory and a tarball of it.
 #
 #   zisk_runpod_prepare.sh [-o <dir>] [--thin-lto] [--no-asm-check] [--keep-dir]
-#                          [--job <name> [--program <program>] <input options>]...
+#                          [--job <name> --program <program> <input options>]...
 #
 # A job is a guest program and the input the host tool makes its ZisK input file from: the
 # program and input options of zisk.sh (see its header). Everything after `--job <name>` up to the
-# next --job is that job's: --program, which selects the guest as in zisk.sh (zisk.sh's default
-# when it is absent), and the other options, which go to `aztec-zisk execute` and whose relative
-# paths are the caller's. At least one job is needed. The options of the bundle as a whole (-o,
-# --thin-lto, --no-asm-check, --keep-dir) go before the first --job. For example, one bundle with
-# two epochs of one program and the inner proofs of the recursion guests:
+# next --job is that job's: --program, which selects the guest as in zisk.sh and is required, and
+# the other options, which go to `aztec-zisk execute` and whose relative paths are the caller's.
+# At least one job is needed. The options of the bundle as a whole (-o, --thin-lto, --no-asm-check,
+# --keep-dir) go before the first --job. For example, one bundle with two epochs of one program and
+# the inner proofs of the recursion guests:
 #
 #   zisk_runpod_prepare.sh \
 #     --job epoch-72 --program honk-epoch --honk-epoch corpus/epoch-72 \
@@ -148,6 +148,15 @@ fi
 
 build_options=()
 if [ "$thin_lto" -eq 1 ]; then build_options=(--thin-lto); fi
+for i in "${!names[@]}"; do
+  declare -n guest_args=guest_args_$i
+  if [ ${#guest_args[@]} -eq 0 ]; then
+    echo "job ${names[$i]} needs --program" >&2
+    exit 1
+  fi
+  unset -n guest_args
+done
+
 # Each job's ELF, as zisk.sh names it, and the first job of each distinct ELF, which builds it.
 elfs=()
 distinct=()

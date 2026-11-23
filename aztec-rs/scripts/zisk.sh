@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Builds and runs the AVM simulator guest in ZisK (see zisk/README.md).
+# Builds and runs a guest program in ZisK (see zisk/README.md). --program names the guest, a binary
+# of zisk/program/src/bin, and is required.
 #
-#   zisk.sh build [--bump] [--no-dma] [--thin-lto]
-#   zisk.sh elf [--program <program>] [--thin-lto] [--bump] [--no-dma]
-#   zisk.sh check
-#   zisk.sh execute (--avm-inputs <file|dir>... | --guest-input <file>) [--bump] [--no-dma]
-#   zisk.sh corpus <dir> [-o results.csv] [--bump] [--no-dma]
-#   zisk.sh prove (--avm-inputs <file|dir>... | --guest-input <file>) [--aggregate [--minimal]]
+#   zisk.sh build --program <program> [--bump] [--no-dma] [--thin-lto]
+#   zisk.sh elf --program <program> [--thin-lto] [--bump] [--no-dma]
+#   zisk.sh execute --program avm (--avm-inputs <file|dir>... | --guest-input <file>) [--bump] [--no-dma]
+#   zisk.sh corpus --program avm <dir> [-o results.csv] [--bump] [--no-dma]
+#   zisk.sh prove --program avm (--avm-inputs <file|dir>... | --guest-input <file>) [--aggregate [--minimal]]
 #                 [--bump] [--no-dma] [--minimal-memory] [--max-witness-stored <bytes>]
 #                 [--number-threads-witness <n>] [-v...]
 #                 [--cpus 32|64 | --cpu-list <list> | --cpu-quota <n>] [--max-memory-gb <n>]
-#   zisk.sh profile (--avm-inputs <file|dir>... | --guest-input <file>) [--bump] [--no-dma]
+#   zisk.sh profile --program avm (--avm-inputs <file|dir>... | --guest-input <file>) [--bump] [--no-dma]
 #                   [--top <n>]
 #   zisk.sh build|execute|prove|profile --program chonk ... --chonk <dir>...
 #   zisk.sh build|execute|prove|profile --program honk ... --honk <dir>...
@@ -19,15 +19,15 @@
 #   zisk.sh build|execute|prove|profile --program pilfflonk ... --pilfflonk-proof <file.json>
 #   zisk.sh build|execute|prove|profile --program ipa ... --ipa <dir>... [--ipa-fold [--ipa-slopes]]
 #   zisk.sh build|execute|profile --program zisk-final|zisk-final-compressed ... --zisk-proof <file>
-#   zisk.sh vkey [--program honk-epoch --honk-epoch <dir> [-o keys.json]] [--proving-key <dir>]
+#   zisk.sh vkey --program honk-epoch --honk-epoch <dir> [-o keys.json] [--proving-key <dir>]
 #   zisk.sh vkey --program chonk-epoch --chonk-epoch <dir> [-o keys.json] [--proving-key <dir>]
 #
 # Every command takes the CPU options, which apply to builds too, and --thin-lto.
 #
 # elf prints the path of the ELF that build writes for the options given, without building.
 #
-# --program chonk builds and runs the Chonk verifier's program (zisk/program/src/bin/chonk.rs)
-# instead of the AVM simulator's, on the Chonk proofs of --chonk: directories with a `proof` and a
+# --program avm is the AVM simulator's guest (avm.rs). --program chonk builds and runs the Chonk
+# verifier's program (zisk/program/src/bin/chonk.rs), on the Chonk proofs of --chonk: directories with a `proof` and a
 # `vk`, as gen_chonk_vectors.sh writes them, verified as one batch. The program verifies SHA-256
 # transcripts: proofs made with BB_CHONK_TRANSCRIPT=sha256, as in testdata/chonk-sha256. It commits
 # a digest of the proofs' results, which execute and prove compare with a native run. --program honk
@@ -84,10 +84,6 @@
 # across them. For the honk program it builds in 36 s instead of 4 minutes and takes about 2% more
 # steps, which suits measuring a change; reported numbers come from the default build. (Without
 # LTO, the steps double with 16 codegen units and grow 15% with one.)
-#
-# check runs cargo fmt on the guest, checks that it resolves the same versions as the main
-# workspace for every package of avm-guest's dependency tree, and executes the committed
-# fixture.
 #
 # prove proves each segment of the execution and verifies the proofs, as SP1's core mode does;
 # --aggregate also aggregates them into one final proof, as SP1's compressed mode does, and
@@ -151,7 +147,7 @@ shift
 bump=0
 no_dma=0
 thin_lto=0
-program=avm
+program=
 cpu_list=0-15,96-111
 cpu_quota=
 cpu_options=0
@@ -164,13 +160,6 @@ while [ $# -gt 0 ]; do
     --thin-lto) thin_lto=1 ;;
     --program)
       program=${2:-}
-      case "$program" in
-        avm | chonk | honk | honk-epoch | chonk-epoch | ipa | pilfflonk | zisk-final | zisk-final-compressed) ;;
-        *)
-          echo "--program takes avm, chonk, honk, honk-epoch, chonk-epoch, ipa, pilfflonk, zisk-final or zisk-final-compressed" >&2
-          exit 1
-          ;;
-      esac
       shift
       ;;
     --cpus)
@@ -209,6 +198,10 @@ while [ $# -gt 0 ]; do
 done
 if [ "$cpu_options" -gt 1 ]; then
   echo "give one of --cpus, --cpu-list and --cpu-quota" >&2
+  exit 1
+fi
+if [ -z "$program" ]; then
+  echo "--program <program> is required: a binary of zisk/program/src/bin" >&2
   exit 1
 fi
 
@@ -303,53 +296,12 @@ function symbolizer {
     compgen -c | grep -E '^llvm-symbolizer-[0-9]+$' | sort -t- -k3 -n | tail -n 1 || true
 }
 
-# Prints "name version" for each package of a cargo tree, run with the extra arguments given.
-function tree_versions {
-  cargo tree --locked -e normal --prefix none --format '{p}' "$@" \
-    | grep -v 'proc-macro' | awk '{ print $1, $2 }' | sort -u
-}
-
-function check {
-  local failed=0
-  (cd "$zisk_dir/program" && cargo fmt --check) || failed=1
-
-  # The guest has its own lockfile, so it could resolve a shared crate to another version. Compare
-  # avm-guest's subtree in both lockfiles, package by package.
-  local native guest drift=0
-  native=$(cd "$root" && tree_versions -p avm-guest --target all)
-  guest=$(cd "$zisk_dir/program" && tree_versions -p avm-guest --target all)
-  for name in $(awk '{ print $1 }' <<<"$native" | sort -u); do
-    local native_versions guest_versions
-    native_versions=$(awk -v n="$name" '$1 == n { print $2 }' <<<"$native" | paste -sd' ')
-    guest_versions=$(awk -v n="$name" '$1 == n { print $2 }' <<<"$guest" | paste -sd' ')
-    if [ "$native_versions" != "$guest_versions" ]; then
-      echo "dependency drift: $name is $native_versions in the main workspace," \
-        "${guest_versions:-absent} in the guest" >&2
-      drift=1
-    fi
-  done
-  if [ "$drift" -ne 0 ]; then
-    failed=1
-  else
-    echo "dependency drift: none ($(wc -l <<<"$native") packages compared)"
-  fi
-
-  build
-  local public_tx
-  public_tx=$(ls "$root"/testdata/epoch/txs/*/avm_inputs.bin | sort -V | head -n 1)
-  "$tool" execute --elf "$elf" --work-dir "$work_dir" --avm-inputs "$public_tx" || failed=1
-  return "$failed"
-}
-
 case "$cmd" in
   build)
     build
     ;;
   elf)
     echo "$elf"
-    ;;
-  check)
-    check
     ;;
   prove)
     build

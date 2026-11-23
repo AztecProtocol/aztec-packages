@@ -105,11 +105,11 @@ ZisK gives the guest 512 MB of memory.
 ## Running
 
 ```bash
-scripts/zisk.sh execute --avm-inputs testdata/epoch/txs/1/avm_inputs.bin
-scripts/zisk.sh corpus corpus/avm -o zisk.csv
-scripts/zisk.sh prove --avm-inputs corpus/avm/avm_msm_scalar_modulus.002.bin --cpus 32 --max-memory-gb 50
-scripts/zisk.sh prove --avm-inputs corpus/avm --cpu-quota 32
-scripts/zisk.sh profile --no-dma --avm-inputs corpus/avm/avm_check_circuit_token.003.bin
+scripts/zisk.sh execute --program avm --avm-inputs testdata/epoch/txs/1/avm_inputs.bin
+scripts/zisk.sh corpus --program avm corpus/avm -o zisk.csv
+scripts/zisk.sh prove --program avm --avm-inputs corpus/avm/avm_msm_scalar_modulus.002.bin --cpus 32 --max-memory-gb 50
+scripts/zisk.sh prove --program avm --avm-inputs corpus/avm --cpu-quota 32
+scripts/zisk.sh profile --program avm --no-dma --avm-inputs corpus/avm/avm_check_circuit_token.003.bin
 scripts/zisk.sh vkey --program honk-epoch --honk-epoch testdata/epoch
 scripts/zisk.sh execute --steps-only --thin-lto --program chonk-epoch --chonk-epoch corpus/epoch-32-sha256
 ```
@@ -202,7 +202,7 @@ fits one set of segments (the whole corpus but `avm_bulk.001`), a ZisK proof cos
 The options that lower it, measured on MSM in interleaved runs:
 
 ```bash
-scripts/zisk.sh prove --no-dma --number-threads-witness 32 --minimal-memory --avm-inputs <file>
+scripts/zisk.sh prove --program avm --no-dma --number-threads-witness 32 --minimal-memory --avm-inputs <file>
 ```
 
 - `--no-dma` removes the four DMA segments.
