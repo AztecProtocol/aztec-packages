@@ -19,10 +19,11 @@
 # sets PATH; PILFFLONK_JS is for `cargo-zisk verify`'s JS verifier); and .zisk-bundle, ziskup's
 # own record, which the binaries don't read (they take the hash mode from the proving key).
 #
-# The keys are the blake3 ones, ZisK's default, unless --poseidon1 installs the Poseidon1 ones
-# (`ziskup --poseidon1`: the bucket's `...-poseidon1.tar.gz` files, and the SNARK key of the same
-# hash). A key directory holds one set, so a run with the other choice replaces the keys, and the
-# const trees. ZisK 1.4.0-alpha publishes no Poseidon2 keys.
+# The keys are the blake3 ones, ZisK's default, in provingKey/ and provingKeySnark/. --poseidon1
+# also installs the Poseidon1 ones (the bucket's `...-poseidon1.tar.gz` files), beside them, in
+# provingKey-poseidon1/ and provingKeySnark-poseidon1/, which a prover uses when given them
+# (`cargo-zisk prove -k ... -w ...`); the default stays the blake3 keys. ZisK 1.4.0-alpha publishes
+# no Poseidon2 keys.
 #
 # --key-version names the keys' version when it is not the release's (ziskup reads it from the
 # release's setup_version file; this script fails if that file names another version).
@@ -48,7 +49,7 @@ version=
 key_version=
 snark=1
 const_trees=1
-key_suffix=
+poseidon1=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --version)
@@ -59,7 +60,7 @@ while [ $# -gt 0 ]; do
       key_version=${2:?--key-version needs a version}
       shift
       ;;
-    --poseidon1) key_suffix=-poseidon1 ;;
+    --poseidon1) poseidon1=1 ;;
     --no-snark) snark=0 ;;
     --no-const-trees) const_trees=0 ;;
     *) usage ;;
@@ -125,9 +126,9 @@ function install_release {
   say "release $version: $((SECONDS - start)) s"
 }
 
-# Installs the key tarball $2 of ZisK's bucket, whose top directory is $1, into $zisk_dir/$1.
+# Installs the key tarball $3 of ZisK's bucket, whose top directory is $1, into $zisk_dir/$2.
 function install_key {
-  local dir=$1 file=$2 start=$SECONDS stage expected actual
+  local top=$1 dir=$2 file=$3 start=$SECONDS stage expected actual
   if installed "$dir" "$file" && [ -d "$zisk_dir/$dir" ]; then
     say "$dir: $file already installed"
     return
@@ -148,15 +149,15 @@ function install_key {
     say "$dir: $file has MD5 $actual, the bucket's .md5 says $expected"
     return 1
   fi
-  if [ ! -d "$stage/$dir" ]; then
-    say "$dir: $file holds $(ls "$stage" | tr '\n' ' ')and no $dir/"
+  if [ ! -d "$stage/$top" ]; then
+    say "$dir: $file holds $(ls "$stage" | tr '\n' ' ')and no $top/"
     rm -rf "$stage"
     return 1
   fi
   rm -rf "${zisk_dir:?}/$dir"
   # As ziskup does: what the prover cached with the previous key.
   if [ "$dir" = provingKey ]; then rm -rf "${zisk_dir:?}/cache"; fi
-  mv "$stage/$dir" "$zisk_dir/$dir"
+  mv "$stage/$top" "$zisk_dir/$dir"
   rm -rf "$stage"
   echo "$file" >"$zisk_dir/.ziskup-$dir"
   say "$dir: $file in $((SECONDS - start)) s (MD5 checked)"
@@ -167,11 +168,20 @@ start=$SECONDS
 pids=()
 install_release &
 pids+=($!)
-install_key provingKey "zisk-provingkey-$key_version$key_suffix.tar.gz" &
+install_key provingKey provingKey "zisk-provingkey-$key_version.tar.gz" &
 pids+=($!)
 if [ "$snark" -eq 1 ]; then
-  install_key provingKeySnark "zisk-provingkey-pilfflonk-$key_version$key_suffix.tar.gz" &
+  install_key provingKeySnark provingKeySnark "zisk-provingkey-pilfflonk-$key_version.tar.gz" &
   pids+=($!)
+fi
+if [ "$poseidon1" -eq 1 ]; then
+  install_key provingKey provingKey-poseidon1 "zisk-provingkey-$key_version-poseidon1.tar.gz" &
+  pids+=($!)
+  if [ "$snark" -eq 1 ]; then
+    install_key provingKeySnark provingKeySnark-poseidon1 \
+      "zisk-provingkey-pilfflonk-$key_version-poseidon1.tar.gz" &
+    pids+=($!)
+  fi
 fi
 failed=0
 for pid in "${pids[@]}"; do
@@ -187,14 +197,17 @@ if [ "$setup_version" != "$key_version" ]; then
 fi
 
 if [ "$const_trees" -eq 1 ]; then
-  if installed const-trees "$(cat "$zisk_dir/.ziskup-provingKey")"; then
-    say "const trees: already written"
-  else
-    const_start=$SECONDS
-    "$zisk_dir/bin/cargo-zisk-dev" check-setup --proving-key "$zisk_dir/provingKey" -a --gpu \
-      >/dev/null
-    cp "$zisk_dir/.ziskup-provingKey" "$zisk_dir/.ziskup-const-trees"
-    say "const trees: $((SECONDS - const_start)) s"
-  fi
+  key_dirs=(provingKey)
+  [ "$poseidon1" -eq 0 ] || key_dirs+=(provingKey-poseidon1)
+  for dir in "${key_dirs[@]}"; do
+    if installed "const-trees-$dir" "$(cat "$zisk_dir/.ziskup-$dir")"; then
+      say "$dir: const trees already written"
+    else
+      const_start=$SECONDS
+      "$zisk_dir/bin/cargo-zisk-dev" check-setup --proving-key "$zisk_dir/$dir" -a --gpu >/dev/null
+      cp "$zisk_dir/.ziskup-$dir" "$zisk_dir/.ziskup-const-trees-$dir"
+      say "$dir: const trees: $((SECONDS - const_start)) s"
+    fi
+  done
 fi
 say "ZisK $version in $zisk_dir: $((SECONDS - start)) s"

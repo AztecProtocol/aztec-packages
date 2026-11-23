@@ -102,6 +102,14 @@ struct ProveArgs {
     /// more proving time. Not with --pilfflonk: the wrap takes the uncompressed final proof.
     #[arg(long, requires = "aggregate", conflicts_with = "pilfflonk")]
     minimal: bool,
+    /// ZisK's `--proving-key`: the proving key to use, `~/.zisk/provingKey` by default. A key of
+    /// another hash than the default blake3 is a directory of its own (`ziskup.sh --poseidon1`).
+    #[arg(long = "proving-key")]
+    proving_key: Option<PathBuf>,
+    /// ZisK's `--proving-key-snark`: the SNARK proving key, which must be of the proving key's
+    /// hash, `~/.zisk/provingKeySnark` by default.
+    #[arg(long = "proving-key-snark")]
+    proving_key_snark: Option<PathBuf>,
     /// ZisK's `--minimal-memory`: less memory, slower proving.
     #[arg(long = "minimal-memory")]
     minimal_memory: bool,
@@ -425,6 +433,12 @@ fn prover_command(args: &ProveArgs, input_file: &Path, proof: &Path) -> Command 
     if args.minimal {
         command.arg("--minimal");
     }
+    if let Some(key) = &args.proving_key {
+        command.arg("--proving-key").arg(key);
+    }
+    if let Some(key) = &args.proving_key_snark {
+        command.arg("--proving-key-snark").arg(key);
+    }
     if args.minimal_memory {
         command.arg("--minimal-memory");
     }
@@ -531,6 +545,16 @@ mod tests {
         let (program, args) = prover(&["--pilfflonk"]);
         assert_eq!(program, "cargo-zisk-dev");
         assert_eq!(args[..2], ["prove", "--pilfflonk"]);
+    }
+
+    #[test]
+    fn the_keys_are_passed_to_zisk() {
+        let (_, args) = prover(&["--proving-key", "k", "--proving-key-snark", "s", "--pilfflonk"]);
+        let at = |flag: &str| args.iter().position(|a| a == flag).map(|i| args[i + 1].as_str());
+        assert_eq!(at("--proving-key"), Some("k"));
+        assert_eq!(at("--proving-key-snark"), Some("s"));
+        let (_, args) = prover(&[]);
+        assert!(!args.iter().any(|a| a.starts_with("--proving-key")), "{args:?}");
     }
 
     #[test]

@@ -8,7 +8,7 @@
 #   zisk_runpod.sh setup [--poseidon1]
 #   zisk_runpod.sh info
 #   zisk_runpod.sh execute [--job <name>]
-#   zisk_runpod.sh prove [--job <name>] [--cpu] [--aggregate [--minimal] | --pilfflonk]
+#   zisk_runpod.sh prove [--job <name>] [--cpu] [--aggregate [--minimal] | --pilfflonk] [--poseidon1]
 #                        [--minimal-memory] [--number-threads-witness <n>]
 #                        [--asm [--unlock-mapped-memory]] [--mpi <processes>] [--thp] [-v...]
 #
@@ -19,10 +19,12 @@
 # SNARK key in ~/.zisk, through the bundle's ziskup.sh (in place of ZisK's ziskup, which does the
 # same one step at a time); then the const trees of the segment circuits, which need the packages'
 # libraries. ~/.zisk takes 36 GB. Each line is timestamped, so the log gives the time of each part.
-# The keys are ZisK's default blake3 ones, which the guests' proofs and L1's verifier use; --poseidon1
-# installs ZisK's Poseidon1 keys instead (`ziskup --poseidon1`: the proving key and the SNARK key of
-# that hash, 7 GB to download), replacing the others in ~/.zisk, for work with another hash. ZisK
-# 1.4.0-alpha publishes no Poseidon2 keys. Run setup again without it to go back to blake3.
+# The keys are ZisK's default blake3 ones, in ~/.zisk/provingKey and provingKeySnark, which the
+# guests' proofs and L1's verifier use, and what a proof uses unless asked otherwise. --poseidon1
+# also installs ZisK's Poseidon1 keys (`ziskup --poseidon1`: the proving key and the SNARK key of
+# that hash, 7 GB more to download) beside them, in provingKey-poseidon1 and
+# provingKeySnark-poseidon1, for work with another hash; prove --poseidon1 proves with them. ZisK
+# 1.4.0-alpha publishes no Poseidon2 keys.
 #
 # info prints the bundle (BUILD_INFO's commit, whether the tree had changes, when it was built and
 # the program), so every run's log names what it ran, then the machine: OS and glibc (it fails
@@ -108,6 +110,7 @@ job=
 cpu=0
 mpi=1
 thp=0
+poseidon1=0
 ziskup_args=()
 args=()
 while [ $# -gt 0 ]; do
@@ -123,7 +126,10 @@ while [ $# -gt 0 ]; do
       ;;
     --cpu) cpu=1 ;;
     --thp) thp=1 ;;
-    --poseidon1) ziskup_args+=(--poseidon1) ;;
+    --poseidon1)
+      poseidon1=1
+      ziskup_args+=(--poseidon1)
+      ;;
     *) args+=("$1") ;;
   esac
   shift
@@ -169,7 +175,10 @@ function info {
     local build=CPU
     if cargo-zisk-dev prove --help | grep -- '--gpu' >/dev/null; then build=GPU; fi
     echo "ZisK: $(cargo-zisk-dev --version), $build build"
-    echo "proving key: $(cat "$HOME/.zisk/.ziskup-provingKey" 2>/dev/null || echo 'not installed by ziskup.sh')"
+    local key
+    for key in provingKey provingKey-poseidon1; do
+      echo "$key: $(cat "$HOME/.zisk/.ziskup-$key" 2>/dev/null || echo 'not installed by ziskup.sh')"
+    done
     if [ -d "$HOME/.zisk/provingKeySnark" ]; then
       echo "SNARK proving key: $HOME/.zisk/provingKeySnark"
     else
@@ -248,6 +257,16 @@ case "$cmd" in
     else
       tool_args=(--elf "$elf" --input "$input" --work-dir "$HOME/work/$label")
       [ "$cpu" -eq 1 ] || tool_args+=(--gpu)
+      if [ "$poseidon1" -eq 1 ]; then
+        for key in provingKey-poseidon1 provingKeySnark-poseidon1; do
+          if [ ! -d "$HOME/.zisk/$key" ]; then
+            echo "no ~/.zisk/$key: run setup --poseidon1" >&2
+            exit 1
+          fi
+        done
+        tool_args+=(--proving-key "$HOME/.zisk/provingKey-poseidon1"
+          --proving-key-snark "$HOME/.zisk/provingKeySnark-poseidon1")
+      fi
       if [[ " ${args[*]} " == *" --asm "* ]]; then
         install_asm_cache | tee -a "$dir/log"
       fi
