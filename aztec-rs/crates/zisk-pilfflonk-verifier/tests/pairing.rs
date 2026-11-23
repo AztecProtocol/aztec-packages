@@ -10,13 +10,13 @@ use ark_ec::pairing::Pairing;
 use ark_ff::{Field, One, PrimeField};
 use aztec_crypto::advice::InPlace;
 use aztec_crypto::{Fq, G1};
-use zisk_pilfflonk::fixed::{LINES, N_LINES};
-use zisk_pilfflonk::host::ArkworksPairing;
-use zisk_pilfflonk::host_pairing::{
+use zisk_pilfflonk_verifier::fixed::{LINES, N_LINES};
+use zisk_pilfflonk_verifier::host::ArkworksPairing;
+use zisk_pilfflonk_verifier::host_pairing::{
     easy_part, final_exponentiation, fp12_from_limbs, fp12_limbs, lambda, lines, lines_source,
     miller_loop, miller_product, residue_witness,
 };
-use zisk_pilfflonk::{G2_ONE, G2_X, PairingCheck, verify_program};
+use zisk_pilfflonk_verifier::{G2_ONE, G2_X, PairingCheck, verify_program};
 
 fn ark_point(p: &G1) -> G1Affine {
     G1Affine::new_unchecked(
@@ -109,7 +109,7 @@ fn no_witness_for_a_failing_pairing() {
 
 #[test]
 fn exponent_naf_is_six_x_plus_two() {
-    use zisk_pilfflonk::fixed::EXPONENT_NAF;
+    use zisk_pilfflonk_verifier::fixed::EXPONENT_NAF;
     let value: i128 = EXPONENT_NAF.iter().enumerate().map(|(i, d)| i128::from(*d) << i).sum();
     assert_eq!(value, 6 * 4965661367192848881 + 2);
     assert!(EXPONENT_NAF.windows(2).all(|w| w[0] == 0 || w[1] == 0));

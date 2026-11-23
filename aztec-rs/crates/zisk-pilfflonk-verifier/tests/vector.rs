@@ -3,8 +3,8 @@
 #![cfg(feature = "host")]
 
 use aztec_crypto::advice::InPlace;
-use zisk_pilfflonk::host::ArkworksPairing;
-use zisk_pilfflonk::{Error, PROOF_BYTES, PUBLIC_VALUES_BYTES, verify_program};
+use zisk_pilfflonk_verifier::host::ArkworksPairing;
+use zisk_pilfflonk_verifier::{Error, PROOF_BYTES, PUBLIC_VALUES_BYTES, verify_program};
 
 struct Vector {
     program_vk: [u8; 32],
@@ -24,7 +24,7 @@ fn vector() -> Vector {
     );
     let json: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
-    assert_eq!(hex(&json, "rootCVadcopFinal"), zisk_pilfflonk::ROOT_C_VADCOP_FINAL);
+    assert_eq!(hex(&json, "rootCVadcopFinal"), zisk_pilfflonk_verifier::ROOT_C_VADCOP_FINAL);
     let v = Vector {
         program_vk: hex(&json, "programVK").try_into().unwrap(),
         public_values: hex(&json, "publicValues"),

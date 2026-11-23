@@ -1,5 +1,5 @@
 [package]
-name = "zisk-pilfflonk"
+name = "zisk-pilfflonk-verifier"
 description = "A verifier of ZisK's blake3 pilfflonk SNARK proofs for Aztec's zkVM guests (no_std)."
 version.workspace = true
 edition.workspace = true

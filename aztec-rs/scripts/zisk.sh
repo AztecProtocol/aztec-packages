@@ -42,7 +42,7 @@
 # execute --steps-only, for these programs, reports only the steps and the emulation time from
 # ziskemu's metrics, which emulate about twice as fast as its statistics (precompile counts, free
 # calls and the cost estimate).
-# --program pilfflonk runs ZisK's pilfflonk verifier's program (pilfflonk.rs, crate zisk-pilfflonk) on
+# --program pilfflonk runs ZisK's pilfflonk verifier's program (pilfflonk.rs, crate zisk-pilfflonk-verifier) on
 # the JSON proof of --pilfflonk-proof, as the release's sample
 # l1-contracts/test/vendor/zisk/blake3_pilfflonk.json (programVK, publicValues, proofBytes): it
 # verifies a ZisK blake3 SNARK inside a ZisK program, and commits the program key and the SHA-256

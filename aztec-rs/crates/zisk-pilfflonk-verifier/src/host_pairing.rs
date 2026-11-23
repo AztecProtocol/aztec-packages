@@ -258,11 +258,17 @@ pub fn proof_witness(program_vk: &[u8; 32], public_values: &[u8], proof: &[u8]) 
         }
     }
     let recorder = Recorder(ArkworksPairing::new(), RefCell::new(None));
-    let witness = crate::verify_program(program_vk, public_values, proof, &recorder, &aztec_crypto::advice::InPlace)
-        .ok()
-        .and_then(|()| *recorder.1.borrow())
-        .and_then(|(p0, p1)| residue_witness(&miller_product(&p0, &p1)))
-        .map(|c| fp12_limbs(&c))
-        .unwrap_or([0; 48]);
+    let witness = crate::verify_program(
+        program_vk,
+        public_values,
+        proof,
+        &recorder,
+        &aztec_crypto::advice::InPlace,
+    )
+    .ok()
+    .and_then(|()| *recorder.1.borrow())
+    .and_then(|(p0, p1)| residue_witness(&miller_product(&p0, &p1)))
+    .map(|c| fp12_limbs(&c))
+    .unwrap_or([0; 48]);
     witness.iter().flat_map(|w| w.to_le_bytes()).collect()
 }

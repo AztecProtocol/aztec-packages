@@ -1,7 +1,7 @@
 //! The pilfflonk verifier's pairing check on ziskos's BN254 field arithmetic, for the key's two fixed
 //! G2 points.
 //!
-//! The Miller loop takes the lines of the fixed points from the program's data (`zisk_pilfflonk::fixed`)
+//! The Miller loop takes the lines of the fixed points from the program's data (`zisk_pilfflonk_verifier::fixed`)
 //! instead of computing and checking them. The final exponentiation is replaced by a check with a
 //! witness from the host: `m = f^((p^6-1)(p^2+1))` lies in the cyclotomic subgroup `G` of order
 //! `Φ12(p) = r·d`, and `f^((p^12-1)/r) = m^d` is one exactly when `m = c^λ` for a `c` in `G`, where
@@ -10,8 +10,8 @@
 //! `c` the host gives, `m^d = 1` follows, which is the final exponentiation's own acceptance.
 
 use aztec_crypto::{Fq, G1};
-use zisk_pilfflonk::PairingCheck;
-use zisk_pilfflonk::fixed::{EXPONENT_NAF, LINES, LOOP_LENGTH, N_LINES};
+use zisk_pilfflonk_verifier::PairingCheck;
+use zisk_pilfflonk_verifier::fixed::{EXPONENT_NAF, LINES, LOOP_LENGTH, N_LINES};
 use ziskos::zisklib::{
     compress_cyclo_bn254, conjugate_fp12_bn254, decompress_cyclo_bn254, frobenius1_fp12_bn254,
     frobenius2_fp12_bn254, frobenius3_fp12_bn254, inv_fp_bn254, inv_fp12_bn254, mul_fp_bn254,

@@ -277,7 +277,8 @@ pub fn verify(
         horner(&ev, 112..=137, y),
         horner(&ev, (67..=84).chain(101..=111), y),
         horner(&ev, 85..=100, y).mul_add(l6[0], horner(&ev, 175..=190, y) * l6[1]),
-        horner(&ev, [0, 1].into_iter(), y).mul_add(l7[0], horner(&ev, [156, 169].into_iter(), y) * l7[1]),
+        horner(&ev, [0, 1].into_iter(), y)
+            .mul_add(l7[0], horner(&ev, [156, 169].into_iter(), y) * l7[1]),
         horner(&ev, (157..=168).chain(170..=173), y),
         q,
     ];

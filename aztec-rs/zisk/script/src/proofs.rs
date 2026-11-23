@@ -184,13 +184,13 @@ pub fn load_pilfflonk(path: &Path) -> Result<Batch> {
         hex::decode(text.trim_start_matches("0x")).with_context(|| format!("bad {key}"))
     };
     let root_c = field("rootCVadcopFinal")?;
-    if root_c != zisk_pilfflonk::ROOT_C_VADCOP_FINAL {
+    if root_c != zisk_pilfflonk_verifier::ROOT_C_VADCOP_FINAL {
         bail!("{} is not for the release's final aggregation key", path.display());
     }
     let (program_vk, public_values, proof) =
         (field("programVK")?, field("publicValues")?, field("proofBytes")?);
     let witness = match <&[u8; 32]>::try_from(program_vk.as_slice()) {
-        Ok(vk) => zisk_pilfflonk::host_pairing::proof_witness(vk, &public_values, &proof),
+        Ok(vk) => zisk_pilfflonk_verifier::host_pairing::proof_witness(vk, &public_values, &proof),
         Err(_) => vec![0; 384],
     };
     let files = vec![program_vk, public_values, proof, witness];
@@ -368,11 +368,17 @@ pub fn native_digest(batch: &Batch) -> (Result<Vec<u8>>, f64) {
             let [vk, public_values, proof, _witness] = batch.proofs[0].as_slice() else {
                 unreachable!("a pilfflonk batch has four files")
             };
-            let pairing = zisk_pilfflonk::host::ArkworksPairing::new();
+            let pairing = zisk_pilfflonk_verifier::host::ArkworksPairing::new();
             match <&[u8; 32]>::try_from(vk.as_slice()) {
-                Ok(vk) => zisk_pilfflonk::verify_program(vk, public_values, proof, &pairing, &InPlace)
-                    .map(|()| [vk.as_slice(), &aztec_crypto::sha256(public_values)].concat())
-                    .map_err(|e| format!("{e:?}")),
+                Ok(vk) => zisk_pilfflonk_verifier::verify_program(
+                    vk,
+                    public_values,
+                    proof,
+                    &pairing,
+                    &InPlace,
+                )
+                .map(|()| [vk.as_slice(), &aztec_crypto::sha256(public_values)].concat())
+                .map_err(|e| format!("{e:?}")),
                 Err(_) => Err("the program key is not 32 bytes".to_string()),
             }
         }

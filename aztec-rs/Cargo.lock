@@ -426,7 +426,7 @@ dependencies = [
  "clap",
  "hex",
  "serde_json",
- "zisk-pilfflonk",
+ "zisk-pilfflonk-verifier",
  "zisk-verifier",
 ]
 
@@ -998,7 +998,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "zisk-pilfflonk"
+name = "zisk-pilfflonk-verifier"
 version = "0.1.0"
 dependencies = [
  "ark-bn254",
