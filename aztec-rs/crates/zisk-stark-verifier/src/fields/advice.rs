@@ -44,7 +44,7 @@ fn inverse_advice(n: Goldilocks) -> Goldilocks {
     }
     #[cfg(not(all(target_os = "zkvm", target_vendor = "zisk")))]
     {
-        n.inverse()
+        n.inverse_euclid()
     }
 }
 

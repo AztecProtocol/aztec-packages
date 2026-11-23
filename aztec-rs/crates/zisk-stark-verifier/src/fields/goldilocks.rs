@@ -1,4 +1,4 @@
-use crate::fields::{Field, PrimeField64, branch_hint, reduce128};
+use crate::fields::{Field, PrimeField64, branch_hint, checked_inverse, reduce128};
 use core::fmt;
 use core::fmt::{Debug, Display, Formatter};
 use core::hash::{Hash, Hasher};
@@ -49,6 +49,36 @@ impl Goldilocks {
         3524815499551269279,
         7277203076849721926,
     ];
+
+    /// Euclid's algorithm, zero for zero.
+    #[inline]
+    pub(crate) fn inverse_euclid(&self) -> Self {
+        let mut t: u64 = 0;
+        let mut r = Self::P;
+        let mut newt = 1;
+        // Canonical first: Euclid on the non-canonical zero `P` would return 1.
+        let mut newr = self.as_canonical_u64();
+
+        let mut q: u64;
+        let mut aux1: u64;
+        let mut aux2: u64;
+
+        while newr != 0 {
+            q = r / newr;
+            aux1 = t;
+            aux2 = newt;
+            t = aux2;
+            newt = Self::sub_internal(aux1, Self::mul_internal(q, aux2));
+
+            aux1 = r;
+            aux2 = newr;
+            r = aux2;
+
+            newr = Self::sub_internal(aux1, Self::mul_internal(q, aux2));
+        }
+
+        Goldilocks(t)
+    }
 
     pub const fn new(value: u64) -> Self {
         Self(value)
@@ -157,32 +187,12 @@ impl Field for Goldilocks {
     const TWO: Self = Self::new(2);
     const NEG_ONE: Self = Self::new(Self::ORDER_U64 - 1);
 
+    /// The inverse, zero for zero. The inverse is advice, checked: see [`checked_inverse`].
     fn inverse(&self) -> Self {
-        let mut t: u64 = 0;
-        let mut r = Self::P;
-        let mut newt = 1;
-        // Canonical first: Euclid on the non-canonical zero `P` would return 1.
-        let mut newr = self.as_canonical_u64();
-
-        let mut q: u64;
-        let mut aux1: u64;
-        let mut aux2: u64;
-
-        while newr != 0 {
-            q = r / newr;
-            aux1 = t;
-            aux2 = newt;
-            t = aux2;
-            newt = Self::sub_internal(aux1, Self::mul_internal(q, aux2));
-
-            aux1 = r;
-            aux2 = newr;
-            r = aux2;
-
-            newr = Self::sub_internal(aux1, Self::mul_internal(q, aux2));
+        if self.is_zero() {
+            return Self::ZERO;
         }
-
-        Goldilocks(t)
+        checked_inverse(*self).expect("the inverse advice is not an inverse")
     }
 
     fn try_inverse(&self) -> Option<Self> {
