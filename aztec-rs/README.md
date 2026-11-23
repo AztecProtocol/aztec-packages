@@ -35,7 +35,8 @@ work.
 | `aztec-wire` | yes | barretenberg-compatible msgpack decoding and encoding of the AVM simulator's inputs and outputs |
 | `aztec-cli` | yes | The `aztec-rs` binary |
 | `aztec-tests` | yes | Fixture, corpus parity and guest equivalence tests |
-| `aztec-zisk` (`zisk/script`) | yes | Executes and proves the guests in ZisK through ZisK's command-line tools (see [zisk/README.md](zisk/README.md)) |
+| `aztec-zisk` (`zisk/script`) | yes | The driver: executes, proves and profiles a guest ELF on an input file in ZisK through ZisK's command-line tools (see [zisk/README.md](zisk/README.md)) |
+| `<program>-input-builder` (`input-builders/`) | yes | One per guest program: makes the program's input file from its raw inputs (proofs, keys, transactions), and optionally the public output the guest must commit; `input-builder-common` is what they share |
 
 The `sp1/` and `zisk/` programs (`aztec-sp1-program`, `aztec-zisk-program`) and the SP1 host
 (`aztec-sp1`) are outside the main workspace.
@@ -112,6 +113,7 @@ See [sp1/README.md](sp1/README.md).
 with the same precompile (256-bit modular multiplication) and the same advice (field inverses
 computed outside the proof), and measures it in ZisK's emulator and GPU and CPU provers. It also
 holds the proof verifiers' and the epoch programs' guests. The guests need ZisK's toolchain and are
-outside the main workspace; the host tool is inside it. `scripts/zisk.sh` wraps their commands, and
+outside the main workspace; the driver and the input builders (`input-builders/`) are inside it.
+`scripts/zisk.sh` and `scripts/input_builder.sh` wrap their commands, and
 `scripts/zisk_runpod_prepare.sh` bundles programs and their inputs for a GPU machine. See
 [zisk/README.md](zisk/README.md).

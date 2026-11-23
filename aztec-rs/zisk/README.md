@@ -1,7 +1,7 @@
 # aztec-rs/zisk
 
-Guest programs for [ZisK](https://github.com/0xPolygonHermez/zisk), and a host tool that makes their
-inputs, executes them in ZisK, measures their cost and proves them. The first program is the AVM
+Guest programs for [ZisK](https://github.com/0xPolygonHermez/zisk), input builders that make their
+inputs, and a driver that executes them in ZisK, measures their cost and proves them. The first program is the AVM
 simulator's generic guest (`avm-guest`). It mirrors the SP1 prototype in `../sp1`, and the two share
 everything but the few lines that talk to the zkVM. The proof verifiers and the epoch programs came
 after it.
@@ -13,25 +13,37 @@ after it.
 | Directory | Contents |
 |---|---|
 | `program/` | The guests, one binary per program in `src/bin/`, built for `riscv64ima-zisk-zkvm-elf` |
-| `script/` | The host tool, `aztec-zisk` |
+| `script/` | The driver, `aztec-zisk`: executes, proves and profiles a guest ELF on an input file, and derives its keys. It knows no program |
+| `../input-builders/` | One input builder per program, `<program>-input-builder`, and the crate they share |
 
-| Program (`--program`) | What it does | Input option |
+A guest reads its input as a list of byte frames, which an input builder writes as a ZisK input file
+from the program's raw inputs: the data (proofs, verification keys, transactions) and the advice the
+guest only checks (a pairing witness, an IPA fold proof and slopes, the AVM's DB answers, an epoch's
+tree witness). A builder can also write the public output the guest must commit, by running the
+program natively on the same input.
+
+| Program (`--program`) | What it does | Input builder options |
 |---|---|---|
 | `avm` | simulates public transactions (the AVM simulator's guest) | `--avm-inputs`, `--guest-input` |
 | `chonk` | verifies Chonk proofs, with SHA-256 transcripts | `--chonk` |
 | `honk` | verifies UltraHonk rollup proofs, with Keccak transcripts | `--honk` |
 | `honk-epoch` | verifies an epoch's tx base proofs | `--honk-epoch` |
 | `chonk-epoch` | verifies an epoch's Chonk proofs itself | `--chonk-epoch` |
-| `ipa` | checks IPA claims and proofs, optionally through their fold | `--ipa` |
+| `ipa` | checks IPA claims and proofs, optionally through their fold | `--ipa`, `--ipa-fold`, `--ipa-slopes` |
 | `pilfflonk` | verifies ZisK's blake3 pilfflonk SNARK | `--pilfflonk-proof` |
 | `zisk-final` | verifies the final STARK (`vadcop_final`) of ZisK's blake3 proof | `--zisk-proof` |
 | `zisk-final-compressed` | verifies the compressed final STARK | `--zisk-proof` |
 
-The header of `scripts/zisk.sh` describes each program and its input.
+`scripts/input_builder.sh <program> --help` describes a program's input. Nothing between building the
+ELF and proving knows a program by name, as in a prover that is given an ELF and an input file: the
+driver and `zisk.sh` take `--elf` or `--program` and `--input`, and only `input_builder.sh` maps a
+program to its builder, `<program>-input-builder` (`zisk-final-compressed` has a builder of its own
+name, which makes the same input as `zisk-final`'s).
 
 The guests are a standalone cargo workspace with its own `Cargo.lock`, built with ZisK's toolchain;
-the main workspace excludes it. The host tool has no ZisK dependency (it runs ZisK's command-line
-tools), so it is a member of the main workspace. `scripts/zisk.sh` builds and runs both.
+the main workspace excludes it. The driver has no ZisK dependency (it runs ZisK's command-line
+tools), and neither have the input builders, so they are members of the main workspace.
+`scripts/zisk.sh` builds and runs the guests and the driver.
 
 ## Prerequisites
 
@@ -57,7 +69,7 @@ own C headers.
 | Toolchain | Version | Used for |
 |---|---|---|
 | `zisk` (`rustc +zisk --version`) | `rustc 1.99.0-dev`, LLVM 23.1.1 | the guest, target `riscv64ima-zisk-zkvm-elf` |
-| the main workspace's | see `../rust-toolchain.toml` | the host tool |
+| the main workspace's | see `../rust-toolchain.toml` | the driver and the input builders |
 
 The guest target is 64-bit RISC-V with atomics and the bit-manipulation extensions (`zba`, `zbb`,
 `zbkb`, `zbs`), and ZisK builds it with unaligned scalar memory accesses. SP1's target is plain
@@ -100,12 +112,12 @@ outside the proof, but its emulator computes some values natively when the guest
 answers `Request::InverseMod` with ZisK's `fcall_uint256_inv_mod`. Both get the inverse while the
 guest runs, and neither proves its computation.
 
-**DB answers.** As in SP1: the host records the DB answers by simulating the transaction natively,
+**DB answers.** As in SP1: the input builder records the DB answers by simulating the transaction natively,
 and the guest's DBs replay them from the input.
 
 **Batches.** The transactions of a batch share the bytecodes they retrieve
 (`avm_simulator::BatchBytecodes`): a class id identifies its bytecode, so the guest asks the contract
-DB for each class, hashes its bytecode and decodes its instructions once per batch. The host records
+DB for each class, hashes its bytecode and decodes its instructions once per batch. The input builder records
 each transaction's DB answers after the earlier ones, with the same bytecodes
 (`GuestInput::from_proving_inputs_in_batch`), so a later transaction's input leaves out the classes
 already retrieved. The limit on the distinct classes a transaction retrieves still applies to each
@@ -121,13 +133,27 @@ ZisK gives the guest 512 MB of memory.
 ## Running
 
 ```bash
-scripts/zisk.sh execute --program avm --avm-inputs testdata/epoch/txs/1/avm_inputs.bin
-scripts/zisk.sh corpus --program avm corpus/avm -o zisk.csv
-scripts/zisk.sh prove --program avm --avm-inputs corpus/avm/avm_msm_scalar_modulus.002.bin --cpus 32 --max-memory-gb 50
-scripts/zisk.sh prove --program avm --avm-inputs corpus/avm --cpu-quota 32
-scripts/zisk.sh profile --program avm --no-dma --avm-inputs corpus/avm/avm_check_circuit_token.003.bin
-scripts/zisk.sh vkey --program honk-epoch --honk-epoch testdata/epoch
-scripts/zisk.sh execute --steps-only --thin-lto --program chonk-epoch --chonk-epoch corpus/epoch-32-sha256
+scripts/input_builder.sh avm --avm-inputs testdata/epoch/txs/1/avm_inputs.bin -o /tmp/avm.bin --expected-output /tmp/avm.out
+scripts/zisk.sh execute --program avm --input /tmp/avm.bin --expected-output /tmp/avm.out
+scripts/input_builder.sh avm --avm-inputs corpus/avm/avm_msm_scalar_modulus.002.bin -o /tmp/msm.bin
+scripts/zisk.sh prove --program avm --input /tmp/msm.bin --cpus 32 --max-memory-gb 50
+scripts/input_builder.sh avm --avm-inputs corpus/avm -o /tmp/batch.bin
+scripts/zisk.sh prove --program avm --input /tmp/batch.bin --cpu-quota 32
+scripts/zisk.sh profile --program avm --no-dma --input /tmp/avm.bin
+scripts/input_builder.sh honk-epoch --honk-epoch testdata/epoch -o /tmp/epoch.bin
+scripts/zisk.sh vkey --program honk-epoch --input /tmp/epoch.bin -o /tmp/keys.json
+scripts/input_builder.sh chonk-epoch --chonk-epoch corpus/epoch-32-sha256 -o /tmp/chonk.bin --expected-output /tmp/chonk.out
+scripts/zisk.sh execute --steps-only --thin-lto --program chonk-epoch --input /tmp/chonk.bin --expected-output /tmp/chonk.out
+```
+
+The steps of every input of a directory, such as the AVM corpus, come from one `execute` each:
+
+```bash
+for input in corpus/avm/*.bin; do
+  [[ $input == *.cpp_result.bin ]] && continue
+  scripts/input_builder.sh avm --avm-inputs "$input" -o /tmp/avm.bin
+  echo "$input $(scripts/zisk.sh execute --program avm --input /tmp/avm.bin --steps-only | grep '^steps:')"
+done
 ```
 
 There are two epoch programs: `honk-epoch` verifies the transactions' tx base proofs
@@ -135,22 +161,23 @@ There are two epoch programs: `honk-epoch` verifies the transactions' tx base pr
 `chonk-epoch` their Chonk proofs, itself, with SHA-256 transcripts, computing the tx hashes as the
 node does, with SHA-256 (`--chonk-epoch`, a fixture of `gen_epoch_fixture.sh -c` proven with
 `BB_CHONK_TRANSCRIPT=sha256`). Both check the proofs' IPA openings (the tx bases' IPA claims, the
-Chonk proofs' TripleIPA openings) through one fold: the host proves the folded claim and records
-the slopes of its SRS MSM when it loads the fixture, and the input carries both. For
-`chonk-epoch` the host also gives each TripleIPA claim's commitments, which the fold checks
+Chonk proofs' TripleIPA openings) through one fold: the input builder proves the folded claim and
+records the slopes of its SRS MSM when it loads the fixture, and the input carries both. For
+`chonk-epoch` the builder also gives each TripleIPA claim's commitments, which the fold checks
 against the ECCVM's terms, so the program doesn't compute them.
 
-`execute` and `prove` take several `--avm-inputs`, and a directory stands for its inputs, as
-`corpus` finds them: the guest simulates all their transactions in one run, in order, as one batch
-such as a checkpoint, and the steps and costs are those of the whole batch. Its public outputs are
-the summary of the first transaction.
+The AVM input builder takes several `--avm-inputs`, and a directory stands for its `*.bin` files
+(except the `*.cpp_result.bin`), sorted by name: the guest simulates all their transactions in one
+run, in order, as one batch such as a checkpoint, and the steps and costs are those of the whole
+batch. Its public outputs are the summary of the first transaction.
 
-`execute` and `corpus` run the guest in ZisK's emulator twice: once with its statistics (`-X`),
-for the step count, the precompile calls and ZisK's cost estimate, and once without, for the time.
-They compare the public outputs with the native guest's summary. The CSV has one row per input:
-`steps` is ZisK's count of executed instructions, the counterpart of SP1's cycles;
-`emulate_ms` is the emulator's own time, `emulator_wall_ms` its whole process, which also converts
-the ELF to ZisK's ROM (about 0.25 s).
+`execute` runs the guest in ZisK's emulator twice: once with its statistics (`-X`), for the step
+count, the precompile calls and ZisK's cost estimate, and once without, for the time
+(`--steps-only` skips the first). `steps` is ZisK's count of executed instructions, the counterpart
+of SP1's cycles; `emulation` is the emulator's own time, and the time of the whole process also
+converts the ELF to ZisK's ROM (about 0.25 s). With `--expected-output`, the file an input
+builder's `--expected-output` writes (the public output of a native run of the program), it fails
+if the guest commits another.
 
 `profile` shows where the steps go. It builds a copy of the guest with line tables (an ELF ending in
 `-lines.elf`; line tables do not change the code, so it runs the same steps), executes it in the
@@ -164,8 +191,8 @@ the work directory.
 `vkey` prints what ZisK's Solidity verifier takes to identify a proof, without proving: the
 program key, the Merkle root of the ELF's ROM, which ZisK's ROM setup (`cargo-zisk-dev
 program-setup`, the setup `prove` runs first) computes; and the key of the release's final
-aggregation circuit, from the proving key. With an epoch program's fixture (`--honk-epoch` or
-`--chonk-epoch`) it also executes the program and prints its 512 bytes of public values: the 64 public outputs, each as 8 little-endian bytes.
+aggregation circuit, from the proving key. With an input (`--input`) it also executes the program
+and prints its 512 bytes of public values: the 64 public outputs, each as 8 little-endian bytes.
 `scripts/gen_epoch_program_keys.sh` writes these, and SP1's, to
 `l1-contracts/test/fixtures/epoch_program_keys.json`.
 
@@ -218,7 +245,7 @@ fits one set of segments (the whole corpus but `avm_bulk.001`), a ZisK proof cos
 The options that lower it, measured on MSM in interleaved runs:
 
 ```bash
-scripts/zisk.sh prove --program avm --no-dma --number-threads-witness 32 --minimal-memory --avm-inputs <file>
+scripts/zisk.sh prove --program avm --no-dma --number-threads-witness 32 --minimal-memory --input <file>
 ```
 
 - `--no-dma` removes the four DMA segments.
