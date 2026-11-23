@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Proves the honk-epoch program with SP1's GPU prover on a RunPod pod, or any x86_64 machine with
 # Ubuntu 24.04 and an NVIDIA GPU of at least 20 GB. It runs from the directory sp1_runpod_prepare.sh
-# writes on the dev host, which holds this script, the host tool (with the honk-epoch program) and
-# the epochs. SP1 has no chonk-epoch program.
+# writes on the dev host, which holds this script, the host tool, the honk-epoch program's ELF and
+# the epochs' input files. SP1 has no chonk-epoch program.
 #
 #   sp1_runpod.sh setup [--no-circuits]
 #   sp1_runpod.sh info
-#   sp1_runpod.sh execute --epoch <dir>
-#   sp1_runpod.sh prove --epoch <dir> [--mode core|compressed|plonk|groth16] [-o proof.bin] [--cpu]
+#   sp1_runpod.sh execute --epoch <name>
+#   sp1_runpod.sh prove --epoch <name> [--mode core|compressed|plonk|groth16] [-o proof.bin] [--cpu]
 #                       [-v | -vv]
 #
 # setup installs, as root or with sudo, and can be run again: the apt packages (curl, time, lsof,
@@ -28,8 +28,9 @@
 # below 12.8), the libcudart.so.12 the server loads, whether /tmp allows executables (SP1's
 # executor runs its runner from there), the sp1_* files in /dev/shm, and the server's version.
 #
-# execute runs the honk-epoch program on the fixture directory of --epoch in SP1's executor,
-# compares its public values with a native run's digest, and its cycles with those BUILD_INFO
+# execute runs the honk-epoch program on the input file of --epoch (inputs/<name>.input.bin) in
+# SP1's executor, compares its public values with the expected output (inputs/<name>.expected-output.bin),
+# which the dev host made by running the program natively, and its cycles with those BUILD_INFO
 # records from the dev host. prove proves it (`--mode core`, one proof per shard, by default;
 # `compressed` adds the recursion into one proof; `plonk` wraps that in the PLONK proof SP1's
 # verifier contract takes, which the server makes with the gnark it links; `groth16` wraps it in a
@@ -95,7 +96,7 @@ args=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --epoch)
-      epoch=${2:?--epoch needs a directory}
+      epoch=${2:?--epoch needs a name}
       shift
       ;;
     --cpu) cpu=1 ;;
@@ -294,7 +295,9 @@ case "$cmd" in
     clean_shm | tee -a "$dir/log"
     status=0
     if [ "$cmd" = execute ]; then
-      runpod_logged "$dir" "$tool" honk-epoch-execute --honk-epoch "$epoch" "${args[@]}" || status=$?
+      runpod_logged "$dir" "$tool" execute --elf "$here/elf/honk-epoch.elf" \
+        --input "$here/inputs/$epoch.input.bin" \
+        --expected-output "$here/inputs/$epoch.expected-output.bin" "${args[@]}" || status=$?
       check_cycles "$dir/log" || status=1
     else
       if [ "$cpu" -eq 1 ]; then
@@ -312,7 +315,9 @@ case "$cmd" in
       settings=$(env | grep -E '^(SP1_PROVER|FULL_SIZE_SHARDS|ELEMENT_THRESHOLD|HEIGHT_THRESHOLD|SHARD_SIZE|SP1_WORKER_[A-Z_]*|RUST_LOG)=' \
         | sort | paste -sd' ' || true)
       echo "prover settings: $settings" | tee -a "$dir/log"
-      runpod_measured "$dir" "$tool" honk-epoch-prove --honk-epoch "$epoch" "${args[@]}" || status=$?
+      runpod_measured "$dir" "$tool" prove --elf "$here/elf/honk-epoch.elf" \
+        --input "$here/inputs/$epoch.input.bin" \
+        --expected-output "$here/inputs/$epoch.expected-output.bin" "${args[@]}" || status=$?
     fi
     exit "$status"
     ;;

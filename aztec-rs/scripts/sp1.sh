@@ -1,63 +1,44 @@
 #!/usr/bin/env bash
-# Builds and runs the guest programs in SP1 (see sp1/README.md): the AVM simulator's by default, the
-# others with --program.
+# Builds and runs the guest programs in SP1 (see sp1/README.md). --program names the guest, a
+# binary of sp1/program/src/bin, and is required by the commands that run one. They take the guest's
+# input as a file (--input), which the program's input builder writes (input_builder.sh): this
+# script and the host tool know no program.
 #
-#   sp1.sh build [--bump] [--full-output] [--no-profiling]
+#   sp1.sh build [--bump] [--cuda]
+#   sp1.sh elf --program <program> [--bump]
 #   sp1.sh check
-#   sp1.sh execute (--avm-inputs <file> | --guest-input <file>) [--bump] [--full-output]
-#                  [--no-profiling]
-#   sp1.sh corpus <dir> [-o results.csv] [--bump] [--full-output] [--no-profiling]
-#   sp1.sh prove (--avm-inputs <file> | --guest-input <file>) [--mode core|compressed|plonk|groth16]
-#                [-o proof.bin] [--bump] [--full-output] [--shard-log2 <n>]
+#   sp1.sh execute --program <program> --input <file> [--expected-output <file>] [--bump]
+#   sp1.sh prove --program <program> --input <file> [--expected-output <file>]
+#                [--mode core|compressed|plonk|groth16] [-o proof.bin] [--bump] [--shard-log2 <n>]
 #                [--cpus 32|64 | --cpu-list <list>] [--max-memory-gb <n>]
-#   sp1.sh vkey [--bump] [--full-output]
-#   sp1.sh vkey --program honk-epoch --honk-epoch <dir> [-o keys.json]
-#   sp1.sh execute --program chonk --chonk <dir>... [--no-profiling]
-#   sp1.sh execute --program honk --honk <dir>... [--no-profiling]
-#   sp1.sh execute --program honk-epoch --honk-epoch <dir> [--no-profiling]
-#   sp1.sh execute --program ipa --ipa <dir>... [--no-profiling]
-#   sp1.sh prove --program honk-epoch --honk-epoch <dir> [--mode core|compressed|plonk|groth16]
-#                [-o proof.bin] [--shard-log2 <n>] [--cpus 32|64 | --cpu-list <list>]
-#                [--max-memory-gb <n>]
+#   sp1.sh vkey --program <program> [--input <file> [--expected-output <file>] -o keys.json] [--bump]
 #
-# --program chonk executes the Chonk verifier's program (program/src/bin/chonk.rs) instead of the
-# AVM simulator's guest, on the Chonk proofs of --chonk: directories with a `proof` and a `vk`, as
-# gen_chonk_vectors.sh writes them, verified as one batch. The program verifies SHA-256
-# transcripts: proofs made with BB_CHONK_TRANSCRIPT=sha256, as in testdata/chonk-sha256. It commits
-# a digest of
-# the proofs' results, compared with a native run's. --program honk does the same with the Keccak
-# UltraHonk verifier's program (honk.rs) on the rollup proofs of --honk: directories with a
-# `proof`, `public_inputs` and `vk`, as gen_honk_vectors.sh writes them. --program honk-epoch
-# executes the honk-epoch program (honk-epoch.rs), which verifies the transactions' tx base proofs,
-# on the fixture directory of --honk-epoch, as gen_epoch_fixture.sh writes it, and compares the
-# digest of its output with a native run's; prove --program honk-epoch proves it (the tool's
-# honk-epoch-prove). The chonk-epoch program is ZisK's only (zisk.sh). --program ipa executes the
-# IPA check's program (ipa.rs) on the IPA claims and IPA proofs of the tx base proofs of --ipa
-# (directories with a `proof`, as for --honk): one claim with aztec_ipa's verify, several as one
-# batch with verify_batch; it commits a digest of the claims. All the programs are built together,
-# and the build first runs gen_ipa_srs.sh for the IPA check's SRS data.
+# build builds the host tool, whose build script builds every guest. elf prints the path of the ELF
+# of a guest that build writes for the options given, without building.
+#
+# execute runs the guest on the input in SP1's executor and prints its cycles, precompile calls and
+# SP1's gas estimate. With --expected-output, the file an input builder's --expected-output writes,
+# it also compares the guest's public values with it and fails if they differ. All the guests are
+# built together, and the build first runs gen_ipa_srs.sh for the IPA check's SRS data.
 #
 # vkey prints the verification key hash of the guest, `vk.bytes32()` of SP1's setup of its ELF: the
-# program key SP1's verifier contract takes. With --program honk-epoch --honk-epoch <dir> it
-# prints the honk-epoch program's, which the light node and the CPU prover both compute and must
-# agree on, and the public values the program commits on the fixture, from an execution; -o writes
-# them, the key and the digest as JSON. No proof is made.
+# program key SP1's verifier contract takes, computed by the light node and by the CPU prover,
+# which must agree. With --input it also executes the guest on the input, prints the public values
+# it commits, and -o writes them, the key and the digest (the public values) as JSON. No proof is
+# made.
 #
 # check runs cargo fmt and clippy in both SP1 workspaces (the main workspace excludes them), checks
 # that the guest resolves the same versions as the main workspace for every package of
 # avm-guest's dependency tree, and that no arkworks crate has `asm` or `parallel` enabled in the
 # guest build, then executes the committed fixture.
 #
-# --bump builds the guest with SP1's bump allocator instead of its default heap.
+# --bump builds the guests with SP1's bump allocator instead of its default heap.
 #
-# The guest commits a short summary of its output by default; --full-output makes it commit the
-# whole output (about 157 KB, 12 M cycles of encoding and hashing), compared byte for byte with the
-# native output.
-#
-# The host tool is built with sp1-sdk's `profiling` feature by default, which fills the per-stage
-# cycle counts but runs SP1's executor about 25% slower. --no-profiling builds it without, in a
-# separate target directory, and with the `cuda` feature, which lets SP1_PROVER=cuda prove on a
-# GPU through sp1-gpu-server (sp1_runpod.sh); prove always uses that build.
+# The host tool is built with SP1's portable executor by default (the `portable` feature), which
+# runs about 25% slower than the native one but does not map the guest's memory in /dev/shm, where
+# the larger programs need several GB. --cuda builds it with the native executor instead and the
+# `cuda` feature, which lets SP1_PROVER=cuda prove on a GPU through sp1-gpu-server (sp1_runpod.sh),
+# in a target directory of its own; prove always uses that build.
 #
 # prove runs under `taskset`: --cpus 32 (the default) is 0-15,96-111 (16 cores with both threads,
 # NUMA node 0), --cpus 64 is 0-31,96-127 (32 cores with both threads), --cpu-list any other set;
@@ -97,9 +78,8 @@ cmd=$1
 shift
 
 bump=0
-program=avm
-full_output=0
-profiling=1
+program=
+cuda=0
 cpu_list=0-15,96-111
 max_memory_gb=50
 shard_log2=21
@@ -109,17 +89,9 @@ while [ $# -gt 0 ]; do
     --bump) bump=1 ;;
     --program)
       program=${2:-}
-      case "$program" in
-        avm | chonk | honk | honk-epoch | ipa) ;;
-        *)
-          echo "--program takes avm, chonk, honk, honk-epoch or ipa" >&2
-          exit 1
-          ;;
-      esac
       shift
       ;;
-    --full-output) full_output=1 ;;
-    --no-profiling) profiling=0 ;;
+    --cuda) cuda=1 ;;
     --cpus)
       case "${2:-}" in
         32) cpu_list=0-15,96-111 ;;
@@ -147,18 +119,20 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-[ "$cmd" != prove ] || profiling=0
+[ "$cmd" != prove ] || cuda=1
 
 target_dir=$sp1_dir/script/target
 cargo_args=(--release --locked)
 features=()
-if [ "$profiling" -eq 0 ]; then
-  target_dir=$target_dir/no-profiling
+if [ "$cuda" -eq 1 ]; then
+  target_dir=$target_dir/cuda
   cargo_args+=(--no-default-features --target-dir "$target_dir")
   features+=(cuda)
 fi
 [ "$bump" -eq 0 ] || features+=(bump)
-[ "$full_output" -eq 0 ] || features+=(full-output)
+variant=default
+[ "$bump" -eq 0 ] || variant=bump
+elf=$sp1_dir/program/target/$program-$variant.elf
 [ ${#features[@]} -eq 0 ] || cargo_args+=(--features "$(IFS=,; echo "${features[*]}")")
 tool=$target_dir/release/aztec-sp1
 
@@ -198,7 +172,7 @@ function check {
   (cd "$sp1_dir/program" && cargo clippy --locked --all-targets -- -D warnings) || failed=1
   (cd "$sp1_dir/script" && cargo clippy --release --locked --all-targets -- -D warnings) || failed=1
   (cd "$sp1_dir/script" && cargo clippy --release --locked --all-targets --no-default-features \
-    --features cuda --target-dir "$sp1_dir/script/target/no-profiling" -- -D warnings) || failed=1
+    --features cuda --target-dir "$sp1_dir/script/target/cuda" -- -D warnings) || failed=1
 
   # The guest has its own lockfile, so it could resolve a shared crate to another version. Compare
   # avm-guest's subtree in both lockfiles, package by package. The guest's subtree can have
@@ -236,28 +210,33 @@ function check {
   fi
 
   build
-  local public_tx
+  local public_tx tmp
   public_tx=$(ls "$sp1_dir"/../testdata/epoch/txs/*/avm_inputs.bin | sort -V | head -n 1)
-  "$tool" execute --avm-inputs "$public_tx" || failed=1
+  tmp=$(mktemp -d)
+  "$sp1_dir/../scripts/input_builder.sh" avm --avm-inputs "$public_tx" -o "$tmp/input.bin" \
+    --expected-output "$tmp/expected-output.bin" || failed=1
+  "$tool" execute --elf "$sp1_dir/program/target/avm-$variant.elf" --input "$tmp/input.bin" \
+    --expected-output "$tmp/expected-output.bin" || failed=1
+  rm -rf "$tmp"
   return "$failed"
 }
+
+if [[ $cmd =~ ^(elf|execute|prove|vkey)$ ]] && [ -z "$program" ]; then
+  echo "--program <program> is required: a binary of sp1/program/src/bin" >&2
+  exit 1
+fi
 
 case "$cmd" in
   build)
     build
     ;;
+  elf)
+    echo "$elf"
+    ;;
   check)
     check
     ;;
   prove)
-    case "$program" in
-      avm) prove_cmd=prove ;;
-      honk-epoch) prove_cmd=honk-epoch-prove ;;
-      *)
-        echo "prove takes --program avm or honk-epoch" >&2
-        exit 1
-        ;;
-    esac
     build
     export ELEMENT_THRESHOLD=${ELEMENT_THRESHOLD:-$((48 << shard_log2))}
     export HEIGHT_THRESHOLD=${HEIGHT_THRESHOLD:-$((1 << shard_log2))}
@@ -270,26 +249,16 @@ case "$cmd" in
     echo "SP1 worker counts: ${workers:-defaults}"
     echo "memory limit: $max_memory_gb GB"
     /usr/bin/time -f "wall %e s, peak memory %M KB, user %U s, system %S s" \
-      taskset -c "$cpu_list" "$tool" "$prove_cmd" "${args[@]}" &
+      taskset -c "$cpu_list" "$tool" prove --elf "$elf" "${args[@]}" &
     prover=$!
     watch_memory "$prover" "$max_memory_gb" &
     status=0
     wait "$prover" || status=$?
     exit "$status"
     ;;
-  execute | corpus | vkey)
+  execute | vkey)
     build
-    if [ "$program" != avm ]; then
-      case "$cmd/$program" in
-        execute/*) exec "$tool" "$program-execute" "${args[@]}" ;;
-        vkey/honk-epoch) exec "$tool" honk-epoch-vkey "${args[@]}" ;;
-        *)
-          echo "--program $program takes execute, and vkey for honk-epoch" >&2
-          exit 1
-          ;;
-      esac
-    fi
-    exec "$tool" "$cmd" "${args[@]}"
+    exec "$tool" "$cmd" --elf "$elf" "${args[@]}"
     ;;
   *)
     usage
