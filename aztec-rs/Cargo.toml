@@ -19,6 +19,15 @@ members = [
   "crates/zisk-stark-verifier",
   "crates/zisk-pilfflonk-verifier",
   "zisk/script",
+  "input-builders/common",
+  "input-builders/pilfflonk-input-builder",
+  "input-builders/zisk-final-input-builder",
+  "input-builders/avm-input-builder",
+  "input-builders/chonk-input-builder",
+  "input-builders/honk-input-builder",
+  "input-builders/honk-epoch-input-builder",
+  "input-builders/chonk-epoch-input-builder",
+  "input-builders/ipa-input-builder",
 ]
 # The SP1 program and host tool are standalone workspaces with their own toolchain (sp1/README.md),
 # and so is the ZisK program (zisk/README.md).
@@ -42,6 +51,15 @@ default-members = [
   "crates/zisk-stark-verifier",
   "crates/zisk-pilfflonk-verifier",
   "zisk/script",
+  "input-builders/common",
+  "input-builders/pilfflonk-input-builder",
+  "input-builders/zisk-final-input-builder",
+  "input-builders/avm-input-builder",
+  "input-builders/chonk-input-builder",
+  "input-builders/honk-input-builder",
+  "input-builders/honk-epoch-input-builder",
+  "input-builders/chonk-epoch-input-builder",
+  "input-builders/ipa-input-builder",
 ]
 
 [workspace.package]
@@ -64,6 +82,7 @@ aztec-wire = { path = "crates/aztec-wire" }
 aztec-kzg = { path = "crates/aztec-kzg" }
 aztec-ipa = { path = "crates/aztec-ipa" }
 zisk-pilfflonk-verifier = { path = "crates/zisk-pilfflonk-verifier" }
+input-builder-common = { path = "input-builders/common" }
 
 ark-bn254 = { version = "0.6.0", default-features = false, features = ["scalar_field"] }
 ark-grumpkin = { version = "0.6.0", default-features = false }

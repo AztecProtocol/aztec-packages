@@ -1,0 +1,23 @@
+[package]
+name = "pilfflonk-input-builder"
+description = "Makes the input of the pilfflonk verifier's guest program from a ZisK pilfflonk proof."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "pilfflonk-input-builder"
+path = "src/main.rs"
+
+[dependencies]
+input-builder-common.workspace = true
+zisk-pilfflonk-verifier = { workspace = true, features = ["host"] }
+aztec-crypto.workspace = true
+serde_json.workspace = true
+hex.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+
+[lints]
+workspace = true

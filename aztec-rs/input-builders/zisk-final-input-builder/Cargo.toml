@@ -1,0 +1,24 @@
+[package]
+name = "zisk-final-input-builder"
+description = "Makes the input of the guest programs that verify a ZisK proof of the blake3 key, from a saved proof."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "zisk-final-input-builder"
+path = "src/bin/zisk-final-input-builder.rs"
+
+[[bin]]
+name = "zisk-final-compressed-input-builder"
+path = "src/bin/zisk-final-compressed-input-builder.rs"
+
+[dependencies]
+input-builder-common.workspace = true
+zisk-verifier = { version = "=1.4.0-alpha" }
+anyhow.workspace = true
+clap.workspace = true
+
+[lints]
+workspace = true

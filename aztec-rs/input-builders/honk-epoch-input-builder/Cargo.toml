@@ -1,0 +1,23 @@
+[package]
+name = "honk-epoch-input-builder"
+description = "Makes the input of the honk-epoch guest program from an epoch fixture."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "honk-epoch-input-builder"
+path = "src/main.rs"
+
+[dependencies]
+input-builder-common.workspace = true
+aztec-epoch = { workspace = true, features = ["host"] }
+aztec-epoch-honk = { workspace = true, features = ["host"] }
+aztec-chonk = { workspace = true, features = ["host"] }
+aztec-crypto.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+
+[lints]
+workspace = true

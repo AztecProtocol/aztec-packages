@@ -1,0 +1,21 @@
+[package]
+name = "chonk-input-builder"
+description = "Makes the input of the Chonk verifier's guest program from Chonk proofs."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "chonk-input-builder"
+path = "src/main.rs"
+
+[dependencies]
+input-builder-common.workspace = true
+aztec-chonk = { workspace = true, features = ["host"] }
+aztec-crypto.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+
+[lints]
+workspace = true

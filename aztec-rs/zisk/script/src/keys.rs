@@ -1,35 +1,34 @@
 //! The keys ZisK's Solidity verifier takes for a program, derived without proving: the program's
 //! key from its ROM setup, the key of the release's final aggregation circuit from the proving
-//! key, and an epoch program's public values from an emulator run.
+//! key, and a program's public values on an input from an emulator run.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context, Result, bail};
-use clap::{ArgGroup, Args};
+use clap::Args;
 
-use crate::{GuestArgs, PUBLIC_OUTPUT_BYTES, read};
+use crate::{GuestArgs, PUBLIC_OUTPUT_BYTES, check_outputs, emulate, read};
 
 /// The hash family of the pilfflonk verifier contract L1 uses (`l1-contracts/src/vendor/zisk`).
 const HASH_FAMILY: &str = "blake3";
 
 #[derive(Args)]
-#[command(group(ArgGroup::new("epoch").args(["honk_epoch", "chonk_epoch"])))]
 pub struct VkeyArgs {
     #[command(flatten)]
     guest: GuestArgs,
     /// ZisK's proving key; `~/.zisk/provingKey` by default.
     #[arg(long = "proving-key")]
     proving_key: Option<PathBuf>,
-    /// An epoch fixture directory, as `scripts/gen_epoch_fixture.sh` writes it: also executes the
-    /// honk-epoch program on it in ZisK's emulator, and reports the public values it commits.
-    #[arg(long = "honk-epoch")]
-    honk_epoch: Option<PathBuf>,
-    /// As --honk-epoch, for the chonk-epoch program.
-    #[arg(long = "chonk-epoch")]
-    chonk_epoch: Option<PathBuf>,
-    /// Writes the keys, the public values and the digest they are for as JSON (needs an epoch).
-    #[arg(short = 'o', long = "output", requires = "epoch")]
+    /// The guest's input, a ZisK input file as the program's input builder writes it: also
+    /// executes the guest on it in ZisK's emulator, and reports the public values it commits.
+    #[arg(long)]
+    input: Option<PathBuf>,
+    /// With --input: the public output the guest must commit (see `execute --expected-output`).
+    #[arg(long = "expected-output", requires = "input")]
+    expected_output: Option<PathBuf>,
+    /// Writes the keys, the public values and the digest they are for as JSON (needs --input).
+    #[arg(short = 'o', long = "output", requires = "input")]
     output: Option<PathBuf>,
 }
 
@@ -122,8 +121,8 @@ fn solidity_public_values(outputs: &[u8]) -> Result<Vec<u8>> {
     Ok(outputs.chunks_exact(4).flat_map(|word| [word, &[0; 4]].concat()).collect())
 }
 
-/// Prints the program key of the guest and the aggregation key of the proving key; with an epoch,
-/// executes the epoch program on it and prints, or writes, the public values it commits.
+/// Prints the program key of the guest and the aggregation key of the proving key; with an input,
+/// executes the guest on it and prints, or writes, the public values it commits.
 pub fn vkey(args: &VkeyArgs) -> Result<bool> {
     let proving_key = match &args.proving_key {
         Some(path) => path.clone(),
@@ -137,18 +136,15 @@ pub fn vkey(args: &VkeyArgs) -> Result<bool> {
     println!("programVK: {}", hex(&program_vk));
     println!("rootCVadcopFinal: {}", hex(&root_c));
 
-    use crate::proofs::Verifier;
-    let batch = match (&args.honk_epoch, &args.chonk_epoch) {
-        (Some(fixture), _) => crate::proofs::load_epoch(Verifier::HonkEpoch, fixture)?,
-        (_, Some(fixture)) => crate::proofs::load_epoch(Verifier::ChonkEpoch, fixture)?,
-        (None, None) => return Ok(true),
+    let Some(input) = &args.input else {
+        return Ok(true);
     };
-    let (_, matched) = crate::proofs::execute(&batch, &args.guest, true)?;
-    if !matched {
+    let emulation = emulate(&args.guest, input, false)?;
+    let outputs = emulation.outputs;
+    if check_outputs(args.expected_output.as_deref(), &outputs)? == Some(false) {
+        println!("public output: DIFFERS from the expected output");
         return Ok(false);
     }
-    // The outputs are the native run's digest followed by zeros: execute compared them.
-    let outputs = read(&args.guest.work_dir.join("outputs.bin"))?;
     let digest = &outputs[..32];
     let public_values = solidity_public_values(&outputs)?;
     println!("digest: {}", hex(digest));

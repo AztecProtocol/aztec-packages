@@ -242,6 +242,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "avm-input-builder"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "avm-guest",
+ "avm-simulator",
+ "aztec-core",
+ "aztec-wire",
+ "clap",
+ "input-builder-common",
+]
+
+[[package]]
 name = "avm-simulator"
 version = "0.1.0"
 dependencies = [
@@ -412,22 +425,7 @@ name = "aztec-zisk"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "avm-guest",
- "avm-simulator",
- "aztec-chonk",
- "aztec-core",
- "aztec-crypto",
- "aztec-epoch",
- "aztec-epoch-chonk",
- "aztec-epoch-honk",
- "aztec-honk",
- "aztec-ipa",
- "aztec-wire",
  "clap",
- "hex",
- "serde_json",
- "zisk-pilfflonk-verifier",
- "zisk-verifier",
 ]
 
 [[package]]
@@ -485,6 +483,30 @@ name = "cfg-if"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
+
+[[package]]
+name = "chonk-epoch-input-builder"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "aztec-chonk",
+ "aztec-crypto",
+ "aztec-epoch",
+ "aztec-epoch-chonk",
+ "clap",
+ "input-builder-common",
+]
+
+[[package]]
+name = "chonk-input-builder"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "aztec-chonk",
+ "aztec-crypto",
+ "clap",
+ "input-builder-common",
+]
 
 [[package]]
 name = "clap"
@@ -660,6 +682,50 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 
 [[package]]
+name = "honk-epoch-input-builder"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "aztec-chonk",
+ "aztec-crypto",
+ "aztec-epoch",
+ "aztec-epoch-honk",
+ "clap",
+ "input-builder-common",
+]
+
+[[package]]
+name = "honk-input-builder"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "aztec-chonk",
+ "aztec-crypto",
+ "aztec-honk",
+ "clap",
+ "input-builder-common",
+]
+
+[[package]]
+name = "input-builder-common"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+]
+
+[[package]]
+name = "ipa-input-builder"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "aztec-crypto",
+ "aztec-ipa",
+ "clap",
+ "input-builder-common",
+]
+
+[[package]]
 name = "is_terminal_polyfill"
 version = "1.70.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -754,6 +820,19 @@ name = "paste"
 version = "1.0.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "57c0d7b74b563b49d38dae00a0c37d4d6de9b432382b2892f0574ddcae73fd0a"
+
+[[package]]
+name = "pilfflonk-input-builder"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "aztec-crypto",
+ "clap",
+ "hex",
+ "input-builder-common",
+ "serde_json",
+ "zisk-pilfflonk-verifier",
+]
 
 [[package]]
 name = "ppv-lite86"
@@ -995,6 +1074,16 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "zisk-final-input-builder"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "input-builder-common",
+ "zisk-verifier",
 ]
 
 [[package]]
