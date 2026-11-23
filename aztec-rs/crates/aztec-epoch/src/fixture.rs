@@ -33,7 +33,9 @@ use avm_simulator::BatchCache;
 use avm_simulator::hinted_db::{HintedContractDb, HintedTrees};
 use avm_simulator::simulate_fast_in_batch;
 use aztec_core::crypto::advice::{Advisor, InPlace};
-use aztec_core::trees::{MERKLE, NULLIFIER, PUBLIC_DATA, Recording, WorldTrees};
+use aztec_core::trees::{
+    Flavour, LeafPreimage, MERKLE, NULLIFIER, PUBLIC_DATA, Recording, WorldTrees,
+};
 use aztec_core::types::{AvmProvingInputs, MerkleTreeId, TxSimulationResult};
 use aztec_crypto::Fr;
 use serde_json::Value;
@@ -499,11 +501,11 @@ impl Env for Recorder<'_> {
     }
 }
 
-/// The start state's witnesses (`start` in `fixture.json`), for the trees as `previous` leaves
-/// them.
-fn start_state(start: &Value, previous: &BlockHeader) -> Result<SnapshotSource, String> {
+/// The trees `start` in `fixture.json` dumps, as `previous` leaves them: the dump's name, the
+/// tree, its flavour and its next index.
+fn start_trees(previous: &BlockHeader) -> [(&'static str, MerkleTreeId, Flavour, u64); 5] {
     let s = &previous.state;
-    let trees = [
+    [
         (
             "noteHash",
             MerkleTreeId::NoteHashTree,
@@ -534,23 +536,50 @@ fn start_state(start: &Value, previous: &BlockHeader) -> Result<SnapshotSource, 
             MERKLE,
             u64::from(previous.global_variables.block_number) + 1,
         ),
-    ];
+    ]
+}
+
+/// The start state's witnesses (`start` in `fixture.json`), for the trees as `previous` leaves
+/// them.
+fn start_state(start: &Value, previous: &BlockHeader) -> Result<SnapshotSource, String> {
     let mut source = SnapshotSource::default();
-    for (name, id, flavour, next_index) in trees {
-        let mut tree = StartTree::new(flavour, next_index);
-        for p in array(&start[name], "paths")? {
-            let index = integer(&p["index"])?;
-            let leaf = leaf_from_fields(id, &fields(&p["leaf"])?)?;
-            tree.add_path(index, leaf, &fields(&p["siblingPath"])?);
-        }
-        if let Some(low_leaves) = start[name]["lowLeaves"].as_array() {
-            for l in low_leaves {
-                tree.add_low_leaf(field(l, "key")?, integer(&l["index"])?);
-            }
-        }
-        source.insert(id, tree);
+    for (name, id, flavour, next_index) in start_trees(previous) {
+        source.insert(id, start_tree(&start[name], id, flavour, next_index)?);
     }
     Ok(source)
+}
+
+/// One tree's dumped paths: the leaf's index, the leaf and its sibling path.
+fn start_paths(
+    dump: &Value,
+    id: MerkleTreeId,
+) -> Result<Vec<(u64, LeafPreimage, Vec<Fr>)>, String> {
+    array(dump, "paths")?
+        .iter()
+        .map(|p| {
+            let leaf = leaf_from_fields(id, &fields(&p["leaf"])?)?;
+            Ok((integer(&p["index"])?, leaf, fields(&p["siblingPath"])?))
+        })
+        .collect()
+}
+
+/// One tree's start state from its dump.
+fn start_tree(
+    dump: &Value,
+    id: MerkleTreeId,
+    flavour: Flavour,
+    next_index: u64,
+) -> Result<StartTree, String> {
+    let mut tree = StartTree::new(flavour, next_index);
+    for (index, leaf, path) in start_paths(dump, id)? {
+        tree.add_path(index, leaf, &path)?;
+    }
+    if let Some(low_leaves) = dump["lowLeaves"].as_array() {
+        for l in low_leaves {
+            tree.add_low_leaf(field(l, "key")?, integer(&l["index"])?);
+        }
+    }
+    Ok(tree)
 }
 
 /// The fields where `computed` and `node` differ.
@@ -638,4 +667,76 @@ pub(crate) fn integer(v: &Value) -> Result<u64, String> {
 
 fn parse(hex: &str) -> Result<Fr, String> {
     parse_tx_hash(hex).ok_or_else(|| format!("not a field element: {hex:?}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::*;
+
+    fn committed_fixture() -> (Value, BlockHeader) {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/epoch");
+        let fixture: Value = serde_json::from_slice(
+            &std::fs::read(dir.join("fixture.json")).expect("the fixture's file"),
+        )
+        .expect("the fixture's JSON");
+        let loaded = load(&dir).expect("the fixture loads");
+        (fixture, loaded.header.previous_block)
+    }
+
+    /// Stopping each path at the first node an earlier path made gives the nodes and leaves that
+    /// every path in full gives, on the committed fixture's start state.
+    #[test]
+    fn paths_that_stop_early_give_the_nodes_of_paths_in_full() {
+        let (fixture, previous) = committed_fixture();
+        for (name, id, flavour, next_index) in start_trees(&previous) {
+            let dump = &fixture["start"][name];
+            let early = start_tree(dump, id, flavour.clone(), next_index).expect("the paths agree");
+            let mut full = StartTree::new(flavour, next_index);
+            let paths = start_paths(dump, id).expect("the paths");
+            assert!(!paths.is_empty(), "{name}");
+            for (index, leaf, path) in paths {
+                full.add_path_in_full(index, leaf, &path);
+            }
+            if let Some(low_leaves) = dump["lowLeaves"].as_array() {
+                for l in low_leaves {
+                    full.add_low_leaf(
+                        field(l, "key").expect("a key"),
+                        integer(&l["index"]).expect("an index"),
+                    );
+                }
+            }
+            assert!(early.same_contents(&full), "{name}");
+        }
+    }
+
+    /// A path whose node or sibling is not the value an earlier path gave is an error.
+    #[test]
+    fn paths_that_disagree_are_rejected() {
+        let (fixture, previous) = committed_fixture();
+        let (name, id, flavour, next_index) = start_trees(&previous)[1].clone();
+        let paths = start_paths(&fixture["start"][name], id).expect("the paths");
+        assert!(paths.len() > 1);
+        let mut disagreeing = 0;
+        for k in 0..paths.len().min(4) {
+            for level in [0, 3, 10, 20] {
+                let mut changed = paths.clone();
+                let (_, _, path) = &mut changed[k];
+                if level >= path.len() {
+                    continue;
+                }
+                path[level] = path[level] + Fr::ONE;
+                let mut tree = StartTree::new(flavour.clone(), next_index);
+                let verdict: Result<Vec<()>, String> = changed
+                    .into_iter()
+                    .map(|(index, leaf, path)| tree.add_path(index, leaf, &path))
+                    .collect();
+                if verdict.is_err() {
+                    disagreeing += 1;
+                }
+            }
+        }
+        assert!(disagreeing > 0, "a changed sibling is never noticed");
+    }
 }

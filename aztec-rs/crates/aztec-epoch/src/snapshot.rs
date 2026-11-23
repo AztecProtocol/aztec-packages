@@ -40,8 +40,41 @@ impl StartTree {
         }
     }
 
-    /// Adds leaf `index` and its sibling path: the siblings, and the path's own nodes.
-    pub fn add_path(&mut self, index: u64, leaf: LeafPreimage, path: &[Fr]) {
+    /// Adds leaf `index` and its sibling path: the siblings, and the path's own nodes. A path goes
+    /// up only as far as the nodes it computes are new: at the first level where this node and its
+    /// sibling are both held, with these values, an earlier path made the rest of the chain. It is
+    /// an error if a node or sibling is held with another value: the paths disagree.
+    pub fn add_path(&mut self, index: u64, leaf: LeafPreimage, path: &[Fr]) -> Result<(), String> {
+        let mut hash = leaf_hash(&leaf);
+        self.leaves.insert(index, leaf);
+        for (level, sibling) in path.iter().enumerate() {
+            let level = level as u32;
+            let i = index >> level;
+            let held = (self.nodes.get(&(level, i)), self.nodes.get(&(level, i ^ 1)));
+            if held.0.is_some_and(|h| *h != hash) || held.1.is_some_and(|s| s != sibling) {
+                return Err(format!(
+                    "the start state's paths disagree about the node at level {level}, index {}",
+                    if held.0.is_some_and(|h| *h != hash) { i } else { i ^ 1 }
+                ));
+            }
+            if held.0.is_some() && held.1.is_some() {
+                return Ok(());
+            }
+            self.nodes.insert((level, i), hash);
+            self.nodes.insert((level, i ^ 1), *sibling);
+            hash = if i & 1 == 0 {
+                node_hash(self.flavour.separator, hash, *sibling)
+            } else {
+                node_hash(self.flavour.separator, *sibling, hash)
+            };
+        }
+        Ok(())
+    }
+
+    /// [`StartTree::add_path`] going up every level, whatever it holds: the nodes that the paths
+    /// give, to compare with.
+    #[cfg(test)]
+    pub(crate) fn add_path_in_full(&mut self, index: u64, leaf: LeafPreimage, path: &[Fr]) {
         let mut hash = leaf_hash(&leaf);
         self.leaves.insert(index, leaf);
         for (level, sibling) in path.iter().enumerate() {
@@ -54,6 +87,15 @@ impl StartTree {
                 node_hash(self.flavour.separator, *sibling, hash)
             };
         }
+    }
+
+    /// Whether `other` holds the same nodes, leaves and low leaves.
+    #[cfg(test)]
+    pub(crate) fn same_contents(&self, other: &StartTree) -> bool {
+        self.next_index == other.next_index
+            && self.nodes == other.nodes
+            && self.leaves == other.leaves
+            && self.low_leaves == other.low_leaves
     }
 
     pub fn add_low_leaf(&mut self, key: Fr, index: u64) {
