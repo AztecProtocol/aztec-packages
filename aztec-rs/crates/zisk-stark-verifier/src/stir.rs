@@ -20,15 +20,15 @@
 use alloc::vec;
 use alloc::vec::Vec;
 
-use crate::fields::{DotAcc, 
-    CubicExtensionField, Field, Goldilocks, Hash, PrimeField64, TranscriptLike,
+use crate::fields::{
+    CubicExtensionField, DotAcc, Field, Goldilocks, Hash, PrimeField64, TranscriptLike,
     partial_merkle_tree, verify_fold, verify_mt,
 };
 
+use crate::deep::Deep;
 use crate::layout::{merkle_proof_levels, sibling_words};
 use crate::multiproof::{Proven, expand_stir_checked};
 use crate::replay::{StirTranscript, prefix_transcript, stir_transcript};
-use crate::deep::Deep;
 use crate::verifier::{Boundary, FriEvalGroup};
 
 type E3 = CubicExtensionField<Goldilocks>;
@@ -1200,7 +1200,8 @@ where
         // 3) DEEP consistency: the recomputed DEEP polynomial at this row must equal what T_0's
         //    leaf claimed for f_0 there — the STIR counterpart of FRI's s1_vals comparison.
         let x = Goldilocks::new(Goldilocks::SHIFT)
-            * Goldilocks::new(Goldilocks::W[verifier_info.n_bits_ext as usize]).exp_u64(queries_l0[q]);
+            * Goldilocks::new(Goldilocks::W[verifier_info.n_bits_ext as usize])
+                .exp_u64(queries_l0[q]);
         let Some(deep) = deep.eval(x, &s0_vals[q]) else {
             v_error!("DEEP denominator x - xi * w^o is zero");
             return false;

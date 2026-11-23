@@ -159,7 +159,10 @@ static TWIDDLES_INV: [[u64; 16]; 5] = twiddles_inv();
 /// `N`-th roots of unity, evaluated at `z`: the inverse NTT of the three coordinates (reversed
 /// bit order on the way in, no scaling by `1/N` until the end, where it is one product per
 /// coordinate instead of one per value) and Horner's rule.
-fn fold_values<const BITS: usize, const N: usize>(vals: &[Goldilocks], z: CubicExtensionField<Goldilocks>) -> [Goldilocks; 3] {
+fn fold_values<const BITS: usize, const N: usize>(
+    vals: &[Goldilocks],
+    z: CubicExtensionField<Goldilocks>,
+) -> [Goldilocks; 3] {
     let mut a = [[Goldilocks::ZERO; N]; 3];
     for i in 0..N {
         let r = bit_reverse(i as u32, BITS) as usize;

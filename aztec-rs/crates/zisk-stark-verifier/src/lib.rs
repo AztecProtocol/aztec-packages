@@ -76,9 +76,31 @@ pub fn verify_saved_words(
     words: &[u64],
     stage: Stage,
 ) -> Result<[u64; PROGRAM_VK_LEN], &'static str> {
-    let (minimal, n_publics, vk) = match stage {
-        Stage::Final => (0, 69, &VADCOP_FINAL_VK_BLAKE3),
-        Stage::Compressed => (1, 68, &VADCOP_FINAL_COMPRESSED_VK_BLAKE3),
+    match stage {
+        Stage::Final => verify_final_words(words),
+        Stage::Compressed => verify_compressed_words(words),
+    }
+}
+
+/// [`verify_saved_words`] for [`Stage::Final`] alone: a guest that calls it links only that stage's
+/// verifier.
+pub fn verify_final_words(words: &[u64]) -> Result<[u64; PROGRAM_VK_LEN], &'static str> {
+    verify_stage::<false>(words)
+}
+
+/// [`verify_saved_words`] for [`Stage::Compressed`] alone: a guest that calls it links only that
+/// stage's verifier.
+pub fn verify_compressed_words(words: &[u64]) -> Result<[u64; PROGRAM_VK_LEN], &'static str> {
+    verify_stage::<true>(words)
+}
+
+fn verify_stage<const COMPRESSED: bool>(
+    words: &[u64],
+) -> Result<[u64; PROGRAM_VK_LEN], &'static str> {
+    let (minimal, n_publics, vk) = if COMPRESSED {
+        (1, 68, &VADCOP_FINAL_COMPRESSED_VK_BLAKE3)
+    } else {
+        (0, 69, &VADCOP_FINAL_VK_BLAKE3)
     };
     if words.len() < 2 + n_publics + TAIL_WORDS {
         return Err("truncated");
@@ -97,13 +119,14 @@ pub fn verify_saved_words(
     if publics.iter().any(|&w| w >= GOLDILOCKS_ORDER) {
         return Err("a public is not a canonical Goldilocks element");
     }
-    let program = match stage {
-        Stage::Final => &publics[1..],
-        Stage::Compressed => publics,
-    };
+    let program = if COMPRESSED { publics } else { &publics[1..] };
     let (program_vk, outputs) = program.split_at(PROGRAM_VK_LEN);
-    match stage {
-        Stage::Final => match publics[0] {
+    if COMPRESSED {
+        if outputs.iter().any(|&w| w > u32::MAX as u64) {
+            return Err("an output does not fit in u32");
+        }
+    } else {
+        match publics[0] {
             IS_VADCOP_FINAL_PROOF => {
                 if outputs.iter().any(|&w| w > u32::MAX as u64) {
                     return Err("a leaf output does not fit in u32");
@@ -115,22 +138,18 @@ pub fn verify_saved_words(
                 }
             }
             _ => return Err("leaf flag is not 0 or 1"),
-        },
-        Stage::Compressed => {
-            if outputs.iter().any(|&w| w > u32::MAX as u64) {
-                return Err("an output does not fit in u32");
-            }
         }
     }
-    let (size, verify) = match stage {
-        Stage::Final => (
-            blake3::vadcop_final::proof_size(),
-            blake3::vadcop_final::verify_u64 as fn(&[u64], &[u64]) -> bool,
-        ),
-        Stage::Compressed => (
+    let (size, verify) = if COMPRESSED {
+        (
             blake3::vadcop_final_compressed::proof_size(),
             blake3::vadcop_final_compressed::verify_u64 as fn(&[u64], &[u64]) -> bool,
-        ),
+        )
+    } else {
+        (
+            blake3::vadcop_final::proof_size(),
+            blake3::vadcop_final::verify_u64 as fn(&[u64], &[u64]) -> bool,
+        )
     };
     if !size.admits(proof.len() * 8) {
         return Err("wrong proof length");

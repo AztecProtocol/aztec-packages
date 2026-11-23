@@ -2,11 +2,11 @@ use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
 
+use crate::deep::Deep;
 use crate::fields::{
     CubicExtensionField, DotAcc, Field, Goldilocks, Hash, PrimeField64, TranscriptLike,
     cubic_mul_acc, intt_tiny, partial_merkle_tree, verify_fold, verify_mt,
 };
-use crate::deep::Deep;
 use crate::layout::{merkle_proof_levels, sibling_words};
 use crate::replay::{fri_transcript, prefix_transcript};
 
@@ -473,7 +473,8 @@ where
         // 3) FRI Query
         let idx = fri_queries[q] % (1 << verifier_info.fri_steps[0]);
         let x = Goldilocks::new(Goldilocks::SHIFT)
-            * Goldilocks::new(Goldilocks::W[verifier_info.n_bits_ext as usize]).exp_u64(fri_queries[q]);
+            * Goldilocks::new(Goldilocks::W[verifier_info.n_bits_ext as usize])
+                .exp_u64(fri_queries[q]);
         let Some(query_fri) = deep.eval(x, &s0_vals[q]) else {
             v_error!("DEEP denominator x - xi * w^o is zero");
             return false;
