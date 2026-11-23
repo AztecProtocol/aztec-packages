@@ -18,7 +18,8 @@
 # execute runs the guest on the input in SP1's executor and prints its cycles, precompile calls and
 # SP1's gas estimate. With --expected-output, the file an input builder's --expected-output writes,
 # it also compares the guest's public values with it and fails if they differ. All the guests are
-# built together, and the build first runs gen_ipa_srs.sh for the IPA check's SRS data.
+# built together. The IPA check links SRS data, which is not committed: a build without it fails
+# and says to run scripts/gen_ipa_srs.sh.
 #
 # vkey prints the verification key hash of the guest, `vk.bytes32()` of SP1's setup of its ELF: the
 # program key SP1's verifier contract takes, computed by the light node and by the CPU prover,
@@ -131,7 +132,6 @@ elf=$sp1_dir/program/target/$program-$variant.elf
 tool=$target_dir/release/aztec-sp1
 
 function build {
-  "$sp1_dir/../scripts/gen_ipa_srs.sh"
   (cd "$sp1_dir/script" && cargo build "${cargo_args[@]}")
 }
 

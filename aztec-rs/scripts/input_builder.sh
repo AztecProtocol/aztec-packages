@@ -12,8 +12,8 @@
 #   input_builder.sh pilfflonk --pilfflonk-proof proof.json -o input.bin --expected-output out.bin
 #   zisk.sh execute --program pilfflonk --input input.bin --expected-output out.bin
 #
-# Paths are relative to the caller's directory. The programs that check IPA proofs need SRS data,
-# which gen_ipa_srs.sh writes once and this script runs first.
+# Paths are relative to the caller's directory. The builders that check IPA proofs link SRS data,
+# which is not committed: a build without it fails and says to run gen_ipa_srs.sh.
 set -euo pipefail
 root=$(realpath "$(dirname "${BASH_SOURCE[0]}")/..")
 
@@ -27,6 +27,5 @@ shift
 if [ -f "$HOME/.cargo/env" ]; then
   source "$HOME/.cargo/env"
 fi
-"$root/scripts/gen_ipa_srs.sh"
 (cd "$root" && cargo build --release --locked --bin "$program-input-builder")
 exec "$root/target/release/$program-input-builder" "$@"

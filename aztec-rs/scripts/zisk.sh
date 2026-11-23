@@ -25,8 +25,8 @@
 # take about twice as long to emulate as its metrics (the steps and the emulation time). With
 # --expected-output, the file an input builder's --expected-output writes, it also compares the
 # guest's public output with it and fails if they differ. Each program builds alone
-# (`cargo-zisk build --bin`); the programs that check IPA proofs need SRS data, which
-# scripts/gen_ipa_srs.sh writes once and the build runs first.
+# (`cargo-zisk build --bin`). The programs that check IPA proofs link SRS data, which is not
+# committed: a build without it fails and says to run scripts/gen_ipa_srs.sh.
 #
 # The guest (zisk/program) builds with ZisK's toolchain through `cargo-zisk build`; the host tool
 # (zisk/script, crate aztec-zisk) is a member of the main workspace and drives ZisK's
@@ -243,10 +243,8 @@ function build_guest {
   fi
 }
 
-# Builds the host tool, and the guest if it is stale. The guests that check IPA proofs link SRS data,
-# which gen_ipa_srs.sh writes once.
+# Builds the host tool, and the guest if it is stale.
 function build {
-  "$root/scripts/gen_ipa_srs.sh"
   build_guest "$elf"
   (cd "$root" && on_cpus cargo build --release --locked -p aztec-zisk)
 }
@@ -323,7 +321,6 @@ case "$cmd" in
       echo "profile needs LLVM's llvm-symbolizer on the PATH" >&2
       exit 1
     fi
-    "$root/scripts/gen_ipa_srs.sh"
     build_guest "$lines_elf" line-tables-only
     (cd "$root" && on_cpus cargo build --release --locked -p aztec-zisk)
     exec "$tool" profile --elf "$lines_elf" --work-dir "$work_dir" --symbolizer "$llvm_symbolizer" \

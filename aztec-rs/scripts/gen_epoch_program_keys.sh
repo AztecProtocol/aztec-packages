@@ -92,9 +92,7 @@ function check_zisk_verifier {
   fi
 }
 
-# The contract checks only read cargo metadata, so they run during everything else. The IPA SRS
-# data is written first, once: both builds and the input builder need it.
-"$here/scripts/gen_ipa_srs.sh"
+# The contract checks only read cargo metadata, so they run during everything else.
 start sp1-verifier check_sp1_verifier
 start zisk-verifier check_zisk_verifier
 
