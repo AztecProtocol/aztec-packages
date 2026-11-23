@@ -99,11 +99,12 @@
 # prove --remote proves on serve's workers instead of starting a prover: `cargo-zisk remote setup`
 # (nothing to do when the ELF is set up), `cargo-zisk remote prove`, which always aggregates, so
 # it takes --aggregate [--minimal] or --pilfflonk and none of the prover's options, which went to
-# serve, then `cargo-zisk verify` of the proof, ~/work/zisk-<job>/proof.bin. Its run directory,
-# ~/work/runs/zisk-<job>-remote-<start time>, holds what prove's does, with the coordinator's and
-# the workers' log lines of the job in log and log.timed; the steps are the client's (`Proof
-# generated in <s>s, steps: <n>`), and the largest resident process in its summary is the
-# client, not the worker, whose memory is in pidstat.log and mem.csv.
+# serve, then `cargo-zisk verify` of the proof. Its run directory,
+# ~/work/runs/zisk-<job>-remote-<start time>, holds the proof, proof.bin, so that no run
+# overwrites another's, and what prove's does, with the coordinator's and the workers' log lines
+# of the job in log and log.timed; the steps are the client's (`Proof generated in <s>s, steps:
+# <n>`), and the largest resident process in its summary is the client, not the worker, whose
+# memory is in pidstat.log and mem.csv.
 #
 # ZisK's files for a job go in ~/work/zisk-<job>. Each run prints info first and writes
 # its log in a directory of its own, ~/work/runs/zisk-<job>-<start time>. prove also
@@ -672,9 +673,7 @@ function prove_remote {
   dir=$(runpod_run_dir "$label-remote")
   runpod_logged "$dir" info
   wait_workers 600 2>&1 | tee -a "$dir/log" || return 1
-  proof=$HOME/work/$label/proof.bin
-  mkdir -p "$HOME/work/$label"
-  rm -f "$proof"
+  proof=$dir/proof.bin
   echo "remote: proving on the workers of $(readlink -f "$serve_dir"); the largest resident process below is the client" \
     | tee -a "$dir/log"
   runpod_measured "$dir" "$here/zisk_runpod.sh" _remote_prove "$elf" "$input" "$proof" "${mode[@]}" \
