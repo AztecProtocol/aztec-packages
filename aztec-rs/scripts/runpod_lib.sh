@@ -332,7 +332,7 @@ function runpod_pack {
   echo
   cat "$out/BUILD_INFO"
   echo
-  echo "$tarball: $(du -h "$tarball" | cut -f1)"
+  echo "$tarball: $(du -h --apparent-size "$tarball" | cut -f1)"
   echo "Copy it to the pod and set it up, over the pod's public SSH port:"
   echo "  scp -P <port> $tarball root@<pod ip>:"
   echo "  ssh -p <port> root@<pod ip> 'tar xzf $name.tar.gz && $name/$script setup'"
