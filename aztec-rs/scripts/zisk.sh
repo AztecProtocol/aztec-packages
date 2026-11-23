@@ -2,6 +2,7 @@
 # Builds and runs the AVM simulator guest in ZisK (see zisk/README.md).
 #
 #   zisk.sh build [--bump] [--no-dma] [--thin-lto]
+#   zisk.sh elf [--program <program>] [--thin-lto] [--bump] [--no-dma]
 #   zisk.sh check
 #   zisk.sh execute (--avm-inputs <file|dir>... | --guest-input <file>) [--bump] [--no-dma]
 #   zisk.sh corpus <dir> [-o results.csv] [--bump] [--no-dma]
@@ -22,6 +23,8 @@
 #   zisk.sh vkey --program chonk-epoch --chonk-epoch <dir> [-o keys.json] [--proving-key <dir>]
 #
 # Every command takes the CPU options, which apply to builds too, and --thin-lto.
+#
+# elf prints the path of the ELF that build writes for the options given, without building.
 #
 # --program chonk builds and runs the Chonk verifier's program (zisk/program/src/bin/chonk.rs)
 # instead of the AVM simulator's, on the Chonk proofs of --chonk: directories with a `proof` and a
@@ -346,6 +349,9 @@ function check {
 case "$cmd" in
   build)
     build
+    ;;
+  elf)
+    echo "$elf"
     ;;
   check)
     check

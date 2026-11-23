@@ -6,13 +6,12 @@
 #                          [--job <name> [--program <program>] <input options>]...
 #
 # A job is a guest program and the input the host tool makes its ZisK input file from: the
-# program and input options of zisk.sh (see its header), for the programs avm, chonk, honk,
-# honk-epoch, chonk-epoch, ipa, pilfflonk, zisk-final and zisk-final-compressed. Everything after
-# `--job <name>` up to the next --job is that job's: --program (avm by default, as in zisk.sh) and
-# the options `aztec-zisk execute` takes, which relative paths in are the caller's. The options of
-# the bundle as a whole (-o, --thin-lto, --no-asm-check, --keep-dir) go before the first --job.
-# Without a --job, the bundle is the one job epoch-72: honk-epoch on corpus/epoch-72. For example,
-# one bundle with two epochs of one program and the inner proofs of the recursion guests:
+# program and input options of zisk.sh (see its header). Everything after `--job <name>` up to the
+# next --job is that job's: --program, which selects the guest as in zisk.sh (zisk.sh's default
+# when it is absent), and the other options, which go to `aztec-zisk execute` and whose relative
+# paths are the caller's. At least one job is needed. The options of the bundle as a whole (-o,
+# --thin-lto, --no-asm-check, --keep-dir) go before the first --job. For example, one bundle with
+# two epochs of one program and the inner proofs of the recursion guests:
 #
 #   zisk_runpod_prepare.sh \
 #     --job epoch-72 --program honk-epoch --honk-epoch corpus/epoch-72 \
@@ -20,8 +19,8 @@
 #     --job final --program zisk-final --zisk-proof testdata/zisk-recursion/vadcop_final.proof \
 #     --job sample --program pilfflonk --pilfflonk-proof ../l1-contracts/test/vendor/zisk/blake3_pilfflonk.json
 #
-# It builds the host tool and the ELF of each distinct program with zisk.sh, the default build (with
-# DMA) and fat LTO, or thin with --thin-lto. zisk.sh rebuilds a guest only when one of its sources
+# It builds the host tool and each distinct guest with zisk.sh, the default build (with DMA) and
+# fat LTO, or thin with --thin-lto. zisk.sh rebuilds a guest only when one of its sources
 # is newer than its ELF (about 4 minutes), and cargo rebuilds the tool only when it changed. It
 # then writes <dir>, target/zisk-runpod by default:
 #
@@ -32,14 +31,14 @@
 #   lib/cuda_peer_shim.so          hides direct GPU-to-GPU access from the prover, which
 #                                  zisk_runpod.sh prove preloads with several GPUs in one process
 #                                  (built here from scripts/cuda_peer_shim.c with gcc)
-#   elf/<program>.elf              the ELF of each program the jobs use
+#   elf/<guest>.elf                the ELF of each guest the jobs use, as zisk.sh names it
 #   inputs/<job>.input.bin         each job's ZisK input file (6 MB for honk-epoch's epoch-72)
 #   asm-cache/*.bin                the four binaries of ZisK's assembly emulator for each ELF
 #                                  (360 MB, 125 MB in the tarball, per ELF), which zisk_runpod.sh
 #                                  prove --asm puts in ~/.zisk/cache so the prover doesn't build
 #                                  them (ROM_SETUP)
 #   BUILD_INFO                     the commit, whether the tree was dirty, the build (fat or thin
-#                                  LTO), each job and its program, each file's sha256, ZisK's
+#                                  LTO), each job and its ELF, each file's sha256, ZisK's
 #                                  version, and each job's steps and public output's sha256
 #
 # It executes the jobs at the same time, each once, with the host tool on the ELF it ships and
@@ -63,7 +62,6 @@ set -euo pipefail
 root=$(realpath "$(dirname "${BASH_SOURCE[0]}")/..")
 source "$root/scripts/runpod_lib.sh"
 zisk_version=1.4.0-alpha
-programs_known=(avm chonk honk honk-epoch chonk-epoch ipa pilfflonk zisk-final zisk-final-compressed)
 export PATH=$HOME/.zisk/bin:$PATH
 
 function usage {
@@ -85,28 +83,21 @@ function init_data_words {
 }
 max_init_data_words=$((1 << 22))
 
-# The name of the guest binary of a program: zisk.sh's.
-function guest_bin {
-  if [ "$1" = avm ]; then echo aztec-zisk-program; else echo "$1"; fi
-}
-
 out=$root/target/zisk-runpod
 asm_check=1
 keep_dir=0
 thin_lto=0
 names=()
-programs=()
-# The options of job i are in the array job_args_<i>.
+# The options of job i for `aztec-zisk execute` are in the array job_args_<i>, and the ones that
+# select its guest for zisk.sh (--program) in guest_args_<i>.
 while [ $# -gt 0 ]; do
   if [ ${#names[@]} -gt 0 ] && [ "$1" != --job ]; then
     last=$((${#names[@]} - 1))
     if [ "$1" = --program ]; then
       [ $# -ge 2 ] || usage
-      if [[ " ${programs_known[*]} " != *" $2 "* ]]; then
-        echo "--program takes ${programs_known[*]}" >&2
-        exit 1
-      fi
-      programs[last]=$2
+      declare -n guest_args=guest_args_$last
+      guest_args=(--program "$2")
+      unset -n guest_args
       shift 2
     else
       declare -n job_args=job_args_$last
@@ -130,9 +121,8 @@ while [ $# -gt 0 ]; do
         echo "two jobs are named $name" >&2
         exit 1
       fi
-      declare -a "job_args_${#names[@]}=()"
+      declare -a "job_args_${#names[@]}=()" "guest_args_${#names[@]}=()"
       names+=("$name")
-      programs+=(avm)
       shift
       ;;
     -o)
@@ -145,20 +135,9 @@ while [ $# -gt 0 ]; do
 done
 
 if [ ${#names[@]} -eq 0 ]; then
-  if [ ! -d "$root/corpus/epoch-72" ]; then
-    echo "no $root/corpus/epoch-72: write it with scripts/gen_epoch_fixture.sh, or give --job" >&2
-    exit 1
-  fi
-  names=(epoch-72)
-  programs=(honk-epoch)
-  job_args_0=(--honk-epoch "$root/corpus/epoch-72")
+  echo "give at least one --job" >&2
+  usage
 fi
-
-# The distinct programs, in the order of the jobs.
-distinct=()
-for program in "${programs[@]}"; do
-  if [[ " ${distinct[*]-} " != *" $program "* ]]; then distinct+=("$program"); fi
-done
 
 runpod_check_output "$out"
 if [ "$asm_check" -eq 1 ] \
@@ -167,27 +146,35 @@ if [ "$asm_check" -eq 1 ] \
   exit 1
 fi
 
-variant=default
 build_options=()
-if [ "$thin_lto" -eq 1 ]; then
-  variant=default-thin-lto
-  build_options=(--thin-lto)
-fi
-for program in "${distinct[@]}"; do
-  "$root/scripts/zisk.sh" build --program "$program" "${build_options[@]}"
+if [ "$thin_lto" -eq 1 ]; then build_options=(--thin-lto); fi
+# Each job's ELF, as zisk.sh names it, and the first job of each distinct ELF, which builds it.
+elfs=()
+distinct=()
+for i in "${!names[@]}"; do
+  declare -n guest_args=guest_args_$i
+  elfs+=("$("$root/scripts/zisk.sh" elf "${guest_args[@]}" "${build_options[@]}")")
+  unset -n guest_args
+  seen=0
+  for ((j = 0; j < i; j++)); do
+    [ "${elfs[$j]}" != "${elfs[$i]}" ] || seen=1
+  done
+  [ "$seen" -eq 1 ] || distinct+=("$i")
 done
-
-function built_elf {
-  echo "$root/zisk/program/target/$(guest_bin "$1")-$variant.elf"
-}
+for i in "${distinct[@]}"; do
+  declare -n guest_args=guest_args_$i
+  "$root/scripts/zisk.sh" build "${guest_args[@]}" "${build_options[@]}"
+  unset -n guest_args
+done
 
 asm_stage=$root/target/zisk-work/asm-cache
 mkdir -p "$root/target/zisk-work"
 if [ "$asm_check" -eq 1 ]; then
   rm -rf -- "${asm_stage:?}"
   mkdir -p "$asm_stage" "$HOME/.zisk/cache"
-  for program in "${distinct[@]}"; do
-    elf=$(built_elf "$program")
+  for i in "${distinct[@]}"; do
+    elf=${elfs[$i]}
+    program=$(basename "$elf" .elf)
     init_words=$(init_data_words "$elf")
     echo "$program: the ELF's initialised data: $init_words words, of the $max_init_data_words the assembly emulator accepts"
     if [ "$init_words" -gt "$max_init_data_words" ]; then
@@ -234,8 +221,8 @@ cp "$root/scripts/zisk_runpod.sh" "$root/scripts/ziskup.sh" "$root/scripts/runpo
   "$root/scripts/cuda_peer_check.py" "$out/"
 cp "$root/target/release/aztec-zisk" "$out/bin/"
 gcc -O2 -Wall -shared -fPIC -o "$out/lib/cuda_peer_shim.so" "$root/scripts/cuda_peer_shim.c" -ldl
-for program in "${distinct[@]}"; do
-  cp "$(built_elf "$program")" "$out/elf/$program.elf"
+for i in "${distinct[@]}"; do
+  cp "${elfs[$i]}" "$out/elf/"
 done
 if [ "$asm_check" -eq 1 ]; then
   mkdir -p "$out/asm-cache"
@@ -248,7 +235,7 @@ pids=()
 for i in "${!names[@]}"; do
   name=${names[$i]}
   declare -n job_args=job_args_$i
-  "$out/bin/aztec-zisk" execute --elf "$out/elf/${programs[$i]}.elf" "${job_args[@]}" \
+  "$out/bin/aztec-zisk" execute --elf "$out/elf/$(basename "${elfs[$i]}")" "${job_args[@]}" \
     --work-dir "$root/target/zisk-work/runpod-$name" --steps-only \
     >"$root/target/zisk-work/runpod-$name.log" 2>&1 &
   unset -n job_args
@@ -269,7 +256,7 @@ for i in "${!names[@]}"; do
     echo "$name: aztec-zisk execute exited with status ${statuses[$i]}" >&2
     exit 1
   fi
-  echo "$name (${programs[$i]}):"
+  echo "$name ($(basename "${elfs[$i]}" .elf)):"
   grep -E '^(steps|public (output|values)):' "$log" | sed 's/^/  /' || true
   if ! grep -q -E '^public (output|values): equal' "$log"; then
     echo "$name: the public output differs from the native run's" >&2
@@ -288,7 +275,7 @@ done
   runpod_build_info "$root"
   if [ "$thin_lto" -eq 1 ]; then echo "lto thin"; else echo "lto fat"; fi
   for i in "${!names[@]}"; do
-    echo "job ${names[$i]} ${programs[$i]}"
+    echo "job ${names[$i]} $(basename "${elfs[$i]}")"
   done
   echo "zisk $zisk_version ($(cargo-zisk-dev --version) on the dev host)"
   (cd "$out" && files=(bin/aztec-zisk lib/cuda_peer_shim.so elf/*.elf inputs/*.input.bin) \

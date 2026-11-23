@@ -2,7 +2,7 @@
 # Proves a job (a guest program and its input) with ZisK's GPU prover on a RunPod pod, or any
 # x86_64 machine with Ubuntu 24.04 and an NVIDIA GPU. It runs from the directory
 # zisk_runpod_prepare.sh writes on the dev host, which holds this script, the host tool, the ELF of
-# each program the bundle's jobs use (elf/<program>.elf) and each job's ZisK input file
+# each guest the bundle's jobs use (elf/*.elf) and each job's ZisK input file
 # (inputs/<job>.input.bin).
 #
 #   zisk_runpod.sh setup
@@ -29,16 +29,15 @@
 # --job names one of the bundle's jobs (BUILD_INFO's `job` lines; the only job when the bundle has
 # one). Its ZisK input file, inputs/<job>.input.bin, is what zisk_runpod_prepare.sh wrote and
 # checked on the dev host: this machine neither loads the job's input nor checks it, and its
-# program's ELF is elf/<program>.elf.
+# guest's ELF is the one BUILD_INFO's `job` line names, in elf/.
 #
-# execute runs the job's program on it in ZisK's emulator and compares the steps and the sha256
+# execute runs the job's guest on it in ZisK's emulator and compares the steps and the sha256
 # of its public output with those BUILD_INFO records from the dev host. prove proves every segment
 # without aggregation and verifies the proofs, on the GPU unless --cpu is given; --aggregate
 # aggregates them into one final proof, which --minimal also proves once more in ZisK's smaller
 # STARK (GENERATE_VADCOP_FINAL_COMPRESSED_PROOF in the log); --pilfflonk instead aggregates them
 # and wraps the final proof in the pilfflonk SNARK that ZisK's Solidity verifier takes. The proof
-# is ~/work/zisk-<job>/proof. Both commands use the bundle's ELF
-# (elf/<program>.elf), built with DMA. The other options go to `aztec-zisk prove` (see
+# is ~/work/zisk-<job>/proof. Both commands use the job's ELF, built with DMA. The other options go to `aztec-zisk prove` (see
 # zisk/README.md). RAYON_NUM_THREADS and OMP_NUM_THREADS are the CPUs the container's quota allows.
 #
 # prove on a machine with several GPUs (as CUDA_VISIBLE_DEVICES or nvidia-smi lists them) runs one
@@ -128,8 +127,8 @@ function as_root {
   if [ "$(id -u)" -eq 0 ]; then "$@"; else sudo "$@"; fi
 }
 
-# Sets name, program, elf and input to the job $1 of the bundle, BUILD_INFO's `job <name> <program>`
-# lines, or to its only job when $1 is empty.
+# Sets name, elf and input to the job $1 of the bundle, BUILD_INFO's `job <name> <elf file>` lines,
+# or to its only job when $1 is empty.
 function bundle_job {
   local lines=() line
   mapfile -t lines < <(awk '$1 == "job" { print $2 " " $3 }' "$here/BUILD_INFO" 2>/dev/null)
@@ -153,8 +152,7 @@ function bundle_job {
     fi
   fi
   name=${line%% *}
-  program=${line#* }
-  elf=$here/elf/$program.elf
+  elf=$here/elf/${line#* }
   input=$here/inputs/$name.input.bin
   if [ ! -f "$elf" ] || [ ! -f "$input" ]; then
     echo "the bundle lacks $elf or $input" >&2
