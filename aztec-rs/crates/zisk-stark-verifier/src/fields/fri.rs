@@ -135,6 +135,66 @@ pub fn intt_tiny(data: &mut [Goldilocks], n_bits: usize, n_cols: usize) {
     data.copy_from_slice(&vals);
 }
 
+/// The twiddles of `intt_tiny`'s stage `s`: powers `0..2^s` of `OMEGAS_INV[s + 1]`.
+const fn twiddles_inv() -> [[u64; 16]; 5] {
+    const P: u128 = 0xFFFF_FFFF_0000_0001;
+    let mut table = [[0u64; 16]; 5];
+    let mut stage = 0;
+    while stage < 5 {
+        let mut power: u128 = 1;
+        let mut j = 0;
+        while j < (1 << stage) {
+            table[stage][j] = power as u64;
+            power = power * OMEGAS_INV[stage + 1] as u128 % P;
+            j += 1;
+        }
+        stage += 1;
+    }
+    table
+}
+
+static TWIDDLES_INV: [[u64; 16]; 5] = twiddles_inv();
+
+/// The coset of one FRI fold, `N = 2^BITS` extension values, as the polynomial through them at the
+/// `N`-th roots of unity, evaluated at `z`: the inverse NTT of the three coordinates (reversed
+/// bit order on the way in, no scaling by `1/N` until the end, where it is one product per
+/// coordinate instead of one per value) and Horner's rule.
+fn fold_values<const BITS: usize, const N: usize>(vals: &[Goldilocks], z: CubicExtensionField<Goldilocks>) -> [Goldilocks; 3] {
+    let mut a = [[Goldilocks::ZERO; N]; 3];
+    for i in 0..N {
+        let r = bit_reverse(i as u32, BITS) as usize;
+        for (c, col) in a.iter_mut().enumerate() {
+            col[r] = vals[3 * i + c];
+        }
+    }
+    for stage in 0..BITS {
+        let half = 1 << stage;
+        let twiddles = &TWIDDLES_INV[stage];
+        for k in (0..N).step_by(2 * half) {
+            for col in a.iter_mut() {
+                let (u, t) = (col[k], col[k + half]);
+                col[k] = u + t;
+                col[k + half] = u - t;
+            }
+            for j in 1..half {
+                let w = Goldilocks::new(twiddles[j]);
+                for col in a.iter_mut() {
+                    let (u, t) = (col[k + j], col[k + j + half] * w);
+                    col[k + j] = u + t;
+                    col[k + j + half] = u - t;
+                }
+            }
+        }
+    }
+    let coef = |i: usize| CubicExtensionField { value: [a[0][i], a[1][i], a[2][i]] };
+    let mut res = coef(N - 1);
+    for i in (0..N - 1).rev() {
+        res = res * z + coef(i);
+    }
+    let inv_n = Goldilocks::new(DOMAIN_SIZE_INVERSE[BITS]);
+    [res.value[0] * inv_n, res.value[1] * inv_n, res.value[2] * inv_n]
+}
+
 pub fn verify_fold(
     n_bits_ext: u64,
     current_bits: u64,
@@ -142,7 +202,7 @@ pub fn verify_fold(
     challenge: CubicExtensionField<Goldilocks>,
     idx: u64,
     vals: &[Goldilocks],
-) -> Vec<Goldilocks> {
+) -> [Goldilocks; 3] {
     let mut shift_inv = Goldilocks::new(Goldilocks::SHIFT_INV);
 
     for _ in 0..(n_bits_ext - prev_bits) {
@@ -162,14 +222,21 @@ pub fn verify_fold(
     let w = Goldilocks::new(Goldilocks::W[prev_bits as usize]);
     // w has order 2^prev_bits, so w^-idx = w^(-idx mod 2^prev_bits): no field inversion.
     let sinv = shift_inv * w.exp_u64(idx.wrapping_neg() & ((1u64 << prev_bits) - 1));
-
-    let mut ppar_c = vec![Goldilocks::ZERO; n_x * 3];
-    ppar_c[..(n_x * 3)].copy_from_slice(&vals[..(n_x * 3)]);
-
-    intt_tiny(&mut ppar_c, (prev_bits - current_bits) as usize, 3);
-
     let aux = challenge * sinv;
-    eval_pol(n_x, &ppar_c, aux)
+
+    match prev_bits - current_bits {
+        1 => fold_values::<1, 2>(vals, aux),
+        2 => fold_values::<2, 4>(vals, aux),
+        3 => fold_values::<3, 8>(vals, aux),
+        4 => fold_values::<4, 16>(vals, aux),
+        5 => fold_values::<5, 32>(vals, aux),
+        bits => {
+            let mut ppar_c = vals.to_vec();
+            intt_tiny(&mut ppar_c, bits as usize, 3);
+            let v = eval_pol(n_x, &ppar_c, aux);
+            [v[0], v[1], v[2]]
+        }
+    }
 }
 
 /// Evaluate the degree-`degree` polynomial `p` at point `x[0]`
