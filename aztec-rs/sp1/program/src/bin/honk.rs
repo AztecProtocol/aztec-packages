@@ -29,9 +29,7 @@ pub fn main() {
         .map(|[vk, pi, proof]| (vk.as_slice(), pi.as_slice(), proof.as_slice()))
         .collect();
     let pairing = Sp1Pairing::new();
-    println!("cycle-tracker-report-start: verify");
     let digest = aztec_honk::batch::verify_encoded(&batch, &pairing, &Unconstrained)
         .unwrap_or_else(|e| panic!("Honk verification failed: {e:?}"));
-    println!("cycle-tracker-report-end: verify");
     sp1_zkvm::io::commit_slice(&digest);
 }

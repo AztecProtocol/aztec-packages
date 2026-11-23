@@ -22,8 +22,6 @@ substrate-bn = { package = "substrate-bn-succinct-rs", version = "=0.6.1" }
 
 [features]
 bump = ["sp1-zkvm/bump"]
-# Commits the whole encoded GuestOutput instead of its summary.
-full-output = []
 
 [profile.release]
 lto = "fat"

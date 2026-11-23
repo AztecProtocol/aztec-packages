@@ -11,9 +11,6 @@
 //! program. The blobs' BLS12-381 arithmetic runs on SP1's BLS12-381 field and curve precompiles and
 //! its 256-bit modular multiplication.
 //!
-//! The `cycle-tracker-report-*` lines attribute the cycles of parsing and hashing the tx base VKs
-//! in SP1's execution report.
-//!
 //! **Partly unconstrained**: the simulations trust their contract DB answers (see `avm-guest`);
 //! their world-state reads are checked against the trees.
 #![no_main]
@@ -45,10 +42,8 @@ impl Frames<'static> for Sp1Frames {
 
 pub fn main() {
     let pairing = Sp1Pairing::new();
-    println!("cycle-tracker-report-start: tx base vks");
     let route = aztec_epoch_honk::HonkEpoch::compiled_in()
         .unwrap_or_else(|e| panic!("epoch program failed: a tx base VK: {e:?}"));
-    println!("cycle-tracker-report-end: tx base vks");
     let digest = aztec_epoch::run_frames(&mut Sp1Frames, &route, &pairing, &Unconstrained)
         .unwrap_or_else(|e| panic!("epoch program failed: {e:?}"));
     sp1_zkvm::io::commit_slice(&digest);

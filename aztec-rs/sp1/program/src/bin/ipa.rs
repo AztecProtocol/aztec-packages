@@ -1,8 +1,12 @@
 //! The IPA check as an SP1 program (`aztec_ipa`). It reads the number of claims (8
-//! little-endian bytes), then each claim with its IPA proof (`aztec_ipa::decode`), verifies them,
-//! one with `aztec_ipa::verify` and several as one batch with `aztec_ipa::verify_batch`, and
-//! commits the claims' digest (`aztec_ipa::digest`) as its public values. A claim that does not
-//! verify panics, so no valid proof of the execution exists.
+//! little-endian bytes), then each claim with its IPA proof (`aztec_ipa::decode`), then the IPA
+//! proof of the claims' fold, which may be empty, then the slopes of the folded claim's SRS MSM,
+//! which may be empty too: given, its bucket additions take them (`aztec_crypto::advice::SlopeTape`)
+//! instead of inverses. It verifies the claims, through their fold with
+//! `aztec_ipa::verify_encoded_folded` if that proof is given, else one with `aztec_ipa::verify` and
+//! several as one combination with `aztec_ipa::verify_combined`, and commits the claims' digest
+//! (`aztec_ipa::digest`) as its public values. A claim that does not verify panics, so no valid
+//! proof of the execution exists.
 //!
 //! The SRS points are compiled in. Field inverses come from SP1's `FD_FP_INV` hook (see
 //! [`HookedInverses`]); other advised values are computed in SP1's unconstrained mode, as in the
@@ -12,8 +16,10 @@ sp1_zkvm::entrypoint!(main);
 
 #[path = "../unconstrained.rs"]
 mod unconstrained;
+#[path = "../words.rs"]
+mod words;
 
-use aztec_crypto::advice::{Advisor, Request};
+use aztec_crypto::advice::{Advisor, Request, SlopeTape};
 use unconstrained::Unconstrained;
 
 /// Field inverses from SP1's `FD_FP_INV` hook, which the executor computes natively when the
@@ -58,9 +64,17 @@ pub fn main() {
     let count = u64::from_le_bytes(count.try_into().expect("the number of claims is not 8 bytes"));
     let claims: Vec<Vec<u8>> = (0..count).map(|_| sp1_zkvm::io::read_vec()).collect();
     let claims: Vec<&[u8]> = claims.iter().map(Vec::as_slice).collect();
-    println!("cycle-tracker-report-start: verify");
-    let digest = aztec_ipa::verify_encoded(&claims, &HookedInverses)
-        .unwrap_or_else(|e| panic!("IPA verification failed: {e:?}"));
-    println!("cycle-tracker-report-end: verify");
+    let folded_proof = sp1_zkvm::io::read_vec();
+    let slopes = sp1_zkvm::io::read_vec();
+    let (slopes, _) = words::as_words(&slopes).as_chunks::<4>();
+    let digest = if folded_proof.is_empty() {
+        aztec_ipa::verify_encoded(&claims, &HookedInverses)
+    } else if slopes.is_empty() {
+        aztec_ipa::verify_encoded_folded(&claims, &folded_proof, &HookedInverses)
+    } else {
+        let advisor = SlopeTape::new(&HookedInverses, slopes);
+        aztec_ipa::verify_encoded_folded(&claims, &folded_proof, &advisor)
+    }
+    .unwrap_or_else(|e| panic!("IPA verification failed: {e:?}"));
     sp1_zkvm::io::commit_slice(&digest);
 }

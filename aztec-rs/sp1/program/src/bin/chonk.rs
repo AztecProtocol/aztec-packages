@@ -26,10 +26,8 @@ pub fn main() {
     let batch: Vec<(&[u8], &[u8])> =
         frames.iter().map(|(vk, proof)| (vk.as_slice(), proof.as_slice())).collect();
     let pairing = Sp1Pairing::new();
-    println!("cycle-tracker-report-start: verify");
     let oracle = aztec_chonk::PROGRAM_ORACLE;
     let digest = aztec_chonk::batch::verify_encoded(&batch, oracle, &pairing, &Unconstrained)
         .unwrap_or_else(|e| panic!("Chonk verification failed: {e:?}"));
-    println!("cycle-tracker-report-end: verify");
     sp1_zkvm::io::commit_slice(&digest);
 }
