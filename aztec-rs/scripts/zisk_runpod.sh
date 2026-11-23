@@ -48,7 +48,7 @@
 # aggregates them into one final proof, which --minimal also proves once more in ZisK's smaller
 # STARK (GENERATE_VADCOP_FINAL_COMPRESSED_PROOF in the log); --pilfflonk instead aggregates them
 # and wraps the final proof in the pilfflonk SNARK that ZisK's Solidity verifier takes. The proof
-# is ~/work/zisk-<job>/proof. Both commands use the job's ELF, built with DMA. The other options go to `aztec-zisk prove` (see
+# is proof/ in the run's directory (below). Both commands use the job's ELF, built with DMA. The other options go to `aztec-zisk prove` (see
 # zisk/README.md). RAYON_NUM_THREADS and OMP_NUM_THREADS are the CPUs the container's quota allows.
 #
 # prove on a machine with several GPUs (as CUDA_VISIBLE_DEVICES or nvidia-smi lists them) runs one
@@ -106,8 +106,8 @@
 # <n>`), and the largest resident process in its summary is the client, not the worker, whose
 # memory is in pidstat.log and mem.csv.
 #
-# ZisK's files for a job go in ~/work/zisk-<job>. Each run prints info first and writes
-# its log in a directory of its own, ~/work/runs/zisk-<job>-<start time>. prove also
+# Each run prints info first and writes its log, and prove its proof, proof/, in a directory of
+# its own, ~/work/runs/zisk-<job>-<start time>, so that no run overwrites another's. prove also
 # writes there log.timed (the log with the time of each line), the samples every 500 ms of the
 # GPU (gpu.csv) and of the container's memory, CPU and disk (mem.csv, cpu.csv, disk.csv), every 2 s
 # of /dev/shm, where the assembly emulator's traces are, split into its minimal trace and memory
@@ -735,7 +735,7 @@ case "$cmd" in
       runpod_logged "$dir" ziskemu -e "$elf" -i "$input" -m -o "$dir/outputs.bin" || status=$?
       runpod_check_outputs "$here" "$name" "$dir" || status=1
     else
-      tool_args=(--elf "$elf" --input "$input" --work-dir "$HOME/work/$label")
+      tool_args=(--elf "$elf" --input "$input" --work-dir "$dir")
       [ "$cpu" -eq 1 ] || tool_args+=(--gpu)
       key_args
       tool_args+=("${keys[@]}")
