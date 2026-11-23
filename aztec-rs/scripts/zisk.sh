@@ -74,9 +74,9 @@
 # --bump builds the guest with ziskos's bump allocator, which never frees, instead of ZisK's
 # dlmalloc heap (the default, which frees as SP1's default heap does). --no-dma builds it with
 # memory copies, fills and comparisons as ordinary instructions, as in SP1, instead of ZisK's DMA
-# precompiles, each kind of which adds fixed-size segments to every proof. Several --avm-inputs, or
-# a directory of them, make one batch: the guest simulates their transactions in order, sharing the
-# bytecodes they retrieve, and commits the summary of the first.
+# precompiles, each kind of which adds fixed-size segments to every proof. For --program avm,
+# several --avm-inputs, or a directory of them, make one batch: the guest simulates their
+# transactions in order, sharing the bytecodes they retrieve, and commits the summary of the first.
 #
 # --thin-lto builds the guest with thin link-time optimization and 16 codegen units per crate
 # (cargo's lto = "thin" and codegen-units = 16, instead of the program's "fat" and 1), to an ELF of

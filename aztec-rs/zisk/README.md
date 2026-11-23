@@ -1,19 +1,35 @@
 # aztec-rs/zisk
 
-The AVM simulator's generic guest (`avm-guest`) as a [ZisK](https://github.com/0xPolygonHermez/zisk)
-program, and a host tool that executes it in ZisK, measures its cost and proves it. It mirrors the
-SP1 prototype in `../sp1`, and the two share everything but the few lines that talk to the zkVM.
+Guest programs for [ZisK](https://github.com/0xPolygonHermez/zisk), and a host tool that makes their
+inputs, executes them in ZisK, measures their cost and proves them. The first program is the AVM
+simulator's generic guest (`avm-guest`). It mirrors the SP1 prototype in `../sp1`, and the two share
+everything but the few lines that talk to the zkVM. The proof verifiers and the epoch programs came
+after it.
 
-**The guest checks the contracts it runs, not the world state** (see `../sp1/README.md`).
+**The AVM guest checks the contracts it runs, not the world state** (see `../sp1/README.md`).
 
 ## Layout
 
 | Directory | Contents |
 |---|---|
-| `program/` | The guests, one binary per program in `src/bin/` (`avm.rs` is the AVM simulator's), built for `riscv64ima-zisk-zkvm-elf` |
+| `program/` | The guests, one binary per program in `src/bin/`, built for `riscv64ima-zisk-zkvm-elf` |
 | `script/` | The host tool, `aztec-zisk` |
 
-The guest is a standalone cargo workspace with its own `Cargo.lock`, built with ZisK's toolchain;
+| Program (`--program`) | What it does | Input option |
+|---|---|---|
+| `avm` | simulates public transactions (the AVM simulator's guest) | `--avm-inputs`, `--guest-input` |
+| `chonk` | verifies Chonk proofs, with SHA-256 transcripts | `--chonk` |
+| `honk` | verifies UltraHonk rollup proofs, with Keccak transcripts | `--honk` |
+| `honk-epoch` | verifies an epoch's tx base proofs | `--honk-epoch` |
+| `chonk-epoch` | verifies an epoch's Chonk proofs itself | `--chonk-epoch` |
+| `ipa` | checks IPA claims and proofs, optionally through their fold | `--ipa` |
+| `pilfflonk` | verifies ZisK's blake3 pilfflonk SNARK | `--pilfflonk-proof` |
+| `zisk-final` | verifies the final STARK (`vadcop_final`) of ZisK's blake3 proof | `--zisk-proof` |
+| `zisk-final-compressed` | verifies the compressed final STARK | `--zisk-proof` |
+
+The header of `scripts/zisk.sh` describes each program and its input.
+
+The guests are a standalone cargo workspace with its own `Cargo.lock`, built with ZisK's toolchain;
 the main workspace excludes it. The host tool has no ZisK dependency (it runs ZisK's command-line
 tools), so it is a member of the main workspace. `scripts/zisk.sh` builds and runs both.
 
@@ -47,9 +63,9 @@ The guest target is 64-bit RISC-V with atomics and the bit-manipulation extensio
 `zbkb`, `zbs`), and ZisK builds it with unaligned scalar memory accesses. SP1's target is plain
 `rv64im`, so the same Rust compiles to fewer instructions for ZisK.
 
-## The guest
+## The AVM guest
 
-`program/src/main.rs` reads its input in frames with `ziskos::io::read_slice`, which returns each
+`program/src/bin/avm.rs` reads its input in frames with `ziskos::io::read_slice`, which returns each
 where ZisK maps it, aligned for words, so the words are used without a copy: the number of
 transactions, then each transaction's encoded `GuestInput`. It decodes and simulates the
 transactions in order, as a batch such as a checkpoint would (`avm_guest::summarize_batch`),

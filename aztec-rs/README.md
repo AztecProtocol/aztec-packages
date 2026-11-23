@@ -109,6 +109,8 @@ See [sp1/README.md](sp1/README.md).
 
 `zisk/` runs the same guest as a [ZisK](https://github.com/0xPolygonHermez/zisk) 1.4.0-alpha program,
 with the same precompile (256-bit modular multiplication) and the same advice (field inverses
-computed outside the proof), and measures it in ZisK's emulator and CPU prover. The guest needs
-ZisK's toolchain and is outside the main workspace; the host tool is inside it. `scripts/zisk.sh`
-wraps their commands. See [zisk/README.md](zisk/README.md).
+computed outside the proof), and measures it in ZisK's emulator and GPU and CPU provers. It also
+holds the proof verifiers' and the epoch programs' guests. The guests need ZisK's toolchain and are
+outside the main workspace; the host tool is inside it. `scripts/zisk.sh` wraps their commands, and
+`scripts/zisk_runpod_prepare.sh` bundles programs and their inputs for a GPU machine. See
+[zisk/README.md](zisk/README.md).

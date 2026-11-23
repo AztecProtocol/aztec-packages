@@ -1,6 +1,6 @@
 [package]
 name = "aztec-zisk"
-description = "Executes and proves the AVM simulator guest in ZisK, through ZisK's command-line tools."
+description = "Executes and proves aztec-rs guest programs in ZisK, through ZisK's command-line tools."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

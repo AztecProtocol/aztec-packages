@@ -1,6 +1,8 @@
-//! `aztec-zisk`: runs the AVM simulator's guest in ZisK, measures its cost and checks that the
-//! public outputs it commits are the summary of the same guest run natively
-//! (`avm_guest::summarize_output`).
+//! `aztec-zisk`: the host tool of the guest programs in `zisk/program`. It makes a program's ZisK
+//! input from its input files, runs the guest in ZisK, measures its cost, proves it, and checks that
+//! the public outputs it commits are those of the same program run natively: for the AVM
+//! simulator's guest the summary of the output (`avm_guest::summarize_output`), for the other
+//! programs a digest of their results (see `proofs`).
 //!
 //! It drives ZisK's command-line tools, which must be on the `PATH` (`scripts/zisk.sh` puts
 //! `~/.zisk/bin` there): `ziskemu` executes the guest, `cargo-zisk` and `cargo-zisk-dev` prove it.
@@ -25,7 +27,7 @@ use clap::{Args, Parser, Subcommand};
 const PUBLIC_OUTPUT_BYTES: usize = 256;
 
 #[derive(Parser)]
-#[command(name = "aztec-zisk", about = "The AVM simulator guest in ZisK")]
+#[command(name = "aztec-zisk", about = "Executes and proves aztec-rs guest programs in ZisK")]
 struct Cli {
     #[command(subcommand)]
     command: Action,
