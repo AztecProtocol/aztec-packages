@@ -200,8 +200,8 @@ mod tests {
     use super::*;
     use crate::{srs_msm, verify, zeros};
 
-    #[test]
-    fn a_proof_of_a_random_polynomial_verifies() {
+    /// A claim about a pseudo-random polynomial, with the polynomial.
+    fn random_claim() -> (Claim, alloc::boxed::Box<[Fq; N]>) {
         let mut state = aztec_crypto::sha256(b"prover");
         let mut next = || {
             state = aztec_crypto::sha256(&state);
@@ -216,9 +216,24 @@ mod tests {
         let challenge = next();
         let evaluation = polynomial.iter().rev().fold(Fq::ZERO, |v, c| v * challenge + *c);
         let claim = Claim { challenge, evaluation, commitment: srs_msm(&polynomial, &InPlace) };
+        (claim, polynomial)
+    }
+
+    #[test]
+    fn a_proof_of_a_random_polynomial_verifies() {
+        let (claim, polynomial) = random_claim();
         let proof = prove(&claim, &polynomial, 4);
         assert_eq!(verify(&claim, &proof, &InPlace), Ok(()));
-        let wrong = Claim { evaluation: evaluation + Fq::ONE, ..claim };
+        let wrong = Claim { evaluation: claim.evaluation + Fq::ONE, ..claim };
         assert!(verify(&wrong, &prove(&wrong, &polynomial, 4), &InPlace).is_err());
+    }
+
+    #[test]
+    fn the_proof_does_not_depend_on_the_threads() {
+        let (claim, polynomial) = random_claim();
+        let proof = prove(&claim, &polynomial, 1);
+        for threads in [2, 7, 32] {
+            assert_eq!(prove(&claim, &polynomial, threads), proof, "{threads} threads");
+        }
     }
 }

@@ -22,8 +22,9 @@ ark-grumpkin.workspace = true
 # The zkVMs' precompiles (see aztec-crypto).
 sp1 = ["aztec-chonk/sp1"]
 zisk = ["aztec-chonk/zisk"]
-# The IPA prover of folded claims (`prover`), for the host tools and tests.
-host = ["dep:ark-ec", "dep:ark-ff", "dep:ark-grumpkin"]
+# The IPA prover of folded claims (`prover`), for the host tools and tests, on arkworks' threads
+# (`parallel`, which the guests' builds must not have: it comes in through this feature only).
+host = ["dep:ark-ec", "dep:ark-ff", "dep:ark-grumpkin", "ark-ec/parallel", "ark-ff/parallel"]
 
 # The workspace forbids unsafe code; here it is denied instead, so that the `srs` module alone can
 # read the compiled-in SRS data in place.

@@ -100,7 +100,7 @@ fn ipa_proof(
     if openings.is_empty() {
         return Ok((Vec::new(), Vec::new()));
     }
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(8));
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
     let proof = timings
         .time("folded IPA proof", || {
             aztec_ipa::prover::prove_folded_advised(openings, route.oracle, threads)

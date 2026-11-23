@@ -37,7 +37,7 @@ fn ipa_proof(proofs: &[&[u8]]) -> Result<(Vec<u8>, Vec<u64>), String> {
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| format!("a tx base proof's IPA claim: {e:?}"))?;
     let claims: Vec<_> = decoded.iter().map(|(claim, proof)| (*claim, proof.as_slice())).collect();
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(8));
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
     let proof = aztec_ipa::prover::prove_folded(&claims, threads)
         .map_err(|e| format!("the tx base proofs' IPA claims do not fold: {e:?}"))?;
     let slopes = aztec_ipa::prover::folded_slopes(&claims, &proof)

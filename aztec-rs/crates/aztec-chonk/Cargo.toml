@@ -16,8 +16,10 @@ ark-ff = { workspace = true, optional = true }
 # The zkVMs' field multiplication precompiles (see aztec-crypto).
 sp1 = ["aztec-crypto/sp1"]
 zisk = ["aztec-crypto/zisk"]
-# The KZG pairing check on arkworks, for the host (tests and the CLI). The guests bring their own.
-host = ["dep:ark-bn254", "dep:ark-ec", "dep:ark-ff"]
+# The KZG pairing check on arkworks, for the host (tests and the CLI), with arkworks' threads. The
+# guests bring their own check, and arkworks' `parallel` must stay off their builds, which compile
+# arkworks without this feature.
+host = ["dep:ark-bn254", "dep:ark-ec", "dep:ark-ff", "ark-ec/parallel", "ark-ff/parallel"]
 # Counts the verifier's operations (native only): see `stats`.
 stats = []
 # Prints every transcript read and challenge to stderr (needs std), to compare with bb-ref's trace.

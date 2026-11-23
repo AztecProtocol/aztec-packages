@@ -23,9 +23,9 @@ struct Cli {
     /// Without it, several claims are checked as one combination (`aztec_ipa::verify_combined`).
     #[arg(long = "ipa-fold")]
     fold: bool,
-    /// The threads of the folded claim's prover.
-    #[arg(long = "ipa-fold-threads", default_value_t = 8)]
-    fold_threads: usize,
+    /// The threads of the folded claim's prover; by default one for each CPU available.
+    #[arg(long = "ipa-fold-threads")]
+    fold_threads: Option<usize>,
     /// With --ipa-fold: also records the slopes of the SRS MSM's bucket additions
     /// (`aztec_ipa::prover::folded_slopes`), whose additions in the program then take them instead
     /// of inverses.
@@ -81,7 +81,12 @@ fn build(cli: &Cli) -> Result<()> {
         })
         .collect::<Result<Vec<_>>>()?;
     let (folded_proof, slopes) = if cli.fold {
-        let (proof, slopes) = prove_folded(&claims, cli.fold_threads, cli.slopes)?;
+        let (proof, slopes) = prove_folded(
+            &claims,
+            cli.fold_threads
+                .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get())),
+            cli.slopes,
+        )?;
         (Some(proof), slopes)
     } else {
         (None, None)
