@@ -20,7 +20,7 @@
 use alloc::vec;
 use alloc::vec::Vec;
 
-use crate::fields::{
+use crate::fields::{DotAcc, 
     CubicExtensionField, Field, Goldilocks, Hash, PrimeField64, TranscriptLike,
     partial_merkle_tree, verify_fold, verify_mt,
 };
@@ -357,6 +357,8 @@ struct QuotientContext {
     /// products instead of multiplying |G| extension factors.
     vanishing: Vec<E3>,
     r_comb: E3,
+    /// `r_comb^{|G|+1}`, set with Âns.
+    r_comb_pow: E3,
 }
 
 impl QuotientContext {
@@ -367,6 +369,7 @@ impl QuotientContext {
             ans_coeffs: Vec::new(),
             vanishing: Vec::new(),
             r_comb: e3_zero(),
+            r_comb_pow: e3_zero(),
         }
     }
 
@@ -397,6 +400,7 @@ impl QuotientContext {
     fn set_ans(&mut self, coeffs: &[E3]) {
         self.ans_coeffs = coeffs[..self.size()].to_vec();
         self.vanishing = vanishing_poly(&self.points);
+        self.r_comb_pow = self.r_comb.pow(self.size() as u64 + 1);
     }
 
     /// The shake check (stir_math.hpp `checkShake`): with the prover's Âns and Sh, at the random ρ
@@ -423,15 +427,33 @@ impl QuotientContext {
     /// out-of-domain samples are rejected if they land in Lᵢ and the shift queries live in
     /// Lᵢ₋₁^{kᵢ₋₁}, disjoint from Lᵢ by Remark 5.3 (checked in `validate`).
     fn apply(&self, gx: E3, x: Goldilocks) -> E3 {
-        let ans = eval_pol_base(&self.ans_coeffs, x);
-        let denom = eval_pol_base(&self.vanishing, x);
+        // Âns(x) and ∏(x − a) from one table of powers of x, each coefficient a lazily reduced
+        // base-by-extension product; the table ends at x^{|G|+1}.
+        let mut ans = [DotAcc::default(); 3];
+        let mut denom = [DotAcc::default(); 3];
+        let mut power = Goldilocks::ONE;
+        for (j, v) in self.vanishing.iter().enumerate() {
+            if let Some(a) = self.ans_coeffs.get(j) {
+                for (acc, c) in ans.iter_mut().zip(a.value) {
+                    acc.add(power, c);
+                }
+            }
+            for (acc, c) in denom.iter_mut().zip(v.value) {
+                acc.add(power, c);
+            }
+            power *= x;
+        }
+        let ans = E3 { value: [ans[0].finish(), ans[1].finish(), ans[2].finish()] };
+        let denom = E3 { value: [denom[0].finish(), denom[1].finish(), denom[2].finish()] };
+
         // geometric_sum's own division folded into this one: a single inversion.
         let y = self.r_comb * x;
         let one = e3_one();
         if y == one {
             return (gx - ans) * denom.inverse() * geometric_sum(y, self.size() as u64);
         }
-        (gx - ans) * (one - y.pow(self.size() as u64 + 1)) * (denom * (one - y)).inverse()
+        // y^{|G|+1} = r_comb^{|G|+1} · x^{|G|+1}, the first factor made with Âns.
+        (gx - ans) * (one - self.r_comb_pow * power) * (denom * (one - y)).inverse()
     }
 }
 
