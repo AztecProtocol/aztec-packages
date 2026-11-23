@@ -12,12 +12,13 @@
 # key twice more (its MD5, then tar).
 #
 # The result is the files ziskup leaves: bin/ with the GPU build's binaries under their plain
-# names (cargo-zisk, cargo-zisk-dev, zisk-worker, ziskemu), zisk/ (the assembly emulator's
-# sources), provingKey/ and provingKeySnark/, and the const trees of the segment circuits that
-# ziskup writes with `cargo-zisk-dev check-setup -a --gpu`. Not: ZisK's Rust toolchain, which only
-# guest builds use; the PATH and PILFFLONK_JS lines ziskup adds to the shell's profile (the caller
-# sets PATH; PILFFLONK_JS is for `cargo-zisk verify`'s JS verifier); and .zisk-bundle, ziskup's
-# own record, which the binaries don't read (they take the hash mode from the proving key).
+# names (cargo-zisk, cargo-zisk-dev, zisk-worker, zisk-coordinator, ziskemu), zisk/ (the assembly
+# emulator's sources), provingKey/ and provingKeySnark/, and the const trees of the segment
+# circuits that ziskup writes with `cargo-zisk-dev check-setup -a --gpu`. Not: ZisK's Rust
+# toolchain, which only guest builds use; the PATH and PILFFLONK_JS lines ziskup adds to the
+# shell's profile (the caller sets PATH; PILFFLONK_JS is for `cargo-zisk verify`'s JS verifier);
+# and .zisk-bundle, ziskup's own record, which the binaries don't read (they take the hash mode
+# from the proving key).
 #
 # The keys are the blake3 ones, ZisK's default, in provingKey/ and provingKeySnark/. --poseidon1
 # also installs the Poseidon1 ones (the bucket's `...-poseidon1.tar.gz` files), beside them, in
@@ -122,6 +123,11 @@ function install_release {
     rm -f "$zisk_dir/bin/$name-cpu"
     mv -f "$zisk_dir/bin/$name-gpu" "$zisk_dir/bin/$name"
   done
+  # The coordinator needs no GPU, so the release has one build of it, under its plain name.
+  if [ ! -f "$zisk_dir/bin/zisk-coordinator" ]; then
+    say "release $version: it has no bin/zisk-coordinator"
+    return 1
+  fi
   echo "$version" >"$zisk_dir/.ziskup-release"
   say "release $version: $((SECONDS - start)) s"
 }
