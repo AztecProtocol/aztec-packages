@@ -18,7 +18,7 @@ use aztec_chonk::codec::Transcriptable;
 use aztec_chonk::transcript::{Oracle, Transcript};
 use aztec_chonk::{DeferredTripleIpa, VerifyError};
 use aztec_crypto::advice::Advisor;
-use aztec_crypto::msm::msm;
+use aztec_crypto::msm::{msm, msm_buckets};
 use aztec_crypto::{Fq, Fr, Point};
 
 use crate::{
@@ -127,17 +127,33 @@ pub fn fold_advised<A: Advisor + ?Sized>(
     advisor: &A,
 ) -> Result<Folded, VerifyError> {
     let dynamic: &dyn Advisor = &advisor;
+    let reads =
+        openings.iter().map(|o| read_advised(o, oracle, dynamic)).collect::<Result<Vec<_>, _>>()?;
+    fold_advised_reads(openings, reads, |points, scalars| msm_buckets(points, scalars, dynamic))
+}
+
+/// An advised opening's transcript ([`read`]), with its advice as `C`: its reduced opening and its
+/// zetas.
+pub(crate) fn read_advised(
+    opening: &AdvisedOpening,
+    oracle: Oracle,
+    advisor: &dyn Advisor,
+) -> Result<(Opening, [Fq; 3]), VerifyError> {
+    read(&opening.claim(), &opening.opening.proof, oracle, |_, _| opening.advice[3], advisor)
+}
+
+/// [`fold_advised`] of openings whose transcripts have been read ([`read_advised`]), in order,
+/// with its two MSMs (`Σ scalars_i·points_i`) made by `msm`.
+pub(crate) fn fold_advised_reads(
+    openings: &[AdvisedOpening],
+    reads: Vec<(Opening, [Fq; 3])>,
+    msm: impl Fn(&[Point], &[Fq]) -> Point,
+) -> Result<Folded, VerifyError> {
     if openings.is_empty() {
         return Err(VerifyError::Malformed("no IPA claims to fold"));
     }
+    let (reduced, zetas): (Vec<Opening>, Vec<[Fq; 3]>) = reads.into_iter().unzip();
     let claims: Vec<TripleIpaClaim> = openings.iter().map(AdvisedOpening::claim).collect();
-    let (reduced, zetas): (Vec<Opening>, Vec<[Fq; 3]>) = openings
-        .iter()
-        .zip(&claims)
-        .map(|(o, claim)| read(claim, &o.opening.proof, oracle, |_, _| o.advice[3], dynamic))
-        .collect::<Result<Vec<_>, _>>()?
-        .into_iter()
-        .unzip();
     let challenges = Challenges::of(openings.iter().zip(&claims).map(|(o, claim)| {
         let mut fields = alloc::vec![o.binding];
         fields.extend(claim_fields(claim));
@@ -157,10 +173,10 @@ pub fn fold_advised<A: Advisor + ?Sized>(
         let w = weights.take();
         terms.add(&o.advice, [-w * zeta[0], -w * zeta[1], -w * zeta[2], w]);
     }
-    if !terms.sum(dynamic).is_infinity() {
+    if !terms.sum_with(&msm).is_infinity() {
         return Err(VerifyError::Rejected("TripleIPA advice or IPA C_0 != a_0·G_0 + a_0·b_0·U"));
     }
-    Ok(Folded::new(&reduced, alpha, r, dynamic))
+    Ok(Folded::with_msm(&reduced, alpha, r, msm))
 }
 
 /// [`verify_folded`] of advised openings ([`fold_advised`]).

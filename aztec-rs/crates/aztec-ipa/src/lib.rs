@@ -265,10 +265,15 @@ impl Terms {
     }
 
     /// The sum of the terms, by the bucket method when there are enough of them.
-    fn sum(mut self, advisor: &dyn Advisor) -> Point {
+    fn sum(self, advisor: &dyn Advisor) -> Point {
+        self.sum_with(|points, scalars| msm_buckets(points, scalars, advisor))
+    }
+
+    /// The sum of the terms, as `msm` computes `Σ scalars_i·points_i`.
+    fn sum_with(mut self, msm: impl FnOnce(&[Point], &[Fq]) -> Point) -> Point {
         self.points.push(Point::GENERATOR);
         self.scalars.push(self.generator);
-        msm_buckets(&self.points, &self.scalars, advisor)
+        msm(&self.points, &self.scalars)
     }
 }
 
@@ -507,6 +512,7 @@ pub fn verify_combined<A: Advisor + ?Sized>(
 /// polynomial and `G_0,i` its prover's commitment to it. An IPA proof of the folded claim checks
 /// every `G_0,i == <s_i, SRS>`; the rest of each claim's check is made by [`fold`], or by
 /// [`triple_ipa`]'s folds.
+#[derive(Clone, Debug, PartialEq)]
 pub struct Folded {
     pub claim: Claim,
     alpha: Fq,
@@ -516,6 +522,18 @@ pub struct Folded {
 impl Folded {
     /// The fold of `openings`, whose relations the caller has checked.
     fn new(openings: &[Opening], alpha: Fq, r: Fq, advisor: &dyn Advisor) -> Folded {
+        Folded::with_msm(openings, alpha, r, |points, scalars| {
+            msm_buckets(points, scalars, advisor)
+        })
+    }
+
+    /// [`Folded::new`], with the folded commitment's MSM `Σ scalars_i·points_i` made by `msm`.
+    fn with_msm(
+        openings: &[Opening],
+        alpha: Fq,
+        r: Fq,
+        msm: impl FnOnce(&[Point], &[Fq]) -> Point,
+    ) -> Folded {
         let mut powers = Powers::of(alpha);
         let mut g_zeros = Vec::with_capacity(openings.len());
         let mut scalars = Vec::with_capacity(openings.len());
@@ -527,11 +545,7 @@ impl Folded {
             scalars.push(power);
         }
         Folded {
-            claim: Claim {
-                challenge: r,
-                evaluation,
-                commitment: msm_buckets(&g_zeros, &scalars, advisor),
-            },
+            claim: Claim { challenge: r, evaluation, commitment: msm(&g_zeros, &scalars) },
             alpha,
             challenges_inv: openings.iter().map(|o| o.rounds.challenges_inv).collect(),
         }

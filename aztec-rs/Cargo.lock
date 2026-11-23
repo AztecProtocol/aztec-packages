@@ -351,7 +351,6 @@ dependencies = [
  "aztec-crypto",
  "aztec-epoch",
  "aztec-ipa",
- "rayon",
 ]
 
 [[package]]
@@ -382,6 +381,7 @@ dependencies = [
  "ark-grumpkin",
  "aztec-chonk",
  "aztec-crypto",
+ "rayon",
 ]
 
 [[package]]

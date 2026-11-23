@@ -6,7 +6,6 @@
 use std::format;
 use std::path::Path;
 use std::string::String;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 use std::vec::Vec;
 
@@ -69,7 +68,7 @@ fn advised_openings(
 ) -> Result<Vec<AdvisedOpening>, String> {
     let kinds: Vec<_> = loaded.header.txs().map(|(_, kind)| kind).collect();
     let openings = timings.time("openings: reduce each Chonk proof, make its advice", || {
-        parallel_map(proofs.len(), |i| {
+        aztec_ipa::prover::parallel_map(proofs.len(), |i| {
             let proof = aztec_chonk::proof::fields_from_bytes(proofs[i])?;
             let vk = &route.vks[kinds[i].vk_index()];
             let reduced = aztec_chonk::reduce_deferred(vk, &proof, route.oracle, &InPlace)?;
@@ -81,42 +80,6 @@ fn advised_openings(
         .collect::<Result<Vec<_>, aztec_chonk::VerifyError>>()
     });
     openings.map_err(|e| format!("a Chonk proof: {e:?}"))
-}
-
-/// `f(0), ..., f(len - 1)`, in that order, computed by one thread for each core, each taking the
-/// next index not taken yet. Each thread runs `f` in a rayon pool of its own with one thread:
-/// `f` calls arkworks' MSMs, which split into rayon tasks, and on a pool shared by all the
-/// threads small MSMs would spend more on handing out tasks, and on their waiting tasks taking
-/// other indices' work, than on the multiplications.
-fn parallel_map<T: Send>(len: usize, f: impl Fn(usize) -> T + Sync) -> Vec<T> {
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(len.max(1));
-    let next = AtomicUsize::new(0);
-    let mut results: Vec<(usize, T)> = std::thread::scope(|scope| {
-        let workers: Vec<_> = (0..threads)
-            .map(|_| {
-                scope.spawn(|| {
-                    let pool = rayon::ThreadPoolBuilder::new()
-                        .num_threads(1)
-                        .build()
-                        .unwrap_or_else(|e| panic!("a thread pool: {e}"));
-                    let mut done = Vec::new();
-                    loop {
-                        let i = next.fetch_add(1, Ordering::Relaxed);
-                        if i >= len {
-                            return done;
-                        }
-                        done.push((i, pool.install(|| f(i))));
-                    }
-                })
-            })
-            .collect();
-        workers
-            .into_iter()
-            .flat_map(|w| w.join().unwrap_or_else(|_| panic!("a worker thread panicked")))
-            .collect()
-    });
-    results.sort_unstable_by_key(|(i, _)| *i);
-    results.into_iter().map(|(_, value)| value).collect()
 }
 
 /// The IPA proof of the fold of the advised TripleIPA openings ([`aztec_ipa::prover`]), encoded
@@ -135,9 +98,8 @@ fn ipa_proof(
         .time("fold the openings", || aztec_ipa::prover::fold_advised(openings, route.oracle))
         .map_err(|e| format!("the Chonk proofs' TripleIPA openings do not fold: {e:?}"))?;
     let polynomial = timings.time("folded polynomial", || folded.polynomial());
-    let proof = timings.time("folded IPA proof", || {
-        aztec_ipa::prover::prove(&folded.claim, &polynomial, threads)
-    });
+    let proof = timings
+        .time("folded IPA proof", || aztec_ipa::prover::prove(&folded.claim, &polynomial, threads));
     let slopes = timings
         .time("slopes of the SRS MSM", || {
             aztec_ipa::prover::folded_claim_slopes(&folded.claim, &proof)

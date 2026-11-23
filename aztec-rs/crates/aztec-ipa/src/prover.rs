@@ -5,6 +5,8 @@
 
 use alloc::vec::Vec;
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use ark_ec::{AffineRepr, CurveGroup, VariableBaseMSM};
 use ark_ff::{BigInteger, Field, PrimeField};
 use ark_grumpkin::{Affine, Projective};
@@ -98,10 +100,56 @@ pub fn prove_folded_advised(
     Ok(prove_fold(&fold_advised(openings, oracle)?, threads))
 }
 
-/// [`triple_ipa::fold_advised`], natively: the fold that [`prove_fold`] and
-/// [`folded_claim_slopes`] take, so that a prover folds once for both.
+/// [`triple_ipa::fold_advised`] on the host, the fold that [`prove_fold`] and
+/// [`folded_claim_slopes`] take, so that a prover folds once for both: the openings' transcripts
+/// are read by one thread for each core ([`parallel_map`]), and the fold's two MSMs (the check of
+/// the advice and the folded commitment) are arkworks' parallel ones.
 pub fn fold_advised(openings: &[AdvisedOpening], oracle: Oracle) -> Result<Folded, VerifyError> {
-    triple_ipa::fold_advised(openings, oracle, &InPlace)
+    let reads =
+        parallel_map(openings.len(), |i| triple_ipa::read_advised(&openings[i], oracle, &InPlace))
+            .into_iter()
+            .collect::<Result<Vec<_>, _>>()?;
+    triple_ipa::fold_advised_reads(openings, reads, |points, scalars| {
+        let bases: Vec<Affine> = points.iter().map(affine).collect();
+        let scalars: Vec<Scalar> = scalars.iter().map(scalar).collect();
+        point(msm(&bases, &scalars).into_affine())
+    })
+}
+
+/// `f(0), ..., f(len - 1)`, in that order, computed by one thread for each core, each taking the
+/// next index not taken yet. Each thread runs `f` in a rayon pool of its own with one thread:
+/// `f` calls arkworks' MSMs, which split into rayon tasks, and on a pool shared by all the
+/// threads small MSMs would spend more on handing out tasks, and on their waiting tasks taking
+/// other indices' work, than on the multiplications.
+pub fn parallel_map<T: Send>(len: usize, f: impl Fn(usize) -> T + Sync) -> Vec<T> {
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(len.max(1));
+    let next = AtomicUsize::new(0);
+    let mut results: Vec<(usize, T)> = std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..threads)
+            .map(|_| {
+                scope.spawn(|| {
+                    let pool = rayon::ThreadPoolBuilder::new()
+                        .num_threads(1)
+                        .build()
+                        .unwrap_or_else(|e| panic!("a thread pool: {e}"));
+                    let mut done = Vec::new();
+                    loop {
+                        let i = next.fetch_add(1, Ordering::Relaxed);
+                        if i >= len {
+                            return done;
+                        }
+                        done.push((i, pool.install(|| f(i))));
+                    }
+                })
+            })
+            .collect();
+        workers
+            .into_iter()
+            .flat_map(|w| w.join().unwrap_or_else(|_| panic!("a worker thread panicked")))
+            .collect()
+    });
+    results.sort_unstable_by_key(|(i, _)| *i);
+    results.into_iter().map(|(_, value)| value).collect()
 }
 
 /// The IPA proof of a fold's claim ([`prove`] of [`Folded::polynomial`]).

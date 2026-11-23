@@ -12,6 +12,7 @@ aztec-crypto.workspace = true
 ark-ec = { workspace = true, optional = true }
 ark-ff = { workspace = true, optional = true }
 ark-grumpkin = { workspace = true, optional = true }
+rayon = { version = "1.10", optional = true }
 
 [dev-dependencies]
 ark-ec.workspace = true
@@ -24,7 +25,7 @@ sp1 = ["aztec-chonk/sp1"]
 zisk = ["aztec-chonk/zisk"]
 # The IPA prover of folded claims (`prover`), for the host tools and tests, on arkworks' threads
 # (`parallel`, which the guests' builds must not have: it comes in through this feature only).
-host = ["dep:ark-ec", "dep:ark-ff", "dep:ark-grumpkin", "ark-ec/parallel", "ark-ff/parallel"]
+host = ["dep:ark-ec", "dep:ark-ff", "dep:ark-grumpkin", "ark-ec/parallel", "ark-ff/parallel", "dep:rayon"]
 
 # The workspace forbids unsafe code; here it is denied instead, so that the `srs` module alone can
 # read the compiled-in SRS data in place.
