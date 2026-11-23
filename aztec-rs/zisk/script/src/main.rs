@@ -92,6 +92,11 @@ struct InputArgs {
     /// verified natively; the stage (final or compressed) picks the program that must run it.
     #[arg(long = "zisk-proof")]
     zisk_proof: Option<PathBuf>,
+    /// For the pilfflonk verifier's program: a JSON file of ZisK's pilfflonk proof, as the release's
+    /// sample `l1-contracts/test/vendor/zisk/blake3_pilfflonk.json` (hex strings `programVK`,
+    /// `publicValues` and `proofBytes`), which the program verifies.
+    #[arg(long = "pilfflonk-proof")]
+    pilfflonk_proof: Option<PathBuf>,
     /// Only for `prove`: a ZisK input file as `execute` or `prove` writes it (`<work dir>/input.bin`),
     /// proven as it is: nothing is loaded, executed or checked. It depends on the input alone, not
     /// on the guest, so it can be written once and checked on another machine.

@@ -69,7 +69,7 @@ borrowed_operand_ops!(Fq);
 
 pub use fq::Fq;
 pub use fr::{Fr, FrKey};
-pub use g1::G1;
+pub use g1::{G1, G1Adder};
 pub use grumpkin::Point;
 pub use keccak::{Keccak256, keccak256, keccakf1600};
 pub use sha256::{Sha256, sha256, sha256_compression};

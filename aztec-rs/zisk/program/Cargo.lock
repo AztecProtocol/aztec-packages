@@ -460,6 +460,7 @@ dependencies = [
  "aztec-epoch-honk",
  "aztec-honk",
  "aztec-ipa",
+ "zisk-pilfflonk",
  "zisk-stark-verifier",
  "ziskos",
 ]
@@ -1421,6 +1422,13 @@ name = "zisk-lib-c"
 version = "1.4.0-alpha"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f689ce03d68b1b8782b5bba804856415c9feedd62e6ea55d661e528fd5831e44"
+
+[[package]]
+name = "zisk-pilfflonk"
+version = "0.1.0"
+dependencies = [
+ "aztec-crypto",
+]
 
 [[package]]
 name = "zisk-precomp-helpers"

@@ -416,6 +416,7 @@ dependencies = [
  "avm-simulator",
  "aztec-chonk",
  "aztec-core",
+ "aztec-crypto",
  "aztec-epoch",
  "aztec-epoch-chonk",
  "aztec-epoch-honk",
@@ -423,6 +424,9 @@ dependencies = [
  "aztec-ipa",
  "aztec-wire",
  "clap",
+ "hex",
+ "serde_json",
+ "zisk-pilfflonk",
  "zisk-verifier",
 ]
 
@@ -991,6 +995,19 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "zisk-pilfflonk"
+version = "0.1.0"
+dependencies = [
+ "ark-bn254",
+ "ark-ec",
+ "ark-ff",
+ "aztec-crypto",
+ "hex",
+ "num-bigint",
+ "serde_json",
 ]
 
 [[package]]
