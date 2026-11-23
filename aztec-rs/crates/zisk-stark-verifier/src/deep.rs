@@ -52,19 +52,34 @@ struct GroupConsts {
     e1: Goldilocks,
     e2: Goldilocks,
     e3: Goldilocks,
+    /// The group's references to base-field columns, in `Deep::base_terms`, and to extension-field
+    /// ones, in `Deep::ext_terms`: `start..end`.
+    base: (usize, usize),
+    ext: (usize, usize),
+}
+
+/// A reference to an opened column: where it sits in the leaves of all trees laid end to end, and
+/// its coefficient `vf1^(G-1-g) * vf2^col`.
+struct Term {
+    index: usize,
+    coef: [Goldilocks; 3],
 }
 
 /// What the DEEP polynomial needs of a proof, built once.
 pub(crate) struct Deep {
-    /// One coefficient per column reference, in group order: `vf1^(G-1-g) * vf2^col`.
-    coef: Vec<[Goldilocks; 3]>,
+    base_terms: Vec<Term>,
+    ext_terms: Vec<Term>,
     groups: Vec<GroupConsts>,
     /// Canonical values of the opening points that are base-field elements. `x - s_o` is zero for
     /// such a point when `x` is that value, for every opening point, used or not.
     base_openings: Vec<u64>,
+    /// The widths of the trees' leaves.
+    widths: Vec<usize>,
 }
 
 impl Deep {
+    /// `widths`: the values per leaf of each tree, in the order of the references' buckets.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
         fri_ev_groups: &[FriEvalGroup],
         n_challenges: u64,
@@ -73,6 +88,7 @@ impl Deep {
         opening_points: &[i64],
         xi: E3,
         n_bits: u64,
+        widths: &[u64],
     ) -> Self {
         let vf1 = challenges[n_challenges as usize - 2];
         let vf2 = challenges[n_challenges as usize - 1];
@@ -112,16 +128,34 @@ impl Deep {
             })
             .collect();
 
+        let widths: Vec<usize> = widths.iter().map(|&w| w as usize).collect();
+        let mut starts = Vec::with_capacity(widths.len());
+        let mut total_width = 0;
+        for w in &widths {
+            starts.push(total_width);
+            total_width += w;
+        }
+
         // ev_map is sorted by opening point, so the groups walk `evals` in order.
         let mut eval_idx = 0;
-        let mut coef = Vec::with_capacity(evals.len());
+        let mut base_terms = Vec::new();
+        let mut ext_terms = Vec::new();
         let mut groups = Vec::with_capacity(n_groups);
         for (g, group) in fri_ev_groups.iter().enumerate() {
+            let (base_start, ext_start) = (base_terms.len(), ext_terms.len());
             let mut acc = [DotAcc::default(); 3];
             for e in &group.refs {
                 cubic_mul_acc(&mut acc, &evals[eval_idx].value, &vf2_pow[e.col as usize].value);
-                coef.push((vf2_pow[e.col as usize] * weight[g]).value);
                 eval_idx += 1;
+                let (start, width) = (starts[e.bucket as usize], widths[e.bucket as usize]);
+                assert!(e.offset as usize + usize::from(e.dim) <= width);
+                let index = start + e.offset as usize;
+                let coef = (vf2_pow[e.col as usize] * weight[g]).value;
+                if e.dim == 1 {
+                    base_terms.push(Term { index, coef });
+                } else {
+                    ext_terms.push(Term { index, coef });
+                }
             }
             let eval =
                 E3 { value: [acc[0].finish(), acc[1].finish(), acc[2].finish()] } * weight[g];
@@ -133,58 +167,74 @@ impl Deep {
             let e3 = norm(&s.value);
             let p = s - e1;
             let q = s_sq - s * e1 + e2;
-            groups.push(GroupConsts { eval, p, q, e1, e2, e3 });
+            groups.push(GroupConsts {
+                eval,
+                p,
+                q,
+                e1,
+                e2,
+                e3,
+                base: (base_start, base_terms.len()),
+                ext: (ext_start, ext_terms.len()),
+            });
         }
 
-        Self { coef, groups, base_openings }
+        Self { base_terms, ext_terms, groups, base_openings, widths }
     }
 
     /// The DEEP polynomial at the domain point `x`, from the opened leaves `vals` (one per tree) at
     /// that point. `None` if `x - xi * w^o` is zero for some opening point `o`, which the verifier
     /// rejects.
-    pub(crate) fn eval(
-        &self,
-        fri_ev_groups: &[FriEvalGroup],
-        x: Goldilocks,
-        vals: &[Vec<Goldilocks>],
-    ) -> Option<E3> {
+    pub(crate) fn eval(&self, x: Goldilocks, vals: &[Vec<Goldilocks>]) -> Option<E3> {
         if self.base_openings.contains(&x.as_canonical_u64()) {
             return None;
         }
+        if vals.len() != self.widths.len()
+            || vals.iter().zip(&self.widths).any(|(v, w)| v.len() != *w)
+        {
+            return None;
+        }
+        let mut leaf = Vec::with_capacity(self.widths.iter().sum());
+        for v in vals {
+            leaf.extend_from_slice(v);
+        }
+
         let x_sq = x.square();
-        let mut total = E3::zero();
-        let mut r = 0;
-        for (group, consts) in fri_ev_groups.iter().zip(&self.groups) {
+        let mut total = [DotAcc::default(); 3];
+        for g in &self.groups {
             let mut acc = [DotAcc::default(); 3];
-            for e in &group.refs {
-                let leaf = &vals[e.bucket as usize];
-                let off = e.offset as usize;
-                let coef = &self.coef[r];
-                r += 1;
-                if e.dim == 1 {
-                    for (acc, c) in acc.iter_mut().zip(coef) {
-                        acc.add(leaf[off], *c);
-                    }
-                } else {
-                    cubic_mul_acc(&mut acc, &[leaf[off], leaf[off + 1], leaf[off + 2]], coef);
-                }
+            for t in &self.base_terms[g.base.0..g.base.1] {
+                let l = leaf[t.index];
+                acc[0].add(l, t.coef[0]);
+                acc[1].add(l, t.coef[1]);
+                acc[2].add(l, t.coef[2]);
+            }
+            for t in &self.ext_terms[g.ext.0..g.ext.1] {
+                cubic_mul_acc(
+                    &mut acc,
+                    &[leaf[t.index], leaf[t.index + 1], leaf[t.index + 2]],
+                    &t.coef,
+                );
             }
             let numerator =
-                E3 { value: [acc[0].finish(), acc[1].finish(), acc[2].finish()] } - consts.eval;
+                E3 { value: [acc[0].finish(), acc[1].finish(), acc[2].finish()] } - g.eval;
 
             // The norm of x - s, then its advised inverse.
-            let n = ((x - consts.e1) * x + consts.e2) * x - consts.e3;
+            let n = ((x - g.e1) * x + g.e2) * x - g.e3;
             let n_inv = checked_inverse(n)?;
             let adjugate = E3 {
                 value: [
-                    x_sq + x * consts.p.value[0] + consts.q.value[0],
-                    x * consts.p.value[1] + consts.q.value[1],
-                    x * consts.p.value[2] + consts.q.value[2],
+                    x_sq + x * g.p.value[0] + g.q.value[0],
+                    x * g.p.value[1] + g.q.value[1],
+                    x * g.p.value[2] + g.q.value[2],
                 ],
             };
-            let term = numerator * adjugate * n_inv;
-            total += term;
+            // The sum of the terms numerator * adjugate / n, reduced once.
+            let product = numerator * adjugate;
+            for (total, v) in total.iter_mut().zip(product.value) {
+                total.add(v, n_inv);
+            }
         }
-        Some(total)
+        Some(E3 { value: [total[0].finish(), total[1].finish(), total[2].finish()] })
     }
 }

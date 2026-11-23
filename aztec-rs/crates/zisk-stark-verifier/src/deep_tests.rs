@@ -38,10 +38,10 @@ fn the_advised_formula_is_the_quotient_sum() {
     let xi = e(300);
     let opening_points = [-3i64, 5, 17];
     let n_bits = 6;
-    let deep = Deep::new(&groups, 8, &challenges, &evals, &opening_points, xi, n_bits);
+    let deep = Deep::new(&groups, 8, &challenges, &evals, &opening_points, xi, n_bits, &[2, 6]);
 
     let x = g(12345);
-    let got = deep.eval(&groups, x, &vals).expect("nonzero denominators");
+    let got = deep.eval(x, &vals).expect("nonzero denominators");
 
     // The reference: Horner on vf1 over groups of (sum (col - eval) vf2^col) / (x - s).
     let (vf1, vf2) = (challenges[6], challenges[7]);

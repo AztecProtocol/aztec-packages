@@ -1140,6 +1140,9 @@ where
 
     v_debug!("Verifying proof");
 
+    let widths: Vec<u64> = core::iter::once(verifier_info.n_constants)
+        .chain(verifier_info.num_vals.iter().copied())
+        .collect();
     let deep = Deep::new(
         &verifier_info.fri_ev_groups,
         verifier_info.n_challenges,
@@ -1148,6 +1151,7 @@ where
         &verifier_info.opening_points,
         xi_challenge,
         verifier_info.n_bits,
+        &widths,
     );
 
     // The multiproof check opened the stage trees at its own round-1 indices: pin them to ours.
@@ -1197,7 +1201,7 @@ where
         //    leaf claimed for f_0 there — the STIR counterpart of FRI's s1_vals comparison.
         let x = Goldilocks::new(Goldilocks::SHIFT)
             * Goldilocks::new(Goldilocks::W[verifier_info.n_bits_ext as usize]).exp_u64(queries_l0[q]);
-        let Some(deep) = deep.eval(&verifier_info.fri_ev_groups, x, &s0_vals[q]) else {
+        let Some(deep) = deep.eval(x, &s0_vals[q]) else {
             v_error!("DEEP denominator x - xi * w^o is zero");
             return false;
         };

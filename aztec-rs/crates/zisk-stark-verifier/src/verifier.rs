@@ -425,6 +425,9 @@ where
 
     v_debug!("Verifying proof");
 
+    let widths: Vec<u64> = core::iter::once(verifier_info.n_constants)
+        .chain(verifier_info.num_vals.iter().copied())
+        .collect();
     let deep = Deep::new(
         &verifier_info.fri_ev_groups,
         verifier_info.n_challenges,
@@ -433,6 +436,7 @@ where
         &verifier_info.opening_points,
         xi_challenge,
         verifier_info.n_bits,
+        &widths,
     );
 
     let check_query = |q: usize| -> bool {
@@ -470,7 +474,7 @@ where
         let idx = fri_queries[q] % (1 << verifier_info.fri_steps[0]);
         let x = Goldilocks::new(Goldilocks::SHIFT)
             * Goldilocks::new(Goldilocks::W[verifier_info.n_bits_ext as usize]).exp_u64(fri_queries[q]);
-        let Some(query_fri) = deep.eval(&verifier_info.fri_ev_groups, x, &s0_vals[q]) else {
+        let Some(query_fri) = deep.eval(x, &s0_vals[q]) else {
             v_error!("DEEP denominator x - xi * w^o is zero");
             return false;
         };
