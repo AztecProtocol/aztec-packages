@@ -152,9 +152,55 @@ pub fn parallel_map<T: Send>(len: usize, f: impl Fn(usize) -> T + Sync) -> Vec<T
     results.into_iter().map(|(_, value)| value).collect()
 }
 
-/// The IPA proof of a fold's claim ([`prove`] of [`Folded::polynomial`]).
+/// The IPA proof of a fold's claim ([`prove`] of [`folded_polynomial`]), on `threads` threads.
 pub fn prove_fold(folded: &Folded, threads: usize) -> Vec<Fr> {
-    prove(&folded.claim, &folded.polynomial(), threads)
+    prove(&folded.claim, &folded_polynomial(folded, threads), threads)
+}
+
+/// [`Folded::polynomial`] on `threads` threads: each takes a run of the openings and sums their
+/// challenge polynomials with their powers of `alpha`, and the threads' sums are added. Field
+/// arithmetic is exact, so the result is the same.
+pub fn folded_polynomial(folded: &Folded, threads: usize) -> alloc::boxed::Box<[Fq; N]> {
+    let openings = folded.challenges_inv.len();
+    let run = openings.div_ceil(threads.clamp(1, openings.max(1))).max(1);
+    let partial_sums: Vec<_> = std::thread::scope(|scope| {
+        let mut power = Fq::ONE;
+        let mut workers = Vec::new();
+        for challenges in folded.challenges_inv.chunks(run) {
+            let first = power;
+            for _ in challenges {
+                power *= folded.alpha;
+            }
+            workers.push(scope.spawn(move || {
+                let mut sum = crate::zeros();
+                let mut scaled = crate::zeros();
+                let mut power = first;
+                for (i, challenges_inv) in challenges.iter().enumerate() {
+                    let target = if i == 0 { &mut sum } else { &mut scaled };
+                    crate::challenge_poly(challenges_inv, power, target);
+                    if i > 0 {
+                        for (c, s) in sum.iter_mut().zip(scaled.iter()) {
+                            *c += *s;
+                        }
+                    }
+                    power *= folded.alpha;
+                }
+                sum
+            }));
+        }
+        workers
+            .into_iter()
+            .map(|w| w.join().unwrap_or_else(|_| panic!("a worker thread panicked")))
+            .collect()
+    });
+    let mut sums = partial_sums.into_iter();
+    let mut combined = sums.next().unwrap_or_else(crate::zeros);
+    for sum in sums {
+        for (c, s) in combined.iter_mut().zip(sum.iter()) {
+            *c += *s;
+        }
+    }
+    combined
 }
 
 /// [`triple_ipa::advice`] on the host: the same three commitments and `C`, each as one arkworks
@@ -322,6 +368,26 @@ mod tests {
         let proof = prove(&claim, &polynomial, 1);
         for threads in [2, 7, 32] {
             assert_eq!(prove(&claim, &polynomial, threads), proof, "{threads} threads");
+        }
+    }
+
+    #[test]
+    fn the_folded_polynomial_does_not_depend_on_the_threads() {
+        let mut state = aztec_crypto::sha256(b"folded polynomial");
+        let mut next = || {
+            state = aztec_crypto::sha256(&state);
+            let mut bytes = state;
+            bytes[0] &= 0x1f;
+            Fq::from_be_bytes_canonical(&bytes).unwrap_or_default()
+        };
+        let challenges_inv: Vec<[Fq; LOG_N]> =
+            (0..13).map(|_| core::array::from_fn(|_| next())).collect();
+        let alpha = next();
+        let claim = Claim { challenge: next(), evaluation: next(), commitment: Point::GENERATOR };
+        let folded = Folded { claim, alpha, challenges_inv };
+        let expected = folded.polynomial();
+        for threads in [1, 2, 4, 7, 13, 32] {
+            assert!(folded_polynomial(&folded, threads) == expected, "{threads} threads");
         }
     }
 }

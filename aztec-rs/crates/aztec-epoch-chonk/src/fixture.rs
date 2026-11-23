@@ -97,7 +97,8 @@ fn ipa_proof(
     let folded = timings
         .time("fold the openings", || aztec_ipa::prover::fold_advised(openings, route.oracle))
         .map_err(|e| format!("the Chonk proofs' TripleIPA openings do not fold: {e:?}"))?;
-    let polynomial = timings.time("folded polynomial", || folded.polynomial());
+    let polynomial = timings
+        .time("folded polynomial", || aztec_ipa::prover::folded_polynomial(&folded, threads));
     let proof = timings
         .time("folded IPA proof", || aztec_ipa::prover::prove(&folded.claim, &polynomial, threads));
     let slopes = timings
