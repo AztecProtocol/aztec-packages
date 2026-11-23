@@ -23,8 +23,8 @@ use zisk_stark_verifier::verify_compressed_words;
 
 fn main() {
     let words = words::as_words(ziskos::io::read_slice());
-    let program_vk = verify_compressed_words(words)
-        .unwrap_or_else(|e| panic!("ZisK proof rejected: {e}"));
+    let program_vk =
+        verify_compressed_words(words).unwrap_or_else(|e| panic!("ZisK proof rejected: {e}"));
     for word in program_vk {
         ziskos::io::commit_slice(&word.to_le_bytes());
     }

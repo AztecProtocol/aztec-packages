@@ -116,11 +116,8 @@ pub fn load_zisk_proof(path: &Path) -> Result<Batch> {
         Some(_) => &bytes[..bytes.len() - (zisk_verifier::SEED_LEN_WORDS + 1) * 8],
         None => &bytes[..],
     };
-    let verifier = if saved.proof.compressed {
-        Verifier::ZiskFinalCompressed
-    } else {
-        Verifier::ZiskFinal
-    };
+    let verifier =
+        if saved.proof.compressed { Verifier::ZiskFinalCompressed } else { Verifier::ZiskFinal };
     let stage = if saved.proof.compressed { "compressed" } else { "vadcop_final" };
     let name = format!(
         "{} ({} stage, {} hash, {} publics, {} proof words)",
