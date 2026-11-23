@@ -131,14 +131,16 @@ fn ipa_proof(
         return Ok((Vec::new(), Vec::new()));
     }
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
-    let proof = timings
-        .time("folded IPA proof", || {
-            aztec_ipa::prover::prove_folded_advised(openings, route.oracle, threads)
-        })
+    let folded = timings
+        .time("fold the openings", || aztec_ipa::prover::fold_advised(openings, route.oracle))
         .map_err(|e| format!("the Chonk proofs' TripleIPA openings do not fold: {e:?}"))?;
+    let polynomial = timings.time("folded polynomial", || folded.polynomial());
+    let proof = timings.time("folded IPA proof", || {
+        aztec_ipa::prover::prove(&folded.claim, &polynomial, threads)
+    });
     let slopes = timings
         .time("slopes of the SRS MSM", || {
-            aztec_ipa::prover::folded_advised_slopes(openings, route.oracle, &proof)
+            aztec_ipa::prover::folded_claim_slopes(&folded.claim, &proof)
         })
         .map_err(|e| format!("the fold of the Chonk proofs' TripleIPA openings: {e:?}"))?;
     Ok((aztec_ipa::encode_proof(&proof), slopes.into_iter().flatten().collect()))

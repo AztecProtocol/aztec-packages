@@ -95,11 +95,17 @@ pub fn prove_folded_advised(
     oracle: Oracle,
     threads: usize,
 ) -> Result<Vec<Fr>, VerifyError> {
-    Ok(prove_fold(&triple_ipa::fold_advised(openings, oracle, &InPlace)?, threads))
+    Ok(prove_fold(&fold_advised(openings, oracle)?, threads))
 }
 
-/// The IPA proof of a fold's claim.
-fn prove_fold(folded: &Folded, threads: usize) -> Vec<Fr> {
+/// [`triple_ipa::fold_advised`], natively: the fold that [`prove_fold`] and
+/// [`folded_claim_slopes`] take, so that a prover folds once for both.
+pub fn fold_advised(openings: &[AdvisedOpening], oracle: Oracle) -> Result<Folded, VerifyError> {
+    triple_ipa::fold_advised(openings, oracle, &InPlace)
+}
+
+/// The IPA proof of a fold's claim ([`prove`] of [`Folded::polynomial`]).
+pub fn prove_fold(folded: &Folded, threads: usize) -> Vec<Fr> {
     prove(&folded.claim, &folded.polynomial(), threads)
 }
 
@@ -160,8 +166,14 @@ pub fn folded_advised_slopes(
     oracle: Oracle,
     proof: &[Fr],
 ) -> Result<Vec<[u64; 4]>, VerifyError> {
+    folded_claim_slopes(&fold_advised(openings, oracle)?.claim, proof)
+}
+
+/// The slopes of [`crate::verify`] of a folded claim and its IPA proof: what
+/// [`folded_advised_slopes`] records after its fold, for a fold made once.
+pub fn folded_claim_slopes(claim: &Claim, proof: &[Fr]) -> Result<Vec<[u64; 4]>, VerifyError> {
     let recorder = BatchedSlopeRecorder::new(InPlace);
-    triple_ipa::verify_folded_advised(openings, oracle, proof, &recorder)?;
+    crate::verify(claim, proof, &recorder)?;
     Ok(recorder.into_slopes())
 }
 
