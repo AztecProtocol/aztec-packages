@@ -195,7 +195,8 @@ pub fn node_blob_fields(dir: &Path) -> Result<Vec<Vec<Fr>>, String> {
     array(&fixture, "checkpoints")?.iter().map(|c| fields(&c["blobFields"])).collect()
 }
 
-pub(crate) fn read_json(path: &Path) -> Result<Value, String> {
+/// The JSON file at `path`.
+pub fn read_json(path: &Path) -> Result<Value, String> {
     let json = fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     serde_json::from_str(&json).map_err(|e| format!("{}: {e}", path.display()))
 }
@@ -238,7 +239,8 @@ fn point(v: &Value) -> Result<BlsPoint, String> {
     Ok(BlsPoint { x: coordinate("x")?, y: coordinate("y")? })
 }
 
-pub(crate) fn hex_bytes(text: &str) -> Result<Vec<u8>, String> {
+/// The bytes of a hexadecimal string.
+pub fn hex_bytes(text: &str) -> Result<Vec<u8>, String> {
     let digits = text.trim_start_matches("0x");
     (0..digits.len())
         .step_by(2)
@@ -643,7 +645,7 @@ fn start_tree(
 }
 
 /// The fields where `computed` and `node` differ.
-fn header_diff(computed: &BlockHeader, node: &BlockHeader) -> String {
+pub fn header_diff(computed: &BlockHeader, node: &BlockHeader) -> String {
     const NAMES: [&str; BLOCK_HEADER_LENGTH] = [
         "last archive root",
         "last archive next index",
@@ -679,7 +681,8 @@ fn header_diff(computed: &BlockHeader, node: &BlockHeader) -> String {
         .join(", ")
 }
 
-fn block_header(v: &Value) -> Result<BlockHeader, String> {
+/// A block header from its JSON array of fields.
+pub fn block_header(v: &Value) -> Result<BlockHeader, String> {
     let fields: [Fr; BLOCK_HEADER_LENGTH] = fields(v)?
         .try_into()
         .map_err(|f: Vec<Fr>| format!("a block header of {} fields", f.len()))?;
@@ -688,7 +691,8 @@ fn block_header(v: &Value) -> Result<BlockHeader, String> {
 }
 
 /// 32-byte big-endian fields.
-fn be_fields(bytes: &[u8]) -> Result<Vec<Fr>, String> {
+/// Fields from 32-byte big-endian chunks.
+pub fn be_fields(bytes: &[u8]) -> Result<Vec<Fr>, String> {
     let (chunks, rest) = bytes.as_chunks::<32>();
     if !rest.is_empty() {
         return Err("public inputs that are not whole fields".into());
@@ -701,11 +705,13 @@ fn be_fields(bytes: &[u8]) -> Result<Vec<Fr>, String> {
         .collect()
 }
 
-pub(crate) fn array<'a>(v: &'a Value, key: &str) -> Result<&'a Vec<Value>, String> {
+/// The array at `key` of `v`.
+pub fn array<'a>(v: &'a Value, key: &str) -> Result<&'a Vec<Value>, String> {
     v[key].as_array().ok_or_else(|| format!("no array `{key}`"))
 }
 
-fn fields(v: &Value) -> Result<Vec<Fr>, String> {
+/// A JSON array of hexadecimal field elements.
+pub fn fields(v: &Value) -> Result<Vec<Fr>, String> {
     v.as_array()
         .ok_or("not an array of fields")?
         .iter()
@@ -713,12 +719,13 @@ fn fields(v: &Value) -> Result<Vec<Fr>, String> {
         .collect()
 }
 
-fn field(v: &Value, key: &str) -> Result<Fr, String> {
+/// The hexadecimal field element at `key` of `v`.
+pub fn field(v: &Value, key: &str) -> Result<Fr, String> {
     parse(v[key].as_str().ok_or_else(|| format!("no field `{key}`"))?)
 }
 
 /// A decimal integer, as a string or a number.
-pub(crate) fn integer(v: &Value) -> Result<u64, String> {
+pub fn integer(v: &Value) -> Result<u64, String> {
     match v {
         Value::String(s) => s.parse().map_err(|e| format!("{s:?}: {e}")),
         _ => v.as_u64().ok_or_else(|| format!("not an integer: {v}")),

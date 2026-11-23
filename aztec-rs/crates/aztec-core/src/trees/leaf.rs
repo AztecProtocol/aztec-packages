@@ -3,6 +3,7 @@
 use alloc::vec::Vec;
 
 use aztec_crypto::{Fr, poseidon2};
+use serde::{Deserialize, Serialize};
 
 use super::partial::IV3;
 use super::witness::Words;
@@ -14,7 +15,7 @@ pub type NullifierLeaf = IndexedLeaf<NullifierLeafValue>;
 pub type PublicDataLeaf = IndexedLeaf<PublicDataLeafValue>;
 
 /// A leaf's content as a [`super::WitnessSource`] gives it, whatever the tree.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum LeafPreimage {
     /// A leaf of an append-only tree: its value is its hash.
     Value(Fr),

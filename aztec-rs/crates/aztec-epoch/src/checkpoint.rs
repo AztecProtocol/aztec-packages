@@ -7,6 +7,7 @@ use alloc::vec::Vec;
 use aztec_core::constants::generated::DOM_SEP__BLOCK_HEADERS_HASH;
 use aztec_core::types::GasFees;
 use aztec_crypto::{Fr, poseidon2};
+use serde::{Deserialize, Serialize};
 
 use crate::EpochError;
 use crate::header::BlockHeader;
@@ -16,7 +17,7 @@ use aztec_core::hashing::sha256_to_field;
 /// The number of bytes of a checkpoint header's encoding (`CHECKPOINT_HEADER_SIZE_IN_BYTES`).
 pub const CHECKPOINT_HEADER_BYTES: usize = 6 * 32 + 8 + 20 + 32 + 2 * 16 + 2 * 32;
 
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct CheckpointHeader {
     /// The archive's root before the checkpoint's first block.
     pub last_archive_root: Fr,

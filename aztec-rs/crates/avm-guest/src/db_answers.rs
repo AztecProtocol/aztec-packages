@@ -73,15 +73,16 @@ pub fn record_in_batch(
     })
 }
 
-/// A DB that records each answer of `db`.
-struct Recorder<D> {
+/// A DB that records each answer of `db`, for a [`Replay`] to give back.
+pub struct Recorder<D> {
     db: D,
     answers: RefCell<Vec<u64>>,
     error: Cell<Option<codec::Error>>,
 }
 
 impl<D> Recorder<D> {
-    fn new(db: D) -> Recorder<D> {
+    /// A recorder of `db`'s answers.
+    pub fn new(db: D) -> Recorder<D> {
         Recorder { db, answers: RefCell::new(Vec::new()), error: Cell::new(None) }
     }
 
@@ -92,7 +93,9 @@ impl<D> Recorder<D> {
         answer
     }
 
-    fn answers(self) -> Result<Vec<u64>, codec::Error> {
+    /// The answers given so far, encoded in the order of the queries; the error of the first
+    /// answer that did not encode.
+    pub fn answers(self) -> Result<Vec<u64>, codec::Error> {
         match self.error.get() {
             Some(e) => Err(e),
             None => Ok(self.answers.into_inner()),

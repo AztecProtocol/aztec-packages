@@ -22,7 +22,7 @@ use aztec_core::hashing::{
 use aztec_core::types::{AztecAddress, ContractClassId, ContractInstance, ProtocolContracts};
 
 /// The canonical address of a protocol contract is its 1-based index in the protocol contracts.
-fn protocol_contract_index(address: &AztecAddress) -> Option<usize> {
+pub fn protocol_contract_index(address: &AztecAddress) -> Option<usize> {
     let index = usize::try_from((*address - Fr::ONE).to_u32()?).ok()?;
     (index < MAX_PROTOCOL_CONTRACTS).then_some(index)
 }

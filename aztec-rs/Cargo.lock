@@ -343,6 +343,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "aztec-epoch-builder"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "avm-guest",
+ "avm-simulator",
+ "aztec-core",
+ "aztec-crypto",
+ "aztec-epoch",
+ "aztec-wire",
+ "clap",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "aztec-epoch-chonk"
 version = "0.1.0"
 dependencies = [

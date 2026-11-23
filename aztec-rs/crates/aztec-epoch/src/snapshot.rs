@@ -121,7 +121,7 @@ fn leaf_hash(leaf: &LeafPreimage) -> Fr {
 
 /// The next key and whether a leaf covers `key`: its key is `key`, or below it with no next key
 /// or one above it.
-fn covers(leaf: &LeafPreimage, key: &Fr) -> bool {
+pub fn covers(leaf: &LeafPreimage, key: &Fr) -> bool {
     let (Some(k), next) = (leaf.key(), next_key(leaf)) else { return false };
     k == *key || (key.gt(&k) && (next.is_zero() || next.gt(key)))
 }

@@ -7,6 +7,7 @@ members = [
   "crates/aztec-epoch",
   "crates/aztec-epoch-honk",
   "crates/aztec-epoch-chonk",
+  "crates/aztec-epoch-builder",
   "crates/aztec-core",
   "crates/avm-guest",
   "crates/avm-simulator",
@@ -39,6 +40,7 @@ default-members = [
   "crates/aztec-epoch",
   "crates/aztec-epoch-honk",
   "crates/aztec-epoch-chonk",
+  "crates/aztec-epoch-builder",
   "crates/aztec-core",
   "crates/avm-guest",
   "crates/avm-simulator",
@@ -75,6 +77,7 @@ aztec-honk = { path = "crates/aztec-honk" }
 aztec-epoch = { path = "crates/aztec-epoch" }
 aztec-epoch-honk = { path = "crates/aztec-epoch-honk" }
 aztec-epoch-chonk = { path = "crates/aztec-epoch-chonk" }
+aztec-epoch-builder = { path = "crates/aztec-epoch-builder" }
 aztec-core = { path = "crates/aztec-core" }
 avm-guest = { path = "crates/avm-guest" }
 avm-simulator = { path = "crates/avm-simulator" }
