@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Proves the honk-epoch program with SP1's GPU prover on a RunPod pod, or any x86_64 machine with
-# Ubuntu 24.04 and an NVIDIA GPU of at least 20 GB. It runs from the directory sp1_runpod_prepare.sh
-# writes on the dev host, which holds this script, the host tool, the honk-epoch program's ELF and
-# the epochs' input files. SP1 has no chonk-epoch program.
+# Proves a job (a guest program and its input) with SP1's GPU prover on a RunPod pod, or any x86_64
+# machine with Ubuntu 24.04 and an NVIDIA GPU of at least 20 GB. It runs from the directory
+# sp1_runpod_prepare.sh writes on the dev host, which holds this script, the host tool, the ELF of
+# each guest the bundle's jobs use (elf/*.elf) and each job's input file (inputs/<job>.input.bin).
 #
 #   sp1_runpod.sh setup [--no-circuits]
 #   sp1_runpod.sh info
-#   sp1_runpod.sh execute --epoch <name>
-#   sp1_runpod.sh prove --epoch <name> [--mode core|compressed|plonk|groth16] [-o proof.bin] [--cpu]
+#   sp1_runpod.sh execute [--job <name>]
+#   sp1_runpod.sh prove [--job <name>] [--mode core|compressed|plonk|groth16] [-o proof.bin] [--cpu]
 #                       [-v | -vv]
 #
 # setup installs, as root or with sudo, and can be run again: the apt packages (curl, time, lsof,
@@ -28,25 +28,28 @@
 # below 12.8), the libcudart.so.12 the server loads, whether /tmp allows executables (SP1's
 # executor runs its runner from there), the sp1_* files in /dev/shm, and the server's version.
 #
-# execute runs the honk-epoch program on the input file of --epoch (inputs/<name>.input.bin) in
-# SP1's executor, compares its public values with the expected output (inputs/<name>.expected-output.bin),
-# which the dev host made by running the program natively, and its cycles with those BUILD_INFO
-# records from the dev host. prove proves it (`--mode core`, one proof per shard, by default;
-# `compressed` adds the recursion into one proof; `plonk` wraps that in the PLONK proof SP1's
-# verifier contract takes, which the server makes with the gnark it links; `groth16` wraps it in a
-# Groth16 proof, which the server also makes on the CPU), verifies the proof and compares its public
-# values; -o saves it. It uses the GPU (SP1_PROVER=cuda: the SDK starts sp1-gpu-server, which
-# executes on the CPU and proves on the GPU, one shard at a time) and sets no sharding variables:
-# the server sizes its shards to the GPU's memory, and takes FULL_SIZE_SHARDS, HEIGHT_THRESHOLD and
-# SP1_WORKER_* from the caller's environment, which prove prints. --cpu proves with SP1's CPU prover
-# instead, with sp1.sh's sharding: ELEMENT_THRESHOLD = 48 * 2^21, HEIGHT_THRESHOLD = SHARD_SIZE =
-# 2^21, but not for plonk or groth16, whose gnark the CPU prover runs in Docker. -v sets
-# RUST_LOG=info, which the server follows too; -vv adds sp1_prover=debug, which times each shard.
-# Before a run, it removes the sp1_* files in /dev/shm that no process has open, which a killed run
-# leaves behind.
+# --job names one of the bundle's jobs (BUILD_INFO's `job` lines; the only job when the bundle has
+# one). Its input file, inputs/<job>.input.bin, is what sp1_runpod_prepare.sh wrote and checked on
+# the dev host: this machine neither loads the job's input nor checks it, and its guest's ELF is
+# the one BUILD_INFO's `job` line names, in elf/.
+#
+# execute runs the job's guest on it in SP1's executor and compares its cycles and the sha256 of
+# its public values with those BUILD_INFO records from the dev host. prove proves it (`--mode core`,
+# one proof per shard, by default; `compressed` adds the recursion into one proof; `plonk` wraps
+# that in the PLONK proof SP1's verifier contract takes, which the server makes with the gnark it
+# links; `groth16` wraps it in a Groth16 proof, which the server also makes on the CPU), verifies
+# the proof and compares the sha256 of its public values; -o saves it. It uses the GPU
+# (SP1_PROVER=cuda: the SDK starts sp1-gpu-server, which executes on the CPU and proves on the GPU,
+# one shard at a time) and sets no sharding variables: the server sizes its shards to the GPU's
+# memory, and takes FULL_SIZE_SHARDS, HEIGHT_THRESHOLD and SP1_WORKER_* from the caller's
+# environment, which prove prints. --cpu proves with SP1's CPU prover instead, with sp1.sh's
+# sharding: ELEMENT_THRESHOLD = 48 * 2^21, HEIGHT_THRESHOLD = SHARD_SIZE = 2^21, but not for plonk
+# or groth16, whose gnark the CPU prover runs in Docker. -v sets RUST_LOG=info, which the server
+# follows too; -vv adds sp1_prover=debug, which times each shard. Before a run, it removes the sp1_*
+# files in /dev/shm that no process has open, which a killed run leaves behind.
 #
 # Each run prints info first and writes its log in a directory of its own,
-# ~/work/runs/sp1-<epoch>-<start time>. prove also writes there log.timed (the log with the time of
+# ~/work/runs/sp1-<job>-<start time>. prove also writes there log.timed (the log with the time of
 # each line), the samples every 500 ms of the GPU (gpu.csv) and of the container's memory, CPU and
 # disk (mem.csv, cpu.csv, disk.csv), which cover both processes of the prover, the tool and the
 # server, every 2 s /dev/shm, where the executor maps its trace and the guest's memory (shm.csv),
@@ -88,15 +91,15 @@ function usage {
 cmd=$1
 shift
 
-epoch=
+job=
 cpu=0
 circuits=1
 verbose=0
 args=()
 while [ $# -gt 0 ]; do
   case "$1" in
-    --epoch)
-      epoch=${2:?--epoch needs a name}
+    --job)
+      job=${2:?--job needs a name}
       shift
       ;;
     --cpu) cpu=1 ;;
@@ -260,22 +263,6 @@ function clean_shm {
   [ "$removed" -eq 0 ] || echo "removed $removed stale sp1_* files from /dev/shm"
 }
 
-# Compares the cycles in the log $1 with BUILD_INFO's for the epoch of this run.
-function check_cycles {
-  local log=$1 key cycles expected
-  key="cycles $(basename "$epoch")"
-  cycles=$(sed -n 's/^cycles: \([0-9]*\).*/\1/p' "$log" | tail -n 1)
-  expected=$(awk -v k="$key" 'index($0, k " ") == 1 { print $NF }' "$here/BUILD_INFO" 2>/dev/null)
-  if [ -z "$expected" ]; then
-    echo "cycles: BUILD_INFO has none for $key" | tee -a "$log"
-  elif [ "$cycles" = "$expected" ]; then
-    echo "cycles: equal to BUILD_INFO's ($expected)" | tee -a "$log"
-  else
-    echo "cycles: ${cycles:-none}, DIFFER from BUILD_INFO's $expected" | tee -a "$log"
-    return 1
-  fi
-}
-
 case "$cmd" in
   setup)
     dir=$(runpod_run_dir sp1-setup)
@@ -285,20 +272,19 @@ case "$cmd" in
     info
     ;;
   execute | prove)
-    [ -n "$epoch" ] || usage
+    runpod_bundle_job "$here" "$job"
     case "$verbose" in
       1) export RUST_LOG=info ;;
       2) export RUST_LOG=info,sp1_prover=debug ;;
     esac
-    dir=$(runpod_run_dir "sp1-$(basename "$epoch")")
+    dir=$(runpod_run_dir "sp1-$name")
     runpod_logged "$dir" info
     clean_shm | tee -a "$dir/log"
     status=0
     if [ "$cmd" = execute ]; then
-      runpod_logged "$dir" "$tool" execute --elf "$here/elf/honk-epoch.elf" \
-        --input "$here/inputs/$epoch.input.bin" \
-        --expected-output "$here/inputs/$epoch.expected-output.bin" "${args[@]}" || status=$?
-      check_cycles "$dir/log" || status=1
+      runpod_logged "$dir" "$tool" execute --elf "$elf" --input "$input" \
+        --public-values "$dir/outputs.bin" "${args[@]}" || status=$?
+      runpod_check_cost "$here" cycles "$name" "$dir/log" || status=1
     else
       if [ "$cpu" -eq 1 ]; then
         if [[ " ${args[*]} " == *" plonk "* || " ${args[*]} " == *" groth16 "* ]]; then
@@ -315,10 +301,10 @@ case "$cmd" in
       settings=$(env | grep -E '^(SP1_PROVER|FULL_SIZE_SHARDS|ELEMENT_THRESHOLD|HEIGHT_THRESHOLD|SHARD_SIZE|SP1_WORKER_[A-Z_]*|RUST_LOG)=' \
         | sort | paste -sd' ' || true)
       echo "prover settings: $settings" | tee -a "$dir/log"
-      runpod_measured "$dir" "$tool" prove --elf "$here/elf/honk-epoch.elf" \
-        --input "$here/inputs/$epoch.input.bin" \
-        --expected-output "$here/inputs/$epoch.expected-output.bin" "${args[@]}" || status=$?
+      runpod_measured "$dir" "$tool" prove --elf "$elf" --input "$input" \
+        --public-values "$dir/outputs.bin" "${args[@]}" || status=$?
     fi
+    [ "$status" -ne 0 ] || runpod_check_outputs "$here" "$name" "$dir" || status=1
     exit "$status"
     ;;
   *)

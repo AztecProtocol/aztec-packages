@@ -127,39 +127,6 @@ function as_root {
   if [ "$(id -u)" -eq 0 ]; then "$@"; else sudo "$@"; fi
 }
 
-# Sets name, elf and input to the job $1 of the bundle, BUILD_INFO's `job <name> <elf file>` lines,
-# or to its only job when $1 is empty.
-function bundle_job {
-  local lines=() line
-  mapfile -t lines < <(awk '$1 == "job" { print $2 " " $3 }' "$here/BUILD_INFO" 2>/dev/null)
-  if [ ${#lines[@]} -eq 0 ]; then
-    echo "$here/BUILD_INFO has no job: this is not a bundle of zisk_runpod_prepare.sh" >&2
-    return 1
-  fi
-  if [ -z "$1" ]; then
-    if [ ${#lines[@]} -ne 1 ]; then
-      echo "the bundle has several jobs, give --job <name>: $(printf '%s ' "${lines[@]%% *}")" >&2
-      return 1
-    fi
-    line=${lines[0]}
-  else
-    for line in "${lines[@]}"; do
-      [ "${line%% *}" != "$1" ] || break
-    done
-    if [ "${line%% *}" != "$1" ]; then
-      echo "no job $1 in the bundle: $(printf '%s ' "${lines[@]%% *}")" >&2
-      return 1
-    fi
-  fi
-  name=${line%% *}
-  elf=$here/elf/${line#* }
-  input=$here/inputs/$name.input.bin
-  if [ ! -f "$elf" ] || [ ! -f "$input" ]; then
-    echo "the bundle lacks $elf or $input" >&2
-    return 1
-  fi
-}
-
 # Puts the bundle's assembly emulator binaries in ZisK's cache, keeping any file already there.
 function install_asm_cache {
   local cache=$HOME/.zisk/cache
@@ -245,40 +212,6 @@ function setup {
   info
 }
 
-# Compares the steps in the log $1 (ziskemu's metrics or ZisK's prove summary) with BUILD_INFO's for
-# the job $name of this run.
-function check_steps {
-  local log=$1 key steps expected
-  key="steps $name"
-  steps=$(sed -n -e 's/.*Execution completed in [0-9]*ms, steps: \([0-9]*\).*/\1/p' \
-    -e 's/.*process_rom() steps=\([0-9]*\).*/\1/p' "$log" | tail -n 1)
-  expected=$(awk -v k="$key" 'index($0, k " ") == 1 { print $NF }' "$here/BUILD_INFO" 2>/dev/null)
-  if [ -z "$expected" ]; then
-    echo "steps: BUILD_INFO has none for $key" | tee -a "$log"
-  elif [ "$steps" = "$expected" ]; then
-    echo "steps: equal to BUILD_INFO's ($expected)" | tee -a "$log"
-  else
-    echo "steps: ${steps:-none}, DIFFER from BUILD_INFO's $expected" | tee -a "$log"
-    return 1
-  fi
-}
-
-# Compares the sha256 of the public output in $1/outputs.bin with BUILD_INFO's for the job.
-function check_outputs {
-  local dir=$1 key sum expected
-  key="outputs $name"
-  sum=$(sha256sum "$dir/outputs.bin" | cut -d' ' -f1)
-  expected=$(awk -v k="$key" 'index($0, k " ") == 1 { print $NF }' "$here/BUILD_INFO" 2>/dev/null)
-  if [ -z "$expected" ]; then
-    echo "public output: BUILD_INFO has none for $name" | tee -a "$dir/log"
-  elif [ "$sum" = "$expected" ]; then
-    echo "public output: equal to BUILD_INFO's" | tee -a "$dir/log"
-  else
-    echo "public output: DIFFERS from BUILD_INFO's" | tee -a "$dir/log"
-    return 1
-  fi
-}
-
 case "$cmd" in
   setup)
     dir=$(runpod_run_dir zisk-setup)
@@ -288,7 +221,7 @@ case "$cmd" in
     info
     ;;
   execute | prove)
-    bundle_job "$job"
+    runpod_bundle_job "$here" "$job"
     label=zisk-$name
     threads=$(runpod_cpus)
     if [ "$cmd" = prove ] && [ "$mpi" -gt 1 ]; then
@@ -302,7 +235,7 @@ case "$cmd" in
     status=0
     if [ "$cmd" = execute ]; then
       runpod_logged "$dir" ziskemu -e "$elf" -i "$input" -m -o "$dir/outputs.bin" || status=$?
-      check_outputs "$dir" || status=1
+      runpod_check_outputs "$here" "$name" "$dir" || status=1
     else
       tool_args=(--elf "$elf" --input "$input" --work-dir "$HOME/work/$label")
       [ "$cpu" -eq 1 ] || tool_args+=(--gpu)
@@ -333,7 +266,7 @@ case "$cmd" in
       fi
       runpod_measured "$dir" "${launcher[@]}" "$tool" prove "${tool_args[@]}" "${args[@]}" || status=$?
     fi
-    check_steps "$dir/log" || status=1
+    runpod_check_cost "$here" steps "$name" "$dir/log" || status=1
     exit "$status"
     ;;
   *)

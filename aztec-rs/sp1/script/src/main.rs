@@ -48,6 +48,9 @@ struct GuestArgs {
     /// them.
     #[arg(long = "expected-output")]
     expected_output: Option<PathBuf>,
+    /// Writes the public values the guest committed to this file.
+    #[arg(long = "public-values")]
+    public_values: Option<PathBuf>,
 }
 
 #[derive(Clone, Copy, clap::ValueEnum)]
@@ -137,6 +140,14 @@ fn expected(path: &Option<PathBuf>) -> Result<Option<Vec<u8>>> {
     path.as_deref().map(read).transpose()
 }
 
+fn write_public_values(path: &Option<PathBuf>, public_values: &[u8]) -> Result<()> {
+    match path {
+        Some(path) => std::fs::write(path, public_values)
+            .with_context(|| format!("cannot write {}", path.display())),
+        None => Ok(()),
+    }
+}
+
 fn print_check(public_values: &[u8], expected: &Option<Vec<u8>>) -> Option<bool> {
     let matched = expected.as_ref().map(|expected| public_values == expected.as_slice());
     match matched {
@@ -192,6 +203,7 @@ fn execute(args: &GuestArgs) -> Result<bool> {
     println!("cycles: {}", report.total_instruction_count());
     println!("SP1 executor: {execute_ms:.0} ms");
     print_syscalls_and_gas(&report);
+    write_public_values(&args.public_values, public_values.as_slice())?;
     Ok(print_check(public_values.as_slice(), &expected).unwrap_or(true))
 }
 
@@ -199,7 +211,7 @@ fn prove(args: &ProveArgs) -> Result<bool> {
     let (elf, stdin, input_bytes) = load(&args.guest.elf, &args.guest.input)?;
     println!("input: {} ({input_bytes} bytes)", args.guest.input.display());
     let expected = expected(&args.guest.expected_output)?;
-    prove_elf(elf, stdin, &expected, args.mode, args.output.as_deref())
+    prove_elf(elf, stdin, &expected, &args.guest.public_values, args.mode, args.output.as_deref())
 }
 
 /// Proves `elf` on `stdin` with the prover `SP1_PROVER` selects, verifies the proof, prints the
@@ -209,6 +221,7 @@ fn prove_elf(
     elf: Elf,
     stdin: SP1Stdin,
     expected: &Option<Vec<u8>>,
+    public_values: &Option<PathBuf>,
     mode: Mode,
     output: Option<&Path>,
 ) -> Result<bool> {
@@ -254,6 +267,7 @@ fn prove_elf(
         proof.save(output).with_context(|| format!("cannot write {}", output.display()))?;
         println!("saved to {}", output.display());
     }
+    write_public_values(public_values, proof.public_values.as_slice())?;
     Ok(print_check(proof.public_values.as_slice(), expected).unwrap_or(true))
 }
 

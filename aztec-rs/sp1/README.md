@@ -118,7 +118,7 @@ query to the next, and allows no syscall but `write` inside one, so it could not
   precompile calls and SP1's gas estimate. With `--expected-output`, the file an input builder's
   `--expected-output` writes (the public values of a native run of the program), it compares the
   committed public values byte for byte and fails on a difference. A non-zero exit code of the
-  guest is an error. The steps of every input of a directory, such as the AVM corpus, come from one
+  guest is an error. `--public-values <file>` writes the committed public values (`prove` too). The steps of every input of a directory, such as the AVM corpus, come from one
   `execute` each (see `../zisk/README.md` for the loop).
 - `prove` sets up the keys, proves (`core`: one proof per shard; `compressed`: one recursive proof;
   `plonk`: the compressed proof wrapped in PLONK over BN254, which SP1's verifier contract takes;
@@ -159,9 +159,9 @@ The `cuda` feature (`sp1.sh build --cuda`, in `script/target/cuda` and without `
 `SP1_PROVER=cuda` prove on an NVIDIA GPU: the
 SDK starts Succinct's prebuilt `sp1-gpu-server` (`~/.sp1/bin`, version 6.10.0) and talks to it over
 a Unix socket. The feature builds without CUDA; the server needs the CUDA 12 runtime and a GPU of at
-least 20 GB. `scripts/sp1_runpod_prepare.sh` gathers the driver, the honk-epoch ELF and the epochs'
-inputs for a GPU machine, and `scripts/sp1_runpod.sh` sets that machine up and proves there (see the
-scripts' headers).
+least 20 GB. `scripts/sp1_runpod_prepare.sh` gathers the driver and jobs (a program's ELF and its input file,
+like `zisk_runpod_prepare.sh`'s) for a GPU machine, and `scripts/sp1_runpod.sh` sets that machine up
+and proves there (see the scripts' headers).
 
 ### Proving memory
 

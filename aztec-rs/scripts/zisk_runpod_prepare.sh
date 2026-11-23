@@ -90,44 +90,11 @@ out=$root/target/zisk-runpod
 asm_check=1
 keep_dir=0
 thin_lto=0
-names=()
-# The options of job i for its input builder are in the array job_args_<i>, and the ones that
-# select its guest for zisk.sh (--program) in guest_args_<i>.
-while [ $# -gt 0 ]; do
-  if [ ${#names[@]} -gt 0 ] && [ "$1" != --job ]; then
-    last=$((${#names[@]} - 1))
-    if [ "$1" = --program ]; then
-      [ $# -ge 2 ] || usage
-      declare -n guest_args=guest_args_$last
-      guest_args=(--program "$2")
-      unset -n guest_args
-      shift 2
-    else
-      declare -n job_args=job_args_$last
-      job_args+=("$1")
-      unset -n job_args
-      shift
-    fi
-    continue
-  fi
+while [ $# -gt 0 ] && [ "$1" != --job ]; do
   case "$1" in
     --no-asm-check) asm_check=0 ;;
     --keep-dir) keep_dir=1 ;;
     --thin-lto) thin_lto=1 ;;
-    --job)
-      name=${2:-}
-      if ! [[ $name =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
-        echo "--job needs a name of letters, digits, '.', '_' and '-'" >&2
-        exit 1
-      fi
-      if [[ " ${names[*]-} " == *" $name "* ]]; then
-        echo "two jobs are named $name" >&2
-        exit 1
-      fi
-      declare -a "job_args_${#names[@]}=()" "guest_args_${#names[@]}=()"
-      names+=("$name")
-      shift
-      ;;
     -o)
       out=$(realpath -m "${2:?-o needs a directory}")
       shift
@@ -136,11 +103,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-
-if [ ${#names[@]} -eq 0 ]; then
-  echo "give at least one --job" >&2
-  usage
-fi
+runpod_parse_jobs "$@" || usage
 
 runpod_check_output "$out"
 if [ "$asm_check" -eq 1 ] \
@@ -151,38 +114,8 @@ fi
 
 build_options=()
 if [ "$thin_lto" -eq 1 ]; then build_options=(--thin-lto); fi
-for i in "${!names[@]}"; do
-  declare -n guest_args=guest_args_$i
-  if [ ${#guest_args[@]} -eq 0 ]; then
-    echo "job ${names[$i]} needs --program" >&2
-    exit 1
-  fi
-  unset -n guest_args
-done
-
-# Each job's ELF, as zisk.sh names it, and the first job of each distinct ELF, which builds it.
-elfs=()
-distinct=()
-for i in "${!names[@]}"; do
-  declare -n guest_args=guest_args_$i
-  elfs+=("$("$root/scripts/zisk.sh" elf "${guest_args[@]}" "${build_options[@]}")")
-  unset -n guest_args
-  seen=0
-  for ((j = 0; j < i; j++)); do
-    [ "${elfs[$j]}" != "${elfs[$i]}" ] || seen=1
-  done
-  [ "$seen" -eq 1 ] || distinct+=("$i")
-done
-for i in "${distinct[@]}"; do
-  declare -n guest_args=guest_args_$i
-  "$root/scripts/zisk.sh" build "${guest_args[@]}" "${build_options[@]}"
-  unset -n guest_args
-done
-for i in "${!names[@]}"; do
-  declare -n guest_args=guest_args_$i
-  "$root/scripts/input_builder.sh" "${guest_args[1]}" --help >/dev/null
-  unset -n guest_args
-done
+runpod_job_elfs "$root/scripts/zisk.sh" "${build_options[@]}"
+runpod_build_jobs "$root/scripts/zisk.sh" "$root" "${build_options[@]}"
 
 asm_stage=$root/target/zisk-work/asm-cache
 mkdir -p "$root/target/zisk-work"
@@ -245,66 +178,21 @@ if [ "$asm_check" -eq 1 ]; then
   mkdir -p "$out/asm-cache"
   mv "$asm_stage"/* "$out/asm-cache/"
 fi
-steps=()
-outputs=()
-echo "executing ${names[*]} at the same time"
-pids=()
-for i in "${!names[@]}"; do
-  name=${names[$i]}
-  declare -n job_args=job_args_$i
-  declare -n guest_args=guest_args_$i
-  work=$root/target/zisk-work/runpod-$name
-  (
-    mkdir -p "$work"
-    "$root/scripts/input_builder.sh" "${guest_args[1]}" "${job_args[@]}" \
-      -o "$work/input.bin" --expected-output "$work/expected-output.bin" &&
-      "$out/bin/aztec-zisk" execute --elf "$out/elf/$(basename "${elfs[$i]}")" \
-        --input "$work/input.bin" --expected-output "$work/expected-output.bin" \
-        --work-dir "$work" --steps-only
-  ) >"$work.log" 2>&1 &
-  unset -n job_args guest_args
-  pids+=($!)
-done
-statuses=()
-for pid in "${pids[@]}"; do
-  status=0
-  wait "$pid" || status=$?
-  statuses+=("$status")
-done
-for i in "${!names[@]}"; do
-  name=${names[$i]}
-  work=$root/target/zisk-work/runpod-$name
-  log=$work.log
-  if [ "${statuses[$i]}" -ne 0 ]; then
-    cat "$log" >&2
-    echo "$name: making and executing the input exited with status ${statuses[$i]}" >&2
-    exit 1
-  fi
-  echo "$name ($(basename "${elfs[$i]}" .elf)):"
-  grep -E '^(steps|public (output|values)):' "$log" | sed 's/^/  /' || true
-  if ! grep -q -E '^public (output|values): equal' "$log"; then
-    echo "$name: the public output differs from the native run's" >&2
-    exit 1
-  fi
-  steps+=("steps $name $(sed -n 's/^steps: \([0-9]*\).*/\1/p' "$log")")
-  outputs+=("outputs $name $(sha256sum "$work/outputs.bin" | cut -d' ' -f1)")
-  cp "$work/input.bin" "$out/inputs/$name.input.bin"
-  if ! cmp -s "$work/input.bin" "$out/inputs/$name.input.bin"; then
-    echo "$name: the shipped input file differs from the one executed" >&2
-    exit 1
-  fi
-done
+# Executes a job on its ELF in the bundle with the bundle's host tool, as the machine will.
+function execute_job {
+  "$out/bin/aztec-zisk" execute --elf "$2" --input "$3" --expected-output "$4" --work-dir "$5" \
+    --steps-only
+}
+runpod_execute_jobs "$root" "$out" "$root/target/zisk-work" steps
 
 {
   runpod_build_info "$root"
   if [ "$thin_lto" -eq 1 ]; then echo "lto thin"; else echo "lto fat"; fi
-  for i in "${!names[@]}"; do
-    echo "job ${names[$i]} $(basename "${elfs[$i]}")"
-  done
+  runpod_job_lines
   echo "zisk $zisk_version ($(cargo-zisk-dev --version) on the dev host)"
   (cd "$out" && files=(bin/aztec-zisk lib/cuda_peer_shim.so elf/*.elf inputs/*.input.bin) \
     && { [ ! -d asm-cache ] || files+=(asm-cache/*); } && sha256sum "${files[@]}") | sed 's/^/sha256 /'
-  printf '%s\n' "${steps[@]}" "${outputs[@]}"
+  printf '%s\n' "${measures[@]}"
 } >"$out/BUILD_INFO"
 
 runpod_pack "$out" zisk_runpod.sh

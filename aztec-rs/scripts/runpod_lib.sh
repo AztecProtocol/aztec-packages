@@ -1,8 +1,9 @@
 # Functions shared by the RunPod scripts. On the GPU machine, zisk_runpod.sh and sp1_runpod.sh,
 # which ship with this file: the description of the machine, and runs with their log, their GPU,
 # memory, CPU, disk and per-process samples, a summary, and the table of a run's stages
-# (runpod_stages.sh). On the dev host, zisk_runpod_prepare.sh and
-# sp1_runpod_prepare.sh: the output directory, BUILD_INFO and the tarball.
+# (runpod_stages.sh), and the bundle's jobs and BUILD_INFO comparisons. On the dev host,
+# zisk_runpod_prepare.sh and sp1_runpod_prepare.sh: the output directory, the jobs (a program and its
+# input builder's options), their ELFs, their inputs, BUILD_INFO and the tarball.
 
 # Fails unless the directory $1 is absent, empty, or one a prepare script wrote, which it may
 # replace.
@@ -21,16 +22,218 @@ function runpod_new_output {
   touch "$1/.runpod-prepare"
 }
 
-# Fails unless the epochs $2... are in $1/corpus.
-function runpod_check_epochs {
-  local root=$1 epoch
-  shift
-  for epoch in "$@"; do
-    if [ ! -d "$root/corpus/$epoch" ]; then
-      echo "no $root/corpus/$epoch: write it with scripts/gen_epoch_fixture.sh" >&2
+# Parses the jobs of a prepare script's arguments: each `--job <name>`, the `--program <program>`
+# it needs, and the other options up to the next --job, which are for the program's input builder.
+# Sets the arrays names and programs, and for the job i the array job_args_<i>.
+function runpod_parse_jobs {
+  names=()
+  programs=()
+  local name last i
+  while [ $# -gt 0 ]; do
+    if [ "$1" = --job ]; then
+      name=${2:-}
+      if ! [[ $name =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+        echo "--job needs a name of letters, digits, '.', '_' and '-'" >&2
+        return 1
+      fi
+      if [[ " ${names[*]-} " == *" $name "* ]]; then
+        echo "two jobs are named $name" >&2
+        return 1
+      fi
+      declare -ga "job_args_${#names[@]}=()"
+      names+=("$name")
+      programs+=("")
+      shift 2
+    elif [ ${#names[@]} -eq 0 ]; then
+      echo "unexpected argument $1 before the first --job" >&2
+      return 1
+    else
+      last=$((${#names[@]} - 1))
+      if [ "$1" = --program ]; then
+        [ $# -ge 2 ] || { echo "--program needs a program" >&2; return 1; }
+        programs[last]=$2
+        shift 2
+      else
+        declare -n job_args=job_args_$last
+        job_args+=("$1")
+        unset -n job_args
+        shift
+      fi
+    fi
+  done
+  if [ ${#names[@]} -eq 0 ]; then
+    echo "give at least one --job" >&2
+    return 1
+  fi
+  for i in "${!names[@]}"; do
+    if [ -z "${programs[$i]}" ]; then
+      echo "job ${names[$i]} needs --program" >&2
       return 1
     fi
   done
+}
+
+# Sets elfs, each job's ELF as the script $1 names it (`$1 elf --program <program> $2...`), and
+# distinct, the index of the first job of each distinct ELF.
+function runpod_job_elfs {
+  local script=$1 i j seen
+  shift
+  elfs=()
+  distinct=()
+  for i in "${!names[@]}"; do
+    elfs+=("$("$script" elf --program "${programs[$i]}" "$@")")
+    seen=0
+    for ((j = 0; j < i; j++)); do
+      [ "${elfs[$j]}" != "${elfs[$i]}" ] || seen=1
+    done
+    [ "$seen" -eq 1 ] || distinct+=("$i")
+  done
+}
+
+# Builds each distinct ELF with `$1 build --program <program> $3...`, and each job's input builder
+# (`$2/scripts/input_builder.sh <program> --help` builds it), so that the jobs can run at the same
+# time.
+function runpod_build_jobs {
+  local script=$1 root=$2 i
+  shift 2
+  for i in "${distinct[@]}"; do
+    "$script" build --program "${programs[$i]}" "$@"
+  done
+  for i in "${!names[@]}"; do
+    "$root/scripts/input_builder.sh" "${programs[$i]}" --help >/dev/null
+  done
+}
+
+# Makes each job's input file and the public output its program must commit, with its input
+# builder, and executes them all at the same time with the caller's function
+# `execute_job <name> <ELF> <input> <expected output> <work dir> <program>`, which must print the job's
+# `<cost>: <n>` line (steps or cycles) and a `public output: equal` or `public values: equal` line,
+# and write the guest's public output in <work dir>/outputs.bin. The ELFs are the ones in
+# $2/elf, which a prepare script has copied there. The jobs' files go in $3/<job>, and each
+# input in $2/inputs/<job>.input.bin. Prints each job's result and sets measures, the BUILD_INFO
+# lines with each job's cost (`<cost> <job> <n>`) and public output (`outputs <job> <sha256>`).
+function runpod_execute_jobs {
+  local root=$1 out=$2 work_root=$3 cost=$4 i name work pids=() statuses=() pid status log
+  measures=()
+  mkdir -p "$work_root"
+  echo "executing ${names[*]} at the same time"
+  for i in "${!names[@]}"; do
+    name=${names[$i]}
+    work=$work_root/runpod-$name
+    declare -n job_args=job_args_$i
+    (
+      mkdir -p "$work"
+      "$root/scripts/input_builder.sh" "${programs[$i]}" "${job_args[@]}" \
+        -o "$work/input.bin" --expected-output "$work/expected-output.bin" &&
+        execute_job "$name" "$out/elf/$(basename "${elfs[$i]}")" "$work/input.bin" \
+          "$work/expected-output.bin" "$work" "${programs[$i]}"
+    ) >"$work.log" 2>&1 &
+    unset -n job_args
+    pids+=($!)
+  done
+  for pid in "${pids[@]}"; do
+    status=0
+    wait "$pid" || status=$?
+    statuses+=("$status")
+  done
+  for i in "${!names[@]}"; do
+    name=${names[$i]}
+    work=$work_root/runpod-$name
+    log=$work.log
+    if [ "${statuses[$i]}" -ne 0 ]; then
+      cat "$log" >&2
+      echo "$name: making and executing the input exited with status ${statuses[$i]}" >&2
+      return 1
+    fi
+    echo "$name ($(basename "${elfs[$i]}" .elf)):"
+    grep -E "^($cost|public (output|values)):" "$log" | sed 's/^/  /' || true
+    if ! grep -q -E '^public (output|values): equal' "$log"; then
+      echo "$name: the public output differs from the native run's" >&2
+      return 1
+    fi
+    measures+=("$cost $name $(sed -n "s/^$cost: \([0-9]*\).*/\1/p" "$log")")
+    measures+=("outputs $name $(sha256sum "$work/outputs.bin" | cut -d' ' -f1)")
+    cp "$work/input.bin" "$out/inputs/$name.input.bin"
+    if ! cmp -s "$work/input.bin" "$out/inputs/$name.input.bin"; then
+      echo "$name: the shipped input file differs from the one executed" >&2
+      return 1
+    fi
+  done
+}
+
+# Prints BUILD_INFO's `job <name> <ELF file>` line of each job.
+function runpod_job_lines {
+  local i
+  for i in "${!names[@]}"; do
+    echo "job ${names[$i]} $(basename "${elfs[$i]}")"
+  done
+}
+
+# On the machine, in the bundle directory $1: sets name, elf and input to the job $2 of the bundle,
+# BUILD_INFO's `job <name> <ELF file>` lines, or to its only job when $2 is empty.
+function runpod_bundle_job {
+  local here=$1 lines=() line
+  mapfile -t lines < <(awk '$1 == "job" { print $2 " " $3 }' "$here/BUILD_INFO" 2>/dev/null)
+  if [ ${#lines[@]} -eq 0 ]; then
+    echo "$here/BUILD_INFO has no job: this is not a bundle of a RunPod prepare script" >&2
+    return 1
+  fi
+  if [ -z "$2" ]; then
+    if [ ${#lines[@]} -ne 1 ]; then
+      echo "the bundle has several jobs, give --job <name>: $(printf '%s ' "${lines[@]%% *}")" >&2
+      return 1
+    fi
+    line=${lines[0]}
+  else
+    for line in "${lines[@]}"; do
+      [ "${line%% *}" != "$2" ] || break
+    done
+    if [ "${line%% *}" != "$2" ]; then
+      echo "no job $2 in the bundle: $(printf '%s ' "${lines[@]%% *}")" >&2
+      return 1
+    fi
+  fi
+  name=${line%% *}
+  elf=$here/elf/${line#* }
+  input=$here/inputs/$name.input.bin
+  if [ ! -f "$elf" ] || [ ! -f "$input" ]; then
+    echo "the bundle lacks $elf or $input" >&2
+    return 1
+  fi
+}
+
+# Compares the cost (`steps` or `cycles`, $2) in the log $4 with BUILD_INFO's, in the bundle
+# directory $1, for the job $3.
+function runpod_check_cost {
+  local here=$1 cost=$2 job=$3 log=$4 value expected
+  value=$(sed -n -e "s/^$cost: \([0-9]*\).*/\1/p" \
+    -e 's/.*Execution completed in [0-9]*ms, steps: \([0-9]*\).*/\1/p' \
+    -e 's/.*process_rom() steps=\([0-9]*\).*/\1/p' "$log" | tail -n 1)
+  expected=$(awk -v k="$cost $job" 'index($0, k " ") == 1 { print $NF }' "$here/BUILD_INFO" 2>/dev/null)
+  if [ -z "$expected" ]; then
+    echo "$cost: BUILD_INFO has none for $job" | tee -a "$log"
+  elif [ "$value" = "$expected" ]; then
+    echo "$cost: equal to BUILD_INFO's ($expected)" | tee -a "$log"
+  else
+    echo "$cost: ${value:-none}, DIFFER from BUILD_INFO's $expected" | tee -a "$log"
+    return 1
+  fi
+}
+
+# Compares the sha256 of the public output in $3/outputs.bin with BUILD_INFO's, in the bundle
+# directory $1, for the job $2.
+function runpod_check_outputs {
+  local here=$1 job=$2 dir=$3 sum expected
+  sum=$(sha256sum "$dir/outputs.bin" | cut -d' ' -f1)
+  expected=$(awk -v k="outputs $job" 'index($0, k " ") == 1 { print $NF }' "$here/BUILD_INFO" 2>/dev/null)
+  if [ -z "$expected" ]; then
+    echo "public output: BUILD_INFO has none for $job" | tee -a "$dir/log"
+  elif [ "$sum" = "$expected" ]; then
+    echo "public output: equal to BUILD_INFO's" | tee -a "$dir/log"
+  else
+    echo "public output: DIFFERS from BUILD_INFO's" | tee -a "$dir/log"
+    return 1
+  fi
 }
 
 # Prints the first lines of BUILD_INFO for the tree $1: its commit, whether it had changes, and the
