@@ -2,7 +2,7 @@
 # Gathers on the dev host everything a GPU machine needs to prove jobs with ZisK through
 # zisk_runpod.sh, into a directory and a tarball of it.
 #
-#   zisk_runpod_prepare.sh [-o <dir>] [--thin-lto] [--no-asm-check] [--keep-dir]
+#   zisk_runpod_prepare.sh [-o <dir>] [--thin-lto] [--no-asm-check] [--no-cache] [--keep-dir]
 #                          [--job <name> --program <program> <input options>]...
 #
 # A job is a guest program and the raw input its input builder makes the ZisK input file from
@@ -10,7 +10,7 @@
 # after `--job <name>` up to the next --job is that job's: --program, which selects the guest as in
 # zisk.sh and the input builder (<program>-input-builder) and is required, and the other options,
 # which go to the input builder, whose relative paths are the caller's. At least one job is needed.
-# The options of the bundle as a whole (-o, --thin-lto, --no-asm-check, --keep-dir) go before the
+# The options of the bundle as a whole (-o, --thin-lto, --no-asm-check, --no-cache, --keep-dir) go before the
 # first --job. For example, one bundle with two epochs of one program and the inner proofs of the
 # recursion guests:
 #
@@ -20,9 +20,10 @@
 #     --job final --program zisk-final --zisk-proof testdata/zisk-recursion/vadcop_final.proof \
 #     --job sample --program pilfflonk --pilfflonk-proof ../l1-contracts/test/vendor/zisk/blake3_pilfflonk.json
 #
-# It builds the host tool, each job's input builder, and each distinct guest with zisk.sh, the default build (with DMA) and
-# fat LTO, or thin with --thin-lto. zisk.sh rebuilds a guest only when one of its sources
-# is newer than its ELF (about 4 minutes), and cargo rebuilds the tool only when it changed. It
+# It builds the host tool, each distinct program's input builder, and each distinct guest with
+# zisk.sh, the default build (with DMA) and fat LTO, or thin with --thin-lto. zisk.sh rebuilds a
+# guest only when one of its sources is newer than its ELF (about 4 minutes), and cargo rebuilds
+# the tool and the builders only when they changed; the guests build while the builders do. It
 # then writes <dir>, target/zisk-runpod by default:
 #
 #   zisk_runpod.sh, ziskup.sh, runpod_lib.sh, runpod_stages.sh, runpod_watchlog.sh
@@ -42,22 +43,34 @@
 #                                  LTO), each job and its ELF, each file's sha256, ZisK's
 #                                  version, and each job's steps and public output's sha256
 #
-# It makes each job's input file with the input builder, which also computes the public output the
-# guest must commit by running the program natively, and executes the jobs at the same time, each
-# once, with the host tool on the ELF it ships and ziskemu's metrics (steps only), which compares
-# the guest's public output with that one and writes the output, and checks that the input file it
-# ships is the one it executed, byte for byte. So the machine proves the input file as it is,
-# without loading or checking the job's input, and packs it into <dir>.tar.gz, the file to copy. It
-# then removes <dir>, which holds the same files unpacked (380 MB for one job), unless --keep-dir
-# is given; the tarball is what gets reused.
-# Before it touches <dir>, it runs ZisK's program-setup on each ELF: the assembly generation and
-# build that `zisk_runpod.sh prove --asm` starts with, which fails for an ELF whose initialised
-# data is over 2^22 words. It first counts those words itself, from the program headers, and stops
-# at once if there are too many. It needs libgmp-dev (the emulator links -lgmp -lgmpxx). Of the
-# files it writes in ~/.zisk/cache (2 GB for each ELF) it moves the emulator's binaries into the
-# tarball's asm-cache and removes the rest: the prover only looks for the binaries, and makes the
-# ROM trace file again in a second. --no-asm-check skips the count, program-setup and asm-cache, for
-# a tarball whose proofs will run without --asm.
+# Everything slow runs at the same time: each distinct ELF's assembly emulator setup (ZisK's
+# program-setup, in a private HOME so that the setups do not share ~/.zisk/cache), and each job's
+# input file and execution, and the tarball is compressed with pigz when there is one. A job makes
+# its input file with the input builder, which also computes the public output the guest must
+# commit by running the program natively, and executes it with the host tool on the ELF it ships
+# and ziskemu's metrics (steps only), which compares the guest's public output with that one and
+# writes the output, and checks that the input file it ships is the one it executed, byte for
+# byte. So the machine proves the input file as it is, without loading or checking the job's
+# input, and the files are packed into <dir>.tar.gz, the file to copy. <dir>, which holds the
+# same files unpacked (380 MB for one job), is removed unless --keep-dir is given; the tarball is
+# what gets reused.
+#
+# Preparation is incremental. A job's input, expected output, steps and public output are kept in
+# target/zisk-work/job-cache/<key>, where the key covers the program, the ELF, the host tool, the
+# input builder and the builder's arguments, with the name, size and modification time of every
+# file under an argument that is a path; and an ELF's emulator binaries in
+# target/zisk-work/asm-cache-by-elf/<key>, keyed by the ELF and ZisK's version. A job or an ELF
+# seen before costs nothing, so adding a job to a bundle only makes and executes that job (and
+# sets up its ELF, if it has a new one); the rest of a run is copying, BUILD_INFO and compression.
+# --no-cache makes and executes everything again.
+# The setup step runs ZisK's program-setup on each ELF: the assembly generation and build that
+# `zisk_runpod.sh prove --asm` starts with, which fails for an ELF whose initialised data is over
+# 2^22 words. It first counts those words itself, from the program headers, and stops at once if
+# there are too many. It needs libgmp-dev (the emulator links -lgmp -lgmpxx). Of the files
+# program-setup writes (2 GB for each ELF) the emulator's binaries go into the cache and the tarball's
+# asm-cache and the rest is removed: the prover only looks for the binaries, and makes the ROM trace
+# file again in a second. --no-asm-check skips the count, program-setup and asm-cache, for a
+# tarball whose proofs will run without --asm.
 # ZisK's GPU release and proving key are not in it: zisk_runpod.sh setup downloads them on the
 # machine.
 set -euo pipefail
@@ -89,11 +102,13 @@ max_init_data_words=$((1 << 22))
 out=$root/target/zisk-runpod
 asm_check=1
 keep_dir=0
+use_cache=1
 thin_lto=0
 while [ $# -gt 0 ] && [ "$1" != --job ]; do
   case "$1" in
     --no-asm-check) asm_check=0 ;;
     --keep-dir) keep_dir=1 ;;
+    --no-cache) use_cache=0 ;;
     --thin-lto) thin_lto=1 ;;
     -o)
       out=$(realpath -m "${2:?-o needs a directory}")
@@ -104,6 +119,7 @@ while [ $# -gt 0 ] && [ "$1" != --job ]; do
   shift
 done
 runpod_parse_jobs "$@" || usage
+runpod_use_cache=$use_cache
 
 runpod_check_output "$out"
 if [ "$asm_check" -eq 1 ] \
@@ -117,52 +133,73 @@ if [ "$thin_lto" -eq 1 ]; then build_options=(--thin-lto); fi
 runpod_job_elfs "$root/scripts/zisk.sh" "${build_options[@]}"
 runpod_build_jobs "$root/scripts/zisk.sh" "$root" "${build_options[@]}"
 
-asm_stage=$root/target/zisk-work/asm-cache
-mkdir -p "$root/target/zisk-work"
-if [ "$asm_check" -eq 1 ]; then
-  rm -rf -- "${asm_stage:?}"
-  mkdir -p "$asm_stage" "$HOME/.zisk/cache"
-  for i in "${distinct[@]}"; do
-    elf=${elfs[$i]}
-    program=$(basename "$elf" .elf)
-    init_words=$(init_data_words "$elf")
-    echo "$program: the ELF's initialised data: $init_words words, of the $max_init_data_words the assembly emulator accepts"
-    if [ "$init_words" -gt "$max_init_data_words" ]; then
-      echo "$program: the ELF's initialised data is over $max_init_data_words words: proofs with --asm would fail in ROM_SETUP" >&2
-      exit 1
-    fi
-    echo "$program: setting up the assembly emulator for the ELF (zisk_runpod.sh prove --asm)"
-    asm_log=$root/target/zisk-work/asm-setup-$program.log
-    cache_before=$(mktemp)
-    ls "$HOME/.zisk/cache" | sort >"$cache_before"
-    asm_status=0
-    new_files=$asm_stage-$program
-    rm -rf -- "${new_files:?}"
-    mkdir -p "$new_files"
-    cargo-zisk-dev program-setup -e "$elf" >"$asm_log" 2>&1 || asm_status=$?
-    ls "$HOME/.zisk/cache" | sort | comm -13 "$cache_before" - | while read -r file; do
-      if [ "$asm_status" -eq 0 ] && [[ $file =~ ^[0-9a-f]{64}-[a-z]+\.bin$ ]]; then
-        mv "$HOME/.zisk/cache/$file" "$new_files/"
-      else
-        rm -f -- "${HOME:?}/.zisk/cache/$file"
-      fi
-    done
-    rm -f "$cache_before"
-    if [ "$asm_status" -ne 0 ]; then
-      sed 's/\x1b\[[0-9;]*m//g' "$asm_log" | grep -a -E -A3 'panicked|rror' | tail -n 12 | sed 's/^/  /' >&2
-      echo "$program: the assembly emulator's setup failed for the ELF (full log: $asm_log); proofs with --asm would fail" >&2
-      exit 1
-    fi
-    if [ -z "$(ls -A "$new_files")" ]; then
-      echo "$program: program-setup wrote no emulator binaries (<hash>-<target>.bin) in ~/.zisk/cache; see $asm_log" >&2
-      exit 1
-    fi
-    echo "$program: the emulator's binaries: $(ls "$new_files" | wc -l) files"
-    mv "$new_files"/* "$asm_stage/"
-    rmdir "$new_files"
+work_root=$root/target/zisk-work
+asm_cache=$work_root/asm-cache-by-elf
+mkdir -p "$work_root" "$asm_cache"
+
+# The key of an ELF's emulator binaries: the ELF and ZisK's version.
+function asm_key {
+  { sha256sum <"$1"; cargo-zisk-dev --version; } | sha256sum | cut -c1-24
+}
+
+# Sets up the assembly emulator for the ELF $1, in a private HOME whose .zisk links to the real
+# one except its cache and a copy of zisk/ (4 MB), where the emulator's makefile builds in a
+# directory of its own, so that the setups of several ELFs can run at the same time, and keeps the
+# emulator's binaries in $asm_cache/<key>. Does nothing when they are there.
+function asm_setup {
+  local elf=$1 program key dir priv tmp file asm_log status=0
+  program=$(basename "$elf" .elf)
+  key=$(asm_key "$elf")
+  dir=$asm_cache/$key
+  if [ "$use_cache" -eq 1 ] && [ -f "$dir/ok" ]; then
+    echo "$program: the emulator's binaries are cached ($(find "$dir" -name '*.bin' | wc -l) files, $key)"
+    return 0
+  fi
+  echo "$program: setting up the assembly emulator for the ELF (zisk_runpod.sh prove --asm)"
+  asm_log=$work_root/asm-setup-$program.log
+  priv=$(mktemp -d "$work_root/asm-home.XXXXXX")
+  mkdir -p "$priv/.zisk/cache"
+  for file in "$HOME"/.zisk/*; do
+    case "${file##*/}" in
+      cache) ;;
+      zisk) cp -r "$file" "$priv/.zisk/" ;;
+      *) ln -s "$file" "$priv/.zisk/" ;;
+    esac
   done
-  echo "the emulator's binaries: $(ls "$asm_stage" | wc -l) files, $(du -sh "$asm_stage" | cut -f1)"
-fi
+  HOME=$priv cargo-zisk-dev program-setup -e "$elf" >"$asm_log" 2>&1 || status=$?
+  if [ "$status" -ne 0 ]; then
+    sed 's/\x1b\[[0-9;]*m//g' "$asm_log" | grep -a -E -A3 'panicked|rror' | tail -n 12 | sed 's/^/  /' >&2
+    echo "$program: the assembly emulator's setup failed for the ELF (full log: $asm_log); proofs with --asm would fail" >&2
+    rm -rf "$priv"
+    return 1
+  fi
+  tmp=$dir.tmp.$$
+  rm -rf "$tmp" "$dir"
+  mkdir -p "$tmp"
+  for file in "$priv"/.zisk/cache/*; do
+    if [[ ${file##*/} =~ ^[0-9a-f]{64}-[a-z]+\.bin$ ]]; then
+      mv "$file" "$tmp/"
+    fi
+  done
+  rm -rf "$priv"
+  if [ -z "$(ls -A "$tmp")" ]; then
+    echo "$program: program-setup wrote no emulator binaries (<hash>-<target>.bin); see $asm_log" >&2
+    rm -rf "$tmp"
+    return 1
+  fi
+  touch "$tmp/ok"
+  mv "$tmp" "$dir"
+  echo "$program: the emulator's binaries: $(find "$dir" -name '*.bin' | wc -l) files"
+}
+
+asm_pids=()
+function stop_children {
+  local pid
+  for pid in ${asm_pids[@]+"${asm_pids[@]}"}; do
+    runpod_kill_tree "$pid"
+  done
+}
+trap stop_children EXIT
 
 runpod_new_output "$out"
 mkdir -p "$out/bin" "$out/lib" "$out/elf" "$out/inputs"
@@ -174,16 +211,45 @@ gcc -O2 -Wall -shared -fPIC -o "$out/lib/cuda_peer_shim.so" "$root/scripts/cuda_
 for i in "${distinct[@]}"; do
   cp "${elfs[$i]}" "$out/elf/"
 done
+
 if [ "$asm_check" -eq 1 ]; then
-  mkdir -p "$out/asm-cache"
-  mv "$asm_stage"/* "$out/asm-cache/"
+  for i in "${distinct[@]}"; do
+    elf=${elfs[$i]}
+    program=$(basename "$elf" .elf)
+    init_words=$(init_data_words "$elf")
+    echo "$program: the ELF's initialised data: $init_words words, of the $max_init_data_words the assembly emulator accepts"
+    if [ "$init_words" -gt "$max_init_data_words" ]; then
+      echo "$program: the ELF's initialised data is over $max_init_data_words words: proofs with --asm would fail in ROM_SETUP" >&2
+      exit 1
+    fi
+    asm_setup "$elf" &
+    asm_pids+=($!)
+  done
 fi
+
 # Executes a job on its ELF in the bundle with the bundle's host tool, as the machine will.
 function execute_job {
   "$out/bin/aztec-zisk" execute --elf "$2" --input "$3" --expected-output "$4" --work-dir "$5" \
     --steps-only
 }
-runpod_execute_jobs "$root" "$out" "$root/target/zisk-work" steps
+runpod_execute_jobs "$root" "$out" "$work_root" steps
+
+asm_status=0
+for pid in ${asm_pids[@]+"${asm_pids[@]}"}; do
+  wait "$pid" || asm_status=1
+done
+if [ "$asm_status" -ne 0 ]; then
+  echo "the assembly emulator's setup failed for an ELF (logs: $work_root/asm-setup-*.log)" >&2
+  exit 1
+fi
+if [ "$asm_check" -eq 1 ]; then
+  mkdir -p "$out/asm-cache"
+  for i in "${distinct[@]}"; do
+    dir=$asm_cache/$(asm_key "${elfs[$i]}")
+    cp -l "$dir"/*.bin "$out/asm-cache/" 2>/dev/null || cp "$dir"/*.bin "$out/asm-cache/"
+  done
+  echo "the emulator's binaries: $(ls "$out/asm-cache" | wc -l) files, $(du -shL "$out/asm-cache" | cut -f1)"
+fi
 
 {
   runpod_build_info "$root"

@@ -90,18 +90,55 @@ function runpod_job_elfs {
   done
 }
 
-# Builds each distinct ELF with `$1 build --program <program> $3...`, and each job's input builder
-# (`$2/scripts/input_builder.sh <program> --help` builds it), so that the jobs can run at the same
-# time.
+# Builds each distinct ELF with `$1 build --program <program> $3...`, and each distinct program's
+# input builder (`$2/scripts/input_builder.sh <program> --help` builds it), so that the jobs can run
+# at the same time. The ELFs build one after the other in the background while the builders build.
 function runpod_build_jobs {
-  local script=$1 root=$2 i
+  local script=$1 root=$2 i program elf_pid status=0 built=" "
   shift 2
-  for i in "${distinct[@]}"; do
-    "$script" build --program "${programs[$i]}" "$@"
+  (
+    for i in "${distinct[@]}"; do
+      "$script" build --program "${programs[$i]}" "$@" || exit 1
+    done
+  ) &
+  elf_pid=$!
+  for program in "${programs[@]}"; do
+    [[ $built == *" $program "* ]] && continue
+    built+="$program "
+    "$root/scripts/input_builder.sh" "$program" --help >/dev/null || status=1
   done
-  for i in "${!names[@]}"; do
-    "$root/scripts/input_builder.sh" "${programs[$i]}" --help >/dev/null
+  wait "$elf_pid" || status=1
+  return "$status"
+}
+
+# Kills the process $1 and all its descendants.
+function runpod_kill_tree {
+  local child
+  for child in $(pgrep -P "$1" 2>/dev/null); do
+    runpod_kill_tree "$child"
   done
+  kill "$1" 2>/dev/null || true
+}
+
+# Prints a key that changes when anything a job's input file and output depend on changes: the
+# cost kind $3 (steps or cycles), the program $4, its ELF $5, the bundle's host tool and the input
+# builder, and the builder's arguments $6..., with the name, size and modification time of every
+# file under an argument that is a path. $1 is the tree, $2 the bundle directory.
+function runpod_job_key {
+  local root=$1 out=$2 cost=$3 program=$4 elf=$5 arg
+  shift 5
+  {
+    echo "$cost $program"
+    sha256sum <"$elf"
+    cat "$out"/bin/* | sha256sum
+    sha256sum <"$root/target/release/$program-input-builder"
+    for arg in "$@"; do
+      echo "arg $arg"
+      if [ -e "$arg" ]; then
+        find "$arg" -type f -printf '%p %s %T@\n' | sort
+      fi
+    done
+  } | sha256sum | cut -c1-24
 }
 
 # Makes each job's input file and the public output its program must commit, with its input
@@ -110,23 +147,43 @@ function runpod_build_jobs {
 # `<cost>: <n>` line (steps or cycles) and a `public output: equal` or `public values: equal` line,
 # and write the guest's public output in <work dir>/outputs.bin. The ELFs are the ones in
 # $2/elf, which a prepare script has copied there. The jobs' files go in $3/<job>, and each
-# input in $2/inputs/<job>.input.bin. Prints each job's result and sets measures, the BUILD_INFO
-# lines with each job's cost (`<cost> <job> <n>`) and public output (`outputs <job> <sha256>`).
+# input in $2/inputs/<job>.input.bin. A job whose key (runpod_job_key) was seen before is not
+# made or executed again: its input, expected output, public output and log come from
+# $3/job-cache/<key>, unless runpod_use_cache is 0. Prints each job's result and sets measures, the
+# BUILD_INFO lines with each job's cost (`<cost> <job> <n>`) and public output (`outputs <job>
+# <sha256>`).
 function runpod_execute_jobs {
   local root=$1 out=$2 work_root=$3 cost=$4 i name work pids=() statuses=() pid status log
+  local keys=() hits=() cached tmp
   measures=()
-  mkdir -p "$work_root"
+  mkdir -p "$work_root/job-cache"
+  for i in "${!names[@]}"; do
+    declare -n job_args=job_args_$i
+    keys+=("$(runpod_job_key "$root" "$out" "$cost" "${programs[$i]}" "$out/elf/$(basename "${elfs[$i]}")" "${job_args[@]}")")
+    unset -n job_args
+    if [ "${runpod_use_cache:-1}" -eq 1 ] && [ -f "$work_root/job-cache/${keys[$i]}/ok" ]; then
+      hits+=(1)
+    else
+      hits+=(0)
+    fi
+  done
   echo "executing ${names[*]} at the same time"
   for i in "${!names[@]}"; do
     name=${names[$i]}
     work=$work_root/runpod-$name
+    cached=$work_root/job-cache/${keys[$i]}
     declare -n job_args=job_args_$i
     (
       mkdir -p "$work"
-      "$root/scripts/input_builder.sh" "${programs[$i]}" "${job_args[@]}" \
-        -o "$work/input.bin" --expected-output "$work/expected-output.bin" &&
-        execute_job "$name" "$out/elf/$(basename "${elfs[$i]}")" "$work/input.bin" \
-          "$work/expected-output.bin" "$work" "${programs[$i]}"
+      if [ "${hits[$i]}" -eq 1 ]; then
+        cp "$cached/input.bin" "$cached/expected-output.bin" "$cached/outputs.bin" "$work/"
+        cat "$cached/log"
+      else
+        "$root/scripts/input_builder.sh" "${programs[$i]}" "${job_args[@]}" \
+          -o "$work/input.bin" --expected-output "$work/expected-output.bin" &&
+          execute_job "$name" "$out/elf/$(basename "${elfs[$i]}")" "$work/input.bin" \
+            "$work/expected-output.bin" "$work" "${programs[$i]}"
+      fi
     ) >"$work.log" 2>&1 &
     unset -n job_args
     pids+=($!)
@@ -145,7 +202,7 @@ function runpod_execute_jobs {
       echo "$name: making and executing the input exited with status ${statuses[$i]}" >&2
       return 1
     fi
-    echo "$name ($(basename "${elfs[$i]}" .elf)):"
+    echo "$name ($(basename "${elfs[$i]}" .elf))$([ "${hits[$i]}" -eq 1 ] && echo ", reused from ${keys[$i]}"):"
     grep -E "^($cost|public (output|values)):" "$log" | sed 's/^/  /' || true
     if ! grep -q -E '^public (output|values): equal' "$log"; then
       echo "$name: the public output differs from the native run's" >&2
@@ -157,6 +214,16 @@ function runpod_execute_jobs {
     if ! cmp -s "$work/input.bin" "$out/inputs/$name.input.bin"; then
       echo "$name: the shipped input file differs from the one executed" >&2
       return 1
+    fi
+    if [ "${hits[$i]}" -eq 0 ]; then
+      cached=$work_root/job-cache/${keys[$i]}
+      tmp=$cached.tmp.$$
+      rm -rf "$tmp" "$cached"
+      mkdir -p "$tmp"
+      cp "$work/input.bin" "$work/expected-output.bin" "$work/outputs.bin" "$tmp/"
+      cp "$log" "$tmp/log"
+      touch "$tmp/ok"
+      mv "$tmp" "$cached"
     fi
   done
 }
@@ -257,7 +324,11 @@ function runpod_pack {
   local out=$1 script=$2 name tarball
   name=$(basename "$out")
   tarball=$out.tar.gz
-  tar -C "$(dirname "$out")" -czf "$tarball" "$name"
+  if command -v pigz >/dev/null; then
+    tar -C "$(dirname "$out")" -I pigz -cf "$tarball" "$name"
+  else
+    tar -C "$(dirname "$out")" -czf "$tarball" "$name"
+  fi
   echo
   cat "$out/BUILD_INFO"
   echo
