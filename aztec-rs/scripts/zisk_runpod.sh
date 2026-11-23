@@ -5,7 +5,7 @@
 # each guest the bundle's jobs use (elf/*.elf) and each job's ZisK input file
 # (inputs/<job>.input.bin).
 #
-#   zisk_runpod.sh setup
+#   zisk_runpod.sh setup [--poseidon1]
 #   zisk_runpod.sh info
 #   zisk_runpod.sh execute [--job <name>]
 #   zisk_runpod.sh prove [--job <name>] [--cpu] [--aggregate [--minimal] | --pilfflonk]
@@ -19,6 +19,10 @@
 # SNARK key in ~/.zisk, through the bundle's ziskup.sh (in place of ZisK's ziskup, which does the
 # same one step at a time); then the const trees of the segment circuits, which need the packages'
 # libraries. ~/.zisk takes 36 GB. Each line is timestamped, so the log gives the time of each part.
+# The keys are ZisK's default blake3 ones, which the guests' proofs and L1's verifier use; --poseidon1
+# installs ZisK's Poseidon1 keys instead (`ziskup --poseidon1`: the proving key and the SNARK key of
+# that hash, 7 GB to download), replacing the others in ~/.zisk, for work with another hash. ZisK
+# 1.4.0-alpha publishes no Poseidon2 keys. Run setup again without it to go back to blake3.
 #
 # info prints the bundle (BUILD_INFO's commit, whether the tree had changes, when it was built and
 # the program), so every run's log names what it ran, then the machine: OS and glibc (it fails
@@ -104,6 +108,7 @@ job=
 cpu=0
 mpi=1
 thp=0
+ziskup_args=()
 args=()
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -118,6 +123,7 @@ while [ $# -gt 0 ]; do
       ;;
     --cpu) cpu=1 ;;
     --thp) thp=1 ;;
+    --poseidon1) ziskup_args+=(--poseidon1) ;;
     *) args+=("$1") ;;
   esac
   shift
@@ -163,6 +169,7 @@ function info {
     local build=CPU
     if cargo-zisk-dev prove --help | grep -- '--gpu' >/dev/null; then build=GPU; fi
     echo "ZisK: $(cargo-zisk-dev --version), $build build"
+    echo "proving key: $(cat "$HOME/.zisk/.ziskup-provingKey" 2>/dev/null || echo 'not installed by ziskup.sh')"
     if [ -d "$HOME/.zisk/provingKeySnark" ]; then
       echo "SNARK proving key: $HOME/.zisk/provingKeySnark"
     else
@@ -197,17 +204,19 @@ function setup {
   if command -v curl >/dev/null; then
     install_packages >"$apt_log" 2>&1 &
     apt_pid=$!
-    "$here/ziskup.sh" --version "$zisk_version" --no-const-trees 2>&1 | timestamped || status=$?
+    "$here/ziskup.sh" --version "$zisk_version" "${ziskup_args[@]}" --no-const-trees 2>&1 \
+      | timestamped || status=$?
     wait "$apt_pid" || status=1
   elif install_packages >"$apt_log" 2>&1; then
-    "$here/ziskup.sh" --version "$zisk_version" --no-const-trees 2>&1 | timestamped || status=$?
+    "$here/ziskup.sh" --version "$zisk_version" "${ziskup_args[@]}" --no-const-trees 2>&1 \
+      | timestamped || status=$?
   else
     status=1
   fi
   sed 's/^/apt: /' "$apt_log" | timestamped
   rm -f "$apt_log"
   [ "$status" -eq 0 ] || return "$status"
-  "$here/ziskup.sh" --version "$zisk_version" 2>&1 | timestamped
+  "$here/ziskup.sh" --version "$zisk_version" "${ziskup_args[@]}" 2>&1 | timestamped
   echo "setup: $(($(date +%s) - start)) s"
   info
 }

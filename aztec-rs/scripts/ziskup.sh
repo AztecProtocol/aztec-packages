@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Installs a ZisK release's GPU build and its proving keys into ~/.zisk ($ZISK_DIR if set): what
 # ZisK's own installer does with `ziskup --version <version> --gpu -y` and then
-# `ziskup setup_snark`, in a fraction of the time. Linux x86_64 and blake3 keys only.
+# `ziskup setup_snark`, in a fraction of the time. Linux x86_64 only.
 #
-#   ziskup.sh --version <version> [--key-version <version>] [--no-snark] [--no-const-trees]
+#   ziskup.sh --version <version> [--key-version <version>] [--poseidon1] [--no-snark]
+#             [--no-const-trees]
 #
 # It downloads the release (from GitHub) and the proving and SNARK keys (from ZisK's bucket) at the
 # same time, and unpacks each as it arrives, checking a key's MD5 on the same stream, so the time is
@@ -17,6 +18,11 @@
 # guest builds use; the PATH and PILFFLONK_JS lines ziskup adds to the shell's profile (the caller
 # sets PATH; PILFFLONK_JS is for `cargo-zisk verify`'s JS verifier); and .zisk-bundle, ziskup's
 # own record, which the binaries don't read (they take the hash mode from the proving key).
+#
+# The keys are the blake3 ones, ZisK's default, unless --poseidon1 installs the Poseidon1 ones
+# (`ziskup --poseidon1`: the bucket's `...-poseidon1.tar.gz` files, and the SNARK key of the same
+# hash). A key directory holds one set, so a run with the other choice replaces the keys, and the
+# const trees. ZisK 1.4.0-alpha publishes no Poseidon2 keys.
 #
 # --key-version names the keys' version when it is not the release's (ziskup reads it from the
 # release's setup_version file; this script fails if that file names another version).
@@ -42,6 +48,7 @@ version=
 key_version=
 snark=1
 const_trees=1
+key_suffix=
 while [ $# -gt 0 ]; do
   case "$1" in
     --version)
@@ -52,6 +59,7 @@ while [ $# -gt 0 ]; do
       key_version=${2:?--key-version needs a version}
       shift
       ;;
+    --poseidon1) key_suffix=-poseidon1 ;;
     --no-snark) snark=0 ;;
     --no-const-trees) const_trees=0 ;;
     *) usage ;;
@@ -159,10 +167,10 @@ start=$SECONDS
 pids=()
 install_release &
 pids+=($!)
-install_key provingKey "zisk-provingkey-$key_version.tar.gz" &
+install_key provingKey "zisk-provingkey-$key_version$key_suffix.tar.gz" &
 pids+=($!)
 if [ "$snark" -eq 1 ]; then
-  install_key provingKeySnark "zisk-provingkey-pilfflonk-$key_version.tar.gz" &
+  install_key provingKeySnark "zisk-provingkey-pilfflonk-$key_version$key_suffix.tar.gz" &
   pids+=($!)
 fi
 failed=0
