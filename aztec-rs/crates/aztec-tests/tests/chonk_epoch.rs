@@ -13,13 +13,14 @@ use std::sync::OnceLock;
 
 use aztec_chonk::host::ArkworksPairing;
 use aztec_chonk::{Oracle, VerifyError};
+use aztec_crypto::Fr;
 use aztec_crypto::Point;
 use aztec_crypto::advice::{InPlace, SlopeRecorder};
 use aztec_epoch::fixture::Loaded;
-use aztec_epoch::input::{EpochInput, Frame, FrameReader};
+use aztec_epoch::input::{Frame, FrameReader, Input};
 use aztec_epoch::kernel::compute_tx_hash;
 use aztec_epoch::{EpochError, Outcome, Route};
-use aztec_epoch_chonk::ChonkEpoch;
+use aztec_epoch_chonk::{ChonkEpoch, ChonkTx, TripleIpaTail};
 use aztec_ipa::triple_ipa::{AdvisedOpening, decode_advice, encode_advice};
 use aztec_tests::testdata_dir;
 
@@ -37,8 +38,12 @@ fn route() -> ChonkEpoch {
 }
 
 fn run<R: Route>(frames: &[Frame], route: &R) -> Result<Outcome, EpochError> {
-    let input = EpochInput::<R>::read(&mut FrameReader::new(frames))?;
-    aztec_epoch::run(&input, route, &ArkworksPairing::new(), &InPlace)
+    aztec_epoch::run_frames_outcome(
+        &mut FrameReader::new(frames),
+        route,
+        &ArkworksPairing::new(),
+        &InPlace,
+    )
 }
 
 /// The fixture's input for [`route`], made once: the loader reduces every Chonk proof and proves
@@ -50,16 +55,46 @@ fn frames() -> Vec<Frame> {
         .clone()
 }
 
-/// The first transaction's Chonk proof: the frame after the header.
-const FIRST_PROOF: usize = 1;
+fn input_of(frames: &[Frame]) -> Input {
+    Input::from_frames(frames, <ChonkEpoch as Route>::TX_FRAMES).expect("the frames are an input")
+}
 
-/// The route's frames, before the witness's: the TripleIPA advice, the folded claim's IPA proof
-/// and the slopes of its SRS MSM.
-fn tail(frames: &mut [Frame]) -> [&mut Frame; 3] {
-    let [.., advice, proof, slopes, _witness] = frames else {
-        panic!("an input ends with its tail")
+/// `frames` with `change` made to their input.
+fn edit(frames: &mut Vec<Frame>, change: impl FnOnce(&mut Input)) {
+    let mut input = input_of(frames);
+    change(&mut input);
+    *frames = input.to_frames().expect("the input's frames");
+}
+
+/// The first transaction's proof frames: its Chonk proof, then its advice.
+fn first_tx(input: &mut Input) -> &mut [Frame] {
+    &mut input.checkpoints[0].blocks[0].txs[0].route
+}
+
+/// What verifying the transactions' proofs gives, as the program's route does it before and after
+/// the blocks: each transaction's kernel output, and the check of what they reduce to with the
+/// tail. The epoch itself is rejected at its first public transaction, so the proofs' checks are
+/// run apart from it.
+fn verify(frames: &[Frame], route: &ChonkEpoch) -> Result<Vec<Vec<Fr>>, EpochError> {
+    let input = input_of(frames);
+    let mut outputs = Vec::new();
+    let mut reduced = Vec::new();
+    for (kind, tx) in input.blocks().flat_map(|b| b.block.txs.iter().zip(&b.txs)) {
+        let [Frame::Bytes(proof), Frame::Bytes(advice)] = &tx.route[..] else {
+            panic!("a transaction's proof frames are bytes")
+        };
+        let (output, r) = route.reduce(&ChonkTx { proof, advice }, *kind, &InPlace)?;
+        outputs.push(output);
+        reduced.push(r);
+    }
+    let [Frame::Bytes(proof), Frame::Words(slopes)] = &input.tail[..] else {
+        panic!("the tail is a proof and slopes")
     };
-    [advice, proof, slopes]
+    let (slopes, rest) = slopes.as_chunks::<4>();
+    assert!(rest.is_empty());
+    let tail = TripleIpaTail { proof, slopes };
+    route.finish(reduced, &tail, &ArkworksPairing::new(), &InPlace)?;
+    Ok(outputs)
 }
 
 /// The error of an input that the route verifies: the fixture's Poseidon2 tx hash in a public
@@ -73,12 +108,12 @@ const VERIFIED: Option<EpochError> = Some(EpochError::Mismatch("tx hash"));
 fn the_kernel_outputs_are_the_tx_bases_with_the_sha256_tx_hash() {
     let loaded = loaded();
     let frames = frames();
-    let input = EpochInput::<ChonkEpoch>::read(&mut FrameReader::new(&frames)).expect("reads");
-    let outputs = route().verify(&input, &ArkworksPairing::new(), &InPlace).expect("verifies");
+    let outputs = verify(&frames, &route()).expect("verifies");
     let tx_bases = loaded.tx_files(&["public_inputs"]).expect("the tx bases' public inputs");
-    let kinds = loaded.header.txs().map(|(_, kind)| kind);
+    let kinds = loaded.kinds();
     assert_eq!(outputs.len(), 10);
-    for (i, ((kind, output), tx_base)) in kinds.zip(&outputs).zip(&tx_bases).enumerate() {
+    for (i, ((kind, output), tx_base)) in kinds.into_iter().zip(&outputs).zip(&tx_bases).enumerate()
+    {
         let tx_base = aztec_chonk::proof::fields_from_bytes(&tx_base[0]).expect("fields");
         let n = kind.kernel_length();
         assert_eq!(output.len(), n + 2, "tx {i}");
@@ -108,10 +143,12 @@ fn the_programs_oracle_rejects_poseidon2_transcripts() {
 #[test]
 fn the_slopes_are_optional() {
     let mut frames = frames();
-    let [_, _, slopes] = tail(&mut frames);
-    assert!(matches!(slopes, Frame::Words(words) if !words.is_empty()));
-    *slopes = Frame::Words(Vec::new());
-    assert_eq!(run(&frames, &route()).err(), VERIFIED);
+    edit(&mut frames, |input| {
+        let [_, slopes] = &mut input.tail[..] else { panic!("the tail is a proof and slopes") };
+        assert!(matches!(slopes, Frame::Words(words) if !words.is_empty()));
+        *slopes = Frame::Words(Vec::new());
+    });
+    assert!(verify(&frames, &route()).is_ok());
 }
 
 /// A changed field of one transaction's TripleIPA proof, a cross-sum, which the Chonk proof's main
@@ -119,20 +156,24 @@ fn the_slopes_are_optional() {
 #[test]
 fn a_changed_triple_ipa_proof_is_rejected() {
     let mut frames = frames();
-    let Frame::Bytes(proof) = &mut frames[FIRST_PROOF] else { panic!("a proof is bytes") };
-    // The TripleIPA proof (70 fields) comes before the joint proof's 478, which end the proof.
-    let cross_sum = proof.len() / 32 - 478 - 70;
-    proof[cross_sum * 32 + 31] ^= 1;
-    assert!(matches!(run(&frames, &route()), Err(EpochError::Proof(VerifyError::Rejected(_)))));
+    edit(&mut frames, |input| {
+        let Frame::Bytes(proof) = &mut first_tx(input)[0] else { panic!("a proof is bytes") };
+        // The TripleIPA proof (70 fields) comes before the joint proof's 478, which end the proof.
+        let cross_sum = proof.len() / 32 - 478 - 70;
+        proof[cross_sum * 32 + 31] ^= 1;
+    });
+    assert!(matches!(verify(&frames, &route()), Err(EpochError::Proof(VerifyError::Rejected(_)))));
 }
 
 #[test]
 fn a_changed_folded_ipa_proof_is_rejected() {
     let mut frames = frames();
-    let [_, Frame::Bytes(proof), _] = tail(&mut frames) else { panic!("an IPA proof is bytes") };
-    // The low bit of `a_0`, the proof's last field.
-    *proof.last_mut().expect("a proof") ^= 1;
-    assert!(matches!(run(&frames, &route()), Err(EpochError::Proof(VerifyError::Rejected(_)))));
+    edit(&mut frames, |input| {
+        let Frame::Bytes(proof) = &mut input.tail[0] else { panic!("an IPA proof is bytes") };
+        // The low bit of `a_0`, the proof's last field.
+        *proof.last_mut().expect("a proof") ^= 1;
+    });
+    assert!(matches!(verify(&frames, &route()), Err(EpochError::Proof(VerifyError::Rejected(_)))));
 }
 
 /// The host's advice (arkworks' MSMs) is the guest code's (`triple_ipa::advice`, the bucket
@@ -143,7 +184,7 @@ fn the_hosts_advice_is_the_guest_codes() {
     let route = route();
     let files = loaded.tx_files(&["chonk_proof"]).expect("the Chonk proofs");
     let mut advice = Vec::new();
-    for ((_, kind), file) in loaded.header.txs().zip(&files) {
+    for (kind, file) in loaded.kinds().into_iter().zip(&files) {
         let proof = aztec_chonk::proof::fields_from_bytes(&file[0]).expect("fields");
         let reduced = aztec_chonk::reduce_deferred(
             &route.vks[kind.vk_index()],
@@ -160,9 +201,7 @@ fn the_hosts_advice_is_the_guest_codes() {
         advice.push(host);
     }
     assert_eq!(advice.len(), 10);
-    let mut frames = frames();
-    let [Frame::Bytes(bytes), _, _] = tail(&mut frames) else { panic!("the advice is bytes") };
-    assert_eq!(decode_advice(bytes).expect("the advice decodes"), advice);
+    assert_eq!(framed_advice(), advice);
 }
 
 /// The fixture's Chonk proofs' TripleIPA openings, each with its advice.
@@ -173,11 +212,11 @@ fn advised_openings(
 ) -> Vec<AdvisedOpening> {
     let files = loaded.tx_files(&["chonk_proof"]).expect("the Chonk proofs");
     loaded
-        .header
-        .txs()
+        .kinds()
+        .into_iter()
         .zip(&files)
         .zip(advice)
-        .map(|(((_, kind), file), advice)| {
+        .map(|((kind, file), advice)| {
             let proof = aztec_chonk::proof::fields_from_bytes(&file[0]).expect("fields");
             let vk = &route.vks[kind.vk_index()];
             let reduced = aztec_chonk::reduce_deferred(vk, &proof, route.oracle, &InPlace)
@@ -190,9 +229,17 @@ fn advised_openings(
 
 /// The advice in the fixture's frames.
 fn framed_advice() -> Vec<aztec_ipa::triple_ipa::Advice> {
-    let mut frames = frames();
-    let [Frame::Bytes(advice), _, _] = tail(&mut frames) else { panic!("the advice is bytes") };
-    decode_advice(advice).expect("the advice decodes")
+    let input = input_of(&frames());
+    input
+        .blocks()
+        .flat_map(|b| &b.txs)
+        .map(|tx| {
+            let Frame::Bytes(advice) = &tx.route[1] else { panic!("the advice is bytes") };
+            let advice = decode_advice(advice).expect("the advice decodes");
+            assert_eq!(advice.len(), 1);
+            advice[0]
+        })
+        .collect()
 }
 
 /// The host's fold (arkworks' MSMs, the transcripts read on every core) is the guest code's
@@ -243,13 +290,11 @@ fn the_hosts_fold_rejects_wrong_advice() {
 fn the_recorded_slopes_are_the_ones_the_guest_asks_for() {
     let loaded = loaded();
     let route = route();
-    let mut frames = frames();
-    let [Frame::Bytes(advice), Frame::Bytes(proof), Frame::Words(slopes)] = tail(&mut frames)
-    else {
-        panic!("the tail is advice, a proof and slopes")
+    let input = input_of(&frames());
+    let [Frame::Bytes(proof), Frame::Words(slopes)] = &input.tail[..] else {
+        panic!("the tail is a proof and slopes")
     };
-    let advice = decode_advice(advice).expect("the advice decodes");
-    let openings = advised_openings(&loaded, &route, advice);
+    let openings = advised_openings(&loaded, &route, framed_advice());
     let proof = aztec_chonk::proof::fields_from_bytes(proof).expect("the IPA proof's fields");
     let recorder = SlopeRecorder::new(InPlace);
     aztec_ipa::triple_ipa::verify_folded_advised(&openings, route.oracle, &proof, &recorder)
@@ -263,31 +308,46 @@ fn the_recorded_slopes_are_the_ones_the_guest_asks_for() {
 #[test]
 fn changed_advice_is_rejected() {
     let mut frames = frames();
-    let [Frame::Bytes(bytes), _, _] = tail(&mut frames) else { panic!("the advice is bytes") };
-    let mut advice = decode_advice(bytes).expect("the advice decodes");
-    assert_eq!(advice.len(), 10, "one for each transaction");
-    let point = &mut advice[3][1];
-    *point = Point::new(point.x, -point.y);
-    *bytes = encode_advice(&advice);
-    assert!(matches!(run(&frames, &route()), Err(EpochError::Proof(VerifyError::Rejected(_)))));
+    edit(&mut frames, |input| {
+        let mut txs =
+            input.checkpoints.iter_mut().flat_map(|c| &mut c.blocks).flat_map(|b| &mut b.txs);
+        let tx = txs.nth(3).expect("a fourth transaction");
+        let Frame::Bytes(bytes) = &mut tx.route[1] else { panic!("the advice is bytes") };
+        let mut advice = decode_advice(bytes).expect("the advice decodes");
+        assert_eq!(advice.len(), 1);
+        let point = &mut advice[0][1];
+        *point = Point::new(point.x, -point.y);
+        *bytes = encode_advice(&advice);
+    });
+    assert!(matches!(verify(&frames, &route()), Err(EpochError::Proof(VerifyError::Rejected(_)))));
 }
 
 #[test]
-fn advice_for_another_number_of_transactions_is_rejected() {
+fn advice_for_another_number_of_points_than_one_is_rejected() {
     let mut frames = frames();
-    let [Frame::Bytes(bytes), _, _] = tail(&mut frames) else { panic!("the advice is bytes") };
-    bytes.truncate(bytes.len() - 256);
-    assert!(matches!(run(&frames, &route()), Err(EpochError::Input(_))));
+    edit(&mut frames, |input| {
+        let Frame::Bytes(bytes) = &mut first_tx(input)[1] else { panic!("the advice is bytes") };
+        bytes.truncate(bytes.len() - 256);
+    });
+    assert!(matches!(verify(&frames, &route()), Err(EpochError::Input(_))));
+    let mut frames = self::frames();
+    edit(&mut frames, |input| {
+        let Frame::Bytes(bytes) = &mut first_tx(input)[1] else { panic!("the advice is bytes") };
+        bytes.extend_from_within(..);
+    });
+    assert!(matches!(verify(&frames, &route()), Err(EpochError::Input(_))));
 }
 
 #[test]
 fn a_tampered_chonk_proof_is_rejected() {
     let mut frames = frames();
-    let Frame::Bytes(proof) = &mut frames[FIRST_PROOF] else { panic!("a proof is bytes") };
-    // The low bit of a field in the middle of the proof, in the shared transcript.
-    let at = proof.len() / 64 * 32 + 31;
-    proof[at] ^= 1;
-    assert!(matches!(run(&frames, &route()), Err(EpochError::Proof(_))));
+    edit(&mut frames, |input| {
+        let Frame::Bytes(proof) = &mut first_tx(input)[0] else { panic!("a proof is bytes") };
+        // The low bit of a field in the middle of the proof, in the shared transcript.
+        let at = proof.len() / 64 * 32 + 31;
+        proof[at] ^= 1;
+    });
+    assert!(matches!(verify(&frames, &route()), Err(EpochError::Proof(_))));
 }
 
 /// With the two hiding kernels' VKs exchanged in the route, every proof is verified against the
@@ -296,5 +356,5 @@ fn a_tampered_chonk_proof_is_rejected() {
 fn every_proof_fails_against_the_exchanged_vks() {
     let ChonkEpoch { vks: [private, public], oracle } = route();
     let exchanged = ChonkEpoch { vks: [public, private], oracle };
-    assert!(matches!(run(&frames(), &exchanged), Err(EpochError::Proof(_))));
+    assert!(matches!(verify(&frames(), &exchanged), Err(EpochError::Proof(_))));
 }

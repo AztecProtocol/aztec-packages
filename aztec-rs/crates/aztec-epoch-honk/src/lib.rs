@@ -30,7 +30,8 @@ use alloc::vec::Vec;
 use aztec_chonk::group::KzgPairingCheck;
 use aztec_crypto::Fr;
 use aztec_crypto::advice::{Advisor, SlopeTape};
-use aztec_epoch::input::{EpochInput, Frames, MISSING};
+use aztec_epoch::input::{Frames, MISSING};
+use aztec_epoch::kernel::TxKind;
 use aztec_epoch::{EpochError, Route};
 use aztec_honk::{HonkVk, Reduced};
 use aztec_ipa::Claim;
@@ -71,9 +72,19 @@ pub struct FoldedIpa<'a> {
     pub slopes: &'a [[u64; 4]],
 }
 
+/// What a tx base proof reduces to: its IPA claim and the pairing check left, which
+/// [`HonkEpoch::finish`] checks with the other proofs'.
+#[derive(Clone, Debug)]
+pub struct HonkReduced {
+    vk_index: usize,
+    reduced: Reduced,
+}
+
 impl Route for HonkEpoch {
+    const TX_FRAMES: usize = 2;
     type Tx<'a> = TxBaseProof<'a>;
     type Tail<'a> = FoldedIpa<'a>;
+    type Reduced = HonkReduced;
 
     fn read_tx<'a>(frames: &mut impl Frames<'a>) -> Result<TxBaseProof<'a>, EpochError> {
         Ok(TxBaseProof {
@@ -91,21 +102,39 @@ impl Route for HonkEpoch {
         Ok(FoldedIpa { proof, slopes })
     }
 
-    fn verify<A: Advisor>(
+    fn reduce<A: Advisor>(
         &self,
-        input: &EpochInput<'_, HonkEpoch>,
+        tx: &TxBaseProof<'_>,
+        kind: TxKind,
+        advisor: &A,
+    ) -> Result<(Vec<Fr>, HonkReduced), EpochError> {
+        let vk_index = kind.vk_index();
+        let vk =
+            self.vks.get(vk_index).ok_or(EpochError::Input("no VK of the transaction's kind"))?;
+        let mut reduced = aztec_honk::reduce(
+            vk,
+            aztec_honk::codec::words(tx.public_inputs)?,
+            aztec_honk::codec::words(tx.proof)?,
+            advisor,
+        )?;
+        let output = core::mem::take(&mut reduced.public_inputs);
+        Ok((output, HonkReduced { vk_index, reduced }))
+    }
+
+    fn finish<A: Advisor>(
+        &self,
+        reduced: Vec<HonkReduced>,
+        tail: &FoldedIpa<'_>,
         pairing: &dyn KzgPairingCheck,
         advisor: &A,
-    ) -> Result<Vec<Vec<Fr>>, EpochError> {
-        let proofs: Vec<_> = input
-            .header
-            .txs()
-            .zip(&input.txs)
-            .map(|((_, kind), tx)| (kind.vk_index(), tx.proof.public_inputs, tx.proof.proof))
-            .collect();
-        let reduced = aztec_honk::batch::verify_with_vks(&self.vks, &proofs, pairing, advisor)?;
-        check_ipa_claims(&reduced, &input.tail, advisor)?;
-        Ok(reduced.into_iter().map(|r| r.public_inputs).collect())
+    ) -> Result<(), EpochError> {
+        let terms: Vec<_> =
+            reduced.iter().map(|r| (&self.vks[r.vk_index], &r.reduced.pairing_terms)).collect();
+        if !terms.is_empty() && !aztec_honk::pairing_points(&terms, advisor).check(pairing) {
+            return Err(EpochError::Proof(aztec_honk::VerifyError::Rejected("pairing")));
+        }
+        let reduced: Vec<Reduced> = reduced.into_iter().map(|r| r.reduced).collect();
+        check_ipa_claims(&reduced, tail, advisor)
     }
 }
 

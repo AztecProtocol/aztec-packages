@@ -5,7 +5,8 @@ use std::path::PathBuf;
 
 use aztec_chonk::host::ArkworksPairing;
 use aztec_crypto::advice::InPlace;
-use aztec_epoch::input::{EpochInput, FrameReader};
+use aztec_epoch::Route;
+use aztec_epoch::input::{FrameReader, Input};
 use aztec_epoch_honk::HonkEpoch;
 use aztec_kzg::vectors::{self, Block};
 use aztec_tests::{repo_root, testdata_dir};
@@ -40,10 +41,14 @@ fn the_nodes_blob_opening_vectors_are_current() {
 #[test]
 fn the_l1_contracts_epoch_program_values_are_current() {
     let frames = aztec_epoch_honk::fixture::load(&fixture_dir()).expect("the fixture loads");
-    let input = EpochInput::<HonkEpoch>::read(&mut FrameReader::new(&frames)).expect("reads");
     let route = HonkEpoch::compiled_in().expect("the tx base VKs parse");
-    let outcome = aztec_epoch::run(&input, &route, &ArkworksPairing::new(), &InPlace)
-        .expect("the fixture runs");
+    let outcome = aztec_epoch::run_frames_outcome(
+        &mut FrameReader::new(&frames),
+        &route,
+        &ArkworksPairing::new(),
+        &InPlace,
+    )
+    .expect("the fixture runs");
     let file = aztec_epoch::l1_fixture::file(&fixture_dir(), &outcome).expect("the file");
     assert_current(
         aztec_epoch::l1_fixture::PATH,
@@ -60,11 +65,16 @@ fn the_l1_contracts_epoch_program_values_are_current() {
 #[test]
 fn the_blob_vectors_fixture_case_is_the_programs_opening() {
     let frames = aztec_epoch_honk::fixture::load(&fixture_dir()).expect("the fixture loads");
-    let input = EpochInput::<HonkEpoch>::read(&mut FrameReader::new(&frames)).expect("reads");
     let route = HonkEpoch::compiled_in().expect("the tx base VKs parse");
-    let outcome = aztec_epoch::run(&input, &route, &ArkworksPairing::new(), &InPlace)
-        .expect("the fixture runs");
+    let outcome = aztec_epoch::run_frames_outcome(
+        &mut FrameReader::new(&frames),
+        &route,
+        &ArkworksPairing::new(),
+        &InPlace,
+    )
+    .expect("the fixture runs");
 
+    let input = Input::from_frames(&frames, <HonkEpoch as Route>::TX_FRAMES).expect("reads");
     let case = &vectors::cases(&fixture_dir()).expect("the cases")[0];
     let values = vectors::compute(case).expect("the values");
     assert_eq!(case.checkpoints.len(), outcome.transition.blobs.len());
@@ -80,7 +90,7 @@ fn the_blob_vectors_fixture_case_is_the_programs_opening() {
             (&v.z, &v.ys, &v.gamma, &v.alpha),
             (&challenges.z, &challenges.ys, &challenges.gamma, alpha)
         );
-        let hints = &input.header.checkpoints[k];
+        let hints = &input.checkpoints[k].end;
         let commitments: Vec<_> =
             hints.blob_commitments.iter().map(|c| c.to_g1().expect("a point")).collect();
         assert_eq!(v.commitments, commitments);

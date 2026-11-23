@@ -11,8 +11,9 @@ use std::time::Instant;
 use anyhow::{Result, anyhow};
 use aztec_chonk::host::ArkworksPairing;
 use aztec_crypto::advice::InPlace;
+use aztec_epoch::Route;
 use aztec_epoch::fixture::Timings;
-use aztec_epoch::input::{EpochInput, FrameReader};
+use aztec_epoch::input::{FrameReader, Input};
 use aztec_epoch_chonk::ChonkEpoch;
 use clap::Parser;
 use input_builder_common::{OutputArgs, run};
@@ -39,10 +40,10 @@ fn build(cli: &Cli) -> Result<()> {
     let mut timings = Timings::default();
     let epoch =
         aztec_epoch_chonk::fixture::load_timed(fixture, &mut timings).map_err(|e| anyhow!(e))?;
-    let transactions = EpochInput::<ChonkEpoch>::read(&mut FrameReader::new(&epoch))
+    let transactions = Input::from_frames(&epoch, <ChonkEpoch as Route>::TX_FRAMES)
         .map_err(|e| anyhow!("bad epoch input: {e:?}"))?
-        .txs
-        .len();
+        .txs()
+        .count();
     let bytes: Vec<Vec<u8>> = epoch.iter().map(aztec_epoch::input::Frame::to_bytes).collect();
     let frames: Vec<&[u8]> = bytes.iter().map(Vec::as_slice).collect();
     let name = format!("{} ({transactions} transactions)", fixture.display());

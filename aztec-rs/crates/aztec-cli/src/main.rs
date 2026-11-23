@@ -488,14 +488,18 @@ fn epoch_run_route<R: aztec_epoch::Route>(
     frames: &[aztec_epoch::input::Frame],
     route: &R,
 ) -> Result<bool> {
-    use aztec_epoch::input::{EpochInput, FrameReader};
-    let input = EpochInput::<R>::read(&mut FrameReader::new(frames))
+    use aztec_epoch::input::{FrameReader, Input};
+    let input = Input::from_frames(frames, R::TX_FRAMES)
         .map_err(|e| anyhow::anyhow!("bad input: {e:?}"))?;
     aztec_honk::stats::take();
     let advisor = CountingAdvisor::default();
     let start = std::time::Instant::now();
-    let verdict =
-        aztec_epoch::run(&input, route, &aztec_chonk::host::ArkworksPairing::new(), &advisor);
+    let verdict = aztec_epoch::run_frames_outcome(
+        &mut FrameReader::new(frames),
+        route,
+        &aztec_chonk::host::ArkworksPairing::new(),
+        &advisor,
+    );
     let elapsed = start.elapsed();
     let stats = aztec_honk::stats::take();
     let outcome = match verdict {
@@ -576,11 +580,11 @@ fn epoch_run_route<R: aztec_epoch::Route>(
         (aztec_epoch::kernel::TxKind::Private, "private-only"),
         (aztec_epoch::kernel::TxKind::Public, "public"),
     ] {
-        let touches: Vec<u64> = input
-            .header
-            .txs()
+        let touches: Vec<u64> = loaded
+            .kinds()
+            .iter()
             .zip(&transition.tx_first_touch)
-            .filter(|((_, k), _)| *k == kind)
+            .filter(|(k, _)| **k == kind)
             .map(|(_, p)| *p)
             .collect();
         if !touches.is_empty() {
@@ -593,7 +597,7 @@ fn epoch_run_route<R: aztec_epoch::Route>(
     }
     println!(
         "  witness: {} words; items the public transactions' hints lacked: {}",
-        input.witness.len(),
+        input.start_witness.len() + input.blocks().map(|b| b.witness.len()).sum::<usize>(),
         loaded.fallbacks
     );
     Ok(true)
@@ -639,14 +643,12 @@ fn epoch_blob_vectors(args: &EpochExportArgs) -> Result<bool> {
 }
 
 fn epoch_l1_fixture(args: &EpochExportArgs) -> Result<bool> {
-    use aztec_epoch::input::{EpochInput, FrameReader};
+    use aztec_epoch::input::FrameReader;
     use aztec_epoch_honk::HonkEpoch;
     let frames = aztec_epoch_honk::fixture::load(&args.fixture).map_err(anyhow::Error::msg)?;
-    let input = EpochInput::<HonkEpoch>::read(&mut FrameReader::new(&frames))
-        .map_err(|e| anyhow::anyhow!("bad input: {e:?}"))?;
     let route = HonkEpoch::compiled_in().map_err(|e| anyhow::anyhow!("bad tx base VK: {e:?}"))?;
-    let outcome = aztec_epoch::run(
-        &input,
+    let outcome = aztec_epoch::run_frames_outcome(
+        &mut FrameReader::new(&frames),
         &route,
         &aztec_chonk::host::ArkworksPairing::new(),
         &aztec_crypto::advice::InPlace,

@@ -10,7 +10,8 @@ use std::process::ExitCode;
 use anyhow::{Result, anyhow};
 use aztec_chonk::host::ArkworksPairing;
 use aztec_crypto::advice::InPlace;
-use aztec_epoch::input::{EpochInput, FrameReader};
+use aztec_epoch::Route;
+use aztec_epoch::input::{FrameReader, Input};
 use aztec_epoch_honk::HonkEpoch;
 use clap::Parser;
 use input_builder_common::{OutputArgs, run};
@@ -32,10 +33,10 @@ struct Cli {
 fn build(cli: &Cli) -> Result<()> {
     let fixture = &cli.honk_epoch;
     let epoch = aztec_epoch_honk::fixture::load(fixture).map_err(|e| anyhow!(e))?;
-    let transactions = EpochInput::<HonkEpoch>::read(&mut FrameReader::new(&epoch))
+    let transactions = Input::from_frames(&epoch, <HonkEpoch as Route>::TX_FRAMES)
         .map_err(|e| anyhow!("bad epoch input: {e:?}"))?
-        .txs
-        .len();
+        .txs()
+        .count();
     let bytes: Vec<Vec<u8>> = epoch.iter().map(aztec_epoch::input::Frame::to_bytes).collect();
     let frames: Vec<&[u8]> = bytes.iter().map(Vec::as_slice).collect();
     let name = format!("{} ({transactions} transactions)", fixture.display());

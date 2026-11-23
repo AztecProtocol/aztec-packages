@@ -11,7 +11,7 @@ use std::vec::Vec;
 
 use aztec_crypto::advice::InPlace;
 use aztec_epoch::fixture::{Loaded, Timings};
-use aztec_epoch::input::Frame;
+use aztec_epoch::input::{Frame, Input};
 use aztec_ipa::triple_ipa::{AdvisedOpening, encode_advice};
 
 use crate::ChonkEpoch;
@@ -39,21 +39,33 @@ pub fn frames_timed(
     route: &ChonkEpoch,
     timings: &mut Timings,
 ) -> Result<Vec<Frame>, String> {
+    input_timed(loaded, route, timings)?.to_frames().map_err(|e| format!("{e:?}"))
+}
+
+/// The input of `loaded`, whose Chonk proofs `route` verifies, recording the phases of making it
+/// in `timings`.
+pub fn input_timed(
+    loaded: &Loaded,
+    route: &ChonkEpoch,
+    timings: &mut Timings,
+) -> Result<Input, String> {
     let files = loaded.tx_files(&["chonk_proof"])?;
     let proofs: Vec<&[u8]> = files.iter().map(|f| f[0].as_slice()).collect();
     let openings = advised_openings(loaded, &proofs, route, timings)?;
     let (ipa_proof, ipa_slopes) = ipa_proof(&openings, route, timings)?;
     let assembling = Instant::now();
-    let advice: Vec<_> = openings.iter().map(|o| o.advice).collect();
-    let txs = files.into_iter().map(|f| f.into_iter().map(Frame::Bytes).collect()).collect();
-    let tail = std::vec![
-        Frame::Bytes(encode_advice(&advice)),
-        Frame::Bytes(ipa_proof),
-        Frame::Words(ipa_slopes),
-    ];
-    let frames = loaded.frames(txs, tail);
+    let txs = files
+        .into_iter()
+        .zip(&openings)
+        .map(|(f, o)| {
+            let proof = f.into_iter().next().unwrap_or_default();
+            std::vec![Frame::Bytes(proof), Frame::Bytes(encode_advice(&[o.advice]))]
+        })
+        .collect();
+    let tail = std::vec![Frame::Bytes(ipa_proof), Frame::Words(ipa_slopes)];
+    let input = loaded.with_proofs(txs, tail);
     timings.record("assembling the frames", assembling.elapsed());
-    frames
+    input
 }
 
 /// Each Chonk proof's TripleIPA opening as the route checks it: reduced with its claim's
@@ -66,7 +78,7 @@ fn advised_openings(
     route: &ChonkEpoch,
     timings: &mut Timings,
 ) -> Result<Vec<AdvisedOpening>, String> {
-    let kinds: Vec<_> = loaded.header.txs().map(|(_, kind)| kind).collect();
+    let kinds = loaded.kinds();
     let openings = timings.time("openings: reduce each Chonk proof, make its advice", || {
         aztec_ipa::prover::parallel_map(proofs.len(), |i| {
             let proof = aztec_chonk::proof::fields_from_bytes(proofs[i])?;

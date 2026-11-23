@@ -16,16 +16,16 @@
 //! parameter: the program's is [`PROGRAM_ORACLE`], SHA-256, which bb uses with
 //! `BB_CHONK_TRANSCRIPT=sha256`; a tx base verifies Poseidon2 ones in-circuit.
 //!
-//! A transaction's proof frame is its Chonk proof, as bb writes it (bytes), which holds the
-//! kernel's public inputs. After the transactions' come:
+//! A transaction's proof frames are its Chonk proof, as bb writes it (bytes), which holds the
+//! kernel's public inputs, then its TripleIPA advice (`aztec_ipa::triple_ipa::advice`): its
+//! claim's three commitments and their combination, as bb writes points (256 bytes). After the
+//! transactions' come:
 //!
-//! 1. each proof's TripleIPA advice, in transaction order (`aztec_ipa::triple_ipa::advice`): its
-//!    claim's three commitments and their combination, as bb writes points (256 bytes);
-//! 2. the IPA proof of the fold of the TripleIPA openings (`aztec_ipa::triple_ipa::fold_advised`),
+//! 1. the IPA proof of the fold of the TripleIPA openings (`aztec_ipa::triple_ipa::fold_advised`),
 //!    which the host makes (`aztec_ipa::prover`), as bb writes fields (bytes); empty for an epoch
 //!    without transactions;
-//! 3. the slopes of the bucket additions of the folded claim's SRS MSM, which the host records
-//!    (`aztec_ipa::prover::folded_advised_slopes`), four limbs each (words); empty, the additions
+//! 2. the slopes of the bucket additions of the folded claim's SRS MSM, which the host records
+//!    (`aztec_ipa::prover::folded_claim_slopes`), four limbs each (words); empty, the additions
 //!    take inverses instead.
 #![no_std]
 
@@ -38,15 +38,14 @@ pub mod fixture;
 
 use alloc::vec::Vec;
 
-use aztec_chonk::claim::TripleIpaTerms;
 use aztec_chonk::group::KzgPairingCheck;
 use aztec_chonk::verifier::EMBEDDED_VKS;
-use aztec_chonk::{DeferredTripleIpa, HidingVk, Oracle, PROGRAM_ORACLE};
+use aztec_chonk::{HidingVk, Oracle, PROGRAM_ORACLE, PairingTerms};
 use aztec_core::constants::generated::DOM_SEP__BLOCK_HEADER_HASH;
 use aztec_crypto::Fr;
 use aztec_crypto::advice::{Advisor, SlopeTape};
 use aztec_epoch::header::BLOCK_HEADER_LENGTH;
-use aztec_epoch::input::{EpochInput, Frames, MISSING};
+use aztec_epoch::input::{Frames, MISSING};
 use aztec_epoch::kernel::{TxKind, compute_tx_hash};
 use aztec_epoch::tx_effects::hash_with_separator;
 use aztec_epoch::{EpochError, Route, VerifyError};
@@ -77,93 +76,111 @@ impl ChonkEpoch {
     }
 }
 
-/// What the input carries for the check of the Chonk proofs' TripleIPA openings: their advice, the
-/// IPA proof of their fold, and the slopes of its SRS MSM.
+/// A transaction's proof frames: its Chonk proof and its TripleIPA advice.
+#[derive(Clone, Copy, Debug)]
+pub struct ChonkTx<'a> {
+    pub proof: &'a [u8],
+    pub advice: &'a [u8],
+}
+
+/// What a Chonk proof reduces to: what [`ChonkEpoch::finish`] checks with the other proofs'.
+#[derive(Clone, Debug)]
+pub struct ChonkReduced {
+    kind: TxKind,
+    terms: PairingTerms,
+    opening: AdvisedOpening,
+}
+
+/// What the input carries for the check of the Chonk proofs' TripleIPA openings: the IPA proof of
+/// their fold, and the slopes of its SRS MSM.
 #[derive(Clone, Copy, Debug)]
 pub struct TripleIpaTail<'a> {
-    pub advice: &'a [u8],
     pub proof: &'a [u8],
     pub slopes: &'a [[u64; 4]],
 }
 
 impl Route for ChonkEpoch {
-    /// The Chonk proof.
-    type Tx<'a> = &'a [u8];
+    const TX_FRAMES: usize = 2;
+    type Tx<'a> = ChonkTx<'a>;
     type Tail<'a> = TripleIpaTail<'a>;
+    type Reduced = ChonkReduced;
 
-    fn read_tx<'a>(frames: &mut impl Frames<'a>) -> Result<&'a [u8], EpochError> {
-        frames.bytes().ok_or(MISSING)
+    fn read_tx<'a>(frames: &mut impl Frames<'a>) -> Result<ChonkTx<'a>, EpochError> {
+        Ok(ChonkTx {
+            proof: frames.bytes().ok_or(MISSING)?,
+            advice: frames.bytes().ok_or(MISSING)?,
+        })
     }
 
     fn read_tail<'a>(frames: &mut impl Frames<'a>) -> Result<TripleIpaTail<'a>, EpochError> {
-        let advice = frames.bytes().ok_or(MISSING)?;
         let proof = frames.bytes().ok_or(MISSING)?;
         let (slopes, rest) = frames.words().ok_or(MISSING)?.as_chunks::<4>();
         if !rest.is_empty() {
             return Err(EpochError::Input("the slopes are not whole"));
         }
-        Ok(TripleIpaTail { advice, proof, slopes })
+        Ok(TripleIpaTail { proof, slopes })
     }
 
-    fn verify<A: Advisor>(
+    fn reduce<A: Advisor>(
         &self,
-        input: &EpochInput<'_, ChonkEpoch>,
+        tx: &ChonkTx<'_>,
+        kind: TxKind,
+        advisor: &A,
+    ) -> Result<(Vec<Fr>, ChonkReduced), EpochError> {
+        let proof = aztec_chonk::proof::fields_from_bytes(tx.proof)?;
+        let vk = &self.vks[kind.vk_index()];
+        let reduced = aztec_chonk::reduce_deferred(vk, &proof, self.oracle, advisor)?;
+        let advice = match decode_advice(tx.advice)?.as_slice() {
+            [advice] => *advice,
+            _ => return Err(EpochError::Input("a transaction's TripleIPA advice is not one")),
+        };
+        let binding = reduced.pairing_terms.binding;
+        let opening = AdvisedOpening { opening: reduced.triple_ipa, binding, advice };
+        let output = tx_base_output(kind, reduced.public_inputs)?;
+        Ok((output, ChonkReduced { kind, terms: reduced.pairing_terms, opening }))
+    }
+
+    fn finish<A: Advisor>(
+        &self,
+        reduced: Vec<ChonkReduced>,
+        tail: &TripleIpaTail<'_>,
         pairing: &dyn KzgPairingCheck,
         advisor: &A,
-    ) -> Result<Vec<Vec<Fr>>, EpochError> {
-        let mut outputs = Vec::with_capacity(input.txs.len());
-        let mut terms = Vec::with_capacity(input.txs.len());
-        let mut openings = Vec::with_capacity(input.txs.len());
-        for ((_, kind), tx) in input.header.txs().zip(&input.txs) {
-            let proof = aztec_chonk::proof::fields_from_bytes(tx.proof)?;
-            let vk = &self.vks[kind.vk_index()];
-            let reduced = aztec_chonk::reduce_deferred(vk, &proof, self.oracle, advisor)?;
-            outputs.push(tx_base_output(kind, reduced.public_inputs)?);
-            openings.push((reduced.triple_ipa, reduced.pairing_terms.binding));
-            terms.push((vk, reduced.pairing_terms));
-        }
-        let terms: Vec<_> = terms.iter().map(|(vk, terms)| (*vk, terms)).collect();
+    ) -> Result<(), EpochError> {
+        let terms: Vec<_> =
+            reduced.iter().map(|r| (&self.vks[r.kind.vk_index()], &r.terms)).collect();
         if !terms.is_empty()
             && !aztec_chonk::pairing_points(&terms, self.oracle, advisor).check(pairing)
         {
             return Err(EpochError::Proof(VerifyError::Rejected("pairing")));
         }
-        check_triple_ipa(openings, self.oracle, &input.tail, advisor)?;
-        Ok(outputs)
+        let openings: Vec<AdvisedOpening> = reduced.into_iter().map(|r| r.opening).collect();
+        check_triple_ipa(&openings, self.oracle, tail, advisor)
     }
 }
 
 /// Checks the Chonk proofs' TripleIPA openings, each with its proof's binding challenge, through
-/// their fold ([`aztec_ipa::triple_ipa::verify_folded_advised`]), with `tail`'s advice
-/// ([`decode_advice`]), the folded claim's IPA proof ([`aztec_ipa::decode_proof`]) and its SRS
-/// MSM's slopes ([`SlopeTape`]), if any; without openings, the advice and the proof must be empty.
+/// their fold ([`aztec_ipa::triple_ipa::verify_folded_advised`]), with `tail`'s folded claim's IPA
+/// proof ([`aztec_ipa::decode_proof`]) and its SRS MSM's slopes ([`SlopeTape`]), if any; without
+/// openings, the proof must be empty.
 fn check_triple_ipa<A: Advisor>(
-    openings: Vec<(DeferredTripleIpa<TripleIpaTerms>, Fr)>,
+    openings: &[AdvisedOpening],
     oracle: Oracle,
     tail: &TripleIpaTail<'_>,
     advisor: &A,
 ) -> Result<(), EpochError> {
     if openings.is_empty() {
-        return match (tail.advice, tail.proof) {
-            ([], []) => Ok(()),
-            _ => Err(EpochError::Input("TripleIPA advice or an IPA proof without IPA claims")),
+        return match tail.proof {
+            [] => Ok(()),
+            _ => Err(EpochError::Input("an IPA proof without IPA claims")),
         };
     }
-    let advice = decode_advice(tail.advice)?;
-    if advice.len() != openings.len() {
-        return Err(EpochError::Input("TripleIPA advice for another number of transactions"));
-    }
-    let openings: Vec<AdvisedOpening> = openings
-        .into_iter()
-        .zip(advice)
-        .map(|((opening, binding), advice)| AdvisedOpening { opening, binding, advice })
-        .collect();
     let proof = aztec_ipa::decode_proof(tail.proof)?;
     if tail.slopes.is_empty() {
-        aztec_ipa::triple_ipa::verify_folded_advised(&openings, oracle, &proof, advisor)?;
+        aztec_ipa::triple_ipa::verify_folded_advised(openings, oracle, &proof, advisor)?;
     } else {
         let tape = SlopeTape::new(advisor, tail.slopes);
-        aztec_ipa::triple_ipa::verify_folded_advised(&openings, oracle, &proof, &tape)?;
+        aztec_ipa::triple_ipa::verify_folded_advised(openings, oracle, &proof, &tape)?;
     }
     Ok(())
 }

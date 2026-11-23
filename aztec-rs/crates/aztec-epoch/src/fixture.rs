@@ -44,11 +44,12 @@ use crate::EpochError;
 use crate::blob_data::locate;
 use crate::header::{BLOCK_HEADER_LENGTH, BlockHeader};
 use crate::input::{
-    self, Block, BlsPoint, Checkpoint, Constants, FORMAT_VERSION, Frame, Header, Hints,
+    BlockFrame, BlockFrames, BlsPoint, CheckpointEnd, CheckpointFrames, Constants, EpochFrame,
+    FORMAT_VERSION, Frame, Hints, Input, TxFrames,
 };
 use crate::kernel::{Kernel, TxKind};
 use crate::snapshot::{SnapshotSource, StartTree, leaf_from_fields};
-use crate::state::{self, Env, Transition, TxIn};
+use crate::state::{self, Env, State, Transition, TxIn};
 use crate::tie::parse_tx_hash;
 
 /// How long the phases of making an input took, in the order they ran. A phase nested in another
@@ -109,13 +110,10 @@ impl Timings {
 
 /// A loaded fixture, without the transactions' proofs, with what recording its witness found.
 pub struct Loaded {
-    pub header: Header,
+    /// The input, but for the transactions' proof frames and the route's tail.
+    pub input: Input,
     /// Each transaction's directory, in order.
     pub tx_dirs: Vec<PathBuf>,
-    /// Each public transaction's encoded simulation input.
-    pub simulations: Vec<Option<Vec<u64>>>,
-    /// The trees' witness.
-    pub witness: Vec<u64>,
     pub transition: Transition,
     /// The witness items of public transactions that their hints lacked, taken from the start
     /// state.
@@ -128,19 +126,32 @@ pub struct Loaded {
 }
 
 impl Loaded {
-    /// The frames of the input, with `txs` each transaction's proof frames and `tail` the route's
-    /// frames after the transactions' ([`input::frames`]).
-    pub fn frames(&self, txs: Vec<Vec<Frame>>, tail: Vec<Frame>) -> Result<Vec<Frame>, String> {
+    /// The kinds of the transactions, in order.
+    pub fn kinds(&self) -> Vec<TxKind> {
+        self.input.blocks().flat_map(|b| b.block.txs.iter().copied()).collect()
+    }
+
+    /// The input, with `txs` each transaction's proof frames and `tail` the route's frames after
+    /// the transactions'.
+    pub fn with_proofs(&self, txs: Vec<Vec<Frame>>, tail: Vec<Frame>) -> Result<Input, String> {
         if txs.len() != self.tx_dirs.len() {
             return Err(format!("{} transactions' proofs for {}", txs.len(), self.tx_dirs.len()));
         }
-        input::frames(
-            &self.header,
-            txs.into_iter().zip(self.simulations.iter().cloned()),
-            tail,
-            self.witness.clone(),
-        )
-        .map_err(|e| format!("{e:?}"))
+        let mut input = self.input.clone();
+        let mut proofs = txs.into_iter();
+        for block in input.checkpoints.iter_mut().flat_map(|c| c.blocks.iter_mut()) {
+            for tx in &mut block.txs {
+                tx.route = proofs.next().unwrap_or_default();
+            }
+        }
+        input.tail = tail;
+        Ok(input)
+    }
+
+    /// The frames of the input, with `txs` each transaction's proof frames and `tail` the route's
+    /// frames after the transactions' ([`Loaded::with_proofs`]).
+    pub fn frames(&self, txs: Vec<Vec<Frame>>, tail: Vec<Frame>) -> Result<Vec<Frame>, String> {
+        self.with_proofs(txs, tail)?.to_frames().map_err(|e| format!("{e:?}"))
     }
 
     /// The files `names` of each transaction's directory, in order.
@@ -264,49 +275,50 @@ pub fn load_with_report_timed(dir: &Path, timings: &mut Timings) -> Result<Loade
     };
     let previous_block = block_header(&fixture["previousBlockHeader"])?;
 
-    let mut checkpoints = Vec::new();
+    let mut layout = Vec::new();
     let mut node_headers = Vec::new();
     let mut tx_dirs = Vec::new();
-    for (k, c) in array(&fixture, "checkpoints")?.iter().enumerate() {
+    for c in array(&fixture, "checkpoints")? {
         let mut blocks = Vec::new();
         for b in array(c, "blocks")? {
             let node_header = block_header(&b["header"])?;
             if node_header.hash() != field(b, "headerHash")? {
                 return Err(format!("block {}: its header does not hash to its hash", b["number"]));
             }
-            let mut txs = Vec::new();
-            let mut contract_class_logs = Vec::new();
-            for (i, t) in array(b, "txs")?.iter().enumerate() {
+            let mut kinds = Vec::new();
+            let mut class_logs = Vec::new();
+            for t in array(b, "txs")? {
                 let kind = match t["kind"].as_str() {
                     Some("private") => TxKind::Private,
                     Some("public") => TxKind::Public,
                     _ => return Err("a transaction's kind is neither private nor public".into()),
                 };
                 let tx_dir = t["dir"].as_str().ok_or("a transaction has no directory")?;
-                txs.push(kind);
+                kinds.push(kind);
                 tx_dirs.push((kind, dir.join(tx_dir)));
-                if t["contractClassLogFields"].is_array() {
-                    contract_class_logs.push((i as u32, fields(&t["contractClassLogFields"])?));
-                }
+                class_logs.push(if t["contractClassLogFields"].is_array() {
+                    fields(&t["contractClassLogFields"])?
+                } else {
+                    Vec::new()
+                });
             }
-            blocks.push(Block {
-                global_variables: node_header.global_variables.clone(),
-                l1_to_l2_messages: fields(&b["l1ToL2Messages"])?,
-                txs,
-                contract_class_logs,
-            });
+            blocks.push((
+                BlockFrame {
+                    global_variables: node_header.global_variables.clone(),
+                    l1_to_l2_messages: fields(&b["l1ToL2Messages"])?,
+                    txs: kinds,
+                },
+                class_logs,
+            ));
             node_headers.push(node_header);
         }
-        let (blob_commitments, blob_proof) =
-            blobs.as_ref().and_then(|b| b.get(k)).cloned().unwrap_or_default();
-        checkpoints.push(Checkpoint { blob_commitments, blob_proof, blocks });
+        layout.push(blocks);
     }
-    let header = Header {
+    let epoch = EpochFrame {
         format_version: FORMAT_VERSION,
         constants: constants.clone(),
         hints,
         previous_block,
-        checkpoints,
     };
 
     let read = |path: &Path| fs::read(path).map_err(|e| format!("{}: {e}", path.display()));
@@ -341,22 +353,10 @@ pub fn load_with_report_timed(dir: &Path, timings: &mut Timings) -> Result<Loade
 
     let kernel_fields =
         public_inputs.iter().map(|bytes| be_fields(bytes)).collect::<Result<Vec<_>, _>>()?;
-    let txs = tx_dirs
-        .iter()
-        .zip(&kernel_fields)
-        .zip(&simulations)
-        .map(|(((kind, _), fields), simulation)| {
-            Ok(TxIn {
-                kernel: Kernel::new(*kind, fields).map_err(|e| format!("{e:?}"))?,
-                simulation: simulation.clone(),
-            })
-        })
-        .collect::<Result<Vec<_>, String>>()?;
-
     timings.record("parse fixture, blobs, header and AVM inputs", parse.elapsed());
 
     let start = timings.time("start state's witness paths", || {
-        start_state(&fixture["start"], &header.previous_block)
+        start_state(&fixture["start"], &epoch.previous_block)
     })?;
     let mut recorder = Recorder {
         stream: Vec::new(),
@@ -368,8 +368,10 @@ pub fn load_with_report_timed(dir: &Path, timings: &mut Timings) -> Result<Loade
         snapshotting: Duration::ZERO,
     };
     let transition_start = Instant::now();
-    let transition = state::run(&header, &txs, &mut recorder, &InPlace)
-        .map_err(|e| recorder.failure.take().unwrap_or_else(|| format!("{e:?}")))?;
+    let mut input = Input { epoch, ..Input::default() };
+    let transition =
+        record(&mut input, &layout, &kernel_fields, &simulations, &mut recorder, blobs.as_ref())
+            .map_err(|e| recorder.failure.take().unwrap_or_else(|| format!("{e:?}")))?;
     timings.record("transition, recording the witness", transition_start.elapsed());
     timings.nested("public transactions' simulations", recorder.simulating);
     timings.nested("public transactions' end state checks", recorder.snapshotting);
@@ -406,29 +408,87 @@ pub fn load_with_report_timed(dir: &Path, timings: &mut Timings) -> Result<Loade
             ));
         }
     }
-
-    let encoded = simulations
-        .iter()
-        .map(|s| {
-            s.as_ref()
-                .map(|input| {
-                    let bytes = avm_guest::encode_input(input).map_err(|e| format!("{e:?}"))?;
-                    avm_guest::codec::from_bytes(&bytes).map_err(|e| format!("{e:?}"))
-                })
-                .transpose()
-        })
-        .collect::<Result<Vec<_>, String>>()?;
     timings.record("checks against the node's blocks and encoding", checks.elapsed());
     Ok(Loaded {
-        header,
+        input,
         tx_dirs: tx_dirs.into_iter().map(|(_, dir)| dir).collect(),
-        simulations: encoded,
-        witness: recorder.stream,
         transition,
         fallbacks: recorder.fallbacks,
         mismatches,
         has_blobs: blobs.is_some(),
     })
+}
+
+/// A block of the fixture, with each of its transactions' contract class log fields.
+type LayoutBlock = (BlockFrame, Vec<Vec<Fr>>);
+
+/// Runs the epoch's transition on `recorder`, with each block's witness as its segment of `input`,
+/// whose epoch frame is set: `layout` is each checkpoint's blocks with each transaction's contract
+/// class log, `kernels` each transaction's kernel output, and `simulations` each public one's
+/// input.
+fn record(
+    input: &mut Input,
+    layout: &[Vec<LayoutBlock>],
+    kernels: &[Vec<Fr>],
+    simulations: &[Option<GuestInput<'static>>],
+    recorder: &mut Recorder<'_>,
+    blobs: Option<&BlobHints>,
+) -> Result<Transition, EpochError> {
+    let mut state = State::start(&input.epoch.previous_block, &input.epoch.hints, recorder)?;
+    input.start_witness = std::mem::take(&mut recorder.stream);
+    let mut next = 0;
+    for (k, blocks) in layout.iter().enumerate() {
+        let mut checkpoint = CheckpointFrames::default();
+        for (block, class_logs) in blocks {
+            let range = next..next + block.txs.len();
+            next = range.end;
+            let mut txs = Vec::new();
+            for ((kind, class_log), (kernel, simulation)) in block
+                .txs
+                .iter()
+                .zip(class_logs)
+                .zip(kernels[range.clone()].iter().zip(&simulations[range]))
+            {
+                txs.push(TxIn {
+                    kernel: Kernel::new(*kind, kernel)?,
+                    class_log: (!class_log.is_empty()).then_some(class_log.as_slice()),
+                    simulation: simulation.clone(),
+                });
+            }
+            state.block(block, &txs, recorder, &InPlace)?;
+            let mut frames = Vec::new();
+            for (tx, class_log) in txs.iter().zip(class_logs) {
+                let simulation = tx
+                    .simulation
+                    .as_ref()
+                    .map(encode_simulation)
+                    .transpose()
+                    .map_err(|_| EpochError::Input("a simulation input does not encode"))?;
+                frames.push(TxFrames {
+                    route: Vec::new(),
+                    class_log: class_log.clone(),
+                    simulation,
+                });
+            }
+            checkpoint.blocks.push(BlockFrames {
+                block: block.clone(),
+                txs: frames,
+                witness: std::mem::take(&mut recorder.stream),
+            });
+        }
+        state.end_checkpoint()?;
+        let (blob_commitments, blob_proof) =
+            blobs.and_then(|b| b.get(k)).cloned().unwrap_or_default();
+        checkpoint.end = CheckpointEnd { blob_commitments, blob_proof };
+        input.checkpoints.push(checkpoint);
+    }
+    state.finish()
+}
+
+/// A simulation input as the input's frame holds it.
+fn encode_simulation(input: &GuestInput<'_>) -> Result<Vec<u64>, String> {
+    let bytes = avm_guest::encode_input(input).map_err(|e| format!("{e:?}"))?;
+    avm_guest::codec::from_bytes(&bytes).map_err(|e| format!("{e:?}"))
 }
 
 /// Records the trees' witness: from each public transaction's AVM hints, and the start state.
@@ -682,7 +742,7 @@ mod tests {
         )
         .expect("the fixture's JSON");
         let loaded = load(&dir).expect("the fixture loads");
-        (fixture, loaded.header.previous_block)
+        (fixture, loaded.input.epoch.previous_block)
     }
 
     /// Stopping each path at the first node an earlier path made gives the nodes and leaves that

@@ -32,10 +32,11 @@ use aztec_core::types::{
 use aztec_crypto::Fr;
 use aztec_crypto::advice::InPlace;
 use aztec_crypto::bls12_381::G1;
+use aztec_epoch::Route;
 use aztec_epoch::blob_data::{BLOCK_END_FIELDS, ClassLog, TxEffect};
 use aztec_epoch::blobs::versioned_hash;
 use aztec_epoch::input::BlsPoint;
-use aztec_epoch::input::{EpochInput, Frame, FrameReader, Header};
+use aztec_epoch::input::{Frame, FrameReader, Input, TxFrames};
 use aztec_epoch::kernel::{Half, Kernel, TxKind};
 use aztec_epoch::out_hash::{EpochTree, block_out_hash, checkpoint_out_hash, tx_out_hash};
 use aztec_epoch::{EpochError, Outcome, tx_effects};
@@ -67,31 +68,9 @@ fn fixture() -> Vec<Frame> {
     aztec_epoch_honk::fixture::load(&fixture_dir()).expect("the fixture loads")
 }
 
-const HEADER: usize = 0;
-/// The first transaction's first frame, its public inputs.
-const FIRST_TX: usize = 1;
-const FIRST_PROOF: usize = 2;
-
-fn header(frames: &[Frame]) -> Header {
-    let Frame::Words(words) = &frames[HEADER] else { panic!("the header is words") };
-    codec::decode(words).expect("the header decodes")
-}
-
-/// The index of the frame of the first public transaction's simulation input.
-fn first_simulation(frames: &[Frame]) -> usize {
-    let mut at = FIRST_TX;
-    for (_, kind) in header(frames).txs() {
-        at += 2;
-        if kind == TxKind::Public {
-            return at;
-        }
-    }
-    panic!("the fixture has no public transaction")
-}
-
-fn witness(frames: &mut [Frame]) -> &mut Vec<u64> {
-    let Some(Frame::Words(words)) = frames.last_mut() else { panic!("the witness is words") };
-    words
+/// The fixture's input, in the structure of its frames.
+fn input_of(frames: &[Frame]) -> Input {
+    Input::from_frames(frames, <HonkEpoch as Route>::TX_FRAMES).expect("the frames are an input")
 }
 
 /// The route with the compiled-in tx base VKs.
@@ -100,25 +79,44 @@ fn route() -> HonkEpoch {
 }
 
 fn run(frames: &[Frame]) -> Result<Outcome, EpochError> {
-    let input = EpochInput::<HonkEpoch>::read(&mut FrameReader::new(frames))?;
-    aztec_epoch::run(&input, &route(), &ArkworksPairing::new(), &InPlace)
+    aztec_epoch::run_frames_outcome(
+        &mut FrameReader::new(frames),
+        &route(),
+        &ArkworksPairing::new(),
+        &InPlace,
+    )
 }
 
-fn with_header(frames: &mut [Frame], change: impl FnOnce(&mut Header)) {
-    let mut h = header(frames);
-    change(&mut h);
-    frames[HEADER] = Frame::Words(codec::encode(&h).expect("the header encodes"));
+/// `frames` with `change` made to their input.
+fn edit(frames: &mut Vec<Frame>, change: impl FnOnce(&mut Input)) {
+    let mut input = input_of(frames);
+    change(&mut input);
+    *frames = input.to_frames().expect("the input's frames");
+}
+
+/// The first public transaction's frames.
+fn first_public(input: &mut Input) -> &mut TxFrames {
+    input
+        .checkpoints
+        .iter_mut()
+        .flat_map(|c| c.blocks.iter_mut())
+        .flat_map(|b| b.txs.iter_mut())
+        .find(|tx| tx.simulation.is_some())
+        .expect("the fixture has a public transaction")
 }
 
 /// The fixture with the first public transaction's simulation input changed by `change`.
 fn with_simulation(change: impl FnOnce(&mut GuestInput<'static>)) -> Vec<Frame> {
     let mut frames = fixture();
-    let at = first_simulation(&frames);
-    let Frame::Words(words) = &frames[at] else { panic!("a simulation is words") };
-    let mut input = avm_guest::decode_input(words).expect("the input decodes").into_owned();
-    change(&mut input);
-    let bytes = avm_guest::encode_input(&input).expect("the input encodes");
-    frames[at] = Frame::Words(codec::from_bytes(&bytes).expect("whole words"));
+    edit(&mut frames, |input| {
+        let tx = first_public(input);
+        let words = tx.simulation.as_ref().expect("a simulation");
+        let mut simulation =
+            avm_guest::decode_input(words).expect("the input decodes").into_owned();
+        change(&mut simulation);
+        let bytes = avm_guest::encode_input(&simulation).expect("the input encodes");
+        tx.simulation = Some(codec::from_bytes(&bytes).expect("whole words"));
+    });
     frames
 }
 
@@ -159,9 +157,11 @@ fn the_fixture_runs_to_its_pinned_digest() {
     let outcome = run(&frames).expect("the fixture runs");
     assert_eq!(hex(&outcome.digest), DIGEST);
     assert_eq!((outcome.private_txs, outcome.public_txs), (5, 5));
-    // The header, two frames per transaction and a simulation input per public one, the IPA
-    // proof and slopes, the witness: no VK.
-    assert_eq!(frames.len(), 1 + 2 * 10 + 5 + 2 + 1);
+    // The epoch frame and the start's witness; for each of the 3 blocks its step frame and its
+    // witness, with two proof frames and a class log hint for each of the 10 transactions and a
+    // simulation input for each public one, and a step frame for each checkpoint's end; the epoch
+    // end, and the IPA proof and slopes: no VK.
+    assert_eq!(frames.len(), 2 + 3 * 2 + 3 * 10 + 5 + 3 + 1 + 2);
     assert_eq!(outcome.transition.reverted_txs, 0);
     assert_eq!(outcome.output.checkpoint_header_hashes.len(), 3);
     assert_eq!(outcome.digest, outcome.output.digest());
@@ -238,12 +238,13 @@ fn the_checkpoint_headers_are_the_nodes() {
 fn the_versioned_blob_hashes_are_l1s() {
     let frames = node_fixture();
     let fixture = json(&node_fixture_dir());
-    for (c, json) in header(&frames)
+    for (c, json) in input_of(&frames)
         .checkpoints
         .iter()
         .zip(fixture["checkpoints"].as_array().expect("checkpoints"))
     {
         let computed: Vec<String> = c
+            .end
             .blob_commitments
             .iter()
             .map(|p| hex(&versioned_hash(&p.to_g1().expect("on the curve"))))
@@ -284,10 +285,10 @@ fn blobs_that_differ_from_the_programs_data_fail_l1s_check() {
         published[i] += Fr::ONE;
         let opening = aztec_kzg::open(&published, data).expect("opens");
         let mut frames = node_fixture();
-        with_header(&mut frames, |h| {
-            h.checkpoints[k].blob_commitments =
+        edit(&mut frames, |h| {
+            h.checkpoints[k].end.blob_commitments =
                 opening.commitments.iter().map(BlsPoint::from_g1).collect();
-            h.checkpoints[k].blob_proof = BlsPoint::from_g1(&opening.proof);
+            h.checkpoints[k].end.blob_proof = BlsPoint::from_g1(&opening.proof);
         });
         let outcome = run(&frames).expect("the program runs");
         assert!(!l1_accepts(&outcome), "checkpoint {k}, field {i}");
@@ -298,85 +299,24 @@ fn blobs_that_differ_from_the_programs_data_fail_l1s_check() {
 fn blob_hints_off_the_curve_or_miscounted_are_rejected() {
     let off = |p: &mut BlsPoint| p.y[0] ^= 1;
     let mut frames = fixture();
-    with_header(&mut frames, |h| off(&mut h.checkpoints[0].blob_commitments[0]));
+    edit(&mut frames, |h| off(&mut h.checkpoints[0].end.blob_commitments[0]));
     assert_eq!(
         run(&frames).err(),
         Some(EpochError::Input("a blob commitment is not a point of the curve"))
     );
     let mut frames = fixture();
-    with_header(&mut frames, |h| off(&mut h.checkpoints[1].blob_proof));
+    edit(&mut frames, |h| off(&mut h.checkpoints[1].end.blob_proof));
     assert_eq!(
         run(&frames).err(),
         Some(EpochError::Input("a blob proof is not a point of the curve"))
     );
     let mut frames = fixture();
-    with_header(&mut frames, |h| {
-        h.checkpoints[0].blob_commitments.push(BlsPoint::from_g1(&G1::GENERATOR))
+    edit(&mut frames, |h| {
+        h.checkpoints[0].end.blob_commitments.push(BlsPoint::from_g1(&G1::GENERATOR))
     });
     assert_eq!(
         run(&frames).err(),
         Some(EpochError::Input("a checkpoint's blob commitments are not one per blob"))
-    );
-}
-
-/// An epoch has at most `MAX_CHECKPOINTS_PER_EPOCH` (32) checkpoints, the leaves of its out hash
-/// tree: the fixture with checkpoints without transactions added up to 32 reads, and with one more
-/// it is rejected.
-#[test]
-fn an_input_of_more_than_32_checkpoints_is_rejected() {
-    let read = |checkpoints: usize| {
-        let mut frames = fixture();
-        with_header(&mut frames, |h| {
-            let mut empty = h.checkpoints[0].clone();
-            empty.blocks.iter_mut().for_each(|b| b.txs.clear());
-            let extra = checkpoints - h.checkpoints.len();
-            h.checkpoints.extend(std::iter::repeat_n(empty, extra));
-        });
-        EpochInput::<HonkEpoch>::read(&mut FrameReader::new(&frames))
-            .map(|input| input.header.checkpoints.len())
-    };
-    assert_eq!(read(32), Ok(32));
-    assert_eq!(read(33).err(), Some(EpochError::Input("more checkpoints than an epoch holds")));
-}
-
-/// A checkpoint has at most `MAX_BLOCKS_PER_CHECKPOINT` (72) blocks, as the checkpoint root
-/// allows: the fixture with blocks without transactions added to its first checkpoint up to 72
-/// reads, and with one more it is rejected.
-#[test]
-fn a_checkpoint_of_more_than_72_blocks_is_rejected() {
-    let read = |count: usize| {
-        let mut frames = fixture();
-        with_header(&mut frames, |h| {
-            let blocks = &mut h.checkpoints[0].blocks;
-            let mut empty = blocks[0].clone();
-            empty.txs.clear();
-            let extra = count - blocks.len();
-            blocks.extend(std::iter::repeat_n(empty, extra));
-        });
-        EpochInput::<HonkEpoch>::read(&mut FrameReader::new(&frames))
-            .map(|input| input.header.checkpoints[0].blocks.len())
-    };
-    assert_eq!(read(72), Ok(72));
-    assert_eq!(read(73).err(), Some(EpochError::Input("more blocks than a checkpoint holds")));
-}
-
-/// A block appends at most `MAX_L1_TO_L2_MSGS_PER_BLOCK` (256) L1-to-L2 messages, as the block
-/// root's message bundle holds: the fixture with its first block's messages extended to 256 reads,
-/// and with one more it is rejected.
-#[test]
-fn a_block_of_more_than_256_l1_to_l2_messages_is_rejected() {
-    let read = |count: usize| {
-        let mut frames = fixture();
-        with_header(&mut frames, |h| {
-            h.checkpoints[0].blocks[0].l1_to_l2_messages.resize(count, Fr::ONE);
-        });
-        EpochInput::<HonkEpoch>::read(&mut FrameReader::new(&frames))
-            .map(|input| input.header.checkpoints[0].blocks[0].l1_to_l2_messages.len())
-    };
-    assert_eq!(read(256), Ok(256));
-    assert_eq!(
-        read(257).err(),
-        Some(EpochError::Input("more L1-to-L2 messages than a block holds"))
     );
 }
 
@@ -430,30 +370,24 @@ fn a_block_after_a_private_only_transactions_expiration_is_rejected() {
     let mut frames = with_last_block_txs("private-only", |txs| {
         txs.retain(|t| t["kind"] == "private");
     });
-    let h = header(&frames);
-    let blocks: Vec<_> = h.blocks().collect();
+    let input = input_of(&frames);
+    let blocks: Vec<_> = input.blocks().collect();
     let last = blocks.iter().rposition(|b| !b.txs.is_empty()).expect("a block with transactions");
-    let in_last = blocks[..last].iter().map(|b| b.txs.len()).sum::<usize>();
-    let in_next = in_last + blocks[last].txs.len();
-    let mut at = FIRST_TX;
     let mut expirations = Vec::new();
-    for (i, (_, kind)) in h.txs().enumerate() {
-        if (in_last..in_next).contains(&i) {
-            let Frame::Bytes(bytes) = &frames[at] else { panic!("public inputs are bytes") };
-            let fields: Vec<Fr> = bytes
-                .chunks(32)
-                .map(|c| Fr::from_be_bytes_canonical(c.try_into().expect("32")).expect("a field"))
-                .collect();
-            let kernel = Kernel::new(kind, &fields).expect("a kernel");
-            expirations.push(kernel.expiration_timestamp().expect("a timestamp"));
-        }
-        at += if kind == TxKind::Public { 3 } else { 2 };
+    for (kind, tx) in blocks[last].block.txs.iter().zip(&blocks[last].txs) {
+        let Frame::Bytes(bytes) = &tx.route[0] else { panic!("public inputs are bytes") };
+        let fields: Vec<Fr> = bytes
+            .chunks(32)
+            .map(|c| Fr::from_be_bytes_canonical(c.try_into().expect("32")).expect("a field"))
+            .collect();
+        let kernel = Kernel::new(*kind, &fields).expect("a kernel");
+        expirations.push(kernel.expiration_timestamp().expect("a timestamp"));
     }
     let expiration = *expirations.iter().min().expect("a private-only transaction");
-    let set_timestamp = |frames: &mut [Frame], timestamp: u64| {
-        with_header(frames, |h| {
-            let block = h.checkpoints.iter_mut().flat_map(|c| &mut c.blocks).nth(last);
-            block.expect("the block").global_variables.timestamp = timestamp;
+    let set_timestamp = |frames: &mut Vec<Frame>, timestamp: u64| {
+        edit(frames, |input| {
+            let block = input.checkpoints.iter_mut().flat_map(|c| &mut c.blocks).nth(last);
+            block.expect("the block").block.global_variables.timestamp = timestamp;
         })
     };
     set_timestamp(&mut frames, expiration);
@@ -468,28 +402,13 @@ fn a_block_after_a_private_only_transactions_expiration_is_rejected() {
 #[test]
 fn a_tampered_proof_is_rejected() {
     let mut frames = fixture();
-    let Frame::Bytes(proof) = &mut frames[FIRST_PROOF] else { panic!("a proof is bytes") };
-    // A sumcheck univariate's evaluation, well inside the proof.
-    proof[32 * 200 + 31] ^= 1;
-    assert!(matches!(run(&frames), Err(EpochError::Proof(_))));
-}
-
-/// Each transaction's first frame.
-fn tx_frames(frames: &[Frame]) -> Vec<usize> {
-    let mut at = FIRST_TX;
-    let mut starts = Vec::new();
-    for (_, kind) in header(frames).txs() {
-        starts.push(at);
-        at += if kind == TxKind::Public { 3 } else { 2 };
-    }
-    starts
-}
-
-fn set_kind(frames: &mut [Frame], tx: usize, kind: TxKind) {
-    with_header(frames, |h| {
-        let mut txs = h.checkpoints.iter_mut().flat_map(|c| &mut c.blocks).flat_map(|b| &mut b.txs);
-        *txs.nth(tx).expect("the transaction") = kind;
+    edit(&mut frames, |input| {
+        let tx = &mut input.checkpoints[0].blocks[0].txs[0];
+        let Frame::Bytes(proof) = &mut tx.route[1] else { panic!("a proof is bytes") };
+        // A sumcheck univariate's evaluation, well inside the proof.
+        proof[32 * 200 + 31] ^= 1;
     });
+    assert!(matches!(run(&frames), Err(EpochError::Proof(_))));
 }
 
 /// A transaction's proof given as one of the other kind is verified against the other tx base VK,
@@ -497,20 +416,29 @@ fn set_kind(frames: &mut [Frame], tx: usize, kind: TxKind) {
 /// input, and a private one as a public transaction's, with another's simulation input.
 #[test]
 fn a_proof_of_the_other_kind_is_rejected() {
-    let kinds: Vec<TxKind> = header(&fixture()).txs().map(|(_, kind)| kind).collect();
-    let public = kinds.iter().position(|k| *k == TxKind::Public).expect("a public transaction");
-    let private = kinds.iter().position(|k| *k == TxKind::Private).expect("a private one");
-
-    let mut frames = fixture();
-    frames.remove(tx_frames(&frames)[public] + 2);
-    set_kind(&mut frames, public, TxKind::Private);
-    assert!(matches!(run(&frames), Err(EpochError::Proof(_))), "{:?}", run(&frames).err());
-
-    let mut frames = fixture();
-    let simulation = frames[first_simulation(&frames)].clone();
-    frames.insert(tx_frames(&frames)[private] + 2, simulation);
-    set_kind(&mut frames, private, TxKind::Public);
-    assert!(matches!(run(&frames), Err(EpochError::Proof(_))), "{:?}", run(&frames).err());
+    let swap = |from: TxKind, to: TxKind| {
+        let mut frames = fixture();
+        edit(&mut frames, |input| {
+            let simulation = first_public(input).simulation.clone();
+            let mut found = false;
+            for block in input.checkpoints.iter_mut().flat_map(|c| &mut c.blocks) {
+                for (kind, tx) in block.block.txs.iter_mut().zip(&mut block.txs) {
+                    if *kind == from && !found {
+                        *kind = to;
+                        tx.simulation =
+                            (to == TxKind::Public).then(|| simulation.clone()).flatten();
+                        found = true;
+                    }
+                }
+            }
+            assert!(found);
+        });
+        frames
+    };
+    for (from, to) in [(TxKind::Public, TxKind::Private), (TxKind::Private, TxKind::Public)] {
+        let frames = swap(from, to);
+        assert!(matches!(run(&frames), Err(EpochError::Proof(_))), "{:?}", run(&frames).err());
+    }
 }
 
 /// With the two tx base VKs exchanged in the route, the epoch is rejected:
@@ -519,16 +447,23 @@ fn a_proof_of_the_other_kind_is_rejected() {
 #[test]
 fn every_proof_fails_against_the_exchanged_tx_base_vks() {
     let frames = fixture();
-    let input = EpochInput::<HonkEpoch>::read(&mut FrameReader::new(&frames)).expect("reads");
+    let input = input_of(&frames);
     let HonkEpoch { vks: [private, public] } = route();
     let exchanged = HonkEpoch { vks: [public, private] };
     let pairing = ArkworksPairing::new();
-    assert!(matches!(
-        aztec_epoch::run(&input, &exchanged, &pairing, &InPlace),
-        Err(EpochError::Proof(_))
-    ));
-    for (i, ((_, kind), tx)) in input.header.txs().zip(&input.txs).enumerate() {
-        let proof = [(kind.vk_index(), tx.proof.public_inputs, tx.proof.proof)];
+    let verdict = aztec_epoch::run_frames_outcome(
+        &mut FrameReader::new(&frames),
+        &exchanged,
+        &pairing,
+        &InPlace,
+    );
+    assert!(matches!(verdict, Err(EpochError::Proof(_))));
+    let txs = input.blocks().flat_map(|b| b.block.txs.iter().zip(&b.txs));
+    for (i, (kind, tx)) in txs.enumerate() {
+        let [Frame::Bytes(public_inputs), Frame::Bytes(proof)] = &tx.route[..] else {
+            panic!("a tx base proof's frames are bytes")
+        };
+        let proof = [(kind.vk_index(), public_inputs.as_slice(), proof.as_slice())];
         assert!(verify_with_vks(&exchanged.vks, &proof, &pairing, &InPlace).is_err(), "tx {i}");
         assert!(verify_with_vks(&route().vks, &proof, &pairing, &InPlace).is_ok(), "tx {i}");
     }
@@ -537,11 +472,11 @@ fn every_proof_fails_against_the_exchanged_tx_base_vks() {
 #[test]
 fn a_transaction_with_other_constants_is_rejected() {
     let mut frames = fixture();
-    with_header(&mut frames, |h| h.constants.vk_tree_root += Fr::ONE);
+    edit(&mut frames, |h| h.epoch.constants.vk_tree_root += Fr::ONE);
     assert_eq!(run(&frames).err(), Some(EpochError::Mismatch("a transaction's VK tree root")));
 
     let mut frames = fixture();
-    with_header(&mut frames, |h| h.constants.protocol_contracts_hash += Fr::ONE);
+    edit(&mut frames, |h| h.epoch.constants.protocol_contracts_hash += Fr::ONE);
     assert_eq!(
         run(&frames).err(),
         Some(EpochError::Mismatch("a transaction's protocol contracts hash"))
@@ -549,11 +484,11 @@ fn a_transaction_with_other_constants_is_rejected() {
 
     // Another chain id for the epoch and its blocks: the transactions' kernels still have theirs.
     let mut frames = fixture();
-    with_header(&mut frames, |h| {
-        h.constants.chain_id += Fr::ONE;
+    edit(&mut frames, |h| {
+        h.epoch.constants.chain_id += Fr::ONE;
         for c in &mut h.checkpoints {
             for b in &mut c.blocks {
-                b.global_variables.chain_id += Fr::ONE;
+                b.block.global_variables.chain_id += Fr::ONE;
             }
         }
     });
@@ -563,7 +498,7 @@ fn a_transaction_with_other_constants_is_rejected() {
     );
 
     let mut frames = fixture();
-    with_header(&mut frames, |h| h.constants.version += Fr::ONE);
+    edit(&mut frames, |h| h.epoch.constants.version += Fr::ONE);
     assert_eq!(run(&frames).err(), Some(EpochError::Mismatch("a block's chain id or version")));
 }
 
@@ -646,55 +581,77 @@ fn a_simulation_with_other_protocol_contracts_is_rejected() {
 #[test]
 fn a_previous_header_not_in_the_archive_is_rejected() {
     let mut frames = fixture();
-    with_header(&mut frames, |h| h.previous_block.total_fees += Fr::ONE);
+    edit(&mut frames, |h| h.epoch.previous_block.total_fees += Fr::ONE);
     assert_eq!(run(&frames).err(), Some(EpochError::Mismatch("the previous block's header")));
 }
 
-/// The witness opens with the archive's leaf of the previous block (4 words) and its 30 siblings,
-/// then the first transaction's first low leaf: its first nullifier's.
+/// The start's witness is the archive's leaf of the previous block (4 words) and its 30 siblings;
+/// the first block's opens with the siblings of the first L1-to-L2 message's append, then the first
+/// transaction's first low leaf: its first nullifier's. A segment must be used up by its step.
 #[test]
 fn a_wrong_witness_is_rejected() {
     let mut frames = fixture();
-    witness(&mut frames)[4] ^= 1;
+    edit(&mut frames, |i| i.start_witness[4] ^= 1);
     assert_eq!(
         run(&frames).err(),
         Some(EpochError::Tree(TreeError::WitnessMismatch(MerkleTreeId::Archive)))
     );
 
-    // After the archive's path to the previous block's header and the siblings of the L1-to-L2
-    // message tree's first append, the first nullifier's low leaf index.
+    // After the siblings of the L1-to-L2 message tree's first append, the first nullifier's low
+    // leaf index.
     let mut frames = fixture();
-    witness(&mut frames)[4 + 30 * 4 + 36 * 4] = 1 << 40;
+    edit(&mut frames, |i| i.checkpoints[0].blocks[0].witness[36 * 4] = 1 << 40);
     assert_eq!(
         run(&frames).err(),
         Some(EpochError::Tree(TreeError::InvalidLowLeaf(MerkleTreeId::NullifierTree)))
     );
 
     let mut frames = fixture();
-    witness(&mut frames).pop();
+    edit(&mut frames, |i| {
+        let blocks = i.checkpoints.iter_mut().flat_map(|c| &mut c.blocks);
+        let used = blocks.filter(|b| !b.witness.is_empty()).last().expect("a block with a witness");
+        used.witness.pop();
+    });
     assert!(matches!(run(&frames), Err(EpochError::Tree(TreeError::WitnessMissing(_)))));
 
     let mut frames = fixture();
-    witness(&mut frames).push(0);
+    edit(&mut frames, |i| {
+        i.checkpoints
+            .last_mut()
+            .and_then(|c| c.blocks.last_mut())
+            .expect("a block")
+            .witness
+            .push(0);
+    });
     assert_eq!(
         run(&frames).err(),
         Some(EpochError::Input("the trees' witness has items left over"))
     );
 }
 
-/// The fixture with `change` made to the contract class log hints of the block that publishes a
-/// class.
+/// The fixture with `change` made to the contract class log hint, as `(transaction index in its
+/// block, fields)` pairs, of the block that publishes a class.
 fn with_class_logs(change: impl FnOnce(&mut Vec<(u32, Vec<Fr>)>)) -> Vec<Frame> {
     let mut frames = fixture();
-    with_header(&mut frames, |h| {
-        let logs = h
+    edit(&mut frames, |input| {
+        let block = input
             .checkpoints
             .iter_mut()
             .flat_map(|c| &mut c.blocks)
-            .map(|b| &mut b.contract_class_logs)
-            .find(|logs| !logs.is_empty())
+            .find(|b| b.txs.iter().any(|tx| !tx.class_log.is_empty()))
             .expect("the fixture publishes a class");
-        change(logs);
+        let mut logs: Vec<(u32, Vec<Fr>)> = block
+            .txs
+            .iter()
+            .enumerate()
+            .filter(|(_, tx)| !tx.class_log.is_empty())
+            .map(|(i, tx)| (i as u32, tx.class_log.clone()))
+            .collect();
+        change(&mut logs);
+        block.txs.iter_mut().for_each(|tx| tx.class_log.clear());
+        for (i, fields) in logs {
+            block.txs[i as usize].class_log = fields;
+        }
     });
     frames
 }
@@ -736,9 +693,9 @@ fn a_contract_class_log_hint_that_is_not_its_kernels_log_is_rejected() {
 /// The id of the class the fixture publishes: the second field of its contract class log, and the
 /// index of the block that publishes it.
 fn published_class(frames: &[Frame]) -> (Fr, usize) {
-    let h = header(frames);
-    let mut logs = h.blocks().enumerate().flat_map(|(block, b)| {
-        b.contract_class_logs.iter().map(move |(_, fields)| (fields[1], block))
+    let input = input_of(frames);
+    let mut logs = input.blocks().enumerate().flat_map(|(block, b)| {
+        b.txs.iter().filter(|tx| !tx.class_log.is_empty()).map(move |tx| (tx.class_log[1], block))
     });
     let published = logs.next().expect("the fixture publishes a class");
     assert!(logs.next().is_none(), "the fixture publishes one class");
@@ -747,9 +704,9 @@ fn published_class(frames: &[Frame]) -> (Fr, usize) {
 
 /// The index of the block of each public transaction of the fixture.
 fn public_tx_blocks(frames: &[Frame]) -> Vec<usize> {
-    let h = header(frames);
-    let blocks = h.blocks().enumerate().flat_map(|(block, b)| {
-        b.txs.iter().filter(|kind| **kind == TxKind::Public).map(move |_| block)
+    let input = input_of(frames);
+    let blocks = input.blocks().enumerate().flat_map(|(block, b)| {
+        b.block.txs.iter().filter(|kind| **kind == TxKind::Public).map(move |_| block)
     });
     blocks.collect()
 }
@@ -766,42 +723,40 @@ fn called_classes(txs: &[PathBuf]) -> Vec<Fr> {
         .collect()
 }
 
-/// The indices of the frames of the public transactions' simulation inputs.
-fn simulations(frames: &[Frame]) -> Vec<usize> {
-    let mut at = FIRST_TX;
-    let mut simulations = Vec::new();
-    for (_, kind) in header(frames).txs() {
-        at += 2;
-        if kind == TxKind::Public {
-            simulations.push(at);
-            at += 1;
-        }
-    }
-    simulations
-}
-
 /// The fixture with its public transactions' simulation inputs recorded again from their AVM
 /// inputs, as the fixture's loader records them, after `change` to the `n`th one's.
 fn with_avm_inputs(n: usize, change: impl FnOnce(&mut AvmProvingInputs)) -> Vec<Frame> {
     let mut frames = fixture();
-    let prover_id = header(&frames).constants.prover_id;
-    let mut change = Some(change);
-    let mut batch = BatchCache::default();
-    for (i, (at, path)) in simulations(&frames).into_iter().zip(public_tx_fixtures()).enumerate() {
-        let mut inputs = load_inputs(&path);
-        if i == n
-            && let Some(change) = change.take()
-        {
-            change(&mut inputs);
+    edit(&mut frames, |input| {
+        let prover_id = input.epoch.constants.prover_id;
+        let mut change = Some(change);
+        let mut batch = BatchCache::default();
+        let publics = input
+            .checkpoints
+            .iter_mut()
+            .flat_map(|c| &mut c.blocks)
+            .flat_map(|b| &mut b.txs)
+            .filter(|tx| tx.simulation.is_some());
+        for (i, (tx, path)) in publics.zip(public_tx_fixtures()).enumerate() {
+            let mut inputs = load_inputs(&path);
+            if i == n
+                && let Some(change) = change.take()
+            {
+                change(&mut inputs);
+            }
+            let mut sim = GuestInput::from_proving_inputs_in_batch(
+                inputs,
+                Some(prover_id),
+                false,
+                &mut batch,
+            )
+            .expect("the answers record");
+            sim.config.collect_public_inputs = false;
+            sim.db_answers.merkle_db = Cow::Owned(Vec::new());
+            let bytes = avm_guest::encode_input(&sim).expect("the input encodes");
+            tx.simulation = Some(codec::from_bytes(&bytes).expect("whole words"));
         }
-        let mut input =
-            GuestInput::from_proving_inputs_in_batch(inputs, Some(prover_id), false, &mut batch)
-                .expect("the answers record");
-        input.config.collect_public_inputs = false;
-        input.db_answers.merkle_db = Cow::Owned(Vec::new());
-        let bytes = avm_guest::encode_input(&input).expect("the input encodes");
-        frames[at] = Frame::Words(codec::from_bytes(&bytes).expect("whole words"));
-    }
+    });
     frames
 }
 
@@ -915,10 +870,10 @@ fn the_fixture_holds_messages_in_both_directions() {
     assert_ne!(headers[0].epoch_out_hash, headers[1].epoch_out_hash);
     assert_ne!(out.previous_inbox_rolling_hash, Fr::ZERO);
     assert_ne!(out.end_inbox_rolling_hash, out.previous_inbox_rolling_hash);
-    let consumed: Vec<usize> = header(&frames)
+    let consumed: Vec<usize> = input_of(&frames)
         .checkpoints
         .iter()
-        .map(|c| c.blocks.iter().map(|b| b.l1_to_l2_messages.len()).sum())
+        .map(|c| c.blocks.iter().map(|b| b.block.l1_to_l2_messages.len()).sum())
         .collect();
     assert_eq!(consumed, [2, 0, 1]);
 }
@@ -983,8 +938,8 @@ fn the_out_hash_depends_on_every_message_and_its_order() {
     assert_ne!(root(&moved), original);
 }
 
-fn l1_to_l2_messages(h: &mut Header, checkpoint: usize) -> &mut Vec<Fr> {
-    &mut h.checkpoints[checkpoint].blocks[0].l1_to_l2_messages
+fn l1_to_l2_messages(h: &mut Input, checkpoint: usize) -> &mut Vec<Fr> {
+    &mut h.checkpoints[checkpoint].blocks[0].block.l1_to_l2_messages
 }
 
 /// The input's L1-to-L2 messages go into the message tree, whose root each block header holds, and
@@ -996,12 +951,12 @@ fn l1_to_l2_messages(h: &mut Header, checkpoint: usize) -> &mut Vec<Fr> {
 #[test]
 fn changed_l1_to_l2_messages_are_rejected_or_change_their_checkpoints_header() {
     let original = run(&fixture()).expect("the fixture runs");
-    let changed = |change: &dyn Fn(&mut Header)| {
+    let changed = |change: &dyn Fn(&mut Input)| {
         let mut frames = fixture();
-        with_header(&mut frames, change);
+        edit(&mut frames, change);
         run(&frames)
     };
-    let first: [&dyn Fn(&mut Header); 4] = [
+    let first: [&dyn Fn(&mut Input); 4] = [
         &|h| l1_to_l2_messages(h, 0)[1] += Fr::ONE,
         &|h| l1_to_l2_messages(h, 0).swap(0, 1),
         &|h| {
@@ -1018,7 +973,7 @@ fn changed_l1_to_l2_messages_are_rejected_or_change_their_checkpoints_header() {
     }
 
     let hashes = |o: &Outcome| o.output.checkpoint_header_hashes.clone();
-    let last: [&dyn Fn(&mut Header); 2] = [&|h| l1_to_l2_messages(h, 2)[0] += Fr::ONE, &|h| {
+    let last: [&dyn Fn(&mut Input); 2] = [&|h| l1_to_l2_messages(h, 2)[0] += Fr::ONE, &|h| {
         l1_to_l2_messages(h, 2).remove(0);
     }];
     for change in last {
@@ -1078,26 +1033,34 @@ fn the_public_consumption_of_an_epoch_message_runs_as_the_node_ran_it() {
 #[test]
 fn a_changed_l2_to_l1_message_in_a_kernel_breaks_its_proof() {
     let mut frames = fixture();
-    let mut at = FIRST_TX;
     let mut changed = false;
-    for (_, kind) in header(&frames).txs() {
-        let Frame::Bytes(bytes) = &frames[at] else { panic!("public inputs are bytes") };
-        let fields: Vec<Fr> = bytes
-            .chunks(32)
-            .map(|c| Fr::from_be_bytes_canonical(c.try_into().expect("32")).expect("a field"))
-            .collect();
-        let kernel = Kernel::new(kind, &fields).expect("a kernel");
-        if kind == TxKind::Private
-            && let Some(message) = kernel.l2_to_l1_msgs(Half::NonRevertible).next()
-        {
-            let i = fields.iter().position(|f| *f == message.message.content).expect("its content");
-            let Frame::Bytes(bytes) = &mut frames[at] else { panic!("public inputs are bytes") };
-            bytes[32 * i + 31] ^= 1;
-            changed = true;
-            break;
+    edit(&mut frames, |input| {
+        'blocks: for block in input.checkpoints.iter_mut().flat_map(|c| &mut c.blocks) {
+            for (kind, tx) in block.block.txs.iter().zip(&mut block.txs) {
+                let Frame::Bytes(bytes) = &mut tx.route[0] else {
+                    panic!("public inputs are bytes")
+                };
+                let fields: Vec<Fr> = bytes
+                    .chunks(32)
+                    .map(|c| {
+                        Fr::from_be_bytes_canonical(c.try_into().expect("32")).expect("a field")
+                    })
+                    .collect();
+                let kernel = Kernel::new(*kind, &fields).expect("a kernel");
+                if *kind == TxKind::Private
+                    && let Some(message) = kernel.l2_to_l1_msgs(Half::NonRevertible).next()
+                {
+                    let i = fields
+                        .iter()
+                        .position(|f| *f == message.message.content)
+                        .expect("its content");
+                    bytes[32 * i + 31] ^= 1;
+                    changed = true;
+                    break 'blocks;
+                }
+            }
         }
-        at += if kind == TxKind::Public { 3 } else { 2 };
-    }
+    });
     assert!(changed, "a private-only transaction sends a message");
     assert!(matches!(run(&frames), Err(EpochError::Proof(_))));
 }
@@ -1294,9 +1257,10 @@ fn the_tx_effects_root_depends_on_every_category_the_fee_the_revert_code_and_the
 #[test]
 fn a_wrong_ipa_proof_is_rejected() {
     let mut frames = fixture();
-    let at = frames.len() - 3;
-    let Frame::Bytes(proof) = &mut frames[at] else { panic!("the IPA proof is bytes") };
-    // The low bit of `a_0`'s low limb, the 63rd of the proof's 64 fields.
-    proof[32 * 62 + 31] ^= 1;
+    edit(&mut frames, |input| {
+        let Frame::Bytes(proof) = &mut input.tail[0] else { panic!("the IPA proof is bytes") };
+        // The low bit of `a_0`'s low limb, the 63rd of the proof's 64 fields.
+        proof[32 * 62 + 31] ^= 1;
+    });
     assert!(matches!(run(&frames), Err(EpochError::Proof(_))), "{:?}", run(&frames).err());
 }

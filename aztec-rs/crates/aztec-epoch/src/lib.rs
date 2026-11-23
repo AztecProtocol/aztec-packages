@@ -1,12 +1,16 @@
 //! The epoch programs: the work above the transactions' proofs for a range of checkpoints, in one
 //! zkVM run.
 //!
-//! From an [`input::EpochInput`] and a [`Route`] it:
+//! From the frames of an [`input`] and a [`Route`], an [`Epoch`] takes the epoch's blocks one at a
+//! time ([`Epoch::block`]), each checkpoint's end ([`Epoch::end_checkpoint`]) and the epoch's end
+//! ([`Epoch::finish`]). The zkVM programs drive it from their input's frames ([`run_frames`]); a
+//! host drives it from blocks, with an [`state::Env`] that records what the programs replay. It:
 //!
-//! 1. verifies every transaction's proofs through the route ([`Route::verify`]), which gives each
+//! 1. reduces every transaction's proofs through the route ([`Route::reduce`]), which gives each
 //!    transaction's kernel output as the tx base circuit outputs it: the hiding kernel's public
-//!    inputs, the tx hash and the anchor block header's hash. Each route is a program of its own,
-//!    and this crate is the code they share:
+//!    inputs, the tx hash and the anchor block header's hash, and checks what is left of them
+//!    after the last block ([`Route::finish`]). Each route is a program of its own, and this crate
+//!    is the code they share:
 //!    - `aztec-epoch-honk`, the `honk-epoch` programs: every transaction comes with its tx base
 //!      proof (`noir/crates/tx_base_{private,public}`, a Keccak UltraHonk rollup proof, made
 //!      outside the program), whose public inputs are its kernel output; the IPA claims of the tx
@@ -47,7 +51,7 @@
 //!
 //! **Which proofs it accepts.** Each route compiles in the two VKs, private-only then public, that
 //! it verifies proofs against (the tx bases' or the hiding kernels'), not part of the input.
-//! [`run`] takes the route as an argument, separate from the input, and the zkVM programs pass one
+//! [`run_frames`] takes the route as an argument, separate from the input, and the zkVM programs pass one
 //! with the compiled-in VKs. A proof of any other circuit, or of the other kind, does not verify
 //! against them, so the output holds no VK hash: the program's identity, which a verifier of its
 //! proofs holds, pins the circuits. The kernels below them are pinned by the VK tree root, which
@@ -86,10 +90,13 @@ pub mod unbalanced;
 
 use alloc::vec::Vec;
 
-use avm_guest::GuestError;
+use avm_guest::{GuestError, GuestInput, codec};
 pub use aztec_chonk::VerifyError;
 use aztec_chonk::group::KzgPairingCheck;
-use aztec_core::constants::generated::DOM_SEP__PROTOCOL_CONTRACTS;
+use aztec_core::constants::generated::{
+    DOM_SEP__PROTOCOL_CONTRACTS, MAX_BLOCKS_PER_CHECKPOINT, MAX_CHECKPOINTS_PER_EPOCH,
+    MAX_L1_TO_L2_MSGS_PER_BLOCK,
+};
 use aztec_core::trees::TreeError;
 use aztec_core::types::ProtocolContracts;
 use aztec_crypto::advice::Advisor;
@@ -98,11 +105,14 @@ use aztec_crypto::{Fr, poseidon2};
 
 use blobs::{Accumulator, Challenges, blobs_hash};
 use checkpoint::CheckpointHeader;
-use input::{BlsPoint, EpochInput, Frames};
+use input::{
+    BlockFrame, BlsPoint, CheckpointEnd, Constants, EpochFrame, FORMAT_VERSION, Frames, Hints,
+    MISSING, Step, TOO_MANY_BLOCKS, TOO_MANY_CHECKPOINTS, TOO_MANY_L1_TO_L2_MESSAGES,
+};
 use kernel::{Kernel, TxKind};
 use out_hash::EpochTree;
 use output::{EpochOutput, Fee};
-use state::{Replayed, Transition, TxIn};
+use state::{Env, Replayed, State, Transition, TxIn};
 
 /// Why an epoch was rejected.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -157,12 +167,18 @@ pub struct Outcome {
 }
 
 /// How a program verifies its epoch's transactions: the frames of their proofs in the input
-/// ([`input`]), and the kernel outputs that verifying them gives.
+/// ([`input`]), what each transaction's proofs reduce to as the transactions come, and the check
+/// of what is left once they are all in. Nothing is committed before [`Route::finish`], so a proof
+/// may be checked after its kernel output is used.
 pub trait Route: Sized {
+    /// The number of frames of a transaction's proofs.
+    const TX_FRAMES: usize;
     /// A transaction's proof frames.
     type Tx<'a>;
     /// The route's frames after the transactions'.
     type Tail<'a>;
+    /// What a transaction's proofs reduce to, which [`Route::finish`] checks.
+    type Reduced: Clone;
 
     /// Reads a transaction's proof frames.
     fn read_tx<'a>(frames: &mut impl Frames<'a>) -> Result<Self::Tx<'a>, EpochError>;
@@ -170,157 +186,255 @@ pub trait Route: Sized {
     /// Reads the route's frames after the transactions'.
     fn read_tail<'a>(frames: &mut impl Frames<'a>) -> Result<Self::Tail<'a>, EpochError>;
 
-    /// Verifies every transaction's proofs, each against the route's VK of its kind
-    /// ([`TxKind::vk_index`]), and returns each one's kernel output, in order, as the tx base
-    /// circuit outputs it: the hiding kernel's public inputs, then the tx hash and the anchor
-    /// block header's hash.
-    fn verify<A: Advisor>(
+    /// Reduces a transaction's proofs, against the route's VK of its kind ([`TxKind::vk_index`]),
+    /// and returns its kernel output as the tx base circuit outputs it: the hiding kernel's public
+    /// inputs, then the tx hash and the anchor block header's hash. It depends on nothing but the
+    /// transaction.
+    fn reduce<A: Advisor>(
         &self,
-        input: &EpochInput<'_, Self>,
+        tx: &Self::Tx<'_>,
+        kind: TxKind,
+        advisor: &A,
+    ) -> Result<(Vec<Fr>, Self::Reduced), EpochError>;
+
+    /// Checks what every transaction's proofs reduced to, in order, with `tail`.
+    fn finish<A: Advisor>(
+        &self,
+        reduced: Vec<Self::Reduced>,
+        tail: &Self::Tail<'_>,
         pairing: &dyn KzgPairingCheck,
         advisor: &A,
-    ) -> Result<Vec<Vec<Fr>>, EpochError>;
+    ) -> Result<(), EpochError>;
 }
 
-/// Runs the epoch program on `input`, verifying its proofs through `route`: in the zkVM programs,
-/// one with the VKs they compile in.
-pub fn run<R: Route, A: Advisor>(
-    input: &EpochInput<'_, R>,
-    route: &R,
-    pairing: &dyn KzgPairingCheck,
-    advisor: &A,
-) -> Result<Outcome, EpochError> {
-    let header = &input.header;
-    let constants = &header.constants;
-    let kinds: Vec<_> = header.txs().collect();
-    if kinds.len() != input.txs.len() {
-        return Err(EpochError::Input("the header's transactions and the input's differ"));
+/// A transaction as a block takes it: its kernel output and what its proofs reduced to
+/// ([`Route::reduce`]), its contract class log hint, and, for a public one, its simulation input.
+pub struct TxStep<'a, R: Route> {
+    pub kernel: Vec<Fr>,
+    pub reduced: R::Reduced,
+    /// The fields of the transaction's contract class log, if it has one.
+    pub class_log: Option<Vec<Fr>>,
+    pub simulation: Option<GuestInput<'a>>,
+}
+
+/// An epoch, taken block by block.
+pub struct Epoch<'r, R: Route> {
+    route: &'r R,
+    constants: Constants,
+    hints: Hints,
+    state: State,
+    reduced: Vec<R::Reduced>,
+    counts: Counts,
+    protocol_contracts: Option<ProtocolContracts>,
+    opening: Accumulator,
+    out_hashes: EpochTree,
+    checkpoint_headers: Vec<CheckpointHeader>,
+    blob_challenges: Vec<(Challenges, aztec_crypto::bls12_381::Scalar)>,
+    /// The index among the epoch's blocks of the open checkpoint's first.
+    checkpoint_first_block: usize,
+}
+
+impl<'r, R: Route> Epoch<'r, R> {
+    /// The epoch that starts as `frame` says, whose previous block header `env`'s witness binds to
+    /// the archive.
+    pub fn start<E: Env>(
+        route: &'r R,
+        frame: &EpochFrame,
+        env: &mut E,
+    ) -> Result<Epoch<'r, R>, EpochError> {
+        if frame.format_version != FORMAT_VERSION {
+            return Err(EpochError::Input("unsupported format version"));
+        }
+        Ok(Epoch {
+            route,
+            constants: frame.constants.clone(),
+            hints: frame.hints.clone(),
+            state: State::start(&frame.previous_block, &frame.hints, env)?,
+            reduced: Vec::new(),
+            counts: Counts::default(),
+            protocol_contracts: None,
+            opening: Accumulator::default(),
+            out_hashes: EpochTree::default(),
+            checkpoint_headers: Vec::new(),
+            blob_challenges: Vec::new(),
+            checkpoint_first_block: 0,
+        })
     }
 
-    let outputs = route.verify(input, pairing, advisor)?;
-    if outputs.len() != kinds.len() {
-        return Err(EpochError::Input("a kernel output per transaction"));
+    /// What the epoch's transition has computed so far.
+    pub fn transition(&self) -> &Transition {
+        self.state.transition()
     }
 
-    for block in header.blocks() {
+    /// Runs the next block of the open checkpoint, or of a new one: checks its transactions
+    /// against the epoch's constants and ties each public one to its kernel, then runs the
+    /// block's transition.
+    pub fn block<E: Env, A: Advisor>(
+        &mut self,
+        block: &BlockFrame,
+        txs: Vec<TxStep<'_, R>>,
+        env: &mut E,
+        advisor: &A,
+    ) -> Result<(), EpochError> {
+        if txs.len() != block.txs.len() {
+            return Err(EpochError::Input("the block's transactions and its frames' differ"));
+        }
+        if block.l1_to_l2_messages.len() > MAX_L1_TO_L2_MSGS_PER_BLOCK as usize {
+            return Err(TOO_MANY_L1_TO_L2_MESSAGES);
+        }
+        let blocks_in_checkpoint = self.state.blocks() - self.checkpoint_first_block;
+        if blocks_in_checkpoint == 0 {
+            if self.checkpoint_headers.len() >= MAX_CHECKPOINTS_PER_EPOCH as usize {
+                return Err(TOO_MANY_CHECKPOINTS);
+            }
+        } else if blocks_in_checkpoint >= MAX_BLOCKS_PER_CHECKPOINT as usize {
+            return Err(TOO_MANY_BLOCKS);
+        }
+        let constants = &self.constants;
         let gv = &block.global_variables;
         if gv.chain_id != constants.chain_id || gv.version != constants.version {
             return Err(EpochError::Mismatch("a block's chain id or version"));
         }
-    }
 
-    let mut counts = Counts::default();
-    let mut protocol_contracts: Option<ProtocolContracts> = None;
-    let mut transition_txs = Vec::with_capacity(kinds.len());
-    for (((block, kind), tx), output) in kinds.iter().zip(&input.txs).zip(&outputs) {
-        let kernel = Kernel::new(*kind, output)?;
-        if kernel.chain_id() != constants.chain_id || kernel.version() != constants.version {
-            return Err(EpochError::Mismatch("a transaction's chain id or version"));
+        let mut kernels = Vec::with_capacity(txs.len());
+        let mut class_logs = Vec::with_capacity(txs.len());
+        let mut simulations = Vec::with_capacity(txs.len());
+        for tx in txs {
+            self.reduced.push(tx.reduced);
+            kernels.push(tx.kernel);
+            class_logs.push(tx.class_log);
+            simulations.push(tx.simulation);
         }
-        if kernel.vk_tree_root() != constants.vk_tree_root {
-            return Err(EpochError::Mismatch("a transaction's VK tree root"));
-        }
-        if kernel.protocol_contracts_hash() != constants.protocol_contracts_hash {
-            return Err(EpochError::Mismatch("a transaction's protocol contracts hash"));
-        }
-        let Some(words) = tx.simulation else {
-            counts.private += 1;
-            transition_txs.push(TxIn { kernel, simulation: None });
-            continue;
-        };
-        let sim = avm_guest::decode_input(words)?;
-        counts.poseidon2 += tie::check(&kernel, &block.global_variables.gas_fees, &sim.tx)?;
-        if sim.global_variables != block.global_variables {
-            return Err(EpochError::Mismatch("a simulation's global variables"));
-        }
-        let config = &sim.config;
-        if config.prover_id != constants.prover_id
-            || config.skip_fee_enforcement
-            || config.collect_public_inputs
+        let mut transition_txs = Vec::with_capacity(kernels.len());
+        for (((kind, output), class_log), simulation) in
+            block.txs.iter().zip(&kernels).zip(&class_logs).zip(simulations)
         {
-            return Err(EpochError::Mismatch("a simulation's configuration"));
+            let kernel = Kernel::new(*kind, output)?;
+            if kernel.chain_id() != constants.chain_id || kernel.version() != constants.version {
+                return Err(EpochError::Mismatch("a transaction's chain id or version"));
+            }
+            if kernel.vk_tree_root() != constants.vk_tree_root {
+                return Err(EpochError::Mismatch("a transaction's VK tree root"));
+            }
+            if kernel.protocol_contracts_hash() != constants.protocol_contracts_hash {
+                return Err(EpochError::Mismatch("a transaction's protocol contracts hash"));
+            }
+            let class_log = class_log.as_deref();
+            let Some(sim) = simulation else {
+                self.counts.private += 1;
+                transition_txs.push(TxIn { kernel, class_log, simulation: None });
+                continue;
+            };
+            self.counts.poseidon2 += tie::check(&kernel, &gv.gas_fees, &sim.tx)?;
+            if sim.global_variables != block.global_variables {
+                return Err(EpochError::Mismatch("a simulation's global variables"));
+            }
+            let config = &sim.config;
+            if config.prover_id != constants.prover_id
+                || config.skip_fee_enforcement
+                || config.collect_public_inputs
+            {
+                return Err(EpochError::Mismatch("a simulation's configuration"));
+            }
+            if self.protocol_contracts.as_ref() != Some(&sim.protocol_contracts) {
+                self.counts.poseidon2 += check_protocol_contracts(
+                    &sim.protocol_contracts,
+                    constants.protocol_contracts_hash,
+                )?;
+                self.protocol_contracts = Some(sim.protocol_contracts.clone());
+            }
+            self.counts.public += 1;
+            transition_txs.push(TxIn { kernel, class_log, simulation: Some(sim) });
         }
-        if protocol_contracts.as_ref() != Some(&sim.protocol_contracts) {
-            counts.poseidon2 += check_protocol_contracts(
-                &sim.protocol_contracts,
-                constants.protocol_contracts_hash,
-            )?;
-            protocol_contracts = Some(sim.protocol_contracts.clone());
-        }
-        counts.public += 1;
-        transition_txs.push(TxIn { kernel, simulation: Some(sim) });
+        self.state.block(block, &transition_txs, env, advisor)
     }
 
-    let mut env = Replayed::new(input.witness);
-    let transition = state::run(header, &transition_txs, &mut env, advisor)?;
-    if !env.is_finished() {
-        return Err(EpochError::Input("the trees' witness has items left over"));
-    }
-
-    let mut opening = Accumulator::default();
-    let mut out_hashes = EpochTree::default();
-    let mut checkpoint_headers = Vec::with_capacity(header.checkpoints.len());
-    let mut blob_challenges = Vec::with_capacity(header.checkpoints.len());
-    let mut first_block = 0;
-    let checkpoints = header
-        .checkpoints
-        .iter()
-        .zip(&transition.blobs)
-        .zip(&transition.checkpoint_out_hashes)
-        .zip(&transition.inbox_rolling_hashes);
-    for (((checkpoint, data), out_hash), inbox_rolling_hash) in checkpoints {
-        let commitments = checkpoint
+    /// Ends the open checkpoint: opens its blobs with `end`'s hints, and builds its header.
+    pub fn end_checkpoint<A: Advisor>(
+        &mut self,
+        end: &CheckpointEnd,
+        advisor: &A,
+    ) -> Result<(), EpochError> {
+        self.state.end_checkpoint()?;
+        let transition = self.state.transition();
+        let k = transition.blobs.len() - 1;
+        let data = &transition.blobs[k];
+        let commitments = end
             .blob_commitments
             .iter()
             .map(BlsPoint::to_g1)
             .collect::<Option<Vec<G1>>>()
             .ok_or(EpochError::Input("a blob commitment is not a point of the curve"))?;
-        let proof = checkpoint
+        let proof = end
             .blob_proof
             .to_g1()
             .ok_or(EpochError::Input("a blob proof is not a point of the curve"))?;
         let challenges = Challenges::new(data, &commitments, advisor)?;
-        let alpha = opening.fold(&challenges, &commitments, &proof);
-        let blocks = first_block..first_block + checkpoint.blocks.len();
-        first_block = blocks.end;
-        checkpoint_headers.push(CheckpointHeader::new(
+        let alpha = self.opening.fold(&challenges, &commitments, &proof);
+        let blocks = self.checkpoint_first_block..transition.headers.len();
+        self.checkpoint_first_block = blocks.end;
+        self.checkpoint_headers.push(CheckpointHeader::new(
             transition.headers.get(blocks.clone()).unwrap_or_default(),
             transition.header_hashes.get(blocks).unwrap_or_default(),
             blobs_hash(&commitments),
-            *inbox_rolling_hash,
-            out_hashes.append(*out_hash).ok_or(input::TOO_MANY_CHECKPOINTS)?,
+            transition.inbox_rolling_hashes[k],
+            self.out_hashes
+                .append(transition.checkpoint_out_hashes[k])
+                .ok_or(TOO_MANY_CHECKPOINTS)?,
         )?);
-        blob_challenges.push((challenges, alpha));
+        self.blob_challenges.push((challenges, alpha));
+        Ok(())
     }
-    let last =
-        checkpoint_headers.last().ok_or(EpochError::Input("an epoch without checkpoints"))?;
-    let (blob_d, blob_e) = opening.finish(advisor);
 
-    let output = EpochOutput {
-        constants: header.constants.clone(),
-        previous_archive_root: header.hints.previous_archive_root,
-        new_archive_root: transition.new_archive_root,
-        checkpoint_header_hashes: checkpoint_headers.iter().map(CheckpointHeader::hash).collect(),
-        fees: checkpoint_headers
-            .iter()
-            .map(|h| Fee { coinbase: h.coinbase, amount: h.accumulated_fees })
-            .collect(),
-        out_hash: last.epoch_out_hash,
-        previous_inbox_rolling_hash: header.hints.previous_inbox_rolling_hash,
-        end_inbox_rolling_hash: last.inbox_rolling_hash,
-        blob_d,
-        blob_e,
-    };
-    Ok(Outcome {
-        digest: output.digest(),
-        output,
-        private_txs: counts.private,
-        public_txs: counts.public,
-        poseidon2_permutations: counts.poseidon2,
-        transition,
-        checkpoint_headers,
-        blob_challenges,
-    })
+    /// Ends the epoch, which every checkpoint must have ended: checks what its transactions'
+    /// proofs reduced to with `tail`, and returns what the epoch produced.
+    pub fn finish<A: Advisor>(
+        self,
+        tail: &R::Tail<'_>,
+        pairing: &dyn KzgPairingCheck,
+        advisor: &A,
+    ) -> Result<Outcome, EpochError> {
+        if self.state.blocks() != self.checkpoint_first_block {
+            return Err(EpochError::Input("blocks without their checkpoint's end"));
+        }
+        self.route.finish(self.reduced, tail, pairing, advisor)?;
+        let last = self
+            .checkpoint_headers
+            .last()
+            .ok_or(EpochError::Input("an epoch without checkpoints"))?;
+        let (blob_d, blob_e) = self.opening.finish(advisor);
+        let transition = self.state.finish()?;
+        let output = EpochOutput {
+            constants: self.constants,
+            previous_archive_root: self.hints.previous_archive_root,
+            new_archive_root: transition.new_archive_root,
+            checkpoint_header_hashes: self
+                .checkpoint_headers
+                .iter()
+                .map(CheckpointHeader::hash)
+                .collect(),
+            fees: self
+                .checkpoint_headers
+                .iter()
+                .map(|h| Fee { coinbase: h.coinbase, amount: h.accumulated_fees })
+                .collect(),
+            out_hash: last.epoch_out_hash,
+            previous_inbox_rolling_hash: self.hints.previous_inbox_rolling_hash,
+            end_inbox_rolling_hash: last.inbox_rolling_hash,
+            blob_d,
+            blob_e,
+        };
+        Ok(Outcome {
+            digest: output.digest(),
+            output,
+            private_txs: self.counts.private,
+            public_txs: self.counts.public,
+            poseidon2_permutations: self.counts.poseidon2,
+            transition,
+            checkpoint_headers: self.checkpoint_headers,
+            blob_challenges: self.blob_challenges,
+        })
+    }
 }
 
 #[derive(Default)]
@@ -343,19 +457,224 @@ fn check_protocol_contracts(contracts: &ProtocolContracts, hash: Fr) -> Result<u
     Ok(tie::permutations(1 + addresses.len()))
 }
 
-/// [`run`] on an input read from `frames`, returning the digest.
+/// The frames of a block's transactions, each with its proofs reduced ([`Route::reduce`]).
+fn read_txs<'a, R: Route, A: Advisor>(
+    frames: &mut impl Frames<'a>,
+    route: &R,
+    block: &BlockFrame,
+    advisor: &A,
+) -> Result<Vec<TxStep<'a, R>>, EpochError> {
+    let mut txs = Vec::with_capacity(block.txs.len());
+    for kind in &block.txs {
+        let proof = R::read_tx(frames)?;
+        let class_log: Vec<Fr> = codec::decode(frames.words().ok_or(MISSING)?)
+            .map_err(|_| EpochError::Input("a contract class log hint does not decode"))?;
+        let simulation = match kind {
+            TxKind::Private => None,
+            TxKind::Public => Some(avm_guest::decode_input(frames.words().ok_or(MISSING)?)?),
+        };
+        let (kernel, reduced) = route.reduce(&proof, *kind, advisor)?;
+        txs.push(TxStep {
+            kernel,
+            reduced,
+            class_log: (!class_log.is_empty()).then_some(class_log),
+            simulation,
+        });
+    }
+    Ok(txs)
+}
+
+/// Runs the epoch program on the input of `frames`, verifying its proofs through `route`: in the
+/// zkVM programs, one with the VKs they compile in. Each step of the input is run as it is read.
+pub fn run_frames_outcome<'a, R: Route, A: Advisor>(
+    frames: &mut impl Frames<'a>,
+    route: &R,
+    pairing: &dyn KzgPairingCheck,
+    advisor: &A,
+) -> Result<Outcome, EpochError> {
+    let frame: EpochFrame = codec::decode(frames.words().ok_or(MISSING)?)
+        .map_err(|_| EpochError::Input("the epoch frame does not decode"))?;
+    let mut env = Replayed::new(frames.words().ok_or(MISSING)?);
+    let mut epoch = Epoch::start(route, &frame, &mut env)?;
+    finished(&env)?;
+    loop {
+        let step: Step = codec::decode(frames.words().ok_or(MISSING)?)
+            .map_err(|_| EpochError::Input("a step does not decode"))?;
+        match step {
+            Step::Block(block) => {
+                let txs = read_txs(frames, route, &block, advisor)?;
+                env.begin(frames.words().ok_or(MISSING)?);
+                epoch.block(&block, txs, &mut env, advisor)?;
+                finished(&env)?;
+            }
+            Step::CheckpointEnd(end) => epoch.end_checkpoint(&end, advisor)?,
+            Step::EpochEnd => break,
+        }
+    }
+    let tail = R::read_tail(frames)?;
+    epoch.finish(&tail, pairing, advisor)
+}
+
+/// [`run_frames_outcome`], returning the digest.
 pub fn run_frames<'a, R: Route, A: Advisor>(
     frames: &mut impl Frames<'a>,
     route: &R,
     pairing: &dyn KzgPairingCheck,
     advisor: &A,
 ) -> Result<[u8; 32], EpochError> {
-    Ok(run(&EpochInput::<R>::read(frames)?, route, pairing, advisor)?.digest)
+    Ok(run_frames_outcome(frames, route, pairing, advisor)?.digest)
+}
+
+fn finished(env: &Replayed<'_>) -> Result<(), EpochError> {
+    if !env.is_finished() {
+        return Err(EpochError::Input("the trees' witness has items left over"));
+    }
+    Ok(())
 }
 
 impl TxKind {
     /// The index of the kind's VK in a route's two: private-only, then public.
     pub fn vk_index(self) -> usize {
         self as usize
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use aztec_core::types::GlobalVariables;
+    use aztec_crypto::advice::InPlace;
+
+    use super::*;
+    use crate::input::BlockFrame;
+    use crate::state::tests::{PREVIOUS, Recorder, world};
+
+    /// A pairing check that is never asked.
+    struct NoPairing;
+
+    impl KzgPairingCheck for NoPairing {
+        fn check(&self, _: &aztec_crypto::G1, _: &aztec_crypto::G1) -> bool {
+            false
+        }
+    }
+
+    /// A route without transactions.
+    struct NoTxs;
+
+    impl Route for NoTxs {
+        const TX_FRAMES: usize = 0;
+        type Tx<'a> = ();
+        type Tail<'a> = ();
+        type Reduced = ();
+
+        fn read_tx<'a>(_: &mut impl Frames<'a>) -> Result<(), EpochError> {
+            Ok(())
+        }
+
+        fn read_tail<'a>(_: &mut impl Frames<'a>) -> Result<(), EpochError> {
+            Ok(())
+        }
+
+        fn reduce<A: Advisor>(
+            &self,
+            _: &(),
+            _: TxKind,
+            _: &A,
+        ) -> Result<(Vec<Fr>, ()), EpochError> {
+            Err(EpochError::Input("no transactions"))
+        }
+
+        fn finish<A: Advisor>(
+            &self,
+            _: Vec<()>,
+            _: &(),
+            _: &dyn KzgPairingCheck,
+            _: &A,
+        ) -> Result<(), EpochError> {
+            Ok(())
+        }
+    }
+
+    /// An epoch of blocks without transactions, from a small world: runs `blocks` blocks of
+    /// checkpoints, each of the number of blocks it is given and ended, the first block of each
+    /// with `messages` L1-to-L2 messages.
+    fn run_blocks(checkpoints: &[usize], messages: usize) -> Result<usize, EpochError> {
+        let (start, header) = world(0);
+        let frame = EpochFrame {
+            format_version: FORMAT_VERSION,
+            constants: Constants::default(),
+            hints: header.hints.clone(),
+            previous_block: header.previous_block.clone(),
+        };
+        let mut env = Recorder { stream: Vec::new(), start };
+        let route = NoTxs;
+        let mut epoch = Epoch::start(&route, &frame, &mut env)?;
+        let gv = header.checkpoints[0].blocks[0].global_variables.clone();
+        let end = CheckpointEnd {
+            blob_commitments: alloc::vec![BlsPoint::from_g1(&G1::GENERATOR)],
+            blob_proof: BlsPoint::from_g1(&G1::GENERATOR),
+        };
+        let mut number = PREVIOUS;
+        let mut ended = 0;
+        for blocks in checkpoints {
+            for i in 0..*blocks {
+                number += 1;
+                let block = BlockFrame {
+                    global_variables: GlobalVariables { block_number: number, ..gv.clone() },
+                    l1_to_l2_messages: if i == 0 {
+                        alloc::vec![Fr::ONE; messages]
+                    } else {
+                        Vec::new()
+                    },
+                    txs: Vec::new(),
+                };
+                epoch.block(&block, Vec::new(), &mut env, &InPlace)?;
+            }
+            epoch.end_checkpoint(&end, &InPlace)?;
+            ended += 1;
+        }
+        Ok(ended)
+    }
+
+    /// An epoch has at most `MAX_CHECKPOINTS_PER_EPOCH` (32) checkpoints, the leaves of its out
+    /// hash tree: 32 run, and the first block of a 33rd is rejected.
+    #[test]
+    fn an_epoch_of_more_than_32_checkpoints_is_rejected() {
+        assert_eq!(run_blocks(&[1; 32], 0), Ok(32));
+        assert_eq!(run_blocks(&[1; 33], 0), Err(TOO_MANY_CHECKPOINTS));
+    }
+
+    /// A checkpoint has at most `MAX_BLOCKS_PER_CHECKPOINT` (72) blocks, as the checkpoint root
+    /// allows.
+    #[test]
+    fn a_checkpoint_of_more_than_72_blocks_is_rejected() {
+        assert_eq!(run_blocks(&[72], 0), Ok(1));
+        assert_eq!(run_blocks(&[73], 0), Err(TOO_MANY_BLOCKS));
+    }
+
+    /// A block appends at most `MAX_L1_TO_L2_MSGS_PER_BLOCK` (256) L1-to-L2 messages, as the block
+    /// root's message bundle holds.
+    #[test]
+    fn a_block_of_more_than_256_l1_to_l2_messages_is_rejected() {
+        assert_eq!(run_blocks(&[1], 256), Ok(1));
+        assert_eq!(run_blocks(&[1], 257), Err(TOO_MANY_L1_TO_L2_MESSAGES));
+    }
+
+    /// An epoch needs a checkpoint.
+    #[test]
+    fn an_epoch_without_checkpoints_is_rejected() {
+        let (start, header) = world(0);
+        let frame = EpochFrame {
+            format_version: FORMAT_VERSION,
+            constants: Constants::default(),
+            hints: header.hints.clone(),
+            previous_block: header.previous_block.clone(),
+        };
+        let mut env = Recorder { stream: Vec::new(), start };
+        let route = NoTxs;
+        let epoch = Epoch::start(&route, &frame, &mut env).expect("starts");
+        assert_eq!(
+            epoch.finish(&(), &NoPairing, &InPlace).err(),
+            Some(EpochError::Input("an epoch without checkpoints"))
+        );
     }
 }

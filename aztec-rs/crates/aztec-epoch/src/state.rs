@@ -1,18 +1,23 @@
 //! The epoch's state transition: the world-state trees and the archive, from the block before the
-//! epoch to its last block.
+//! epoch to its last block, one block at a time.
 //!
-//! 1. **Start.** The previous block's header must be the last leaf of the archive whose root is
-//!    `previous_archive_root`; its state reference is where the four trees start.
-//! 2. **Each block** appends its L1-to-L2 messages, which extend the inbox rolling hash from the
-//!    one before the epoch, then runs its transactions, each after its anchor check (the anchor
-//!    block's header hash, which the tx base computed, must be the archive's leaf at the anchor's
-//!    number, an earlier block) and its validity checks in the block (`check_validity`).
+//! 1. **Start** ([`State::start`]). The previous block's header must be the last leaf of the
+//!    archive whose root is `previous_archive_root`; its state reference is where the four trees
+//!    start.
+//! 2. **Each block** ([`State::block`]) appends its L1-to-L2 messages, which extend the inbox
+//!    rolling hash from the one before the epoch, then runs its transactions, each after its
+//!    anchor check (the anchor block's header hash, which the tx base computed, must be the
+//!    archive's leaf at the anchor's number, an earlier block) and its validity checks in the
+//!    block (`check_validity`).
 //!    - A private-only transaction inserts its nullifiers (none may exist) and appends its note
 //!      hashes, both padded to the per-transaction maximum, and pays its fee from its fee payer's
 //!      balance, which must cover it.
 //!    - A public transaction is simulated on the trees.
-//! 3. **Each block's end** computes the four roots, builds the header (its blob sponge hash is
-//!    zero), hashes it and appends the hash to the archive.
+//!
+//!    The block's end computes the four roots, builds the header (its blob sponge hash is zero),
+//!    hashes it and appends the hash to the archive.
+//! 3. **Each checkpoint's end** ([`State::end_checkpoint`]) finishes its blob data and its out
+//!    hash.
 //!
 //! Each checkpoint's blob data is made as its transactions run ([`crate::blob_data`]): each
 //! transaction's effects, from its kernel output and, for a public one, its simulation, then each
@@ -49,7 +54,7 @@ use crate::EpochError;
 use crate::blob_data::{ClassLog, TxEffect, block_end_fields, l2_to_l1_message_hash};
 use crate::blobs::{CheckpointData, DataChain};
 use crate::header::BlockHeader;
-use crate::input::{Block, Header};
+use crate::input::{BlockFrame, Hints};
 use crate::kernel::{Half, Kernel, TxKind};
 use crate::{inbox, out_hash, tie, tx_effects};
 
@@ -74,10 +79,14 @@ pub trait Env {
     ) -> Result<TxSimulationResult, EpochError>;
 }
 
-/// A transaction as the transition takes it: its verified kernel output and, for a public one,
-/// its simulation input.
+/// A transaction as the transition takes it: its verified kernel output, its contract class log
+/// hint, and, for a public one, its simulation input.
 pub struct TxIn<'a> {
     pub kernel: Kernel<'a>,
+    /// The fields of the transaction's contract class log, exactly the log's `length` fields, `length`
+    /// being the log's in the kernel: a header and a payload that must hash to the kernel's hash of
+    /// the log. They go into the blob.
+    pub class_log: Option<&'a [Fr]>,
     pub simulation: Option<GuestInput<'a>>,
 }
 
@@ -112,131 +121,183 @@ fn first_touch(trees: &WorldTrees, archive: &PartialTree<Fr>) -> u64 {
         + archive.permutations().first_touch
 }
 
-/// Runs the transition of `header`'s blocks, whose transactions are `txs`.
-pub fn run<E: Env>(
-    header: &Header,
-    txs: &[TxIn<'_>],
-    env: &mut E,
-    advisor: &dyn Advisor,
-) -> Result<Transition, EpochError> {
-    let previous = &header.previous_block;
-    let previous_number = u64::from(previous.global_variables.block_number);
-    let mut archive = PartialTree::<Fr>::new(
-        MerkleTreeId::Archive,
-        ARCHIVE_HEIGHT,
-        MERKLE,
-        AppendOnlyTreeSnapshot {
-            root: header.hints.previous_archive_root,
-            next_available_leaf_index: previous_number + 1,
-        },
-    );
-    if archive.read(previous_number, &mut env.witness())? != previous.hash() {
-        return Err(EpochError::Mismatch("the previous block's header"));
-    }
-    let mut trees = WorldTrees::new(&previous.state);
-    let mut batch = BatchCache::default();
-    let mut transition = Transition::default();
-    let mut txs = txs.iter().enumerate();
-    let mut inbox_rolling_hash = header.hints.previous_inbox_rolling_hash;
+/// The transition so far: the trees and the archive, and what the open checkpoint has made.
+pub struct State {
+    archive: PartialTree<Fr>,
+    trees: WorldTrees,
+    batch: BatchCache,
+    transition: Transition,
+    inbox_rolling_hash: Fr,
+    chain: DataChain,
+    block_out_hashes: Vec<Fr>,
+    /// The transactions run so far.
+    txs: usize,
+}
 
-    for checkpoint in &header.checkpoints {
-        let mut chain = DataChain::new();
-        let mut block_out_hashes = Vec::with_capacity(checkpoint.blocks.len());
-        for block in &checkpoint.blocks {
-            let gv = &block.global_variables;
-            if u64::from(gv.block_number) != archive.next_index() {
-                return Err(EpochError::Mismatch("a block's number"));
-            }
-            for message in &block.l1_to_l2_messages {
-                trees.l1_to_l2.append(*message, &mut env.witness())?;
-                inbox_rolling_hash = inbox::link(inbox_rolling_hash, *message);
-            }
-            let last_archive = archive.snapshot()?;
-
-            let (mut fees, mut mana) = (Fr::ZERO, 0u64);
-            let mut fields = Vec::new();
-            let mut tx_out_hashes = Vec::with_capacity(block.txs.len());
-            let mut tx_leaves = Vec::with_capacity(block.txs.len());
-            for (in_block, _) in block.txs.iter().enumerate() {
-                let (index, tx) =
-                    txs.next().ok_or(EpochError::Input("fewer transactions than blocks hold"))?;
-                let before = first_touch(&trees, &archive);
-                let anchor = u64::from(tx.kernel.anchor_block_number()?);
-                if anchor >= archive.next_index()
-                    || archive.read(anchor, &mut env.witness())?
-                        != tx.kernel.anchor_block_header_hash()
-                {
-                    return Err(EpochError::Mismatch("a transaction's anchor block"));
-                }
-                check_validity(&tx.kernel, gv)?;
-                let class_log = class_log_fields(block, in_block as u32)?;
-                let (fee, l2_gas, (tx_out_hash, tx_leaf)) = match &tx.simulation {
-                    None => {
-                        let (fee, l2_gas, write) = private_only(
-                            &mut trees,
-                            &mut batch.hashes,
-                            &tx.kernel,
-                            &gv.gas_fees,
-                            &mut env.witness(),
-                        )?;
-                        let effect =
-                            private_effect(&tx.kernel, fee, write, class_log, &mut fields)?;
-                        (fee, l2_gas, effect)
-                    }
-                    Some(input) => {
-                        let result = env.simulate(index, input, &mut trees, &mut batch, advisor)?;
-                        transition.reverted_txs +=
-                            usize::from(result.revert_code != RevertCode::Ok);
-                        let effect =
-                            public_effect(&tx.kernel, &result, gv, class_log, &mut fields)?;
-                        let gas = result.gas_used.billed_gas.l2_gas;
-                        (result.public_tx_effect.transaction_fee, gas, effect)
-                    }
-                };
-                tx_out_hashes.push(tx_out_hash);
-                tx_leaves.push(tx_leaf);
-                fees += fee;
-                mana += u64::from(l2_gas);
-                transition.tx_first_touch.push(first_touch(&trees, &archive) - before);
-            }
-
-            let header = BlockHeader {
-                last_archive,
-                state: trees.snapshots()?,
-                sponge_blob_hash: Fr::ZERO,
-                tx_effects_tree_root: tx_effects::root(&tx_leaves),
-                global_variables: gv.clone(),
-                total_fees: fees,
-                total_mana_used: Fr::from_u64(mana),
-            };
-            fields.extend(block_end_fields(
-                gv,
-                header.last_archive.root,
-                &header.state,
-                block.txs.len(),
-                mana,
-            )?);
-            chain.absorb(&fields);
-            chain.end_block();
-            let hash = header.hash();
-            archive.append(hash, &mut env.witness())?;
-            transition.headers.push(header);
-            transition.header_hashes.push(hash);
-            block_out_hashes.push(out_hash::block_out_hash(&tx_out_hashes));
+impl State {
+    /// The state at the start of the epoch: `previous` is the header of the block before it, which
+    /// must be the last leaf of the archive of `hints`' root.
+    pub fn start<E: Env>(
+        previous: &BlockHeader,
+        hints: &Hints,
+        env: &mut E,
+    ) -> Result<State, EpochError> {
+        let previous_number = u64::from(previous.global_variables.block_number);
+        let mut archive = PartialTree::<Fr>::new(
+            MerkleTreeId::Archive,
+            ARCHIVE_HEIGHT,
+            MERKLE,
+            AppendOnlyTreeSnapshot {
+                root: hints.previous_archive_root,
+                next_available_leaf_index: previous_number + 1,
+            },
+        );
+        if archive.read(previous_number, &mut env.witness())? != previous.hash() {
+            return Err(EpochError::Mismatch("the previous block's header"));
         }
-        transition.blobs.push(chain.end_checkpoint()?);
-        transition.checkpoint_out_hashes.push(out_hash::checkpoint_out_hash(&block_out_hashes));
-        transition.inbox_rolling_hashes.push(inbox_rolling_hash);
-    }
-    if txs.next().is_some() {
-        return Err(EpochError::Input("more transactions than blocks hold"));
+        Ok(State {
+            archive,
+            trees: WorldTrees::new(&previous.state),
+            batch: BatchCache::default(),
+            transition: Transition::default(),
+            inbox_rolling_hash: hints.previous_inbox_rolling_hash,
+            chain: DataChain::new(),
+            block_out_hashes: Vec::new(),
+            txs: 0,
+        })
     }
 
-    transition.new_archive_root = archive.root()?;
-    let [a, b, c, d] = trees.permutations();
-    transition.permutations = [a, b, c, d, archive.permutations()];
-    transition.nodes = trees.node_count() + archive.node_count();
-    Ok(transition)
+    /// What the state has computed so far: the transition's fields that are made as it goes.
+    pub fn transition(&self) -> &Transition {
+        &self.transition
+    }
+
+    /// The number of blocks run.
+    pub fn blocks(&self) -> usize {
+        self.transition.headers.len()
+    }
+
+    /// The transactions run.
+    pub fn txs(&self) -> usize {
+        self.txs
+    }
+
+    /// Whether a checkpoint is open: a block has run since the last checkpoint's end.
+    pub fn checkpoint_is_open(&self) -> bool {
+        !self.block_out_hashes.is_empty()
+    }
+
+    /// Runs `block`, whose transactions are `txs`, one for each of its kinds.
+    pub fn block<E: Env>(
+        &mut self,
+        block: &BlockFrame,
+        txs: &[TxIn<'_>],
+        env: &mut E,
+        advisor: &dyn Advisor,
+    ) -> Result<(), EpochError> {
+        let gv = &block.global_variables;
+        if u64::from(gv.block_number) != self.archive.next_index() {
+            return Err(EpochError::Mismatch("a block's number"));
+        }
+        for message in &block.l1_to_l2_messages {
+            self.trees.l1_to_l2.append(*message, &mut env.witness())?;
+            self.inbox_rolling_hash = inbox::link(self.inbox_rolling_hash, *message);
+        }
+        let last_archive = self.archive.snapshot()?;
+
+        let (mut fees, mut mana) = (Fr::ZERO, 0u64);
+        let mut fields = Vec::new();
+        let mut tx_out_hashes = Vec::with_capacity(txs.len());
+        let mut tx_leaves = Vec::with_capacity(txs.len());
+        for tx in txs {
+            let index = self.txs;
+            self.txs += 1;
+            let before = first_touch(&self.trees, &self.archive);
+            let anchor = u64::from(tx.kernel.anchor_block_number()?);
+            if anchor >= self.archive.next_index()
+                || self.archive.read(anchor, &mut env.witness())?
+                    != tx.kernel.anchor_block_header_hash()
+            {
+                return Err(EpochError::Mismatch("a transaction's anchor block"));
+            }
+            check_validity(&tx.kernel, gv)?;
+            let (fee, l2_gas, (tx_out_hash, tx_leaf)) = match &tx.simulation {
+                None => {
+                    let (fee, l2_gas, write) = private_only(
+                        &mut self.trees,
+                        &mut self.batch.hashes,
+                        &tx.kernel,
+                        &gv.gas_fees,
+                        &mut env.witness(),
+                    )?;
+                    let effect = private_effect(&tx.kernel, fee, write, tx.class_log, &mut fields)?;
+                    (fee, l2_gas, effect)
+                }
+                Some(input) => {
+                    let result =
+                        env.simulate(index, input, &mut self.trees, &mut self.batch, advisor)?;
+                    self.transition.reverted_txs +=
+                        usize::from(result.revert_code != RevertCode::Ok);
+                    let effect = public_effect(&tx.kernel, &result, gv, tx.class_log, &mut fields)?;
+                    let gas = result.gas_used.billed_gas.l2_gas;
+                    (result.public_tx_effect.transaction_fee, gas, effect)
+                }
+            };
+            tx_out_hashes.push(tx_out_hash);
+            tx_leaves.push(tx_leaf);
+            fees += fee;
+            mana += u64::from(l2_gas);
+            let touched = first_touch(&self.trees, &self.archive) - before;
+            self.transition.tx_first_touch.push(touched);
+        }
+
+        let header = BlockHeader {
+            last_archive,
+            state: self.trees.snapshots()?,
+            sponge_blob_hash: Fr::ZERO,
+            tx_effects_tree_root: tx_effects::root(&tx_leaves),
+            global_variables: gv.clone(),
+            total_fees: fees,
+            total_mana_used: Fr::from_u64(mana),
+        };
+        fields.extend(block_end_fields(
+            gv,
+            header.last_archive.root,
+            &header.state,
+            txs.len(),
+            mana,
+        )?);
+        self.chain.absorb(&fields);
+        self.chain.end_block();
+        let hash = header.hash();
+        self.archive.append(hash, &mut env.witness())?;
+        self.transition.headers.push(header);
+        self.transition.header_hashes.push(hash);
+        self.block_out_hashes.push(out_hash::block_out_hash(&tx_out_hashes));
+        Ok(())
+    }
+
+    /// Ends the open checkpoint: its blob data, which [`Transition::blobs`] then ends with, its out
+    /// hash and its inbox rolling hash.
+    pub fn end_checkpoint(&mut self) -> Result<(), EpochError> {
+        let chain = core::mem::take(&mut self.chain);
+        self.transition.blobs.push(chain.end_checkpoint()?);
+        let block_out_hashes = core::mem::take(&mut self.block_out_hashes);
+        self.transition
+            .checkpoint_out_hashes
+            .push(out_hash::checkpoint_out_hash(&block_out_hashes));
+        self.transition.inbox_rolling_hashes.push(self.inbox_rolling_hash);
+        Ok(())
+    }
+
+    /// The transition, with the archive's root and what the trees held.
+    pub fn finish(mut self) -> Result<Transition, EpochError> {
+        self.transition.new_archive_root = self.archive.root()?;
+        let [a, b, c, d] = self.trees.permutations();
+        self.transition.permutations = [a, b, c, d, self.archive.permutations()];
+        self.transition.nodes = self.trees.node_count() + self.archive.node_count();
+        Ok(self.transition)
+    }
 }
 
 /// The tx base's rules for a transaction in the block of global variables `gv`, which its kernel
@@ -300,16 +361,6 @@ fn private_only<W: Witness>(
     let write = PublicDataWrite { leaf_slot: slot, value: balance - fee };
     trees.public_data.write_slot(&write.leaf_slot, &write.value, w)?;
     Ok((fee, gas_used.l2_gas, write))
-}
-
-/// The fields of the contract class log hint of the transaction at `in_block` in `block`, if any.
-fn class_log_fields(block: &Block, in_block: u32) -> Result<Option<&[Fr]>, EpochError> {
-    let mut hints = block.contract_class_logs.iter().filter(|(tx, _)| *tx == in_block);
-    let hint = hints.next().map(|(_, fields)| fields.as_slice());
-    if hints.next().is_some() {
-        return Err(EpochError::Input("two contract class log hints for one transaction"));
-    }
-    Ok(hint)
 }
 
 /// The contract class log of a transaction whose kernel holds `log`, with its fields from `hint`.
@@ -436,6 +487,11 @@ impl<'a> Replayed<'a> {
         Replayed { witness: WitnessReplay::new(witness) }
     }
 
+    /// Replays `witness` from now on, in place of what is left of the one before.
+    pub fn begin(&mut self, witness: &'a [u64]) {
+        self.witness = WitnessReplay::new(witness);
+    }
+
     /// Whether the whole witness was replayed.
     pub fn is_finished(&self) -> bool {
         self.witness.is_finished()
@@ -488,7 +544,7 @@ pub fn simulation_error(e: SimulationError) -> EpochError {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use aztec_core::constants::{
         FEE_JUICE_ADDRESS, NOTE_HASH_TREE_HEIGHT, NULLIFIER_TREE_HEIGHT, PUBLIC_DATA_TREE_HEIGHT,
     };
@@ -501,12 +557,69 @@ mod tests {
     use aztec_crypto::advice::InPlace;
 
     use super::*;
-    use crate::input::{Block, Checkpoint};
     use crate::kernel::{PrivateFields, PublicFields};
+
+    #[derive(Clone, Default)]
+    pub(crate) struct Block {
+        pub(crate) global_variables: GlobalVariables,
+        l1_to_l2_messages: Vec<Fr>,
+        txs: Vec<TxKind>,
+        /// The fields of the contract class log of the transaction at the index.
+        contract_class_logs: Vec<(u32, Vec<Fr>)>,
+    }
+
+    #[derive(Clone, Default)]
+    pub(crate) struct Checkpoint {
+        pub(crate) blocks: Vec<Block>,
+    }
+
+    pub(crate) struct Header {
+        pub(crate) hints: Hints,
+        pub(crate) previous_block: BlockHeader,
+        pub(crate) checkpoints: Vec<Checkpoint>,
+    }
+
+    /// The transition of `header`'s blocks, whose transactions are `txs`, given each its class log
+    /// hint from its block.
+    fn run<'a>(
+        header: &'a Header,
+        txs: &mut [TxIn<'a>],
+        env: &mut impl Env,
+        advisor: &dyn Advisor,
+    ) -> Result<Transition, EpochError> {
+        let mut state = State::start(&header.previous_block, &header.hints, env)?;
+        let mut next = 0;
+        for checkpoint in &header.checkpoints {
+            for block in &checkpoint.blocks {
+                let end = next + block.txs.len();
+                let range =
+                    txs.get_mut(next..end).ok_or(EpochError::Input("fewer transactions"))?;
+                for (i, tx) in range.iter_mut().enumerate() {
+                    tx.class_log = block
+                        .contract_class_logs
+                        .iter()
+                        .find(|(at, _)| *at as usize == i)
+                        .map(|(_, fields)| fields.as_slice());
+                }
+                next = end;
+                let frame = BlockFrame {
+                    global_variables: block.global_variables.clone(),
+                    l1_to_l2_messages: block.l1_to_l2_messages.clone(),
+                    txs: block.txs.clone(),
+                };
+                state.block(&frame, range, env, advisor)?;
+            }
+            state.end_checkpoint()?;
+        }
+        if next != txs.len() {
+            return Err(EpochError::Input("more transactions than blocks hold"));
+        }
+        state.finish()
+    }
 
     /// Whole trees at the epoch's start: since a first touch is of an untouched subtree, their
     /// start state is a valid witness throughout.
-    struct Start {
+    pub(crate) struct Start {
         note_hash: EagerTree<Fr>,
         nullifier: EagerTree<NullifierLeaf>,
         public_data: EagerTree<PublicDataLeaf>,
@@ -550,9 +663,9 @@ mod tests {
         }
     }
 
-    struct Recorder {
-        stream: Vec<u64>,
-        start: Start,
+    pub(crate) struct Recorder {
+        pub(crate) stream: Vec<u64>,
+        pub(crate) start: Start,
     }
 
     impl Env for Recorder {
@@ -574,7 +687,7 @@ mod tests {
         }
     }
 
-    const PREVIOUS: u32 = 9;
+    pub(crate) const PREVIOUS: u32 = 9;
     const FEE_PAYER: Fr = Fr::from_canonical_limbs_const([0xfee, 0, 0, 0]);
 
     fn nullifier(key: Fr) -> NullifierLeaf {
@@ -591,7 +704,7 @@ mod tests {
 
     /// Trees with a few leaves, the fee payer holding `balance`, and an archive of the blocks up
     /// to the previous one; the header of an epoch of one block of one private-only transaction.
-    fn world(balance: u64) -> (Start, Header) {
+    pub(crate) fn world(balance: u64) -> (Start, Header) {
         let mut note_hash =
             EagerTree::new(MerkleTreeId::NoteHashTree, NOTE_HASH_TREE_HEIGHT, MERKLE);
         (0..64).for_each(|i| {
@@ -635,8 +748,6 @@ mod tests {
         let mut gv = GlobalVariables { block_number: PREVIOUS + 1, ..Default::default() };
         gv.gas_fees = GasFees { fee_per_da_gas: 1, fee_per_l2_gas: 1 };
         let header = Header {
-            format_version: crate::input::FORMAT_VERSION,
-            constants: Default::default(),
             hints: crate::input::Hints {
                 previous_archive_root: archive.root(),
                 ..Default::default()
@@ -648,7 +759,6 @@ mod tests {
                     txs: alloc::vec![TxKind::Private],
                     ..Default::default()
                 }],
-                ..Default::default()
             }],
         };
         let start =
@@ -668,9 +778,13 @@ mod tests {
 
     fn transition(balance: u64, fields: &PrivateFields) -> Result<(Transition, Start), EpochError> {
         let (start, header) = world(balance);
-        let txs = [TxIn { kernel: Kernel::new(TxKind::Private, &fields.0)?, simulation: None }];
+        let mut txs = [TxIn {
+            kernel: Kernel::new(TxKind::Private, &fields.0)?,
+            class_log: None,
+            simulation: None,
+        }];
         let mut env = Recorder { stream: Vec::new(), start };
-        let transition = run(&header, &txs, &mut env, &InPlace)?;
+        let transition = run(&header, &mut txs, &mut env, &InPlace)?;
         Ok((transition, env.start))
     }
 
@@ -702,7 +816,7 @@ mod tests {
             })
             .collect();
         let mut env = Recorder { stream: Vec::new(), start: trees };
-        let transition = run(&header, &[], &mut env, &InPlace).expect("runs");
+        let transition = run(&header, &mut [], &mut env, &InPlace).expect("runs");
         (transition, env.start)
     }
 
@@ -772,9 +886,13 @@ mod tests {
         let (start, mut header) = world(100);
         header.checkpoints[0].blocks[0].contract_class_logs =
             hint.into_iter().map(|h| (0, h)).collect();
-        let txs = [TxIn { kernel: Kernel::new(TxKind::Private, &fields.0)?, simulation: None }];
+        let mut txs = [TxIn {
+            kernel: Kernel::new(TxKind::Private, &fields.0)?,
+            class_log: None,
+            simulation: None,
+        }];
         let mut env = Recorder { stream: Vec::new(), start };
-        run(&header, &txs, &mut env, &InPlace)
+        run(&header, &mut txs, &mut env, &InPlace)
     }
 
     #[test]
@@ -816,12 +934,13 @@ mod tests {
         fields.class_log(hash, 7, Fr::from_u64(0xadd));
         let (start, mut header) = world(100);
         header.checkpoints[0].blocks[0].contract_class_logs = alloc::vec![(0, hint)];
-        let txs = [TxIn {
+        let mut txs = [TxIn {
             kernel: Kernel::new(TxKind::Private, &fields.0).expect("ok"),
+            class_log: None,
             simulation: None,
         }];
         let mut env = Recorder { stream: Vec::new(), start };
-        let transition = run(&header, &txs, &mut env, &InPlace).expect("runs");
+        let transition = run(&header, &mut txs, &mut env, &InPlace).expect("runs");
         let blob = &transition.blobs[0].fields;
         let tx_fields = 3 + 1 + 1 + 2 + (1 + 2) + (1 + 7);
         assert_eq!(blob.len(), tx_fields + 7 + 1);
@@ -834,11 +953,17 @@ mod tests {
         assert_eq!(marker[0] & 0xffff_ffff, 18);
         assert_eq!((marker[0] >> 40) & 0xffff, 7);
 
+        let mut header = header;
         header.checkpoints[0].blocks[0].contract_class_logs = alloc::vec![];
+        let mut txs = [TxIn {
+            kernel: Kernel::new(TxKind::Private, &fields.0).expect("ok"),
+            class_log: None,
+            simulation: None,
+        }];
         let (start, _) = world(100);
         let mut env = Recorder { stream: Vec::new(), start };
         assert_eq!(
-            run(&header, &txs, &mut env, &InPlace).err(),
+            run(&header, &mut txs, &mut env, &InPlace).err(),
             Some(EpochError::Input("a contract class log without its hint"))
         );
     }
@@ -996,12 +1121,13 @@ mod tests {
         let mut fields = PublicFields::new();
         fields.anchor(3, Fr::from_u64(7003));
         fields.private_log_field(Half::Revertible, 5, 0, Fr::ONE);
-        let txs = [TxIn {
+        let mut txs = [TxIn {
             kernel: Kernel::new(TxKind::Public, &fields.0).expect("ok"),
+            class_log: None,
             simulation: None,
         }];
         let mut env = Recorder { stream: Vec::new(), start };
-        assert_eq!(run(&header, &txs, &mut env, &InPlace).err(), Some(AFTER_LENGTH));
+        assert_eq!(run(&header, &mut txs, &mut env, &InPlace).err(), Some(AFTER_LENGTH));
     }
 
     #[test]
