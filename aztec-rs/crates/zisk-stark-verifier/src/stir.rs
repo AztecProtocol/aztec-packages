@@ -305,13 +305,18 @@ fn parse_stir_section_impl(
 // The polynomial arithmetic (`stir_math.hpp`)
 // ---------------------------------------------------------------------------------------------
 
-/// Horner at a base-field point: each step is three base products, not an extension product.
+/// Σⱼ coeffs[j]·xʲ at a base-field point: one base product per power of x and three lazily reduced
+/// products per coefficient, not an extension product per Horner step.
 fn eval_pol_base(coeffs: &[E3], x: Goldilocks) -> E3 {
-    let mut out = e3_zero();
-    for c in coeffs.iter().rev() {
-        out = out * x + *c;
+    let mut acc = [DotAcc::default(); 3];
+    let mut power = Goldilocks::ONE;
+    for c in coeffs {
+        for (acc, v) in acc.iter_mut().zip(c.value) {
+            acc.add(power, v);
+        }
+        power *= x;
     }
-    out
+    E3 { value: [acc[0].finish(), acc[1].finish(), acc[2].finish()] }
 }
 
 /// The coefficients of ∏_{a∈points}(X − a), lowest degree first.
@@ -792,8 +797,8 @@ where
         ) else {
             return false;
         };
-        let x = embed(domain_point(shift_k, log_lprev_k, raw_q % (1u64 << log_lprev_k)));
-        let px = eval_pol_e3(&section.final_pol, x);
+        let x = domain_point(shift_k, log_lprev_k, raw_q % (1u64 << log_lprev_k));
+        let px = eval_pol_base(&section.final_pol, x);
         if px != v {
             v_error!("STIR final consistency check failed at query {}", q);
             return false;
