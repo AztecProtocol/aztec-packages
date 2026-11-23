@@ -1,9 +1,20 @@
 # aztec-rs/sp1
 
-The AVM simulator's generic guest (`avm-guest`) as an [SP1](https://github.com/succinctlabs/sp1)
-program, and a host tool that executes it in SP1, measures its cost and proves it.
+Guest programs for [SP1](https://github.com/succinctlabs/sp1), and a host tool that executes them in
+SP1, measures their cost and proves them. The first program is the AVM simulator's generic guest
+(`avm-guest`); the proof verifiers and the honk-epoch and IPA programs came after it.
 
-**The guest checks the contracts it runs, not the world state.** Like the simulator it wraps, it
+| Program | What it does | `sp1.sh` |
+|---|---|---|
+| AVM simulator (`src/main.rs`) | simulates a public transaction | no `--program` |
+| `chonk` | verifies Chonk proofs, with SHA-256 transcripts | `--program chonk --chonk` |
+| `honk` | verifies UltraHonk rollup proofs, with Keccak transcripts | `--program honk --honk` |
+| `honk-epoch` | verifies an epoch's tx base proofs | `--program honk-epoch --honk-epoch` |
+| `ipa` | checks IPA claims and proofs | `--program ipa --ipa` |
+
+The header of `scripts/sp1.sh` describes each program and its input.
+
+**The AVM guest checks the contracts it runs, not the world state.** Like the simulator it wraps, it
 trusts the world-state answers it is given and performs no Merkle checks. It checks the contract
 DB's answers: each class's id must derive from the payload of the contract class log that
 published its bytecode, whose SHA-256 digest is the class's bytecode commitment, and each contract
@@ -17,7 +28,7 @@ now.
 
 | Directory | Contents |
 |---|---|
-| `program/` | The guest, `aztec-sp1-program`, built for `riscv64im-succinct-zkvm-elf` |
+| `program/` | The guests, built for `riscv64im-succinct-zkvm-elf`: the AVM simulator's (`src/main.rs`, package `aztec-sp1-program`) and one binary per other program in `src/bin/` |
 | `script/` | The host tool, `aztec-sp1` |
 
 Each is a standalone cargo workspace with its own `Cargo.lock`. The main workspace excludes `sp1/`:
@@ -52,7 +63,7 @@ simulator's primary target. The guest crate is a `std` crate (SP1's `std` for th
 simulator crates it depends on stay `no_std`. The `succinct` toolchain has `rustc` only; cargo comes
 from the host toolchain.
 
-## The guest
+## The AVM guest
 
 `program/src/main.rs` reads an encoded `GuestInput` with `sp1_zkvm::io::read_vec`, decodes it and
 simulates the transaction (`decode_input`, `simulate`), then commits a summary of the output with

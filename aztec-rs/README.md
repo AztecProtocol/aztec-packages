@@ -102,7 +102,8 @@ fixture (`testdata/epoch`) only.
 
 `sp1/` runs the guest as an [SP1](https://github.com/succinctlabs/sp1) 6.10.0 program and measures
 it: cycle counts per transaction, per stage, per AVM instruction and per L2 gas, and CPU proving.
-It is outside the main workspace and needs SP1's toolchain; `scripts/sp1.sh` wraps its commands.
+It also holds the proof verifiers', the honk-epoch and the IPA programs' guests. It is outside the
+main workspace and needs SP1's toolchain; `scripts/sp1.sh` wraps its commands.
 See [sp1/README.md](sp1/README.md).
 
 ## ZisK

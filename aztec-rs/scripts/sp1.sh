@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Builds and runs the AVM simulator guest in SP1 (see sp1/README.md).
+# Builds and runs the guest programs in SP1 (see sp1/README.md): the AVM simulator's by default, the
+# others with --program.
 #
 #   sp1.sh build [--bump] [--full-output] [--no-profiling]
 #   sp1.sh check
@@ -20,7 +21,7 @@
 #                [--max-memory-gb <n>]
 #
 # --program chonk executes the Chonk verifier's program (program/src/bin/chonk.rs) instead of the
-# AVM simulator's, on the Chonk proofs of --chonk: directories with a `proof` and a `vk`, as
+# AVM simulator's guest, on the Chonk proofs of --chonk: directories with a `proof` and a `vk`, as
 # gen_chonk_vectors.sh writes them, verified as one batch. The program verifies SHA-256
 # transcripts: proofs made with BB_CHONK_TRANSCRIPT=sha256, as in testdata/chonk-sha256. It commits
 # a digest of

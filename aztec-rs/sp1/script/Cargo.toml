@@ -1,6 +1,6 @@
 [package]
 name = "aztec-sp1"
-description = "Executes and proves the AVM simulator guest in SP1."
+description = "Executes and proves aztec-rs guest programs in SP1."
 version = "0.1.0"
 edition = "2024"
 license = "Apache-2.0"

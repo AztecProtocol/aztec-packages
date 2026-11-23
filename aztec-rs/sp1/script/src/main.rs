@@ -1,6 +1,7 @@
-//! `aztec-sp1`: runs the AVM simulator's guest in SP1, measures its cost and checks that the
-//! public values it commits equal those of the same guest run natively: the output's summary, or
-//! the whole output with the `full-output` feature.
+//! `aztec-sp1`: the host tool of the guest programs in `sp1/program`. It runs a guest in SP1,
+//! measures its cost and checks that the public values it commits equal those of the same program
+//! run natively: for the AVM simulator's guest the output's summary, or the whole output with the
+//! `full-output` feature, for the other programs a digest of their results (see `proofs`).
 
 mod proofs;
 
@@ -25,7 +26,7 @@ fn elf() -> Elf {
 }
 
 #[derive(Parser)]
-#[command(name = "aztec-sp1", about = "The AVM simulator guest in SP1")]
+#[command(name = "aztec-sp1", about = "Executes and proves aztec-rs guest programs in SP1")]
 struct Cli {
     #[command(subcommand)]
     command: Command,
