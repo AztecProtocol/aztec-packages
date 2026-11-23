@@ -208,7 +208,8 @@ function runpod_check_cost {
   local here=$1 cost=$2 job=$3 log=$4 value expected
   value=$(sed -n -e "s/^$cost: \([0-9]*\).*/\1/p" \
     -e 's/.*Execution completed in [0-9]*ms, steps: \([0-9]*\).*/\1/p' \
-    -e 's/.*process_rom() steps=\([0-9]*\).*/\1/p' "$log" | tail -n 1)
+    -e 's/.*process_rom() steps=\([0-9]*\).*/\1/p' \
+    -e 's/.*Proof generated in [0-9.]*s, steps: \([0-9]*\).*/\1/p' "$log" | tail -n 1)
   expected=$(awk -v k="$cost $job" 'index($0, k " ") == 1 { print $NF }' "$here/BUILD_INFO" 2>/dev/null)
   if [ -z "$expected" ]; then
     echo "$cost: BUILD_INFO has none for $job" | tee -a "$log"

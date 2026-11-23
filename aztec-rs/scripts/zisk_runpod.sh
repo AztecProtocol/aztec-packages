@@ -85,6 +85,11 @@ set -euo pipefail
 here=$(dirname "$(realpath "${BASH_SOURCE[0]}")")
 source "$here/runpod_lib.sh"
 
+# hwloc's OpenGL plugin, which Open MPI loads, probes X displays on TCP ports 6000 and up. A host
+# whose proxy listens on one of them (vast.ai exposes 6006) accepts the connection and never answers
+# the X11 handshake, which stalls every prover start, `setup`'s included, for about 240 s.
+export HWLOC_COMPONENTS=-gl
+
 zisk_version=1.4.0-alpha
 # ziskemu links LLVM's OpenMP (libomp5), the provers GNU's (libgomp1).
 # libgmp-dev: --asm compiles ZisK's assembly emulator on the machine, which links -lgmp -lgmpxx.
