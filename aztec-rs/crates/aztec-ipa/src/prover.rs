@@ -12,7 +12,7 @@ use aztec_chonk::claim::TripleIpaTerms;
 use aztec_chonk::codec::Transcriptable;
 use aztec_chonk::transcript::{Oracle, Transcript};
 use aztec_chonk::{DeferredTripleIpa, VerifyError};
-use aztec_crypto::advice::{InPlace, SlopeRecorder};
+use aztec_crypto::advice::{BatchedSlopeRecorder, InPlace};
 use aztec_crypto::{Fq, Fr, Point};
 
 use crate::triple_ipa::{self, AdvisedOpening};
@@ -130,13 +130,14 @@ pub fn advice(
 }
 
 /// The slopes [`crate::verify_folded`] asks its advisor for when the advisor gives slopes, in
-/// order: a native run of it with [`SlopeRecorder`], for a guest to run it with the same claims and
+/// order: a native run of it with [`BatchedSlopeRecorder`] (which records the same list as
+/// [`aztec_crypto::advice::SlopeRecorder`], faster), for a guest to run it with the same claims and
 /// proof and a [`aztec_crypto::advice::SlopeTape`] of these slopes.
 pub fn folded_slopes(
     claims: &[(Claim, &[Fr])],
     proof: &[Fr],
 ) -> Result<Vec<[u64; 4]>, VerifyError> {
-    let recorder = SlopeRecorder::new(InPlace);
+    let recorder = BatchedSlopeRecorder::new(InPlace);
     crate::verify_folded(claims, proof, &recorder)?;
     Ok(recorder.into_slopes())
 }
@@ -147,7 +148,7 @@ pub fn folded_triple_ipa_slopes(
     oracle: Oracle,
     proof: &[Fr],
 ) -> Result<Vec<[u64; 4]>, VerifyError> {
-    let recorder = SlopeRecorder::new(InPlace);
+    let recorder = BatchedSlopeRecorder::new(InPlace);
     triple_ipa::verify_folded(openings, oracle, proof, &recorder)?;
     Ok(recorder.into_slopes())
 }
@@ -159,7 +160,7 @@ pub fn folded_advised_slopes(
     oracle: Oracle,
     proof: &[Fr],
 ) -> Result<Vec<[u64; 4]>, VerifyError> {
-    let recorder = SlopeRecorder::new(InPlace);
+    let recorder = BatchedSlopeRecorder::new(InPlace);
     triple_ipa::verify_folded_advised(openings, oracle, proof, &recorder)?;
     Ok(recorder.into_slopes())
 }

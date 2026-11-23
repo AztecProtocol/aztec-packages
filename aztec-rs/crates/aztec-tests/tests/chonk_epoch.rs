@@ -14,13 +14,13 @@ use std::sync::OnceLock;
 use aztec_chonk::host::ArkworksPairing;
 use aztec_chonk::{Oracle, VerifyError};
 use aztec_crypto::Point;
-use aztec_crypto::advice::InPlace;
+use aztec_crypto::advice::{InPlace, SlopeRecorder};
 use aztec_epoch::fixture::Loaded;
 use aztec_epoch::input::{EpochInput, Frame, FrameReader};
 use aztec_epoch::kernel::compute_tx_hash;
 use aztec_epoch::{EpochError, Outcome, Route};
 use aztec_epoch_chonk::ChonkEpoch;
-use aztec_ipa::triple_ipa::{decode_advice, encode_advice};
+use aztec_ipa::triple_ipa::{AdvisedOpening, decode_advice, encode_advice};
 use aztec_tests::testdata_dir;
 
 fn fixture_dir() -> PathBuf {
@@ -163,6 +163,42 @@ fn the_hosts_advice_is_the_guest_codes() {
     let mut frames = frames();
     let [Frame::Bytes(bytes), _, _] = tail(&mut frames) else { panic!("the advice is bytes") };
     assert_eq!(decode_advice(bytes).expect("the advice decodes"), advice);
+}
+
+/// The slopes the loader records, in batches, are the list the guest's code asks for one by one
+/// (`SlopeRecorder`) when it checks the fixture's folded claim.
+#[test]
+fn the_recorded_slopes_are_the_ones_the_guest_asks_for() {
+    let loaded = loaded();
+    let route = route();
+    let mut frames = frames();
+    let [Frame::Bytes(advice), Frame::Bytes(proof), Frame::Words(slopes)] = tail(&mut frames)
+    else {
+        panic!("the tail is advice, a proof and slopes")
+    };
+    let advice = decode_advice(advice).expect("the advice decodes");
+    let files = loaded.tx_files(&["chonk_proof"]).expect("the Chonk proofs");
+    let openings: Vec<AdvisedOpening> = loaded
+        .header
+        .txs()
+        .zip(&files)
+        .zip(advice)
+        .map(|(((_, kind), file), advice)| {
+            let proof = aztec_chonk::proof::fields_from_bytes(&file[0]).expect("fields");
+            let vk = &route.vks[kind.vk_index()];
+            let reduced = aztec_chonk::reduce_deferred(vk, &proof, route.oracle, &InPlace)
+                .expect("the proof reduces");
+            let binding = reduced.pairing_terms.binding;
+            AdvisedOpening { opening: reduced.triple_ipa, binding, advice }
+        })
+        .collect();
+    let proof = aztec_chonk::proof::fields_from_bytes(proof).expect("the IPA proof's fields");
+    let recorder = SlopeRecorder::new(InPlace);
+    aztec_ipa::triple_ipa::verify_folded_advised(&openings, route.oracle, &proof, &recorder)
+        .expect("the folded claim verifies");
+    let expected: Vec<u64> = recorder.into_slopes().into_iter().flatten().collect();
+    assert!(expected.len() > 1_000_000, "{} words", expected.len());
+    assert_eq!(*slopes, expected);
 }
 
 /// One transaction's advice, a point negated: still on the curve, but not its claim's.

@@ -370,8 +370,16 @@ fn zeros() -> alloc::boxed::Box<[Fq; N]> {
 /// `<scalars, SRS>`: the multi-scalar multiplication of the `2^15` SRS points, a fixed-base MSM,
 /// by the bucket method over the compiled-in tables of the points' multiples. The bucket additions
 /// take their slopes from `advisor` if it gives them ([`Advisor::gives_slopes`]); otherwise their
-/// field inverses come through it.
+/// field inverses come through it. An advisor that records the slopes in batches
+/// ([`Advisor::slope_log`], on the host) has them recorded in the order a guest takes them.
 pub fn srs_msm<A: Advisor + ?Sized>(scalars: &[Fq; N], advisor: &A) -> Point {
+    if aztec_crypto::buckets::records_slopes_in_batches(advisor) {
+        return msm::msm::<aztec_crypto::buckets::RecordingAdder<'static>, A>(
+            srs::table(),
+            scalars,
+            advisor,
+        );
+    }
     if advisor.gives_slopes() {
         msm::msm::<SlopeAdder, A>(srs::table(), scalars, advisor)
     } else {
@@ -707,7 +715,7 @@ mod tests {
     use super::*;
     use ark_ec::{AffineRepr, CurveGroup, VariableBaseMSM};
     use ark_ff::{BigInteger, PrimeField};
-    use aztec_crypto::advice::InPlace;
+    use aztec_crypto::advice::{BatchedSlopeRecorder, InPlace, SlopeRecorder, SlopeTape};
 
     fn to_ark(p: &Point) -> ark_grumpkin::Affine {
         if p.is_infinity() {
@@ -809,6 +817,58 @@ mod tests {
             };
         }
         assert_eq!(srs_msm(&sparse, &InPlace), reference(&sparse));
+    }
+
+    /// The slopes of `srs_msm(scalars)` as the guest asks for them (`SlopeRecorder`, which asks
+    /// for each one) and as the host records them in batches, after checking that both give the
+    /// same point and that the guest's code takes the recorded slopes to it.
+    fn slopes_both_ways(scalars: &[Fq; N]) -> usize {
+        let reference = SlopeRecorder::new(InPlace);
+        let point = srs_msm(scalars, &reference);
+        let batched = BatchedSlopeRecorder::new(InPlace);
+        assert_eq!(srs_msm(scalars, &batched), point);
+        let (reference, batched) = (reference.into_slopes(), batched.into_slopes());
+        assert_eq!(batched, reference);
+        assert_eq!(srs_msm(scalars, &SlopeTape::new(InPlace, &batched)), point);
+        batched.len()
+    }
+
+    #[test]
+    fn batched_slopes_are_the_guests_on_random_scalars() {
+        let mut next = pseudo_random(1);
+        let mut scalars = zeros();
+        for s in scalars.iter_mut() {
+            *s = next();
+        }
+        // About 557k slopes: those of the fills and of the two passes' weighted sums.
+        assert!(slopes_both_ways(&scalars) > 500_000);
+    }
+
+    #[test]
+    fn batched_slopes_are_the_guests_on_edge_cases() {
+        let largest = -Fq::ONE;
+        let mut scalars = zeros();
+        assert_eq!(slopes_both_ways(&scalars), 0);
+        scalars[5] = Fq::ONE;
+        assert_eq!(slopes_both_ways(&scalars), 0);
+        scalars[6] = largest;
+        slopes_both_ways(&scalars);
+        for value in [Fq::ONE, largest] {
+            let all =
+                alloc::vec![value; N].into_boxed_slice().try_into().unwrap_or_else(|_| zeros());
+            slopes_both_ways(&all);
+        }
+        let mut next = pseudo_random(2);
+        let repeated = next();
+        let mut sparse = zeros();
+        for (i, s) in sparse.iter_mut().enumerate() {
+            *s = match i % 3 {
+                0 => repeated,
+                1 => Fq::ZERO,
+                _ => largest,
+            };
+        }
+        slopes_both_ways(&sparse);
     }
 
     #[test]

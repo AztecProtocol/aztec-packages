@@ -144,6 +144,81 @@ fn accumulate<'a, P: MsmPoint + 'a, D: BucketAdder<'a, P> + ?Sized, A: Advisor>(
     }
 }
 
+/// The buckets of a row of the weighted sum ([`weighted_sum_by_rows`]), whose additions into the
+/// running sums of the row's columns are independent of each other.
+const ROW: usize = 256;
+
+/// `Σ_b (b + 1)·buckets[b]`, empty buckets as the identity, by rows of [`ROW`] buckets; the buckets
+/// are left empty. With `b = j·ROW + s`, it is `ROW·Σ_s W_s + Σ_s (s + 1)·T_s`, where the running
+/// sums of column `s` from the top, `R_s(t) = Σ_{j >= t} buckets[j·ROW + s]`, give
+/// `W_s = Σ_{t >= 1} R_s(t)` and `T_s = R_s(0)`. The rows' additions are independent of each
+/// other, so an adder can make a row's together, and the sequential part is only the combination
+/// of the columns. This is the one definition of the order of the additions, which the adders that
+/// use it (`GrumpkinAdder`, [`SlopeAdder`] and the host's recorder of slopes) and a recording of the
+/// slopes a guest takes must all follow:
+///
+/// 1. For each row `j` from the top down to 0, `add_row(running, row_j)`, that is
+///    `running[s] += row_j[s]` for `s` in `0..ROW` ascending; then, if `j > 0`,
+///    `add_row(sums, running)`, that is `sums[s] += running[s]`, `s` ascending.
+/// 2. For each `s` from `ROW - 1` down to 0: `columns_sum += sums[s]`, then `running_sum +=
+///    running[s]`, then `weighted += running_sum`, each through `adder`'s [`BucketAdder::add`]
+///    when both points are finite.
+/// 3. The result is `columns_sum` doubled `log2(ROW)` times, plus `weighted`.
+///
+/// `add_row(targets, addends)` adds `addends[s]` into `targets[s]` for each `s`, where a `None` is
+/// the identity: nothing is added for a `None` addend, an empty target takes the addend as it is,
+/// and two points with the same x-coordinate are added as [`Point::add`] does, the sum being empty
+/// if it is the identity ([`add_row_sequentially`]).
+fn weighted_sum_by_rows<'a, D: BucketAdder<'a, Point> + ?Sized, A: Advisor>(
+    adder: &mut D,
+    buckets: &mut [Option<Point>],
+    advisor: &A,
+    mut add_row: impl FnMut(&mut D, &mut [Option<Point>], &[Option<Point>]),
+) -> Point {
+    let columns = ROW.min(buckets.len());
+    let mut running = vec![None; columns];
+    let mut sums = vec![None; columns];
+    for (j, row) in buckets.chunks(ROW).enumerate().rev() {
+        add_row(adder, &mut running, row);
+        if j > 0 {
+            add_row(adder, &mut sums, &running);
+        }
+    }
+    buckets.fill(None);
+    let (mut columns_sum, mut running_sum, mut weighted) = (None, None, None);
+    for (sum, running) in sums.iter().zip(&running).rev() {
+        if let Some(sum) = sum {
+            accumulate(adder, &mut columns_sum, sum, advisor);
+        }
+        if let Some(running) = running {
+            accumulate(adder, &mut running_sum, running, advisor);
+        }
+        if let Some(running_sum) = &running_sum {
+            accumulate(adder, &mut weighted, running_sum, advisor);
+        }
+    }
+    let mut total = columns_sum.unwrap_or(Point::INFINITY);
+    for _ in 0..ROW.trailing_zeros() {
+        total = total.double(advisor);
+    }
+    total.add(&weighted.unwrap_or(Point::INFINITY), advisor)
+}
+
+/// `targets[s] += addends[s]` for each `s` below the length of `addends`, one after the other, each
+/// through `adder`'s addition ([`accumulate`]).
+fn add_row_sequentially<'a, D: BucketAdder<'a, Point> + ?Sized, A: Advisor>(
+    adder: &mut D,
+    targets: &mut [Option<Point>],
+    addends: &[Option<Point>],
+    advisor: &A,
+) {
+    for (target, q) in targets.iter_mut().zip(addends) {
+        if let Some(q) = q {
+            accumulate(adder, target, q, advisor);
+        }
+    }
+}
+
 /// Buckets of sums of points, each empty until its first point, whose additions `D` makes: by
 /// default the curve's ([`BucketPoint::Adder`]). The points added live as long as `'a`.
 pub struct Buckets<
@@ -325,6 +400,14 @@ impl<'a> BucketAdder<'a, Point> for SlopeAdder {
         }
         Ok(())
     }
+
+    /// The weighted sum by rows ([`weighted_sum_by_rows`]), each addition of a row taking its
+    /// slope: they come in the order that function defines.
+    fn weighted_sum<A: Advisor>(&mut self, buckets: &mut [Option<Point>], advisor: &A) -> Point {
+        weighted_sum_by_rows(self, buckets, advisor, |adder, targets, addends| {
+            add_row_sequentially(adder, targets, addends, advisor)
+        })
+    }
 }
 
 /// Grumpkin's additions into buckets off ZisK: additions wait in a batch of additions into
@@ -342,11 +425,6 @@ pub struct GrumpkinAdder<'a> {
 /// The most additions a batch holds.
 #[cfg(not(zkvm = "zisk"))]
 const BATCH: usize = 1024;
-
-/// The buckets of a row of the weighted sum, whose additions into the running sums of the row's
-/// columns make one batch.
-#[cfg(not(zkvm = "zisk"))]
-const ROW: usize = 256;
 
 #[cfg(not(zkvm = "zisk"))]
 impl<'a> BucketAdder<'a, Point> for GrumpkinAdder<'a> {
@@ -417,41 +495,192 @@ impl<'a> BucketAdder<'a, Point> for GrumpkinAdder<'a> {
         }
     }
 
-    /// `Σ_b (b + 1)·buckets[b]` by rows of [`ROW`] buckets. With `b = j·ROW + s`, it is
-    /// `ROW·Σ_s W_s + Σ_s (s + 1)·T_s`, where the running sums of column `s` from the top,
-    /// `R_s(t) = Σ_{j >= t} buckets[j·ROW + s]`, give `W_s = Σ_{t >= 1} R_s(t)` and
-    /// `T_s = R_s(0)`. Each row is added into its columns' running sums in one batch, and the
-    /// running sums into the `W_s` in another.
+    /// The weighted sum by rows ([`weighted_sum_by_rows`]), each row added in one batch.
     fn weighted_sum<A: Advisor>(&mut self, buckets: &mut [Option<Point>], advisor: &A) -> Point {
-        let columns = ROW.min(buckets.len());
-        let mut running = vec![None; columns];
-        let mut sums = vec![None; columns];
-        let mut pointwise = Pointwise { inverses: Inverses::new(columns, 0) };
-        for (j, row) in buckets.chunks(ROW).enumerate().rev() {
-            pointwise.add(&mut running, row, advisor);
-            if j > 0 {
-                pointwise.add(&mut sums, &running, advisor);
-            }
-        }
-        buckets.fill(None);
-        let (mut columns_sum, mut running_sum, mut weighted) = (None, None, None);
-        for (sum, running) in sums.iter().zip(&running).rev() {
-            if let Some(sum) = sum {
-                accumulate(self, &mut columns_sum, sum, advisor);
-            }
-            if let Some(running) = running {
-                accumulate(self, &mut running_sum, running, advisor);
-            }
-            if let Some(running_sum) = &running_sum {
-                accumulate(self, &mut weighted, running_sum, advisor);
-            }
-        }
-        let mut total = columns_sum.unwrap_or(Point::INFINITY);
-        for _ in 0..ROW.trailing_zeros() {
-            total = total.double(advisor);
-        }
-        total.add(&weighted.unwrap_or(Point::INFINITY), advisor)
+        let mut pointwise = Pointwise { inverses: Inverses::new(ROW.min(buckets.len()), 0) };
+        weighted_sum_by_rows(self, buckets, advisor, |_, targets, addends| {
+            pointwise.add(targets, addends, advisor)
+        })
     }
+}
+
+/// Grumpkin's additions into buckets for the host's recording of the slopes a guest takes
+/// ([`SlopeAdder`]): the additions [`GrumpkinAdder`] makes, batched in the same way, each recording
+/// its slope in the advisor's [`SlopeLog`] ([`Advisor::slope_log`]) at the place the guest asks for
+/// it, which is the order in which the additions are requested, not the order in which a batch makes
+/// them: a place is reserved when an addition waits. Additions that are made on their own, those of
+/// the columns' combination, take their slopes one by one, as [`SlopeAdder`] does, and are
+/// recorded after the slopes before them, which are all set by then. Not in the zkVMs.
+#[cfg(not(any(zkvm = "zisk", zkvm = "sp1")))]
+pub struct RecordingAdder<'a> {
+    /// The waiting additions of `±q` into bucket `index`, as `(q, index, negate, place)`, `place`
+    /// being where their slope goes in the log.
+    inverses: Inverses<(&'a Point, usize, bool, usize)>,
+    /// For each bucket, the number of the batch its waiting addition is in, if it has one.
+    marks: Vec<u32>,
+    number: u32,
+}
+
+/// Whether `advisor` records the slopes of the bucket method's additions itself, in batches
+/// ([`Advisor::slope_log`]), for which [`RecordingAdder`] is the adder: never in the zkVMs.
+#[inline(always)]
+pub fn records_slopes_in_batches<A: Advisor + ?Sized>(advisor: &A) -> bool {
+    #[cfg(not(any(zkvm = "zisk", zkvm = "sp1")))]
+    {
+        advisor.slope_log().is_some()
+    }
+    #[cfg(any(zkvm = "zisk", zkvm = "sp1"))]
+    {
+        let _ = advisor;
+        false
+    }
+}
+
+/// What [`records_slopes_in_batches`] says needs an adder for: in the zkVMs, where it never does,
+/// [`SlopeAdder`] stands in, so that the code that picks the adder needs no `cfg`.
+#[cfg(any(zkvm = "zisk", zkvm = "sp1"))]
+pub type RecordingAdder<'a> = SlopeAdder;
+
+/// The slope log of an advisor that records slopes in batches.
+#[cfg(not(any(zkvm = "zisk", zkvm = "sp1")))]
+fn slope_log_of(advisor: &dyn Advisor) -> &crate::advice::SlopeLog {
+    let Some(log) = advisor.slope_log() else {
+        panic!("the recording of slopes in batches needs an advisor with a slope log")
+    };
+    log
+}
+
+#[cfg(not(any(zkvm = "zisk", zkvm = "sp1")))]
+impl<'a> BucketAdder<'a, Point> for RecordingAdder<'a> {
+    fn new(count: usize) -> Self {
+        RecordingAdder {
+            inverses: Inverses::new(BATCH, (&Point::INFINITY, 0, false, 0)),
+            marks: vec![0; count],
+            number: 1,
+        }
+    }
+
+    fn add<A: Advisor>(
+        &mut self,
+        b: &mut Point,
+        q: &Point,
+        negate: bool,
+        advisor: &A,
+    ) -> Result<(), SameX> {
+        BucketAdder::<Point>::add(&mut SlopeAdder {}, b, q, negate, advisor)
+    }
+
+    #[inline(always)]
+    fn add_into<A: Advisor>(
+        &mut self,
+        buckets: &mut [Option<Point>],
+        index: usize,
+        q: &'a Point,
+        negate: bool,
+        advisor: &A,
+    ) -> Result<(), SameX> {
+        if self.marks[index] == self.number {
+            self.flush(buckets, advisor);
+        }
+        let bucket = &mut buckets[index];
+        let Some(b) = bucket else {
+            *bucket = Some(signed(q, negate));
+            return Ok(());
+        };
+        if b.x == q.x {
+            return Err(SameX);
+        }
+        let place = slope_log_of(advisor).reserve();
+        self.inverses.push(sub_mod(q.x.limbs(), b.x.limbs(), P), (q, index, negate, place));
+        self.marks[index] = self.number;
+        if self.inverses.len() == BATCH {
+            self.flush(buckets, advisor);
+        }
+        Ok(())
+    }
+
+    fn flush<A: Advisor>(&mut self, buckets: &mut [Option<Point>], advisor: &A) {
+        self.number = self.number.wrapping_add(1);
+        let inverses = &mut self.inverses;
+        let Some((len, mut inverse)) = inverses.start(advisor) else { return };
+        let log = slope_log_of(advisor);
+        for k in (0..len).rev() {
+            let (q, index, negate, place) = inverses.step(k, &mut inverse);
+            if let Some(b) = &mut buckets[index] {
+                let slope =
+                    chord_recording(b, q, negate, &inverses.dx_inverse, &mut inverses.slope);
+                log.set(place, slope);
+            }
+        }
+    }
+
+    /// The weighted sum by rows ([`weighted_sum_by_rows`]), each row added in one batch.
+    fn weighted_sum<A: Advisor>(&mut self, buckets: &mut [Option<Point>], advisor: &A) -> Point {
+        let mut pointwise =
+            RecordingPointwise { inverses: Inverses::new(ROW.min(buckets.len()), (0, 0)) };
+        weighted_sum_by_rows(self, buckets, advisor, |_, targets, addends| {
+            pointwise.add(targets, addends, advisor)
+        })
+    }
+}
+
+/// [`Pointwise`] that records the slopes of its additions, each at the place reserved when the
+/// addition waits. Not in the zkVMs.
+#[cfg(not(any(zkvm = "zisk", zkvm = "sp1")))]
+struct RecordingPointwise {
+    /// The waiting additions, as `(index, place)`.
+    inverses: Inverses<(usize, usize)>,
+}
+
+#[cfg(not(any(zkvm = "zisk", zkvm = "sp1")))]
+impl RecordingPointwise {
+    fn add(
+        &mut self,
+        targets: &mut [Option<Point>],
+        addends: &[Option<Point>],
+        advisor: &dyn Advisor,
+    ) {
+        let log = slope_log_of(advisor);
+        for (s, (target, q)) in targets.iter_mut().zip(addends).enumerate() {
+            let Some(q) = q else { continue };
+            match target {
+                None => *target = Some(*q),
+                Some(t) if t.x == q.x => {
+                    let sum = t.add(q, advisor);
+                    *target = (!sum.is_infinity()).then_some(sum);
+                }
+                Some(t) => {
+                    let place = log.reserve();
+                    self.inverses.push(sub_mod(q.x.limbs(), t.x.limbs(), P), (s, place));
+                }
+            }
+        }
+        let inverses = &mut self.inverses;
+        let Some((len, mut inverse)) = inverses.start(advisor) else { return };
+        for k in (0..len).rev() {
+            let (s, place) = inverses.step(k, &mut inverse);
+            if let (Some(t), Some(q)) = (&mut targets[s], &addends[s]) {
+                let slope = chord_recording(t, q, false, &inverses.dx_inverse, &mut inverses.slope);
+                log.set(place, slope);
+            }
+        }
+    }
+}
+
+/// [`chord`], returning the negated slope of the addition, which [`Advisor::negated_slope`] gives.
+#[cfg(not(any(zkvm = "zisk", zkvm = "sp1")))]
+#[inline(always)]
+fn chord_recording(
+    b: &mut Point,
+    q: &Point,
+    negate: bool,
+    dx_inverse: &Multiplier,
+    slope: &mut Multiplier,
+) -> [u64; 4] {
+    chord(b, q, negate, dx_inverse, slope);
+    // `chord` leaves the slope of the chord (`slope[0]`) as the negated slope for `-q`, and as the
+    // opposite of it for `q`.
+    if negate { slope[0] } else { sub_mod(&[0; 4], &slope[0], P) }
 }
 
 /// The inverses of non-zero x-differences from one advised inverse, of their product

@@ -17,8 +17,9 @@
 //!   the requests it recognizes that way (see the ZisK program in `zisk/program`).
 //!
 //! Some values are numerous enough that the host computes them all before the run instead, by
-//! running the same code natively ([`SlopeRecorder`]), and the guest reads them from its input
-//! ([`SlopeTape`]): the slopes of the IPA's bucket additions ([`Advisor::negated_slope`]).
+//! running the same code natively ([`SlopeRecorder`], or [`BatchedSlopeRecorder`], which makes the
+//! same list faster), and the guest reads them from its input ([`SlopeTape`]): the slopes of the
+//! IPA's bucket additions ([`Advisor::negated_slope`]).
 //!
 //! The crates of the simulator stay free of zkVM dependencies: the advisor is a trait object passed
 //! down from the program.
@@ -88,6 +89,15 @@ pub trait Advisor {
         let inverse = Fr::from_canonical_limbs(inverse).unwrap_or(Fr::ZERO);
         ((b.y - qy) * inverse).to_canonical_limbs()
     }
+
+    /// Where the host records the slopes it gives, if this advisor makes the list as
+    /// [`BatchedSlopeRecorder`] does: the bucket method then records its additions' slopes in
+    /// the log itself, in batches, instead of asking for each one through
+    /// [`Advisor::negated_slope`] (`crate::buckets::RecordingAdder`). Not in the zkVMs.
+    #[cfg(not(any(zkvm = "zisk", zkvm = "sp1")))]
+    fn slope_log(&self) -> Option<&SlopeLog> {
+        None
+    }
 }
 
 /// An advisor by reference, so that code generic over its advisor takes either one or a reference
@@ -114,6 +124,12 @@ impl<T: Advisor + ?Sized> Advisor for &T {
     #[inline(always)]
     fn negated_slope(&self, b: &Point, q: &Point, negate: bool) -> [u64; 4] {
         (**self).negated_slope(b, q, negate)
+    }
+
+    #[cfg(not(any(zkvm = "zisk", zkvm = "sp1")))]
+    #[inline(always)]
+    fn slope_log(&self) -> Option<&SlopeLog> {
+        (**self).slope_log()
     }
 }
 
@@ -168,6 +184,87 @@ impl<A: Advisor> Advisor for SlopeRecorder<A> {
         let slope = self.inner.negated_slope(b, q, negate);
         self.slopes.borrow_mut().push(slope);
         slope
+    }
+}
+
+/// The slopes a [`BatchedSlopeRecorder`] has recorded, in the order the guest asks for them. A
+/// slot can be reserved before its slope is known, so that additions made together, in another
+/// order than the guest makes them, still record each slope at its place.
+#[cfg(not(any(zkvm = "zisk", zkvm = "sp1")))]
+#[derive(Debug, Default)]
+pub struct SlopeLog {
+    slopes: RefCell<Vec<[u64; 4]>>,
+}
+
+#[cfg(not(any(zkvm = "zisk", zkvm = "sp1")))]
+impl SlopeLog {
+    /// Appends `slope`.
+    pub fn push(&self, slope: [u64; 4]) {
+        self.slopes.borrow_mut().push(slope);
+    }
+
+    /// Appends a slot for a slope to set later ([`SlopeLog::set`]), and returns its place.
+    pub fn reserve(&self) -> usize {
+        let mut slopes = self.slopes.borrow_mut();
+        slopes.push([0; 4]);
+        slopes.len() - 1
+    }
+
+    /// Sets the slope of the slot `place`, which [`SlopeLog::reserve`] returned.
+    pub fn set(&self, place: usize, slope: [u64; 4]) {
+        self.slopes.borrow_mut()[place] = slope;
+    }
+}
+
+/// An advisor that answers as `inner` does and gives slopes, like [`SlopeRecorder`], and records
+/// the same list, but makes the bucket method record it ([`Advisor::slope_log`]): its additions
+/// then share their inverses in batches instead of each taking one. Only the host has it.
+#[cfg(not(any(zkvm = "zisk", zkvm = "sp1")))]
+pub struct BatchedSlopeRecorder<A> {
+    inner: A,
+    log: SlopeLog,
+}
+
+#[cfg(not(any(zkvm = "zisk", zkvm = "sp1")))]
+impl<A> BatchedSlopeRecorder<A> {
+    pub fn new(inner: A) -> BatchedSlopeRecorder<A> {
+        BatchedSlopeRecorder { inner, log: SlopeLog::default() }
+    }
+
+    /// The slopes recorded, in order.
+    pub fn into_slopes(self) -> Vec<[u64; 4]> {
+        self.log.slopes.into_inner()
+    }
+}
+
+#[cfg(not(any(zkvm = "zisk", zkvm = "sp1")))]
+impl<A: Advisor> Advisor for BatchedSlopeRecorder<A> {
+    fn advise(&self, request: Request<'_>, out: &mut [u8], compute: &mut dyn FnMut(&mut [u8])) {
+        self.inner.advise(request, out, compute);
+    }
+
+    fn inverse_mod(
+        &self,
+        value: &[u64; 4],
+        modulus: &[u64; 4],
+        compute: &mut dyn FnMut() -> [u64; 4],
+    ) -> [u64; 4] {
+        self.inner.inverse_mod(value, modulus, compute)
+    }
+
+    fn gives_slopes(&self) -> bool {
+        true
+    }
+
+    /// The slope of an addition made on its own, recorded after the slopes before it.
+    fn negated_slope(&self, b: &Point, q: &Point, negate: bool) -> [u64; 4] {
+        let slope = self.inner.negated_slope(b, q, negate);
+        self.log.push(slope);
+        slope
+    }
+
+    fn slope_log(&self) -> Option<&SlopeLog> {
+        Some(&self.log)
     }
 }
 
