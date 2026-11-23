@@ -1,70 +1,32 @@
 #!/usr/bin/env bash
 # Builds and runs a guest program in ZisK (see zisk/README.md). --program names the guest, a binary
-# of zisk/program/src/bin, and is required.
+# of zisk/program/src/bin, and is required. The commands that run the guest take its input as a file
+# (--input), which the program's input builder writes (input_builder.sh): this script and the host
+# tool know no program.
 #
 #   zisk.sh build --program <program> [--bump] [--no-dma] [--thin-lto]
 #   zisk.sh elf --program <program> [--thin-lto] [--bump] [--no-dma]
-#   zisk.sh execute --program avm (--avm-inputs <file|dir>... | --guest-input <file>) [--bump] [--no-dma]
-#   zisk.sh corpus --program avm <dir> [-o results.csv] [--bump] [--no-dma]
-#   zisk.sh prove --program avm (--avm-inputs <file|dir>... | --guest-input <file>) [--aggregate [--minimal]]
-#                 [--bump] [--no-dma] [--minimal-memory] [--max-witness-stored <bytes>]
-#                 [--number-threads-witness <n>] [-v...]
+#   zisk.sh execute --program <program> --input <file> [--expected-output <file>] [--steps-only]
+#                   [--bump] [--no-dma]
+#   zisk.sh prove --program <program> --input <file> [--expected-output <file>]
+#                 [--aggregate [--minimal]] [--bump] [--no-dma] [--minimal-memory]
+#                 [--max-witness-stored <bytes>] [--number-threads-witness <n>] [-v...]
 #                 [--cpus 32|64 | --cpu-list <list> | --cpu-quota <n>] [--max-memory-gb <n>]
-#   zisk.sh profile --program avm (--avm-inputs <file|dir>... | --guest-input <file>) [--bump] [--no-dma]
-#                   [--top <n>]
-#   zisk.sh build|execute|prove|profile --program chonk ... --chonk <dir>...
-#   zisk.sh build|execute|prove|profile --program honk ... --honk <dir>...
-#   zisk.sh build|execute|prove|profile --program honk-epoch ... --honk-epoch <dir>
-#   zisk.sh build|execute|prove|profile --program chonk-epoch ... --chonk-epoch <dir>
-#   zisk.sh build|execute|prove|profile --program pilfflonk ... --pilfflonk-proof <file.json>
-#   zisk.sh build|execute|prove|profile --program ipa ... --ipa <dir>... [--ipa-fold [--ipa-slopes]]
-#   zisk.sh build|execute|profile --program zisk-final|zisk-final-compressed ... --zisk-proof <file>
-#   zisk.sh vkey --program honk-epoch --honk-epoch <dir> [-o keys.json] [--proving-key <dir>]
-#   zisk.sh vkey --program chonk-epoch --chonk-epoch <dir> [-o keys.json] [--proving-key <dir>]
+#   zisk.sh profile --program <program> --input <file> [--bump] [--no-dma] [--top <n>]
+#   zisk.sh vkey --program <program> [--input <file> [--expected-output <file>] -o keys.json]
+#                [--proving-key <dir>]
 #
 # Every command takes the CPU options, which apply to builds too, and --thin-lto.
 #
 # elf prints the path of the ELF that build writes for the options given, without building.
 #
-# --program avm is the AVM simulator's guest (avm.rs). --program chonk builds and runs the Chonk
-# verifier's program (zisk/program/src/bin/chonk.rs), on the Chonk proofs of --chonk: directories with a `proof` and a
-# `vk`, as gen_chonk_vectors.sh writes them, verified as one batch. The program verifies SHA-256
-# transcripts: proofs made with BB_CHONK_TRANSCRIPT=sha256, as in testdata/chonk-sha256. It commits
-# a digest of the proofs' results, which execute and prove compare with a native run. --program honk
-# does the same with the Keccak UltraHonk verifier's program (honk.rs) on the rollup proofs of
-# --honk: directories with a `proof`, `public_inputs` and `vk`, as gen_honk_vectors.sh writes them.
-# --program honk-epoch runs the honk-epoch program (honk-epoch.rs) on the fixture directory of
-# --honk-epoch, as gen_epoch_fixture.sh writes it, and compares the digest of its output with a
-# native run's: it verifies the transactions' tx base proofs. --program chonk-epoch does the same
-# with the chonk-epoch program (chonk-epoch.rs) on the fixture directory of --chonk-epoch, whose
-# transactions' Chonk proofs it verifies itself, with SHA-256 transcripts: a fixture of
-# gen_epoch_fixture.sh -c, proven with BB_CHONK_TRANSCRIPT=sha256. chonk-epoch computes the tx
-# hashes as the node does (SHA-256); honk-epoch takes the tx bases' (Poseidon2). Both check the
-# proofs' IPA openings through their fold, whose IPA proof and SRS MSM slopes the host makes when
-# it loads the fixture.
-# execute --steps-only, for these programs, reports only the steps and the emulation time from
-# ziskemu's metrics, which emulate about twice as fast as its statistics (precompile counts, free
-# calls and the cost estimate).
-# --program pilfflonk runs ZisK's pilfflonk verifier's program (pilfflonk.rs, crate zisk-pilfflonk-verifier) on
-# the JSON proof of --pilfflonk-proof, as the release's sample
-# l1-contracts/test/vendor/zisk/blake3_pilfflonk.json (programVK, publicValues, proofBytes): it
-# verifies a ZisK blake3 SNARK inside a ZisK program, and commits the program key and the SHA-256
-# of the public values.
-# --program ipa runs the IPA check's program (ipa.rs) on the IPA claims and IPA proofs of the tx
-# base proofs of --ipa (directories with a `proof`, as for --honk): one claim with aztec_ipa's
-# verify, several as one combination with verify_combined, or, with --ipa-fold, through their fold
-# with verify_folded, the host proving the folded claim (on --ipa-fold-threads threads, 8 by
-# default); it commits a digest of the claims. With --ipa-slopes the host also records the slopes
-# of the SRS MSM's bucket additions, which the program's additions take instead of inverses; the
-# epoch fixture always carries them. Its SRS data comes from scripts/gen_ipa_srs.sh, which the
-# build runs first. Each program builds alone (`cargo-zisk build --bin`).
-#
-# --program zisk-final and --program zisk-final-compressed run the programs that verify a ZisK
-# proof of the blake3 proving key (zisk-final.rs: the final STARK of the vadcop_final stage;
-# zisk-final-compressed.rs: the compressed stage), on the saved proof of --zisk-proof (as
-# cargo-zisk prove or wrap writes it). The host strips the seed trailer and verifies the proof
-# natively; the stage of the proof picks the program that must run it. The program commits the
-# program VK the proof is for, which execute compares with the native run's.
+# execute runs the guest on the input in ZisK's emulator and prints its steps and, unless
+# --steps-only, ziskemu's statistics (precompile counts, free calls and the cost estimate), which
+# take about twice as long to emulate as its metrics (the steps and the emulation time). With
+# --expected-output, the file an input builder's --expected-output writes, it also compares the
+# guest's public output with it and fails if they differ. Each program builds alone
+# (`cargo-zisk build --bin`); the programs that check IPA proofs need SRS data, which
+# scripts/gen_ipa_srs.sh writes once and the build runs first.
 #
 # The guest (zisk/program) builds with ZisK's toolchain through `cargo-zisk build`; the host tool
 # (zisk/script, crate aztec-zisk) is a member of the main workspace and drives ZisK's
@@ -74,21 +36,20 @@
 # --bump builds the guest with ziskos's bump allocator, which never frees, instead of ZisK's
 # dlmalloc heap (the default, which frees as SP1's default heap does). --no-dma builds it with
 # memory copies, fills and comparisons as ordinary instructions, as in SP1, instead of ZisK's DMA
-# precompiles, each kind of which adds fixed-size segments to every proof. For --program avm,
-# several --avm-inputs, or a directory of them, make one batch: the guest simulates their
-# transactions in order, sharing the bytecodes they retrieve, and commits the summary of the first.
+# precompiles, each kind of which adds fixed-size segments to every proof.
 #
 # --thin-lto builds the guest with thin link-time optimization and 16 codegen units per crate
 # (cargo's lto = "thin" and codegen-units = 16, instead of the program's "fat" and 1), to an ELF of
 # its own: code generation and the LTO pass then run on many threads, and thin LTO still inlines
-# across them. For the honk program it builds in 36 s instead of 4 minutes and takes about 2% more
+# across them. For a verifier program it builds in 36 s instead of 4 minutes and takes about 2% more
 # steps, which suits measuring a change; reported numbers come from the default build. (Without
 # LTO, the steps double with 16 codegen units and grow 15% with one.)
 #
 # prove proves each segment of the execution and verifies the proofs, as SP1's core mode does;
 # --aggregate also aggregates them into one final proof, as SP1's compressed mode does, and
 # --minimal then proves that proof once more in ZisK's smaller STARK (its vadcop_final_compressed
-# stage), at the cost of more proving time. It runs in a
+# stage), at the cost of more proving time. With --expected-output it first executes the guest and
+# checks its public output, as execute does; without, it proves the input as it is. It runs in a
 # systemd user scope whose memory limit (MemoryMax, --max-memory-gb GB, 10^9 bytes, default 50) the
 # kernel enforces on every process of the prover, under `taskset`: --cpus 32 (the default) is
 # 0-15,96-111 (16 cores with both threads, NUMA node 0), --cpus 64 is 0-31,96-127, --cpu-list any
@@ -104,10 +65,10 @@
 # vkey prints the keys ZisK's Solidity verifier takes for the guest, without proving: the program
 # key, which ZisK's ROM setup (cargo-zisk-dev program-setup, run in the work directory) derives
 # from the ELF, and the key of the release's final aggregation circuit, from the proving key
-# (~/.zisk/provingKey by default). With an epoch program and its fixture it also executes the
-# program on the fixture and prints the 512 bytes of public values its proof would carry, and -o
-# writes them, the keys and the digest as JSON. Like every command, it uses the default build unless
-# given --bump, --no-dma or --thin-lto. The ROM setup goes on to build the assembly emulator, which
+# (~/.zisk/provingKey by default). With --input it also executes the guest on the input and prints
+# the 512 bytes of public values its proof would carry, and -o writes them, the keys and the digest
+# (the first 32 bytes of the public output) as JSON. Like every command, it uses the default build
+# unless given --bump, --no-dma or --thin-lto. The ROM setup goes on to build the assembly emulator, which
 # the key does not need and which fails to link without libgmp; vkey notes such a failure.
 #
 # profile builds a copy of the guest with line tables (cargo's debug = "line-tables-only", in an
@@ -282,8 +243,8 @@ function build_guest {
   fi
 }
 
-# Builds the host tool, and the guest if it is stale. Both link the IPA check, whose SRS data
-# gen_ipa_srs.sh writes once.
+# Builds the host tool, and the guest if it is stale. The guests that check IPA proofs link SRS data,
+# which gen_ipa_srs.sh writes once.
 function build {
   "$root/scripts/gen_ipa_srs.sh"
   build_guest "$elf"
@@ -352,7 +313,7 @@ case "$cmd" in
     rm -f "$peak_file"
     exit "$status"
     ;;
-  execute | corpus | vkey)
+  execute | vkey)
     build
     exec "$tool" "$cmd" --elf "$elf" --work-dir "$work_dir" "${args[@]}"
     ;;

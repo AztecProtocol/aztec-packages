@@ -304,7 +304,7 @@ case "$cmd" in
       runpod_logged "$dir" ziskemu -e "$elf" -i "$input" -m -o "$dir/outputs.bin" || status=$?
       check_outputs "$dir" || status=1
     else
-      tool_args=(--elf "$elf" --prepared-input "$input" --work-dir "$HOME/work/$label")
+      tool_args=(--elf "$elf" --input "$input" --work-dir "$HOME/work/$label")
       [ "$cpu" -eq 1 ] || tool_args+=(--gpu)
       if [[ " ${args[*]} " == *" --asm "* ]]; then
         install_asm_cache | tee -a "$dir/log"

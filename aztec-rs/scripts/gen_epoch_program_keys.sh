@@ -3,8 +3,8 @@
 # honk-epoch program's key in SP1 and in ZisK, the key of ZisK's final aggregation circuit, and the
 # public values each guest commits on the committed epoch fixture (testdata/epoch), with the digest
 # they are for. Nothing is proven: the keys come from each zkVM's setup of the guest's default
-# build, and the public values from executing it (sp1.sh vkey, zisk.sh vkey). With --check, changes
-# nothing and fails if the file is not current.
+# build, and the public values from executing it (sp1.sh vkey; input_builder.sh and zisk.sh vkey).
+# With --check, changes nothing and fails if the file is not current.
 #
 # It also checks that the verifier contracts L1 vendors are the installed zkVMs': that the SP1
 # verifier's VERIFIER_HASH() is the SHA-256 of the PLONK verifying key of the sp1-verifier crate
@@ -67,8 +67,10 @@ fi
 
 "$here/scripts/sp1.sh" vkey --program honk-epoch --honk-epoch "$here/testdata/epoch" \
   -o "$tmp/sp1.json"
-"$here/scripts/zisk.sh" vkey --program honk-epoch --honk-epoch "$here/testdata/epoch" \
-  -o "$tmp/zisk.json"
+"$here/scripts/input_builder.sh" honk-epoch --honk-epoch "$here/testdata/epoch" \
+  -o "$tmp/zisk-input.bin" --expected-output "$tmp/zisk-expected-output.bin"
+"$here/scripts/zisk.sh" vkey --program honk-epoch --input "$tmp/zisk-input.bin" \
+  --expected-output "$tmp/zisk-expected-output.bin" -o "$tmp/zisk.json"
 jq -n --slurpfile sp1 "$tmp/sp1.json" --slurpfile zisk "$tmp/zisk.json" '
   if $sp1[0].digest != $zisk[0].digest then error("SP1 and ZisK commit different digests")
   else {digest: $sp1[0].digest, sp1: ($sp1[0] | del(.digest)), zisk: ($zisk[0] | del(.digest))}

@@ -5,13 +5,14 @@
 #   zisk_runpod_prepare.sh [-o <dir>] [--thin-lto] [--no-asm-check] [--keep-dir]
 #                          [--job <name> --program <program> <input options>]...
 #
-# A job is a guest program and the input the host tool makes its ZisK input file from: the
-# program and input options of zisk.sh (see its header). Everything after `--job <name>` up to the
-# next --job is that job's: --program, which selects the guest as in zisk.sh and is required, and
-# the other options, which go to `aztec-zisk execute` and whose relative paths are the caller's.
-# At least one job is needed. The options of the bundle as a whole (-o, --thin-lto, --no-asm-check,
-# --keep-dir) go before the first --job. For example, one bundle with two epochs of one program and
-# the inner proofs of the recursion guests:
+# A job is a guest program and the raw input its input builder makes the ZisK input file from
+# (input_builder.sh: the program's own options, such as `--honk-epoch <fixture dir>`). Everything
+# after `--job <name>` up to the next --job is that job's: --program, which selects the guest as in
+# zisk.sh and the input builder (<program>-input-builder) and is required, and the other options,
+# which go to the input builder, whose relative paths are the caller's. At least one job is needed.
+# The options of the bundle as a whole (-o, --thin-lto, --no-asm-check, --keep-dir) go before the
+# first --job. For example, one bundle with two epochs of one program and the inner proofs of the
+# recursion guests:
 #
 #   zisk_runpod_prepare.sh \
 #     --job epoch-72 --program honk-epoch --honk-epoch corpus/epoch-72 \
@@ -19,7 +20,7 @@
 #     --job final --program zisk-final --zisk-proof testdata/zisk-recursion/vadcop_final.proof \
 #     --job sample --program pilfflonk --pilfflonk-proof ../l1-contracts/test/vendor/zisk/blake3_pilfflonk.json
 #
-# It builds the host tool and each distinct guest with zisk.sh, the default build (with DMA) and
+# It builds the host tool, each job's input builder, and each distinct guest with zisk.sh, the default build (with DMA) and
 # fat LTO, or thin with --thin-lto. zisk.sh rebuilds a guest only when one of its sources
 # is newer than its ELF (about 4 minutes), and cargo rebuilds the tool only when it changed. It
 # then writes <dir>, target/zisk-runpod by default:
@@ -27,7 +28,7 @@
 #   zisk_runpod.sh, ziskup.sh, runpod_lib.sh, runpod_stages.sh, runpod_watchlog.sh
 #                                  the scripts the machine runs
 #   cuda_peer_check.py             checks the machine's direct GPU-to-GPU copies (a diagnostic)
-#   bin/aztec-zisk               the host tool
+#   bin/aztec-zisk                 the host tool
 #   lib/cuda_peer_shim.so          hides direct GPU-to-GPU access from the prover, which
 #                                  zisk_runpod.sh prove preloads with several GPUs in one process
 #                                  (built here from scripts/cuda_peer_shim.c with gcc)
@@ -41,12 +42,14 @@
 #                                  LTO), each job and its ELF, each file's sha256, ZisK's
 #                                  version, and each job's steps and public output's sha256
 #
-# It executes the jobs at the same time, each once, with the host tool on the ELF it ships and
-# ziskemu's metrics (steps only), which compares its public output with a native run's and writes
-# the input file and the output, and checks that the input file it ships is that one, byte for
-# byte. So the machine proves the input file as it is, without loading or checking the job's input,
-# and packs it into <dir>.tar.gz, the file to copy. It then removes <dir>, which holds the same
-# files unpacked (380 MB for one job), unless --keep-dir is given; the tarball is what gets reused.
+# It makes each job's input file with the input builder, which also computes the public output the
+# guest must commit by running the program natively, and executes the jobs at the same time, each
+# once, with the host tool on the ELF it ships and ziskemu's metrics (steps only), which compares
+# the guest's public output with that one and writes the output, and checks that the input file it
+# ships is the one it executed, byte for byte. So the machine proves the input file as it is,
+# without loading or checking the job's input, and packs it into <dir>.tar.gz, the file to copy. It
+# then removes <dir>, which holds the same files unpacked (380 MB for one job), unless --keep-dir
+# is given; the tarball is what gets reused.
 # Before it touches <dir>, it runs ZisK's program-setup on each ELF: the assembly generation and
 # build that `zisk_runpod.sh prove --asm` starts with, which fails for an ELF whose initialised
 # data is over 2^22 words. It first counts those words itself, from the program headers, and stops
@@ -88,7 +91,7 @@ asm_check=1
 keep_dir=0
 thin_lto=0
 names=()
-# The options of job i for `aztec-zisk execute` are in the array job_args_<i>, and the ones that
+# The options of job i for its input builder are in the array job_args_<i>, and the ones that
 # select its guest for zisk.sh (--program) in guest_args_<i>.
 while [ $# -gt 0 ]; do
   if [ ${#names[@]} -gt 0 ] && [ "$1" != --job ]; then
@@ -175,6 +178,11 @@ for i in "${distinct[@]}"; do
   "$root/scripts/zisk.sh" build "${guest_args[@]}" "${build_options[@]}"
   unset -n guest_args
 done
+for i in "${!names[@]}"; do
+  declare -n guest_args=guest_args_$i
+  "$root/scripts/input_builder.sh" "${guest_args[1]}" --help >/dev/null
+  unset -n guest_args
+done
 
 asm_stage=$root/target/zisk-work/asm-cache
 mkdir -p "$root/target/zisk-work"
@@ -244,10 +252,17 @@ pids=()
 for i in "${!names[@]}"; do
   name=${names[$i]}
   declare -n job_args=job_args_$i
-  "$out/bin/aztec-zisk" execute --elf "$out/elf/$(basename "${elfs[$i]}")" "${job_args[@]}" \
-    --work-dir "$root/target/zisk-work/runpod-$name" --steps-only \
-    >"$root/target/zisk-work/runpod-$name.log" 2>&1 &
-  unset -n job_args
+  declare -n guest_args=guest_args_$i
+  work=$root/target/zisk-work/runpod-$name
+  (
+    mkdir -p "$work"
+    "$root/scripts/input_builder.sh" "${guest_args[1]}" "${job_args[@]}" \
+      -o "$work/input.bin" --expected-output "$work/expected-output.bin" &&
+      "$out/bin/aztec-zisk" execute --elf "$out/elf/$(basename "${elfs[$i]}")" \
+        --input "$work/input.bin" --expected-output "$work/expected-output.bin" \
+        --work-dir "$work" --steps-only
+  ) >"$work.log" 2>&1 &
+  unset -n job_args guest_args
   pids+=($!)
 done
 statuses=()
@@ -262,7 +277,7 @@ for i in "${!names[@]}"; do
   log=$work.log
   if [ "${statuses[$i]}" -ne 0 ]; then
     cat "$log" >&2
-    echo "$name: aztec-zisk execute exited with status ${statuses[$i]}" >&2
+    echo "$name: making and executing the input exited with status ${statuses[$i]}" >&2
     exit 1
   fi
   echo "$name ($(basename "${elfs[$i]}" .elf)):"
