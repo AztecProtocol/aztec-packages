@@ -114,3 +114,17 @@ fn exponent_naf_is_six_x_plus_two() {
     assert_eq!(value, 6 * 4965661367192848881 + 2);
     assert!(EXPONENT_NAF.windows(2).all(|w| w[0] == 0 || w[1] == 0));
 }
+
+#[test]
+fn miller_loop_with_the_keys_lines_is_the_pairing_with_x2() {
+    use ark_bn254::{Fq as ArkFq, Fq2};
+    use ark_ff::BigInt;
+    let fq = |l: &[u64; 4]| ArkFq::from_bigint(BigInt(*l)).unwrap();
+    let x2 = G2Affine::new_unchecked(
+        Fq2::new(fq(&G2_X[0]), fq(&G2_X[1])),
+        Fq2::new(fq(&G2_X[2]), fq(&G2_X[3])),
+    );
+    let p = G1::GENERATOR;
+    let f = miller_loop(&p, &LINES[1]);
+    assert_eq!(final_exponentiation(f), Bn254::pairing(ark_point(&p), x2).0);
+}
