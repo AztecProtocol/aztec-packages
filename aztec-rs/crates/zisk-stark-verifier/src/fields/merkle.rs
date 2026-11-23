@@ -53,6 +53,33 @@ pub fn calculate_root_from_proof<F: PrimeField64, H: crate::fields::Hash<F>>(
         arity,
         H::WIDTH
     );
+    // Binary trees (the only arity of the verifiers): one sibling digest per level, the node's
+    // children in an array, no recursion.
+    if arity == 2 && H::WIDTH == 8 {
+        let mut digest = [value.as_ref()[0], value.as_ref()[1], value.as_ref()[2], value.as_ref()[3]];
+        let mut level = offset as usize;
+        while level * 4 < mp.len() {
+            let sibling = &mp[level * 4..][..4];
+            let right = *idx & 1 == 1;
+            *idx >>= 1;
+            let (left, right) = if right { (sibling, &digest[..]) } else { (&digest[..], sibling) };
+            let mut inputs: H::State = H::State::default();
+            let slot = inputs.as_mut();
+            for j in 0..4 {
+                slot[j] = left[j];
+                slot[4 + j] = right[j];
+            }
+            H::hash(&mut inputs);
+            let out = inputs.as_ref();
+            digest = [out[0], out[1], out[2], out[3]];
+            level += 1;
+        }
+        let slot = value.as_mut();
+        for j in 0..4 {
+            slot[j] = digest[j];
+        }
+        return;
+    }
     // `mp` is the path flat: level `offset` is `mp[offset * stride..][..stride]`.
     let stride = (arity as usize - 1) * 4;
     if offset as usize * stride >= mp.len() {

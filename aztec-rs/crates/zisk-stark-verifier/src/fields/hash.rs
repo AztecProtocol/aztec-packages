@@ -89,8 +89,10 @@ impl<F: PrimeField64> Hash<F> for Blake3_8 {
     /// and a caller reading past the digest should see zeros, not the previous level's children.
     fn hash(state: &mut [F; 8]) {
         let dig = blake3_hash_le64::<F>(&state[..]);
-        state[..4].copy_from_slice(&dig);
-        state[4..].fill(F::ZERO);
+        for j in 0..4 {
+            state[j] = dig[j];
+            state[4 + j] = F::ZERO;
+        }
     }
 
     fn linear_hash(input: &[F]) -> [F; 4] {
