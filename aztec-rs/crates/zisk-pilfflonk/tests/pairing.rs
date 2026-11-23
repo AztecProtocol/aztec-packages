@@ -106,3 +106,11 @@ fn no_witness_for_a_failing_pairing() {
     assert!(residue_witness(&f).is_none());
     let _ = Fq12::one();
 }
+
+#[test]
+fn exponent_naf_is_six_x_plus_two() {
+    use zisk_pilfflonk::fixed::EXPONENT_NAF;
+    let value: i128 = EXPONENT_NAF.iter().enumerate().map(|(i, d)| i128::from(*d) << i).sum();
+    assert_eq!(value, 6 * 4965661367192848881 + 2);
+    assert!(EXPONENT_NAF.windows(2).all(|w| w[0] == 0 || w[1] == 0));
+}

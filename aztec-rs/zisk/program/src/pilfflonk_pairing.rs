@@ -11,11 +11,12 @@
 
 use aztec_crypto::{Fq, G1};
 use zisk_pilfflonk::PairingCheck;
-use zisk_pilfflonk::fixed::{LINES, LOOP_LENGTH, N_LINES};
+use zisk_pilfflonk::fixed::{EXPONENT_NAF, LINES, LOOP_LENGTH, N_LINES};
 use ziskos::zisklib::{
-    conjugate_fp12_bn254, exp_by_x_cyclo_bn254, frobenius1_fp12_bn254, frobenius2_fp12_bn254,
-    frobenius3_fp12_bn254, inv_fp_bn254, inv_fp12_bn254, mul_fp_bn254, mul_fp12_bn254,
-    neg_fp_bn254, scalar_mul_fp2_bn254, sparse_mul_fp12_bn254, square_fp12_bn254,
+    compress_cyclo_bn254, conjugate_fp12_bn254, decompress_cyclo_bn254, frobenius1_fp12_bn254,
+    frobenius2_fp12_bn254, frobenius3_fp12_bn254, inv_fp_bn254, inv_fp12_bn254, mul_fp_bn254,
+    mul_fp12_bn254, neg_fp_bn254, scalar_mul_fp2_bn254, sparse_mul_fp12_bn254, square_cyclo_bn254,
+    square_fp12_bn254,
 };
 
 /// The pairing check `e(p0, [1]₂) · e(p1, [X]₂) = 1`, with the host's witness for its final
@@ -80,6 +81,28 @@ fn miller_loop(p0: &G1, p1: &G1) -> [u64; 48] {
     f
 }
 
+/// `c^(6x+2)` for `c` in the cyclotomic subgroup, whose inverse is its conjugate: the digits of the
+/// exponent's non-adjacent form, least significant first, each power `c^(2^i)` by a compressed
+/// squaring of the last.
+fn exp_6x_2(c: &[u64; 48]) -> [u64; 48] {
+    let mut compressed = compress_cyclo_bn254(c);
+    let mut result: Option<[u64; 48]> = None;
+    for (i, &digit) in EXPONENT_NAF.iter().enumerate() {
+        if i > 0 {
+            compressed = square_cyclo_bn254(&compressed);
+        }
+        if digit != 0 {
+            let power = decompress_cyclo_bn254(&compressed);
+            let factor = if digit > 0 { power } else { conjugate_fp12_bn254(&power) };
+            result = Some(match result {
+                Some(product) => mul_fp12_bn254(&product, &factor),
+                None => factor,
+            });
+        }
+    }
+    result.expect("the exponent is not zero")
+}
+
 /// Whether the 256-bit values `a` is below `modulus`.
 fn below(a: &[u64; 4], modulus: &[u64; 4]) -> bool {
     for i in (0..4).rev() {
@@ -111,11 +134,8 @@ fn final_exponentiation_is_one(f: &[u64; 48], c: &[u64; 48]) -> bool {
     }
 
     // m = c^λ, as c^(6x+2)·c^p·c^(p³) = m·c^(p²).
-    let c_x = exp_by_x_cyclo_bn254(c);
-    let c_x3 = mul_fp12_bn254(&square_fp12_bn254(&c_x), &c_x);
-    let c_6x_2 = mul_fp12_bn254(&square_fp12_bn254(&c_x3), &square_fp12_bn254(c));
     let lhs = mul_fp12_bn254(
-        &mul_fp12_bn254(&c_6x_2, &frobenius1_fp12_bn254(c)),
+        &mul_fp12_bn254(&exp_6x_2(c), &frobenius1_fp12_bn254(c)),
         &frobenius3_fp12_bn254(c),
     );
     lhs == mul_fp12_bn254(&m, &c_p2)
