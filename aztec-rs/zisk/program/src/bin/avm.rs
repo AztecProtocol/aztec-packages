@@ -18,10 +18,12 @@
 #![cfg_attr(feature = "no-dma", no_builtins)]
 ziskos::entrypoint!(main);
 
-#[cfg(feature = "no-dma")]
-mod mem;
-
+#[path = "../free_calls.rs"]
 mod free_calls;
+#[cfg(feature = "no-dma")]
+#[path = "../mem.rs"]
+mod mem;
+#[path = "../words.rs"]
 mod words;
 
 use avm_guest::GuestError;

@@ -221,13 +221,8 @@ elif [ "$no_dma" -eq 1 ]; then
   variant=no-dma
 fi
 [ "$thin_lto" -eq 0 ] || variant=$variant-thin-lto
-if [ "$program" != avm ]; then
-  bin=$program
-  work_dir=$root/target/zisk-work/$program-$variant
-else
-  bin=aztec-zisk-program
-  work_dir=$root/target/zisk-work/$variant
-fi
+bin=$program
+work_dir=$root/target/zisk-work/$program-$variant
 elf=$zisk_dir/program/target/$bin-$variant.elf
 lines_elf=$zisk_dir/program/target/$bin-$variant-lines.elf
 tool=$root/target/release/aztec-zisk

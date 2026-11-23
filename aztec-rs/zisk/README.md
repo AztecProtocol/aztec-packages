@@ -10,7 +10,7 @@ SP1 prototype in `../sp1`, and the two share everything but the few lines that t
 
 | Directory | Contents |
 |---|---|
-| `program/` | The guest, `aztec-zisk-program`, built for `riscv64ima-zisk-zkvm-elf` |
+| `program/` | The guests, one binary per program in `src/bin/` (`avm.rs` is the AVM simulator's), built for `riscv64ima-zisk-zkvm-elf` |
 | `script/` | The host tool, `aztec-zisk` |
 
 The guest is a standalone cargo workspace with its own `Cargo.lock`, built with ZisK's toolchain;
