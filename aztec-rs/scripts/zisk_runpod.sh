@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# Proves an epoch program (honk-epoch or chonk-epoch) with ZisK's GPU prover on a RunPod pod, or any
+# Proves a job (a guest program and its input) with ZisK's GPU prover on a RunPod pod, or any
 # x86_64 machine with Ubuntu 24.04 and an NVIDIA GPU. It runs from the directory
-# zisk_runpod_prepare.sh writes on the dev host, which holds this script, the host tool, the
-# program's ELF and the epochs. A bundle is for one program: the one ELF in elf/, named after it.
+# zisk_runpod_prepare.sh writes on the dev host, which holds this script, the host tool, the ELF of
+# each program the bundle's jobs use (elf/<program>.elf) and each job's ZisK input file
+# (inputs/<job>.input.bin).
 #
 #   zisk_runpod.sh setup
 #   zisk_runpod.sh info
-#   zisk_runpod.sh execute --input <file>
-#   zisk_runpod.sh prove --input <file> [--cpu] [--aggregate [--minimal] | --pilfflonk]
+#   zisk_runpod.sh execute [--job <name>]
+#   zisk_runpod.sh prove [--job <name>] [--cpu] [--aggregate [--minimal] | --pilfflonk]
 #                        [--minimal-memory] [--number-threads-witness <n>]
 #                        [--asm [--unlock-mapped-memory]] [--mpi <processes>] [--thp] [-v...]
 #
@@ -25,16 +26,18 @@
 # which nproc ignores, and the memory limit), /dev/shm, free disk, the GPU, and the ZisK build
 # installed.
 #
-# --input is the epoch's ZisK input file, inputs/<epoch>.input.bin, which zisk_runpod_prepare.sh
-# wrote and checked on the dev host: this machine neither loads the epoch nor checks it.
+# --job names one of the bundle's jobs (BUILD_INFO's `job` lines; the only job when the bundle has
+# one). Its ZisK input file, inputs/<job>.input.bin, is what zisk_runpod_prepare.sh wrote and
+# checked on the dev host: this machine neither loads the job's input nor checks it, and its
+# program's ELF is elf/<program>.elf.
 #
-# execute runs the bundle's program on it in ZisK's emulator and compares the steps and the sha256
+# execute runs the job's program on it in ZisK's emulator and compares the steps and the sha256
 # of its public output with those BUILD_INFO records from the dev host. prove proves every segment
 # without aggregation and verifies the proofs, on the GPU unless --cpu is given; --aggregate
 # aggregates them into one final proof, which --minimal also proves once more in ZisK's smaller
 # STARK (GENERATE_VADCOP_FINAL_COMPRESSED_PROOF in the log); --pilfflonk instead aggregates them
 # and wraps the final proof in the pilfflonk SNARK that ZisK's Solidity verifier takes. The proof
-# is ~/work/zisk-<epoch>/proof. Both commands use the bundle's ELF
+# is ~/work/zisk-<job>/proof. Both commands use the bundle's ELF
 # (elf/<program>.elf), built with DMA. The other options go to `aztec-zisk prove` (see
 # zisk/README.md). RAYON_NUM_THREADS and OMP_NUM_THREADS are the CPUs the container's quota allows.
 #
@@ -61,8 +64,8 @@
 # prover looks for them: with them it skips ROM_SETUP, which takes about a minute and a half here. A
 # bundle without asm-cache (prepared with --no-asm-check) makes the prover build them.
 #
-# ZisK's files for an epoch go in ~/work/zisk-<epoch>. Each run prints info first and writes
-# its log in a directory of its own, ~/work/runs/zisk-<epoch>-<start time>. prove also
+# ZisK's files for a job go in ~/work/zisk-<job>. Each run prints info first and writes
+# its log in a directory of its own, ~/work/runs/zisk-<job>-<start time>. prove also
 # writes there log.timed (the log with the time of each line), the samples every 500 ms of the
 # GPU (gpu.csv) and of the container's memory, CPU and disk (mem.csv, cpu.csv, disk.csv), every 2 s
 # of /dev/shm, where the assembly emulator's traces are, split into its minimal trace and memory
@@ -98,15 +101,15 @@ function usage {
 cmd=$1
 shift
 
-input=
+job=
 cpu=0
 mpi=1
 thp=0
 args=()
 while [ $# -gt 0 ]; do
   case "$1" in
-    --input)
-      input=${2:?--input needs a file}
+    --job)
+      job=${2:?--job needs a name}
       shift
       ;;
     --mpi)
@@ -125,14 +128,38 @@ function as_root {
   if [ "$(id -u)" -eq 0 ]; then "$@"; else sudo "$@"; fi
 }
 
-# Prints the path of the bundle's ELF, the one elf/<program>.elf zisk_runpod_prepare.sh wrote.
-function bundle_elf {
-  local elfs=("$here"/elf/*.elf)
-  if [ ${#elfs[@]} -ne 1 ] || [ ! -f "${elfs[0]}" ]; then
-    echo "$here/elf must hold exactly one <program>.elf: this is not a bundle of zisk_runpod_prepare.sh" >&2
+# Sets name, program, elf and input to the job $1 of the bundle, BUILD_INFO's `job <name> <program>`
+# lines, or to its only job when $1 is empty.
+function bundle_job {
+  local lines=() line
+  mapfile -t lines < <(awk '$1 == "job" { print $2 " " $3 }' "$here/BUILD_INFO" 2>/dev/null)
+  if [ ${#lines[@]} -eq 0 ]; then
+    echo "$here/BUILD_INFO has no job: this is not a bundle of zisk_runpod_prepare.sh" >&2
     return 1
   fi
-  echo "${elfs[0]}"
+  if [ -z "$1" ]; then
+    if [ ${#lines[@]} -ne 1 ]; then
+      echo "the bundle has several jobs, give --job <name>: $(printf '%s ' "${lines[@]%% *}")" >&2
+      return 1
+    fi
+    line=${lines[0]}
+  else
+    for line in "${lines[@]}"; do
+      [ "${line%% *}" != "$1" ] || break
+    done
+    if [ "${line%% *}" != "$1" ]; then
+      echo "no job $1 in the bundle: $(printf '%s ' "${lines[@]%% *}")" >&2
+      return 1
+    fi
+  fi
+  name=${line%% *}
+  program=${line#* }
+  elf=$here/elf/$program.elf
+  input=$here/inputs/$name.input.bin
+  if [ ! -f "$elf" ] || [ ! -f "$input" ]; then
+    echo "the bundle lacks $elf or $input" >&2
+    return 1
+  fi
 }
 
 # Puts the bundle's assembly emulator binaries in ZisK's cache, keeping any file already there.
@@ -221,7 +248,7 @@ function setup {
 }
 
 # Compares the steps in the log $1 (ziskemu's metrics or ZisK's prove summary) with BUILD_INFO's for
-# the epoch $name of this run.
+# the job $name of this run.
 function check_steps {
   local log=$1 key steps expected
   key="steps $name"
@@ -238,7 +265,7 @@ function check_steps {
   fi
 }
 
-# Compares the sha256 of the public output in $1/outputs.bin with BUILD_INFO's for the epoch.
+# Compares the sha256 of the public output in $1/outputs.bin with BUILD_INFO's for the job.
 function check_outputs {
   local dir=$1 key sum expected
   key="outputs $name"
@@ -263,9 +290,7 @@ case "$cmd" in
     info
     ;;
   execute | prove)
-    [ -n "$input" ] || usage
-    name=$(basename "$input" .input.bin)
-    elf=$(bundle_elf)
+    bundle_job "$job"
     label=zisk-$name
     threads=$(runpod_cpus)
     if [ "$cmd" = prove ] && [ "$mpi" -gt 1 ]; then

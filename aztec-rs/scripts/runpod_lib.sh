@@ -144,7 +144,7 @@ function runpod_info {
   local glibc limit build_info thp=/sys/kernel/mm/transparent_hugepage
   build_info=$(dirname "$(realpath "${BASH_SOURCE[0]}")")/BUILD_INFO
   if [ -f "$build_info" ]; then
-    awk '$1 == "commit" || $1 == "dirty" || $1 == "built" || $1 == "program" { s = s (s ? ", " : "") $0 }
+    awk '$1 == "commit" || $1 == "dirty" || $1 == "built" || $1 == "program" || $1 == "job" || $1 == "lto" { s = s (s ? ", " : "") $0 }
       END { print "bundle: " s }' "$build_info"
   else
     echo "bundle: no BUILD_INFO beside $(basename "${BASH_SOURCE[0]}")"
