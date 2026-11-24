@@ -4,8 +4,11 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use aztec_chonk::host::ArkworksPairing;
+use aztec_crypto::advice::InPlace;
 use aztec_crypto::sha256::sha256;
 use aztec_epoch_builder::inputs::{Record, read_records};
+use aztec_epoch_chonk::ChonkEpoch;
 use sha2::{Digest, Sha256};
 
 fn pattern(len: usize) -> Vec<u8> {
@@ -89,5 +92,53 @@ fn hashing_the_input_file_and_the_proofs() {
         proofs.len(),
         per_proof(portable),
         per_proof(host)
+    );
+}
+
+#[test]
+#[ignore = "a measurement: taskset -c 0 cargo test --release -p aztec-epoch-builder --test sha256 -- --ignored --nocapture time_the_per_proof_pairing_check"]
+fn time_the_per_proof_pairing_check() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/epoch-72-sha256");
+    let Ok(records) = read_records(&dir.join("run.bin")) else {
+        eprintln!("{} is not there: skipping", dir.display());
+        return;
+    };
+    let txs: Vec<_> = records
+        .iter()
+        .filter_map(|r| match r {
+            Record::Block(b) => Some(b.txs.iter()),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    let route = ChonkEpoch::compiled_in().expect("route");
+    let pairing = ArkworksPairing::new();
+    let (mut reduce, mut check, mut prepare) = (Duration::ZERO, Duration::ZERO, Duration::ZERO);
+    for tx in &txs {
+        let fields = aztec_chonk::proof::fields_from_bytes(&tx.proof).expect("fields");
+        let vk = &route.vks[tx.kind.vk_index()];
+
+        let started = Instant::now();
+        let reduced =
+            aztec_chonk::reduce_deferred(vk, &fields, route.oracle, &InPlace).expect("reduces");
+        reduce += started.elapsed();
+
+        let started = Instant::now();
+        let points =
+            aztec_chonk::pairing_points(&[(vk, &reduced.pairing_terms)], route.oracle, &InPlace);
+        assert!(points.check(&pairing));
+        check += started.elapsed();
+
+        let started = Instant::now();
+        std::hint::black_box(route.prepare(tx.kind, &tx.proof).expect("prepares"));
+        prepare += started.elapsed();
+    }
+    let each = |d: Duration| d.as_secs_f64() * 1e3 / txs.len() as f64;
+    eprintln!(
+        "{} proofs, one thread, ms each: reduce {:.3}, pairing check {:.3}, prepare {:.3}",
+        txs.len(),
+        each(reduce),
+        each(check),
+        each(prepare)
     );
 }
