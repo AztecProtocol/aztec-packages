@@ -14,11 +14,9 @@ path = "src/main.rs"
 aztec-chonk = { workspace = true, features = ["host", "stats"] }
 aztec-honk = { workspace = true, features = ["host", "stats"] }
 aztec-epoch = { workspace = true, features = ["host"] }
-aztec-epoch-honk = { workspace = true, features = ["host"] }
 aztec-epoch-chonk = { workspace = true, features = ["host"] }
 aztec-core.workspace = true
 aztec-crypto.workspace = true
-avm-guest.workspace = true
 avm-simulator.workspace = true
 aztec-wire.workspace = true
 aztec-kzg.workspace = true
@@ -31,4 +29,3 @@ workspace = true
 
 [dev-dependencies]
 aztec-wire.workspace = true
-avm-guest.workspace = true

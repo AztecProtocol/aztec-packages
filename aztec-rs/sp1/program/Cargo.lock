@@ -188,36 +188,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
-name = "avm-guest"
-version = "0.1.0"
-dependencies = [
- "avm-simulator",
- "aztec-core",
- "serde",
-]
-
-[[package]]
-name = "avm-simulator"
-version = "0.1.0"
-dependencies = [
- "aztec-core",
- "aztec-crypto",
- "serde",
-]
-
-[[package]]
 name = "aztec-chonk"
 version = "0.1.0"
 dependencies = [
  "aztec-crypto",
-]
-
-[[package]]
-name = "aztec-core"
-version = "0.1.0"
-dependencies = [
- "aztec-crypto",
- "serde",
 ]
 
 [[package]]
@@ -230,29 +204,6 @@ dependencies = [
  "ark-ff",
  "ark-grumpkin",
  "serde",
-]
-
-[[package]]
-name = "aztec-epoch"
-version = "0.1.0"
-dependencies = [
- "avm-guest",
- "avm-simulator",
- "aztec-chonk",
- "aztec-core",
- "aztec-crypto",
- "serde",
-]
-
-[[package]]
-name = "aztec-epoch-honk"
-version = "0.1.0"
-dependencies = [
- "aztec-chonk",
- "aztec-crypto",
- "aztec-epoch",
- "aztec-honk",
- "aztec-ipa",
 ]
 
 [[package]]
@@ -275,11 +226,8 @@ dependencies = [
 name = "aztec-sp1-program"
 version = "0.1.0"
 dependencies = [
- "avm-guest",
  "aztec-chonk",
  "aztec-crypto",
- "aztec-epoch",
- "aztec-epoch-honk",
  "aztec-honk",
  "aztec-ipa",
  "sp1-zkvm",

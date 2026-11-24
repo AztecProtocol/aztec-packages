@@ -6,7 +6,7 @@
 #                          [--job <name> --program <program> <input options>]...
 #
 # A job is a guest program and the raw input its input builder makes the ZisK input file from
-# (input_builder.sh: the program's own options, such as `--honk-epoch <fixture dir>`). Everything
+# (input_builder.sh: the program's own options, such as `--chonk-epoch <fixture dir>`). Everything
 # after `--job <name>` up to the next --job is that job's: --program, which selects the guest as in
 # zisk.sh and the input builder (<program>-input-builder) and is required, and the other options,
 # which go to the input builder, whose relative paths are the caller's. At least one job is needed.
@@ -15,8 +15,8 @@
 # recursion guests:
 #
 #   zisk_runpod_prepare.sh \
-#     --job epoch-72 --program honk-epoch --honk-epoch corpus/epoch-72 \
-#     --job chonk-32 --program chonk-epoch --chonk-epoch corpus/chonk-32 \
+#     --job epoch-72 --program chonk-epoch --chonk-epoch corpus/epoch-72-sha256 \
+#     --job epoch-32 --program chonk-epoch --chonk-epoch corpus/epoch-32-sha256 \
 #     --job final --program zisk-final --zisk-proof testdata/zisk-recursion/vadcop_final.proof \
 #     --job sample --program pilfflonk --pilfflonk-proof ../l1-contracts/test/vendor/zisk/blake3_pilfflonk.json
 #
@@ -34,7 +34,7 @@
 #                                  zisk_runpod.sh prove preloads with several GPUs in one process
 #                                  (built here from scripts/cuda_peer_shim.c with gcc)
 #   elf/<guest>.elf                the ELF of each guest the jobs use, as zisk.sh names it
-#   inputs/<job>.input.bin         each job's ZisK input file (6 MB for honk-epoch's epoch-72)
+#   inputs/<job>.input.bin         each job's ZisK input file (27 MB for chonk-epoch's epoch-72-sha256)
 #   asm-cache/*.bin                the four binaries of ZisK's assembly emulator for each ELF
 #                                  (360 MB, 125 MB in the tarball, per ELF), which zisk_runpod.sh
 #                                  prove --asm puts in ~/.zisk/cache so the prover doesn't build

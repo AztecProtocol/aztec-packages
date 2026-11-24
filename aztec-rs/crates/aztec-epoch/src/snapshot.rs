@@ -71,33 +71,6 @@ impl StartTree {
         Ok(())
     }
 
-    /// [`StartTree::add_path`] going up every level, whatever it holds: the nodes that the paths
-    /// give, to compare with.
-    #[cfg(test)]
-    pub(crate) fn add_path_in_full(&mut self, index: u64, leaf: LeafPreimage, path: &[Fr]) {
-        let mut hash = leaf_hash(&leaf);
-        self.leaves.insert(index, leaf);
-        for (level, sibling) in path.iter().enumerate() {
-            let i = index >> level;
-            self.nodes.insert((level as u32, i), hash);
-            self.nodes.insert((level as u32, i ^ 1), *sibling);
-            hash = if i & 1 == 0 {
-                node_hash(self.flavour.separator, hash, *sibling)
-            } else {
-                node_hash(self.flavour.separator, *sibling, hash)
-            };
-        }
-    }
-
-    /// Whether `other` holds the same nodes, leaves and low leaves.
-    #[cfg(test)]
-    pub(crate) fn same_contents(&self, other: &StartTree) -> bool {
-        self.next_index == other.next_index
-            && self.nodes == other.nodes
-            && self.leaves == other.leaves
-            && self.low_leaves == other.low_leaves
-    }
-
     pub fn add_low_leaf(&mut self, key: Fr, index: u64) {
         self.low_leaves.insert(key.key(), index);
     }

@@ -1,5 +1,6 @@
 //! The IPA check against real claims: those of the tx base proofs of `testdata/honk` and of the
-//! epoch fixture (`$AZTEC_EPOCH_FIXTURE`, an absolute path, if set, else the committed one).
+//! ten in `testdata/ipa/txs` (`$AZTEC_EPOCH_FIXTURE`, an absolute path to a fixture directory with
+//! `txs/<n>/proof`, if set, in their place).
 
 use std::panic::AssertUnwindSafe;
 use std::path::PathBuf;
@@ -15,17 +16,17 @@ use aztec_ipa::{
 };
 use aztec_tests::{read, testdata_dir};
 
-fn epoch_fixture_dir() -> PathBuf {
+fn tx_base_proofs_dir() -> PathBuf {
     std::env::var_os("AZTEC_EPOCH_FIXTURE")
         .map(PathBuf::from)
-        .unwrap_or_else(|| testdata_dir().join("epoch"))
+        .unwrap_or_else(|| testdata_dir().join("ipa"))
 }
 
-/// The tx base proof directories: `testdata/honk`'s two, then the epoch fixture's, in order.
+/// The tx base proof directories: `testdata/honk`'s two, then the others', in order.
 fn proof_dirs() -> Vec<PathBuf> {
     let honk = testdata_dir().join("honk");
     let mut dirs = vec![honk.join("private-only"), honk.join("public")];
-    let txs = epoch_fixture_dir().join("txs");
+    let txs = tx_base_proofs_dir().join("txs");
     let mut epoch: Vec<(u32, PathBuf)> = std::fs::read_dir(&txs)
         .unwrap_or_else(|e| panic!("cannot read {}: {e}", txs.display()))
         .filter_map(|entry| {

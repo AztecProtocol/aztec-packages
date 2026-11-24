@@ -30,9 +30,9 @@ pub fn epoch_fixture_public_txs(dir: &Path) -> Vec<PathBuf> {
     txs.into_iter().map(|(_, input)| input).collect()
 }
 
-/// The AVM inputs of the committed epoch fixture's public transactions.
+/// The AVM inputs of the public transactions committed in `testdata/avm`, each with its C++ result.
 pub fn public_tx_fixtures() -> Vec<PathBuf> {
-    epoch_fixture_public_txs(&testdata_dir().join("epoch"))
+    epoch_fixture_public_txs(&testdata_dir().join("avm"))
 }
 
 pub fn read(path: &Path) -> Vec<u8> {
@@ -122,37 +122,4 @@ pub fn check_parity(input: &Path) -> Result<TxSimulationResult, Vec<String>> {
         differences.push(format!("missing C++ result {}", cpp_path.display()));
     }
     if differences.is_empty() { Ok(result) } else { Err(differences) }
-}
-
-/// Runs `input` through the generic guest (encoded input, encoded output) and compares its output with
-/// a direct simulation. Returns the differences found.
-pub fn check_guest_equivalence(input: &Path) -> Result<(), Vec<String>> {
-    let inputs = aztec_wire::decode_avm_proving_inputs(&read(input))
-        .map_err(|e| vec![format!("decode: {e}")])?;
-    let guest_input = avm_guest::GuestInput::from_proving_inputs(inputs.clone(), None, false)
-        .map_err(|e| vec![format!("guest input: {e:?}")])?;
-    let direct = simulate_fast_with_hinted_dbs(&inputs.hints, &guest_input.config)
-        .map_err(|e| vec![format!("simulate: {e:?}")])?;
-
-    let encoded =
-        avm_guest::encode_input(&guest_input).map_err(|e| vec![format!("encode: {e:?}")])?;
-    let output = avm_guest::run(&encoded).map_err(|e| vec![format!("guest: {e:?}")])?;
-    let output =
-        avm_guest::decode_output(&output).map_err(|e| vec![format!("decode output: {e:?}")])?;
-
-    let mut differences = Vec::new();
-    if output.revert_code != direct.revert_code {
-        differences
-            .push(format!("revert code: {:?} != {:?}", output.revert_code, direct.revert_code));
-    }
-    for d in aztec_wire::diff(&direct.gas_used, &output.gas_used, MAX_REPORTED_DIFFERENCES) {
-        differences.push(format!("gasUsed.{d}"));
-    }
-    let direct_public_inputs = direct.public_inputs.unwrap_or_default();
-    for d in
-        aztec_wire::diff(&direct_public_inputs, &output.public_inputs, MAX_REPORTED_DIFFERENCES)
-    {
-        differences.push(format!("publicInputs.{d}"));
-    }
-    if differences.is_empty() { Ok(()) } else { Err(differences) }
 }

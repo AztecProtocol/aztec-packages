@@ -1,10 +1,8 @@
 //! The chonk-epoch program's [`Route`]: every transaction comes with its Chonk proof, which the
 //! program verifies itself, without a tx base, and the program computes what the tx base would
 //! have added to the kernel's output ([`tx_base_output`]): the tx hash, as the node computes it
-//! (SHA-256, [`compute_tx_hash`]), and the anchor block header's hash. The tx base circuits
-//! compute a Poseidon2 tx hash, so this program and the honk-epoch programs do not accept the same
-//! epochs: an epoch's tx hashes are its node's, in its blobs and its public transactions' AVM
-//! inputs.
+//! (SHA-256, [`compute_tx_hash`]), and the anchor block header's hash. An epoch's tx hashes are
+//! its node's, in its blobs and its public transactions' AVM inputs.
 //!
 //! Every Chonk proof is verified against the hiding kernel's VK of its kind, compiled into the
 //! Chonk verifier ([`EMBEDDED_VKS`]), with one pairing check for all

@@ -167,14 +167,13 @@ impl<'a> Kernel<'a> {
         self.kind
     }
 
-    /// The tx hash: the tx base circuit's (Poseidon2), or, from the chonk-epoch program, the node's
-    /// ([`compute_tx_hash`]).
+    /// The tx hash, the node's ([`compute_tx_hash`]).
     pub fn tx_hash(&self) -> Fr {
         self.at(self.kind.kernel_length())
     }
 
-    /// The hash of the anchor block header, computed by the tx base circuit (or by the chonk-epoch
-    /// program in its place).
+    /// The hash of the anchor block header, computed by the chonk-epoch program in place of the tx
+    /// base circuit.
     pub fn anchor_block_header_hash(&self) -> Fr {
         self.at(self.kind.kernel_length() + 1)
     }

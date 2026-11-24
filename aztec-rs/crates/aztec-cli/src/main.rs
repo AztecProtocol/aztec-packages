@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::{Context, Result, bail};
-use avm_guest::GuestInput;
 use avm_simulator::simulate_fast_with_hinted_dbs;
 use aztec_core::Fr;
 use aztec_core::types::{AvmProvingInputs, SimulationConfig};
@@ -26,11 +25,6 @@ enum Command {
     /// Simulates a transaction from msgpack AvmProvingInputs, as `bb avm_simulate` does.
     #[command(name = "avm_simulate")]
     AvmSimulate(AvmSimulateArgs),
-    /// Converts msgpack AvmProvingInputs into the encoded input of the generic guest, recording the
-    /// answers of its DBs by simulating the transaction.
-    GuestInput(GuestInputArgs),
-    /// Runs the generic guest natively on an encoded input.
-    GuestRun(GuestRunArgs),
     /// Chonk (client) proofs.
     #[command(subcommand)]
     Chonk(ChonkCommand),
@@ -44,23 +38,13 @@ enum Command {
 
 #[derive(Subcommand)]
 enum EpochCommand {
-    /// Runs an epoch program natively on a fixture directory (scripts/gen_epoch_fixture.sh), and
-    /// prints its output, the digest, the transactions, each checkpoint's blobs, the operations it
-    /// took, and whether L1's point-evaluation check accepts the blobs' opening.
+    /// Runs the chonk-epoch program natively on a fixture directory (scripts/gen_epoch_fixture.sh),
+    /// and prints its output, the digest, the transactions, each checkpoint's blobs, the operations
+    /// it took, and whether L1's point-evaluation check accepts the blobs' opening.
     Run(EpochRunArgs),
     /// Makes each checkpoint's blob commitments and KZG proof for a fixture directory, from the
     /// node's blob fields and the program's challenges, and writes them to its blobs.json.
     Blobs(EpochFixtureArgs),
-    /// Writes the test vectors of the blobs' opening for the node's blob library: the fixture's
-    /// checkpoints and synthetic ones, with every value the opening derives (aztec_kzg::vectors).
-    /// The committed file is labs/yarn-project/blob-lib/fixtures/epoch_blob_opening.json, from
-    /// testdata/epoch.
-    BlobVectors(EpochExportArgs),
-    /// Runs the honk-epoch program natively on a fixture directory and writes its values for the
-    /// L1 contracts' tests: each checkpoint's header and hash, the output by name, its encoding and
-    /// the digest (aztec_epoch::l1_fixture). The committed file is
-    /// l1-contracts/test/fixtures/epoch_program.json, from testdata/epoch.
-    L1Fixture(EpochExportArgs),
     /// Writes what a transaction's tx base circuit outputs (aztec_epoch_chonk::tx_base_output):
     /// its hiding kernel's public inputs, then the tx hash and the anchor block header's hash, 32
     /// big-endian bytes per field.
@@ -81,30 +65,16 @@ struct TxBaseOutputArgs {
 }
 
 #[derive(Args)]
-struct EpochExportArgs {
-    /// The fixture directory, such as testdata/epoch.
-    fixture: PathBuf,
-    /// Where to write the file.
-    #[arg(short = 'o', long = "output")]
-    output: PathBuf,
-}
-
-#[derive(Args)]
 struct EpochFixtureArgs {
-    /// The fixture directory, such as testdata/epoch.
+    /// The fixture directory, such as corpus/epoch-32-sha256.
     fixture: PathBuf,
 }
 
 #[derive(Args)]
 struct EpochRunArgs {
-    /// The fixture directory, such as testdata/epoch.
+    /// The fixture directory, such as corpus/epoch-32-sha256.
     fixture: PathBuf,
-    /// The program: `honk-epoch`, which verifies the transactions' tx base proofs
-    /// (aztec_epoch_honk), or `chonk-epoch`, which verifies their Chonk proofs
-    /// (aztec_epoch_chonk).
-    #[arg(long, default_value = "honk-epoch")]
-    program: String,
-    /// For chonk-epoch: the Chonk proofs' transcript, as for `chonk verify`.
+    /// The Chonk proofs' transcript, as for `chonk verify`.
     #[arg(long)]
     transcript: Option<String>,
 }
@@ -165,25 +135,6 @@ struct ExtractVkArgs {
     /// Where to write the verification key.
     #[arg(short = 'o', long = "output")]
     output: PathBuf,
-}
-
-#[derive(Args)]
-struct GuestInputArgs {
-    #[command(flatten)]
-    config: ConfigArgs,
-    /// Where to write the encoded GuestInput.
-    #[arg(short = 'o', long = "output")]
-    output: PathBuf,
-}
-
-#[derive(Args)]
-struct GuestRunArgs {
-    /// Path to the encoded GuestInput.
-    #[arg(long)]
-    input: PathBuf,
-    /// Where to write the encoded GuestOutput.
-    #[arg(short = 'o', long = "output")]
-    output: Option<PathBuf>,
 }
 
 #[derive(Args)]
@@ -287,32 +238,6 @@ fn avm_simulate(args: &AvmSimulateArgs) -> Result<bool> {
         if args.verbose {
             println!("public inputs match the input file");
         }
-    }
-    Ok(true)
-}
-
-fn guest_input(args: &GuestInputArgs) -> Result<bool> {
-    let inputs = load(&args.config.avm_inputs)?;
-    let input = GuestInput::from_proving_inputs(
-        inputs,
-        prover_id(&args.config)?,
-        args.config.skip_fee_enforcement,
-    )
-    .map_err(|e| anyhow::anyhow!("cannot build the guest input: {e:?}"))?;
-    let bytes = avm_guest::encode_input(&input)
-        .map_err(|e| anyhow::anyhow!("cannot encode the guest input: {e:?}"))?;
-    std::fs::write(&args.output, bytes)
-        .with_context(|| format!("cannot write {}", args.output.display()))?;
-    Ok(true)
-}
-
-fn guest_run(args: &GuestRunArgs) -> Result<bool> {
-    let input = std::fs::read(&args.input)
-        .with_context(|| format!("cannot read {}", args.input.display()))?;
-    let output = avm_guest::run(&input).map_err(|e| anyhow::anyhow!("guest failed: {e:?}"))?;
-    if let Some(path) = &args.output {
-        std::fs::write(path, &output)
-            .with_context(|| format!("cannot write {}", path.display()))?;
     }
     Ok(true)
 }
@@ -463,24 +388,12 @@ fn honk_verify(args: &HonkVerifyArgs) -> Result<bool> {
 fn epoch_run(args: &EpochRunArgs) -> Result<bool> {
     let loaded =
         aztec_epoch::fixture::load_with_report(&args.fixture).map_err(anyhow::Error::msg)?;
-    let bad_vk = |e| anyhow::anyhow!("bad VK: {e:?}");
-    match args.program.as_str() {
-        "honk-epoch" => {
-            anyhow::ensure!(args.transcript.is_none(), "--transcript is for chonk-epoch");
-            let frames = aztec_epoch_honk::fixture::frames(&loaded).map_err(anyhow::Error::msg)?;
-            let route = aztec_epoch_honk::HonkEpoch::compiled_in().map_err(bad_vk)?;
-            epoch_run_route(&loaded, &frames, &route)
-        }
-        "chonk-epoch" => {
-            let oracle = oracle(args.transcript.as_deref())?;
-            println!("transcript: {oracle:?}");
-            let route = aztec_epoch_chonk::ChonkEpoch::with_oracle(oracle).map_err(bad_vk)?;
-            let frames =
-                aztec_epoch_chonk::fixture::frames(&loaded, &route).map_err(anyhow::Error::msg)?;
-            epoch_run_route(&loaded, &frames, &route)
-        }
-        other => bail!("unknown program {other}: honk-epoch or chonk-epoch"),
-    }
+    let oracle = oracle(args.transcript.as_deref())?;
+    println!("transcript: {oracle:?}");
+    let route = aztec_epoch_chonk::ChonkEpoch::with_oracle(oracle)
+        .map_err(|e| anyhow::anyhow!("bad VK: {e:?}"))?;
+    let frames = aztec_epoch_chonk::fixture::frames(&loaded, &route).map_err(anyhow::Error::msg)?;
+    epoch_run_route(&loaded, &frames, &route)
 }
 
 fn epoch_run_route<R: aztec_epoch::Route>(
@@ -632,50 +545,15 @@ fn epoch_blobs(args: &EpochFixtureArgs) -> Result<bool> {
     Ok(true)
 }
 
-fn epoch_blob_vectors(args: &EpochExportArgs) -> Result<bool> {
-    use aztec_kzg::vectors;
-    let cases = vectors::cases(&args.fixture).map_err(anyhow::Error::msg)?;
-    let file = vectors::file(&cases).map_err(anyhow::Error::msg)?;
-    std::fs::write(&args.output, &file)
-        .with_context(|| format!("cannot write {}", args.output.display()))?;
-    println!("wrote {} cases, {} bytes, to {}", cases.len(), file.len(), args.output.display());
-    Ok(true)
-}
-
-fn epoch_l1_fixture(args: &EpochExportArgs) -> Result<bool> {
-    use aztec_epoch::input::FrameReader;
-    use aztec_epoch_honk::HonkEpoch;
-    let frames = aztec_epoch_honk::fixture::load(&args.fixture).map_err(anyhow::Error::msg)?;
-    let route = HonkEpoch::compiled_in().map_err(|e| anyhow::anyhow!("bad tx base VK: {e:?}"))?;
-    let outcome = aztec_epoch::run_frames_outcome(
-        &mut FrameReader::new(&frames),
-        &route,
-        &aztec_chonk::host::ArkworksPairing::new(),
-        &aztec_crypto::advice::InPlace,
-    )
-    .map_err(|e| anyhow::anyhow!("the program rejects the fixture: {e:?}"))?;
-    let file =
-        aztec_epoch::l1_fixture::file(&args.fixture, &outcome).map_err(anyhow::Error::msg)?;
-    std::fs::write(&args.output, &file)
-        .with_context(|| format!("cannot write {}", args.output.display()))?;
-    println!("digest: 0x{}", hex::encode(outcome.digest));
-    println!("wrote {} bytes to {}", file.len(), args.output.display());
-    Ok(true)
-}
-
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let outcome = match &cli.command {
         Command::AvmSimulate(args) => avm_simulate(args),
-        Command::GuestInput(args) => guest_input(args),
-        Command::GuestRun(args) => guest_run(args),
         Command::Chonk(ChonkCommand::ExtractVk(args)) => extract_vk(args),
         Command::Chonk(ChonkCommand::Verify(args)) => chonk_verify(args),
         Command::Honk(HonkCommand::Verify(args)) => honk_verify(args),
         Command::Epoch(EpochCommand::Run(args)) => epoch_run(args),
         Command::Epoch(EpochCommand::Blobs(args)) => epoch_blobs(args),
-        Command::Epoch(EpochCommand::BlobVectors(args)) => epoch_blob_vectors(args),
-        Command::Epoch(EpochCommand::L1Fixture(args)) => epoch_l1_fixture(args),
         Command::Epoch(EpochCommand::TxBaseOutput(args)) => epoch_tx_base_output(args),
     };
     match outcome {

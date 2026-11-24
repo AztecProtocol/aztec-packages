@@ -10,7 +10,6 @@ use aztec_core::types::{AztecAddress, ContractInstance, ExecutionHints, Simulati
 use aztec_core::{Fr, Point};
 use aztec_tests::{
     CORPUS_DIR_VAR, corpus_inputs, epoch_fixture_public_txs, load_inputs, public_tx_fixtures,
-    testdata_dir,
 };
 
 /// The address `address` must derive to: a protocol contract's canonical address stands for its
@@ -57,7 +56,7 @@ fn check_all(inputs: &[PathBuf]) -> (usize, usize) {
 
 #[test]
 fn the_fixtures_instances_derive_their_addresses() {
-    let mut inputs = epoch_fixture_public_txs(&testdata_dir().join("epoch"));
+    let mut inputs = public_tx_fixtures();
     if let Some(dir) = std::env::var_os("AZTEC_EPOCH_FIXTURE") {
         inputs.extend(epoch_fixture_public_txs(&PathBuf::from(dir)));
     }

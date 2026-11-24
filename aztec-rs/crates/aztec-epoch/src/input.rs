@@ -9,7 +9,7 @@
 //! 3. then, in order, one of the three [`Step`]s, each a words frame that names it:
 //!    - [`Step::Block`], with the block's [`BlockFrame`], followed by, for each of its
 //!      transactions: its proof frames ([`Route::read_tx`]), its contract class log hint (words:
-//!      the log's fields, none without a log), and, for a public one, its encoded `GuestInput`
+//!      the log's fields, none without a log), and, for a public one, its encoded `PublicSimulationInput`
 //!      (`avm_guest::encode_input`, made in order for the whole epoch with one `BatchBytecodes`),
 //!      as words: its contract DB's answers, and no world-state DB answers, since the program
 //!      simulates it on its own trees; then the block's witness segment of the world-state trees
@@ -173,7 +173,7 @@ pub struct TxFrames {
     pub route: Vec<Frame>,
     /// The fields of the transaction's contract class log, none without a log.
     pub class_log: Vec<Fr>,
-    /// The encoded `GuestInput` of a public transaction.
+    /// The encoded `PublicSimulationInput` of a public transaction.
     pub simulation: Option<Vec<u64>>,
 }
 

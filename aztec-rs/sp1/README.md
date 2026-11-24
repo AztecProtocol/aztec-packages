@@ -2,15 +2,13 @@
 
 Guest programs for [SP1](https://github.com/succinctlabs/sp1), and a driver that executes them in
 SP1, measures their cost and proves them. The programs' inputs come from the input builders
-(`../input-builders/`), which also make ZisK's. The first program is the AVM simulator's generic guest
-(`avm-guest`); the proof verifiers and the honk-epoch and IPA programs came after it.
+(`../input-builders/`), which also make ZisK's. The programs are the proof verifiers and the IPA
+check.
 
 | Program (`--program`) | What it does | Input builder options |
 |---|---|---|
-| `avm` | simulates public transactions (the AVM simulator's guest) | `--avm-inputs`, `--guest-input` |
 | `chonk` | verifies Chonk proofs, with SHA-256 transcripts | `--chonk` |
 | `honk` | verifies UltraHonk rollup proofs, with Keccak transcripts | `--honk` |
-| `honk-epoch` | verifies an epoch's tx base proofs | `--honk-epoch` |
 | `ipa` | checks IPA claims and proofs, optionally through their fold | `--ipa`, `--ipa-fold`, `--ipa-slopes` |
 
 A guest reads its input as a list of byte frames, the same ones as ZisK's guest of the same name:
@@ -18,15 +16,8 @@ A guest reads its input as a list of byte frames, the same ones as ZisK's guest 
 (`-o`) is the driver's `--input`. The driver passes each frame to the guest as one
 `SP1Stdin::write_vec`. Nothing between building the ELF and proving knows a program by name.
 
-**The AVM guest checks the contracts it runs, not the world state.** Like the simulator it wraps, it
-trusts the world-state answers it is given and performs no Merkle checks. It checks the contract
-DB's answers: each class's id must derive from the payload of the contract class log that
-published its bytecode, whose SHA-256 digest is the class's bytecode commitment, and each contract
-instance must derive its address and have the class its updates give. A proof of its execution
-only shows that the outputs follow from whatever the world-state answers claim, and cycle counts
-measured here are a lower bound for a sound guest. The honk-epoch program (`honk-epoch.rs`) also
-checks every world-state read against the trees' roots. The chonk-epoch program is ZisK's only, for
-now.
+The epoch programs are ZisK's only: the chonk-epoch program does the checks of the world state and the
+contracts that an epoch needs.
 
 ## Layout
 
@@ -38,7 +29,7 @@ now.
 Each is a standalone cargo workspace with its own `Cargo.lock`. The main workspace excludes `sp1/`:
 the SP1 SDK needs a newer Rust than the main workspace is pinned to, and its dependencies would
 otherwise enter the main build graph. The
-simulator crates are path dependencies and need no change for SP1.
+crates the guests use are path dependencies and need no change for SP1.
 
 ## Prerequisites
 
@@ -62,64 +53,39 @@ The SDK's build also needs `protoc` (`apt-get install protobuf-compiler`).
 | `succinct` (`rustc +succinct --version`) | `rustc 1.96.0-dev`, LLVM 22.1.2 | the guest, target `riscv64im-succinct-zkvm-elf` |
 | `1.91.1` (`rust-toolchain.toml`) | `rustc 1.91.1 (ed61e7d7e 2025-11-07)` | the driver |
 
-The guest target is 64-bit RISC-V with no compressed instructions and no atomics (`rv64im`), the
-simulator's primary target. The guest crate is a `std` crate (SP1's `std` for that target); the
-simulator crates it depends on stay `no_std`. The `succinct` toolchain has `rustc` only; cargo comes
+The guest target is 64-bit RISC-V with no compressed instructions and no atomics (`rv64im`). The
+guest crate is a `std` crate (SP1's `std` for that target); the crates it depends on stay `no_std`. The `succinct` toolchain has `rustc` only; cargo comes
 from the host toolchain.
 
-## The AVM guest
+## Precompiles and advice
 
-`program/src/bin/avm.rs` reads the number of transactions of a batch, then each transaction's encoded
-`GuestInput` with `sp1_zkvm::io::read_vec`, and simulates them in order, sharing the bytecodes they
-retrieve (`avm_guest::summarize_batch`). It commits a summary of the first transaction's output with
-`sp1_zkvm::io::commit_slice`. The summary (`avm_guest::summarize_output`, 88 bytes) holds the
-revert code, the gas used, the side-effect counts and a fingerprint of the end state and side
-effects. It replaces the whole encoded `GuestOutput` (about 157 KB), whose encoding and hashing
-cost a fixed 12 M cycles that would hide everything else in the measurements. SP1
-hashes the committed bytes with SHA-256 inside the guest, in software. A guest error panics, so the program exits with a non-zero code and
-no valid proof exists; a reverted transaction is a successful run whose output says so. There are
-no `[patch]` entries.
+The programs enable the crates' `sp1` feature, under which field multiplication uses SP1's
+`UINT256_MUL` precompile (`x * y mod p` in one call, about 38 cycles with the copies of its operands,
+against about 270 for a software multiplication). `Fr` holds its canonical integer, which the
+precompile multiplies directly. SHA-256 compresses every block with the `SHA_EXTEND` and
+`SHA_COMPRESS` precompiles.
 
-**Precompiles.** The program enables `avm-guest`'s `sp1` feature, under which field
-multiplication uses SP1's `UINT256_MUL` precompile (`x * y mod p` in one call, about 38 cycles with
-the copies of its operands, against about 270 for a software multiplication). `Fr` holds its
-canonical integer, which the precompile multiplies directly. The SHA-256 of each bytecode
-compresses every block with the `SHA_EXTEND` and `SHA_COMPRESS` precompiles. All other
-cryptography, the AVM's SHA-256 compression opcode included, is plain Rust.
-
-**Advice.** Field inverses (Grumpkin point addition in `ECADD`, and `FDIV`) are cheaper to check
-than to compute: one multiplication against tens of thousands of cycles. The simulator obtains
-them through an `Advisor` (`avm_guest::advice`) and checks each one. The program's advisor
-computes them in SP1's unconstrained mode, which SP1 executes without proving, and reads them back
-from the hint stream; a value that fails its check stops the program. Natively, and in the tests,
-the inverses are computed in place.
-
-**DB answers.** The guest does not read the hints. The host builds its input by simulating the
-transaction natively against DBs that answer from the hints, and records every answer in the order
-the simulation asks (`avm_guest::db_answers`). In SP1 the guest's DBs return those answers one
-after the other: decoding, indexing and searching the hints costs no cycles, and each contract's
-bytecode is copied once. The input is encoded in 64-bit words, which SP1 reads to an address
-aligned for them, so the program uses them where they are (a word is one load; at an arbitrary
-byte offset it would be eight), and the answers are decoded only when their queries ask for them. SP1's unconstrained mode cannot host the hinted DBs instead: SP1 discards
-an unconstrained block's memory writes when it ends, so their state would not survive from one
-query to the next, and allows no syscall but `write` inside one, so it could not read the input.
+Field inverses are cheaper to check than to compute: one multiplication against tens of thousands
+of cycles. The crates obtain them through an `Advisor` (`aztec_crypto::advice`) and check each one.
+The programs' advisor computes them in SP1's unconstrained mode, which SP1 executes without
+proving, and reads them back from the hint stream; a value that fails its check stops the program.
+Natively, and in the tests, the inverses are computed in place.
 
 ## The driver
 
 ```bash
-../scripts/input_builder.sh avm --avm-inputs ../testdata/epoch/txs/1/avm_inputs.bin -o /tmp/avm.bin --expected-output /tmp/avm.out
+../scripts/input_builder.sh honk --honk ../testdata/honk/public -o /tmp/honk.bin --expected-output /tmp/honk.out
 ../scripts/sp1.sh build [--bump] [--cuda]
-../scripts/sp1.sh execute --program avm --input /tmp/avm.bin --expected-output /tmp/avm.out [--bump]
-../scripts/sp1.sh prove --program avm --input /tmp/avm.bin [--expected-output <file>] [--mode core|compressed|plonk|groth16] [-o proof.bin] [--shard-log2 <n>] [--cpus 32|64] [--max-memory-gb <n>]
-../scripts/sp1.sh vkey --program honk-epoch [--input <file> [--expected-output <file>] -o keys.json]
+../scripts/sp1.sh execute --program honk --input /tmp/honk.bin --expected-output /tmp/honk.out [--bump]
+../scripts/sp1.sh prove --program honk --input /tmp/honk.bin [--expected-output <file>] [--mode core|compressed|plonk|groth16] [-o proof.bin] [--shard-log2 <n>] [--cpus 32|64] [--max-memory-gb <n>]
+../scripts/sp1.sh vkey --program honk [--input <file> [--expected-output <file>] -o keys.json]
 ```
 
 - `execute` runs the guest in SP1's executor without proving and prints the cycle count, the
   precompile calls and SP1's gas estimate. With `--expected-output`, the file an input builder's
   `--expected-output` writes (the public values of a native run of the program), it compares the
   committed public values byte for byte and fails on a difference. A non-zero exit code of the
-  guest is an error. `--public-values <file>` writes the committed public values (`prove` too). The steps of every input of a directory, such as the AVM corpus, come from one
-  `execute` each (see `../zisk/README.md` for the loop).
+  guest is an error. `--public-values <file>` writes the committed public values (`prove` too). 
 - `prove` sets up the keys, proves (`core`: one proof per shard; `compressed`: one recursive proof;
   `plonk`: the compressed proof wrapped in PLONK over BN254, which SP1's verifier contract takes;
   `groth16`: the same wrapped in Groth16 over BN254, a smaller proof that is cheaper to verify),
@@ -136,18 +102,16 @@ query to the next, and allows no syscall but `write` inside one, so it could not
   with SP1's Groth16 artifacts (`~/.sp1/circuits/groth16`, 6.2 GB).
 - `vkey` prints the verification key hash of the guest, the program key SP1's verifier
   contract takes, computed by the light node and by the CPU prover, which must agree. With
-  `--input` it also executes the guest and prints the public values it commits;
-  `scripts/gen_epoch_program_keys.sh` writes the honk-epoch program's, and ZisK's, to
-  `l1-contracts/test/fixtures/epoch_program_keys.json`.
+  `--input` it also executes the guest and prints the public values it commits.
 
 `--bump` builds the guests with SP1's bump allocator (never frees) instead of their default TLSF
 heap. The driver's `build.rs` builds every guest and copies each ELF to
 `program/target/<program>-<variant>.elf` (`default` or `bump`; `sp1.sh elf` prints the path), since
 the guests' own target directory holds one ELF per program for all variants.
 
-**The default heap is the chosen variant.** On the 64 corpus inputs the bump allocator saves 0.5%
-of the cycles (0.9% of the simulation's; at most 6.8% on one input) while SP1's gas estimate is
-0.2% higher (at most 2.4%), and a heap that never frees grows without bound on long transactions.
+**The default heap is the chosen variant.** On the AVM simulator's guest (since removed), over 64
+corpus inputs, the bump allocator saved 0.5% of the cycles while SP1's gas estimate was 0.2% higher,
+and a heap that never frees grows without bound on long inputs.
 
 `execute` uses SP1's `LightProver`, which executes without the proving machinery; the CPU prover
 takes about 30 s to start. The `portable` feature, on by default, makes SP1's executor use its

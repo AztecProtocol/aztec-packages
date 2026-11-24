@@ -9,16 +9,11 @@
 //! 1. reduces every transaction's proofs through the route ([`Route::reduce`]), which gives each
 //!    transaction's kernel output as the tx base circuit outputs it: the hiding kernel's public
 //!    inputs, the tx hash and the anchor block header's hash, and checks what is left of them
-//!    after the last block ([`Route::finish`]). Each route is a program of its own, and this crate
-//!    is the code they share:
-//!    - `aztec-epoch-honk`, the `honk-epoch` programs: every transaction comes with its tx base
-//!      proof (`noir/crates/tx_base_{private,public}`, a Keccak UltraHonk rollup proof, made
-//!      outside the program), whose public inputs are its kernel output; the IPA claims of the tx
-//!      base proofs are checked through their fold;
-//!    - `aztec-epoch-chonk`, the `chonk-epoch` program: every transaction comes with its Chonk
-//!      proof, which the program verifies itself, without a tx base, with the proofs' TripleIPA
-//!      openings checked through their fold, and it computes the two hashes, the tx hash as the
-//!      node does (SHA-256, [`kernel::compute_tx_hash`]);
+//!    after the last block ([`Route::finish`]). The route, in `aztec-epoch-chonk` (the
+//!    `chonk-epoch` program), takes every transaction with its Chonk proof, which the program
+//!    verifies itself, without a tx base, with the proofs' TripleIPA openings checked through
+//!    their fold, and computes the two hashes, the tx hash as the node does (SHA-256,
+//!    [`kernel::compute_tx_hash`]); this crate is the code above it;
 //! 2. reads each kernel output ([`kernel`]);
 //! 3. checks each block's chain id and version, and each kernel's chain id, version, VK tree root
 //!    and protocol contracts hash, against the epoch's constants;
@@ -49,15 +44,14 @@
 //!    epoch's tree of the checkpoints' out hashes up to it, and the output, and returns its
 //!    Keccak-256 digest ([`output`]). The block and checkpoint headers hold no hint.
 //!
-//! **Which proofs it accepts.** Each route compiles in the two VKs, private-only then public, that
-//! it verifies proofs against (the tx bases' or the hiding kernels'), not part of the input.
-//! [`run_frames`] takes the route as an argument, separate from the input, and the zkVM programs pass one
-//! with the compiled-in VKs. A proof of any other circuit, or of the other kind, does not verify
-//! against them, so the output holds no VK hash: the program's identity, which a verifier of its
-//! proofs holds, pins the circuits. The kernels below them are pinned by the VK tree root, which
-//! every kernel's constants must hold. The routes' tx hashes differ: the tx bases' are Poseidon2,
-//! chonk-epoch's the node's (SHA-256). An epoch's node puts its own tx hashes in the blobs and the
-//! AVM inputs, so it is one route's or the other's.
+//! **Which proofs it accepts.** The route compiles in the two VKs, private-only then public, that
+//! it verifies proofs against (the hiding kernels'), not part of the input. [`run_frames`] takes
+//! the route as an argument, separate from the input, and the zkVM program passes one with the
+//! compiled-in VKs. A proof of any other circuit, or of the other kind, does not verify against
+//! them, so the output holds no VK hash: the program's identity, which a verifier of its proofs
+//! holds, pins the circuits. The kernels below them are pinned by the VK tree root, which every
+//! kernel's constants must hold. The tx hashes are the node's (SHA-256): an epoch's node puts its
+//! own tx hashes in the blobs and the AVM inputs.
 //!
 //! **What it assumes**, and L1 checks (see [`output`]): the epoch starts at the first
 //! checkpoint of an L1 epoch, since the out hash's tree starts empty, and its
@@ -77,8 +71,6 @@ pub mod header;
 pub mod inbox;
 pub mod input;
 pub mod kernel;
-#[cfg(feature = "host")]
-pub mod l1_fixture;
 pub mod out_hash;
 pub mod output;
 #[cfg(feature = "host")]
@@ -90,7 +82,7 @@ pub mod unbalanced;
 
 use alloc::vec::Vec;
 
-use avm_guest::{GuestError, GuestInput, codec};
+use avm_guest::{GuestError, PublicSimulationInput, codec};
 pub use aztec_chonk::VerifyError;
 use aztec_chonk::group::KzgPairingCheck;
 use aztec_core::constants::generated::{
@@ -214,7 +206,7 @@ pub struct TxStep<'a, R: Route> {
     pub reduced: R::Reduced,
     /// The fields of the transaction's contract class log, if it has one.
     pub class_log: Option<Vec<Fr>>,
-    pub simulation: Option<GuestInput<'a>>,
+    pub simulation: Option<PublicSimulationInput<'a>>,
 }
 
 /// An epoch, taken block by block.

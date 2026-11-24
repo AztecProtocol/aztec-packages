@@ -2,8 +2,6 @@
 ^aztec-rs/bootstrap.sh
 ^aztec-rs/scripts/
 ^aztec-rs/testdata/
-^l1-contracts/test/fixtures/epoch_program\.json$
-^labs/yarn-project/blob-lib/fixtures/epoch_blob_opening\.json$
 ^barretenberg/cpp/src/barretenberg/vm2/testing/minimal_tx\.testdata\.bin$
 ^noir-projects/fnd/noir-protocol-circuits/crates/types/src/constants\.nr$
 ^protocol/constants-codegen/src/

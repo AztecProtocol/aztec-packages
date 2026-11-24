@@ -32,7 +32,7 @@
 use alloc::vec::Vec;
 
 use avm_guest::db_answers::Replay;
-use avm_guest::{GuestError, GuestInput};
+use avm_guest::{GuestError, PublicSimulationInput};
 use avm_simulator::TreesDb;
 use avm_simulator::errors::DbError;
 use avm_simulator::{BatchCache, SimulationError, simulate_fast_in_batch};
@@ -72,7 +72,7 @@ pub trait Env {
     fn simulate(
         &mut self,
         index: usize,
-        input: &GuestInput<'_>,
+        input: &PublicSimulationInput<'_>,
         trees: &mut WorldTrees,
         batch: &mut BatchCache,
         advisor: &dyn Advisor,
@@ -87,7 +87,7 @@ pub struct TxIn<'a> {
     /// being the log's in the kernel: a header and a payload that must hash to the kernel's hash of
     /// the log. They go into the blob.
     pub class_log: Option<&'a [Fr]>,
-    pub simulation: Option<GuestInput<'a>>,
+    pub simulation: Option<PublicSimulationInput<'a>>,
 }
 
 /// What the transition computed.
@@ -511,7 +511,7 @@ impl<'a> Env for Replayed<'a> {
     fn simulate(
         &mut self,
         _: usize,
-        input: &GuestInput<'_>,
+        input: &PublicSimulationInput<'_>,
         trees: &mut WorldTrees,
         batch: &mut BatchCache,
         advisor: &dyn Advisor,
@@ -678,7 +678,7 @@ pub(crate) mod tests {
         fn simulate(
             &mut self,
             _: usize,
-            _: &GuestInput<'_>,
+            _: &PublicSimulationInput<'_>,
             _: &mut WorldTrees,
             _: &mut BatchCache,
             _: &dyn Advisor,

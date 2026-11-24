@@ -5,9 +5,6 @@
 //! The program takes each checkpoint's commitments and its combined proof `Q` as hints: [`open`]
 //! makes them for the blobs a checkpoint publishes, at the challenges the program derives, and
 //! [`fixture_openings`] for each checkpoint of an epoch fixture, from the node's blob fields.
-//! [`vectors`] writes the opening's test vectors for the node's blob library.
-
-pub mod vectors;
 
 use std::path::Path;
 

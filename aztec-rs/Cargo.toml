@@ -5,7 +5,6 @@ members = [
   "crates/aztec-chonk",
   "crates/aztec-honk",
   "crates/aztec-epoch",
-  "crates/aztec-epoch-honk",
   "crates/aztec-epoch-chonk",
   "crates/aztec-epoch-builder",
   "crates/aztec-core",
@@ -23,10 +22,8 @@ members = [
   "input-builders/common",
   "input-builders/pilfflonk-input-builder",
   "input-builders/zisk-final-input-builder",
-  "input-builders/avm-input-builder",
   "input-builders/chonk-input-builder",
   "input-builders/honk-input-builder",
-  "input-builders/honk-epoch-input-builder",
   "input-builders/chonk-epoch-input-builder",
   "input-builders/ipa-input-builder",
 ]
@@ -38,7 +35,6 @@ default-members = [
   "crates/aztec-chonk",
   "crates/aztec-honk",
   "crates/aztec-epoch",
-  "crates/aztec-epoch-honk",
   "crates/aztec-epoch-chonk",
   "crates/aztec-epoch-builder",
   "crates/aztec-core",
@@ -56,10 +52,8 @@ default-members = [
   "input-builders/common",
   "input-builders/pilfflonk-input-builder",
   "input-builders/zisk-final-input-builder",
-  "input-builders/avm-input-builder",
   "input-builders/chonk-input-builder",
   "input-builders/honk-input-builder",
-  "input-builders/honk-epoch-input-builder",
   "input-builders/chonk-epoch-input-builder",
   "input-builders/ipa-input-builder",
 ]
@@ -75,7 +69,6 @@ aztec-crypto = { path = "crates/aztec-crypto" }
 aztec-chonk = { path = "crates/aztec-chonk" }
 aztec-honk = { path = "crates/aztec-honk" }
 aztec-epoch = { path = "crates/aztec-epoch" }
-aztec-epoch-honk = { path = "crates/aztec-epoch-honk" }
 aztec-epoch-chonk = { path = "crates/aztec-epoch-chonk" }
 aztec-epoch-builder = { path = "crates/aztec-epoch-builder" }
 aztec-core = { path = "crates/aztec-core" }

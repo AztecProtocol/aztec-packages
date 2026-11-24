@@ -4,8 +4,8 @@
 //! The file is all a prover needs of the program's input: nothing after the builder knows which
 //! program it is for.
 //!
-//! The same file is the input of the program's guest in SP1 where it has one (`avm`, `chonk`,
-//! `honk`, `honk-epoch` and `ipa`): the SP1 driver passes each frame to the guest as one
+//! The same file is the input of the program's guest in SP1 where it has one (`chonk`, `honk`
+//! and `ipa`): the SP1 driver passes each frame to the guest as one
 //! `SP1Stdin::write_vec`.
 //!
 //! A builder may also compute the public output the guest must commit, by running the program

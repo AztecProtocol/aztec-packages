@@ -10,7 +10,7 @@
 //!
 //! Field inverses come from ZisK's free calls, the pairing check from ziskos's BN254 pairing, and
 //! SHA-256 and Keccak-f from ZisK's precompiles, as in the Chonk verifier's program; the folded
-//! claim's SRS MSM takes its slopes from the input, as in the honk-epoch program. The blobs'
+//! claim's SRS MSM takes its slopes from the input. The blobs'
 //! BLS12-381 arithmetic runs on ZisK's BLS12-381 curve and 256- and 384-bit modular arithmetic
 //! precompiles.
 //!

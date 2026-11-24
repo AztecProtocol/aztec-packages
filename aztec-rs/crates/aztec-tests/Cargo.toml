@@ -10,7 +10,6 @@ publish.workspace = true
 aztec-chonk = { workspace = true, features = ["host"] }
 aztec-honk = { workspace = true, features = ["host"] }
 aztec-epoch = { workspace = true, features = ["host"] }
-aztec-epoch-honk = { workspace = true, features = ["host"] }
 aztec-epoch-chonk = { workspace = true, features = ["host"] }
 aztec-core.workspace = true
 aztec-crypto.workspace = true

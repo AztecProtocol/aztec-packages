@@ -1,6 +1,6 @@
 [package]
 name = "aztec-zisk-program"
-description = "The aztec-rs guest programs (the AVM simulator, the proof verifiers, the epoch programs) as ZisK programs."
+description = "The aztec-rs guest programs (the proof verifiers, the IPA and the chonk-epoch programs) as ZisK programs."
 version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
@@ -10,12 +10,10 @@ publish = false
 
 [dependencies]
 ziskos = { version = "=1.4.0-alpha", default-features = false }
-avm-guest = { path = "../../crates/avm-guest", features = ["zisk"] }
 aztec-crypto = { path = "../../crates/aztec-crypto", features = ["zisk"] }
 aztec-chonk = { path = "../../crates/aztec-chonk", features = ["zisk"] }
 aztec-honk = { path = "../../crates/aztec-honk", features = ["zisk"] }
 aztec-epoch = { path = "../../crates/aztec-epoch", features = ["zisk"] }
-aztec-epoch-honk = { path = "../../crates/aztec-epoch-honk", features = ["zisk"] }
 aztec-epoch-chonk = { path = "../../crates/aztec-epoch-chonk", features = ["zisk"] }
 aztec-ipa = { path = "../../crates/aztec-ipa", features = ["zisk"] }
 zisk-stark-verifier = { path = "../../crates/zisk-stark-verifier" }

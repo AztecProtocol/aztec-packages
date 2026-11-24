@@ -401,24 +401,32 @@ mod tests {
     use super::*;
     use crate::seed::{SeededContracts, SeededStart};
 
-    fn committed_fixture() -> PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/epoch")
+    /// The local chonk fixture of 4 checkpoints, or `None` (with a note) when it is not there.
+    fn local_fixture() -> Option<PathBuf> {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/epoch-32-sha256");
+        if dir.join("fixture.json").exists() {
+            return Some(dir);
+        }
+        eprintln!("{} is not there: skipping (see scripts/gen_epoch_fixture.sh)", dir.display());
+        None
     }
 
     #[test]
     fn a_converted_fixture_reproduces_the_previous_input() {
-        let converted = convert(&committed_fixture()).expect("converts");
+        let Some(fixture) = local_fixture() else { return };
+        let converted = convert(&fixture).expect("converts");
         assert_eq!(converted.report.differences, Vec::<String>::new());
-        assert_eq!(converted.report.blocks, 3);
-        assert_eq!(converted.report.public_txs, 5);
+        assert_eq!(converted.report.blocks, 4);
+        assert_eq!(converted.report.public_txs, 20);
         assert!(!converted.seed.start.paths.is_empty());
         assert!(!converted.seed.contracts.instances.is_empty());
     }
 
     #[test]
     fn the_seed_replays_without_its_sources_and_survives_a_file() {
+        let Some(fixture) = local_fixture() else { return };
         let dir = std::env::temp_dir().join("aztec-epoch-builder-convert-test");
-        let converted = convert(&committed_fixture()).expect("converts");
+        let converted = convert(&fixture).expect("converts");
         write(&dir, &converted).expect("writes");
         let seed = Seed::read(&dir.join(SEED_FILE)).expect("reads");
         let records = crate::inputs::read_records(&dir.join(RUN_FILE)).expect("reads");
@@ -426,7 +434,7 @@ mod tests {
         assert_eq!(seed, converted.seed);
         assert_eq!(records, converted.records);
 
-        let loaded = fixture::load(&committed_fixture()).expect("loads");
+        let loaded = fixture::load(&fixture).expect("loads");
         let (mut start, mut base) = seed.sources();
         let mut report = ConvertReport::default();
         replay(&loaded, &mut start, &mut base, &mut report).expect("replays");
@@ -435,8 +443,9 @@ mod tests {
 
     #[test]
     fn a_changed_seed_answer_fails_the_replay() {
-        let converted = convert(&committed_fixture()).expect("converts");
-        let loaded = fixture::load(&committed_fixture()).expect("loads");
+        let Some(fixture) = local_fixture() else { return };
+        let converted = convert(&fixture).expect("converts");
+        let loaded = fixture::load(&fixture).expect("loads");
         let run = |seed: &Seed| {
             let (mut start, mut base) =
                 (SeededStart::new(&seed.start), SeededContracts::new(&seed.contracts));

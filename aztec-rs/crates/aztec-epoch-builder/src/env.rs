@@ -6,7 +6,7 @@
 use std::cell::RefCell;
 
 use avm_guest::GuestError;
-use avm_guest::GuestInput;
+use avm_guest::PublicSimulationInput;
 use avm_guest::codec;
 use avm_guest::db_answers::Recorder;
 use avm_simulator::db::MerkleDb;
@@ -137,7 +137,7 @@ impl Env for RecordingEnv<'_> {
     fn simulate(
         &mut self,
         _: usize,
-        input: &GuestInput<'_>,
+        input: &PublicSimulationInput<'_>,
         trees: &mut WorldTrees,
         batch: &mut BatchCache,
         advisor: &dyn Advisor,

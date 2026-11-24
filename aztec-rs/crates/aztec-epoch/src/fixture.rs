@@ -1,5 +1,5 @@
 //! Loads an epoch fixture directory (`scripts/gen_epoch_fixture.sh`): what the routes share of an
-//! input. Each route's crate adds its proof frames ([`Loaded::frames`]).
+//! input. The route's crate adds its proof frames ([`Loaded::frames`]).
 //!
 //! The directory holds `fixture.json` (the epoch's constants, the hinted output fields, the header
 //! of the block before the epoch, the checkpoints with their headers, blob fields and blocks and
@@ -7,11 +7,8 @@
 //! its directory, and `blobs.json`: each checkpoint's blob commitments and KZG proof, which the
 //! host makes (`aztec-rs epoch blobs`, crate `aztec-kzg`) from the transition this loader runs.
 //! A transaction's directory holds `public_inputs`, what its tx base outputs (its kernel output),
-//! `avm_inputs.bin` for a public one, and its proofs: `proof`, its tx base proof, for the
-//! honk-epoch programs, and `chonk_proof`, its Chonk proof, for the chonk-epoch program. A
-//! fixture of `gen_epoch_fixture.sh -c` has no tx base proofs. `vks/{private,public}` are the tx
-//! base VKs its tx base proofs were made with, which are not part of the input: the honk-epoch
-//! programs verify the proofs against their own.
+//! `avm_inputs.bin` for a public one, and `chonk_proof`, its Chonk proof, for the chonk-epoch
+//! program.
 //!
 //! Each public transaction's simulation input is made here from its AVM inputs, by simulating it
 //! natively to record its contract DB's answers. The trees' witness is recorded by running the
@@ -28,7 +25,7 @@ use std::string::{String, ToString};
 use std::time::{Duration, Instant};
 use std::vec::Vec;
 
-use avm_guest::GuestInput;
+use avm_guest::PublicSimulationInput;
 use avm_simulator::BatchCache;
 use avm_simulator::hinted_db::{HintedContractDb, HintedTrees};
 use avm_simulator::simulate_fast_in_batch;
@@ -336,7 +333,7 @@ pub fn load_with_report_timed(dir: &Path, timings: &mut Timings) -> Result<Loade
                 let bytes = read(&tx_dir.join("avm_inputs.bin"))?;
                 let inputs = aztec_wire::decode_avm_proving_inputs(&bytes)
                     .map_err(|e| format!("{}: {e:?}", tx_dir.display()))?;
-                let mut input = GuestInput::from_proving_inputs_in_batch(
+                let mut input = PublicSimulationInput::from_proving_inputs_in_batch(
                     inputs.clone(),
                     Some(constants.prover_id),
                     false,
@@ -432,7 +429,7 @@ fn record(
     input: &mut Input,
     layout: &[Vec<LayoutBlock>],
     kernels: &[Vec<Fr>],
-    simulations: &[Option<GuestInput<'static>>],
+    simulations: &[Option<PublicSimulationInput<'static>>],
     recorder: &mut Recorder<'_>,
     blobs: Option<&BlobHints>,
 ) -> Result<Transition, EpochError> {
@@ -488,7 +485,7 @@ fn record(
 }
 
 /// A simulation input as the input's frame holds it.
-fn encode_simulation(input: &GuestInput<'_>) -> Result<Vec<u64>, String> {
+fn encode_simulation(input: &PublicSimulationInput<'_>) -> Result<Vec<u64>, String> {
     let bytes = avm_guest::encode_input(input).map_err(|e| format!("{e:?}"))?;
     avm_guest::codec::from_bytes(&bytes).map_err(|e| format!("{e:?}"))
 }
@@ -519,7 +516,7 @@ impl Env for Recorder<'_> {
     fn simulate(
         &mut self,
         index: usize,
-        input: &GuestInput<'_>,
+        input: &PublicSimulationInput<'_>,
         trees: &mut WorldTrees,
         batch: &mut BatchCache,
         advisor: &dyn Advisor,
@@ -734,76 +731,4 @@ pub fn integer(v: &Value) -> Result<u64, String> {
 
 fn parse(hex: &str) -> Result<Fr, String> {
     parse_tx_hash(hex).ok_or_else(|| format!("not a field element: {hex:?}"))
-}
-
-#[cfg(test)]
-mod tests {
-    use std::path::Path;
-
-    use super::*;
-
-    fn committed_fixture() -> (Value, BlockHeader) {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/epoch");
-        let fixture: Value = serde_json::from_slice(
-            &std::fs::read(dir.join("fixture.json")).expect("the fixture's file"),
-        )
-        .expect("the fixture's JSON");
-        let loaded = load(&dir).expect("the fixture loads");
-        (fixture, loaded.input.epoch.previous_block)
-    }
-
-    /// Stopping each path at the first node an earlier path made gives the nodes and leaves that
-    /// every path in full gives, on the committed fixture's start state.
-    #[test]
-    fn paths_that_stop_early_give_the_nodes_of_paths_in_full() {
-        let (fixture, previous) = committed_fixture();
-        for (name, id, flavour, next_index) in start_trees(&previous) {
-            let dump = &fixture["start"][name];
-            let early = start_tree(dump, id, flavour.clone(), next_index).expect("the paths agree");
-            let mut full = StartTree::new(flavour, next_index);
-            let paths = start_paths(dump, id).expect("the paths");
-            assert!(!paths.is_empty(), "{name}");
-            for (index, leaf, path) in paths {
-                full.add_path_in_full(index, leaf, &path);
-            }
-            if let Some(low_leaves) = dump["lowLeaves"].as_array() {
-                for l in low_leaves {
-                    full.add_low_leaf(
-                        field(l, "key").expect("a key"),
-                        integer(&l["index"]).expect("an index"),
-                    );
-                }
-            }
-            assert!(early.same_contents(&full), "{name}");
-        }
-    }
-
-    /// A path whose node or sibling is not the value an earlier path gave is an error.
-    #[test]
-    fn paths_that_disagree_are_rejected() {
-        let (fixture, previous) = committed_fixture();
-        let (name, id, flavour, next_index) = start_trees(&previous)[1].clone();
-        let paths = start_paths(&fixture["start"][name], id).expect("the paths");
-        assert!(paths.len() > 1);
-        let mut disagreeing = 0;
-        for k in 0..paths.len().min(4) {
-            for level in [0, 3, 10, 20] {
-                let mut changed = paths.clone();
-                let (_, _, path) = &mut changed[k];
-                if level >= path.len() {
-                    continue;
-                }
-                path[level] = path[level] + Fr::ONE;
-                let mut tree = StartTree::new(flavour.clone(), next_index);
-                let verdict: Result<Vec<()>, String> = changed
-                    .into_iter()
-                    .map(|(index, leaf, path)| tree.add_path(index, leaf, &path))
-                    .collect();
-                if verdict.is_err() {
-                    disagreeing += 1;
-                }
-            }
-        }
-        assert!(disagreeing > 0, "a changed sibling is never noticed");
-    }
 }

@@ -256,19 +256,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "avm-input-builder"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "avm-guest",
- "avm-simulator",
- "aztec-core",
- "aztec-wire",
- "clap",
- "input-builder-common",
-]
-
-[[package]]
 name = "avm-simulator"
 version = "0.1.0"
 dependencies = [
@@ -292,14 +279,12 @@ name = "aztec-cli"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "avm-guest",
  "avm-simulator",
  "aztec-chonk",
  "aztec-core",
  "aztec-crypto",
  "aztec-epoch",
  "aztec-epoch-chonk",
- "aztec-epoch-honk",
  "aztec-honk",
  "aztec-kzg",
  "aztec-wire",
@@ -370,17 +355,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "aztec-epoch-honk"
-version = "0.1.0"
-dependencies = [
- "aztec-chonk",
- "aztec-crypto",
- "aztec-epoch",
- "aztec-honk",
- "aztec-ipa",
-]
-
-[[package]]
 name = "aztec-honk"
 version = "0.1.0"
 dependencies = [
@@ -436,7 +410,6 @@ dependencies = [
  "aztec-crypto",
  "aztec-epoch",
  "aztec-epoch-chonk",
- "aztec-epoch-honk",
  "aztec-honk",
  "aztec-ipa",
  "aztec-kzg",
@@ -826,19 +799,6 @@ name = "hex"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
-
-[[package]]
-name = "honk-epoch-input-builder"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "aztec-chonk",
- "aztec-crypto",
- "aztec-epoch",
- "aztec-epoch-honk",
- "clap",
- "input-builder-common",
-]
 
 [[package]]
 name = "honk-input-builder"
