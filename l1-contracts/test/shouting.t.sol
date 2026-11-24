@@ -5,7 +5,6 @@ import {Test} from "forge-std/Test.sol";
 import {Rollup} from "@aztec/core/Rollup.sol";
 import {Registry} from "@aztec/governance/Registry.sol";
 import {Governance} from "@aztec/governance/Governance.sol";
-import {HonkVerifier} from "@generated/HonkVerifier.sol";
 
 /**
  * @notice  This test is used to ensure that changes to L1 contracts don't go unnoticed.
@@ -22,13 +21,6 @@ contract ScreamAndShoutTest is Test {
     bytes32 codeHash = keccak256(creationCode);
 
     assertEq(codeHash, 0xa203e2daeeca86ed3a98e2c91f670eb6105a681dc12b90fe192e8cf2c552d2ff, ERR_STRING);
-  }
-
-  function test_HonkVerifierCreationCode() public pure {
-    bytes memory creationCode = type(HonkVerifier).creationCode;
-    bytes32 codeHash = keccak256(creationCode);
-
-    assertEq(codeHash, 0x76d4c44263992208898c3a78d02a7d7ab611d4876d2c644f3ca6c3ccc4a7a0ae, ERR_STRING);
   }
 
   function test_RegistryCreationCode() public pure {

@@ -21,8 +21,6 @@ import {MockVerifier} from "@aztec/mock/MockVerifier.sol";
 import {MultiAdder, CheatDepositArgs} from "@aztec/mock/MultiAdder.sol";
 import {TestERC20} from "@aztec/mock/TestERC20.sol";
 
-import {HonkVerifier} from "@generated/HonkVerifier.sol";
-
 import {IRollupConfiguration} from "./RollupConfiguration.sol";
 
 /// @notice Input addresses required for rollup deployment (existing L1 infrastructure)
@@ -80,7 +78,7 @@ library DeployRollupLib {
     if (!config.useRealVerifier()) {
       return new MockVerifier(); // aka MonkVerifier
     } else {
-      return IVerifier(address(new HonkVerifier()));
+      revert("DeployRollupLib: no real epoch verifier is available; deploy with a mock verifier");
     }
   }
 

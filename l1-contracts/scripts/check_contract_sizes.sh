@@ -20,8 +20,6 @@ limit=24576
 warn_margin=1024
 
 paths=(src)
-# Present only after bootstrap's build_verifier; it is a deployed contract, so check it when it is.
-[ -f generated/HonkVerifier.sol ] && paths+=(generated/HonkVerifier.sol)
 
 workdir=$(mktemp -d)
 trap 'rm -rf "$workdir"' EXIT

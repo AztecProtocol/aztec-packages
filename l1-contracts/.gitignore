@@ -15,7 +15,6 @@ release-out/
 # Dotenv file
 .env
 
-/generated
 /src/core/libraries/ConstantsGen.sol
 lcov.info
 

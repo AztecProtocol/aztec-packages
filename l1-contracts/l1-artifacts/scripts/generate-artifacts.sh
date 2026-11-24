@@ -25,7 +25,6 @@ contracts=(
   "Governance"
   "GovernanceProposer"
   "FeeAssetHandler"
-  "HonkVerifier"
   "IERC20"
   "Inbox"
   "ISequencerRewardCalculator"

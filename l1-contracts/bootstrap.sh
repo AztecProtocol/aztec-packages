@@ -41,13 +41,7 @@ function download_solc {
   cache_upload "$artifact" "$solc_path"
 }
 
-# We rely on noir-projects for the verifier contract. The noir hash covers the compiler that builds those
-# circuits, which the content patterns alone do not capture.
-export hash=$(hash_str $(../noir/bootstrap.sh hash) $(cache_content_hash \
-  .rebuild_patterns \
-  ../noir-projects/fnd/noir-protocol-circuits \
-  ../barretenberg/cpp/.rebuild_patterns
-))
+export hash=$(hash_str $(cache_content_hash .rebuild_patterns))
 
 function build_src {
   echo_header "l1-contracts build_src"
@@ -71,8 +65,12 @@ function build_src {
     git submodule update --init --recursive ./lib
 
     # Compile contracts
-    # Build everything in src and test (except scripts that need generated verifier).
-    forge build $(find src test -name '*.sol' ! -name 'shouting.t.sol' ! -path 'test/script/*' )
+    forge build $(find src test -name '*.sol') script/deploy/*.s.sol
+
+    # Leave the artifact set fully built so `forge test` has nothing left to compile. When forge
+    # incrementally compiles a handful of leftover files on top of an explicit-path build, the
+    # resulting artifacts are inconsistent and the Rollup-deploying suites revert in setUp.
+    forge build
 
     # Output storage information for the rollup contract.
     forge inspect --json src/core/Rollup.sol:Rollup storage > ./out/Rollup.sol/storage.json
@@ -84,43 +82,10 @@ function build_src {
   fi
 }
 
-function build_verifier {
-  echo_header "l1-contracts build_verifier"
-
-  local artifact=l1-contracts-verifier-$hash.tar.gz
-  if ! cache_download $artifact; then
-    mkdir -p generated
-
-    # Copy from noir-projects. Bootstrap must have ran in noir-projects.
-    local rollup_verifier_path=../noir-projects/fnd/noir-protocol-circuits/target/keys/rollup_root_verifier.sol
-    if [ -f "$rollup_verifier_path" ]; then
-      cp "$rollup_verifier_path" generated/HonkVerifier.sol
-    else
-      echo_stderr "You may need to run ./bootstrap.sh in the noir-projects folder. Could not find the rollup verifier at $rollup_verifier_path."
-      exit 1
-    fi
-
-    # Build the generated verifier contract with optimization.
-    # Build the scripts that rely on the verifier. These are mutually exclusive with the build in build_src.
-    forge build \
-      $(find generated -name '*.sol') \
-      test/shouting.t.sol \
-      script/deploy/*.s.sol \
-      test/script/*.t.sol
-
-    # Leave the artifact set fully built so `forge test` has nothing left to compile. When forge
-    # incrementally compiles a handful of leftover files on top of an explicit-path build, the
-    # resulting artifacts are inconsistent and the Rollup-deploying suites revert in setUp.
-    forge build
-
-    cache_upload $artifact out cache generated
-  fi
-}
-
 # Generates the TypeScript L1 artifacts package (@aztec-foundation/l1-artifacts): ABIs, bytecode and storage
 # layouts compiled to dest/, plus the self-contained foundry bundle under l1-artifacts/l1-contracts
 # used by the runtime forge deploy path. Consumed by yarn-project via a portal link.
-# Must run after build_verifier: generate reads out/ including the compiled HonkVerifier.
+# Must run after build_src: generate reads out/.
 function build_artifacts {
   echo_header "l1-contracts build_artifacts"
 
@@ -134,7 +99,6 @@ function build_artifacts {
 
 function build {
   build_src
-  build_verifier
   build_artifacts
 }
 
@@ -142,13 +106,6 @@ function test_cmds {
   echo "$hash cd l1-contracts && solhint --config ./.solhint.json \"src/**/*.sol\""
   echo "$hash cd l1-contracts && forge fmt --check"
   echo "$hash cd l1-contracts && scripts/check_contract_sizes.sh"
-  # generated/HonkVerifier.sol is restored from the cache on a $hash hit, so compare it with the verifier
-  # the circuits build wrote. Keyed on that verifier as well as $hash: under $hash alone the check would
-  # be skipped as already passed in the one case it exists for, a $hash that did not move when the
-  # verifier did.
-  local rollup_verifier_path=../noir-projects/fnd/noir-protocol-circuits/target/keys/rollup_root_verifier.sol
-  local verifier_hash=$(hash_str $hash $(sha256sum < $rollup_verifier_path | cut -d' ' -f1))
-  echo "$verifier_hash cd l1-contracts && cmp generated/HonkVerifier.sol $rollup_verifier_path"
   echo "$hash cd l1-contracts && forge test"
   echo "$hash cd l1-contracts && forge test --no-match-contract UniswapPortalTest --match-contract MerkleCheck --ffi"
   echo "$hash:ISOLATE=1 cd l1-contracts && scripts/test_rollup_upgrade.sh"
