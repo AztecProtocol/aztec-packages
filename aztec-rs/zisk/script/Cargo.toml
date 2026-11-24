@@ -13,6 +13,10 @@ path = "src/main.rs"
 [dependencies]
 anyhow.workspace = true
 clap.workspace = true
+aztec-crypto.workspace = true
+hex.workspace = true
+serde_json.workspace = true
+zisk-pilfflonk-verifier = { workspace = true, features = ["host"] }
 
 [lints]
 workspace = true

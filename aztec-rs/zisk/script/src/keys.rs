@@ -27,8 +27,9 @@ pub struct VkeyArgs {
     /// With --input: the public output the guest must commit (see `execute --expected-output`).
     #[arg(long = "expected-output", requires = "input")]
     expected_output: Option<PathBuf>,
-    /// Writes the keys, the public values and the digest they are for as JSON (needs --input).
-    #[arg(short = 'o', long = "output", requires = "input")]
+    /// Writes the keys as JSON (`programVK`, `rootCVadcopFinal`), and with --input also the public
+    /// values and the digest they are for.
+    #[arg(short = 'o', long = "output")]
     output: Option<PathBuf>,
 }
 
@@ -121,8 +122,8 @@ fn solidity_public_values(outputs: &[u8]) -> Result<Vec<u8>> {
     Ok(outputs.chunks_exact(4).flat_map(|word| [word, &[0; 4]].concat()).collect())
 }
 
-/// Prints the program key of the guest and the aggregation key of the proving key; with an input,
-/// executes the guest on it and prints, or writes, the public values it commits.
+/// Prints, or writes, the program key of the guest and the aggregation key of the proving key; with
+/// an input, executes the guest on it and also prints, or writes, the public values it commits.
 pub fn vkey(args: &VkeyArgs) -> Result<bool> {
     let proving_key = match &args.proving_key {
         Some(path) => path.clone(),
@@ -137,6 +138,16 @@ pub fn vkey(args: &VkeyArgs) -> Result<bool> {
     println!("rootCVadcopFinal: {}", hex(&root_c));
 
     let Some(input) = &args.input else {
+        if let Some(path) = &args.output {
+            let json = format!(
+                "{{\n  \"programVK\": \"{}\",\n  \"rootCVadcopFinal\": \"{}\"\n}}\n",
+                hex(&program_vk),
+                hex(&root_c)
+            );
+            std::fs::write(path, json)
+                .with_context(|| format!("cannot write {}", path.display()))?;
+            println!("written to {}", path.display());
+        }
         return Ok(true);
     };
     let emulation = emulate(&args.guest, input, false)?;

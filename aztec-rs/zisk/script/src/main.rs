@@ -8,6 +8,7 @@
 
 mod keys;
 mod profile;
+mod verify;
 
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -44,6 +45,10 @@ enum Action {
     /// circuit, from the proving key. With `--input`, also executes the guest on it and prints, or
     /// writes as JSON, the public values it commits, as the verifier takes them.
     Vkey(keys::VkeyArgs),
+    /// Verifies a proof in the JSON `cargo-zisk-dev export-solidity-calldata` writes against the
+    /// program key of a VK file (`vkey -o`), on the host and without ZisK's tools, and writes the
+    /// bytes L1's verifier takes and the digest the program committed.
+    Verify(verify::VerifyArgs),
 }
 
 #[derive(Args)]
@@ -501,6 +506,7 @@ fn main() -> ExitCode {
         Action::Prove(args) => prove(args),
         Action::Profile(args) => profile(args),
         Action::Vkey(args) => keys::vkey(args),
+        Action::Verify(args) => verify::verify(args),
     };
     match outcome {
         Ok(true) => ExitCode::SUCCESS,

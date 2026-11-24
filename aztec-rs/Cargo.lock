@@ -466,7 +466,11 @@ name = "aztec-zisk"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "aztec-crypto",
  "clap",
+ "hex",
+ "serde_json",
+ "zisk-pilfflonk-verifier",
 ]
 
 [[package]]
