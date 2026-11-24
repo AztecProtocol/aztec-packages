@@ -82,7 +82,7 @@ impl FoldSink {
 ///
 /// The finish does not check the proofs' pairing: [`ChonkEpoch::prepare`] checks each proof's, and
 /// the finish takes the reduced proofs of prepared transactions. [`Route::reduce`] does not check
-/// it, which is why this route cannot run an input's frames (it has no tail to read).
+/// it, and the route cannot run an input's frames: it reads no tail.
 ///
 /// The fold's two MSMs (the advice's check and the folded commitment) are arkworks', inside the
 /// same `fold_advised_reads` the program runs, with the same identity check. The slopes of the
@@ -148,13 +148,6 @@ impl Route for HostChonkEpoch {
         fold.proof = aztec_ipa::encode_proof(&proof);
         *sink.0.borrow_mut() = fold;
         Ok(())
-    }
-}
-
-impl ChonkReduced {
-    /// How many points of its own the proof adds to the first MSM of the batched pairing check.
-    pub fn pairing_msm_len(&self) -> usize {
-        self.terms.points.len()
     }
 }
 
