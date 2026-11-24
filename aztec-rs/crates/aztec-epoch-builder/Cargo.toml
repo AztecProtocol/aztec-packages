@@ -22,5 +22,7 @@ serde_json.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 
-[lints]
-workspace = true
+# The workspace forbids unsafe code; here it is denied instead, so that the memory test alone can
+# count allocations with a global allocator.
+[lints.rust]
+unsafe_code = "deny"

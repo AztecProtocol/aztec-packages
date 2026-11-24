@@ -2,10 +2,10 @@
 //! ([`aztec_epoch::Epoch`]) from blocks as the node has them, through a [`RecordingEnv`], and
 //! writes the frames the program replays as the blocks arrive.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::fmt;
 use std::fs::{self, File, OpenOptions};
-use std::io::Write;
+use std::io::{Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -42,17 +42,33 @@ pub enum BuildError {
     Start(String),
     /// A block was rejected: by the stepper (the epoch program would reject it too), or while the
     /// builder derived its inputs.
-    Block { number: u32, reason: String },
+    Block {
+        number: u32,
+        reason: String,
+    },
     /// The block the builder computed is not the node's.
-    BlockHeader { number: u32, differences: String },
+    BlockHeader {
+        number: u32,
+        differences: String,
+    },
     /// A checkpoint could not end.
-    Checkpoint { index: usize, reason: String },
+    Checkpoint {
+        index: usize,
+        reason: String,
+    },
     /// The checkpoint the builder computed is not the node's.
-    CheckpointHeader { index: usize, differences: String },
+    CheckpointHeader {
+        index: usize,
+        differences: String,
+    },
     /// The epoch could not finish, or its input could not be written.
     Finish(String),
     /// An earlier request failed.
     Failed(Box<BuildError>),
+    /// A rollback reached the epoch's start: the epoch's state depends on a block that is gone,
+    /// and the epoch must restart.
+    MustRestart(String),
+    Rollback(String),
 }
 
 impl fmt::Display for BuildError {
@@ -72,6 +88,10 @@ impl fmt::Display for BuildError {
             }
             BuildError::Finish(reason) => write!(f, "finishing the epoch: {reason}"),
             BuildError::Failed(first) => write!(f, "the builder failed earlier: {first}"),
+            BuildError::MustRestart(reason) => {
+                write!(f, "the epoch must restart: {reason}")
+            }
+            BuildError::Rollback(reason) => write!(f, "rollback: {reason}"),
         }
     }
 }
@@ -94,12 +114,24 @@ pub struct Options {
     pub preflight: bool,
     /// Where the blob hints come from; `None` makes them from the checkpoint's blob data.
     pub blob_opener: Option<BlobOpener>,
+    /// How many checkpoint-start snapshots a rollback can restore from, the newest ones
+    /// ([`DEFAULT_SNAPSHOTS`] by default; `usize::MAX` keeps them all). The epoch's start is always
+    /// kept in addition.
+    pub snapshots: usize,
 }
+
+/// The number of snapshots a builder keeps unless [`Options::snapshots`] says otherwise.
+pub const DEFAULT_SNAPSHOTS: usize = 4;
 
 impl Options {
     /// The default options, with the frames written to `frames`.
     pub fn new(frames: impl Into<PathBuf>) -> Options {
-        Options { frames: frames.into(), preflight: false, blob_opener: None }
+        Options {
+            frames: frames.into(),
+            preflight: false,
+            blob_opener: None,
+            snapshots: DEFAULT_SNAPSHOTS,
+        }
     }
 }
 
@@ -147,6 +179,25 @@ pub struct CheckpointReport {
     /// The stepper's end of the checkpoint, and the comparison with the node's header.
     pub end: Duration,
     pub append: Duration,
+    /// Taking the snapshot of the epoch the next checkpoint starts from.
+    pub snapshot: Duration,
+}
+
+/// What [`EpochBuilder::rollback`] did.
+#[derive(Clone, Copy, Default, Debug)]
+pub struct RollbackReport {
+    /// The blocks the builder holds now.
+    pub kept_blocks: usize,
+    /// The blocks of the snapshot the builder was restored from (0 for the epoch's start).
+    pub restored_blocks: usize,
+    /// Whether the epoch's start was the snapshot, because no retained snapshot was old enough.
+    pub from_start: bool,
+    /// The blocks and checkpoint ends run again after the snapshot.
+    pub replayed_blocks: usize,
+    pub replayed_checkpoints: usize,
+    /// Truncating the frame file and cloning the snapshot back.
+    pub restore: Duration,
+    pub replay: Duration,
 }
 
 /// What [`EpochBuilder::finish`] did.
@@ -168,6 +219,7 @@ pub struct FinishReport {
 struct FrameFile {
     path: PathBuf,
     file: File,
+    len: u64,
 }
 
 /// A frame as the ZisK input file holds it: its length as 8 little-endian bytes, then its bytes,
@@ -192,13 +244,21 @@ impl FrameFile {
             .write(true)
             .open(path)
             .map_err(|e| format!("{}: {e}", path.display()))?;
-        Ok(FrameFile { path: path.to_owned(), file })
+        Ok(FrameFile { path: path.to_owned(), file, len: 0 })
     }
 
     fn push(&mut self, frame: Frame) -> Result<(), String> {
-        self.file
-            .write_all(&frame_bytes(&frame))
-            .map_err(|e| format!("{}: {e}", self.path.display()))?;
+        let bytes = frame_bytes(&frame);
+        self.file.write_all(&bytes).map_err(|e| format!("{}: {e}", self.path.display()))?;
+        self.len += bytes.len() as u64;
+        Ok(())
+    }
+
+    fn truncate(&mut self, len: u64) -> Result<(), String> {
+        let fail = |e: std::io::Error| format!("{}: {e}", self.path.display());
+        self.file.set_len(len).map_err(fail)?;
+        self.file.seek(SeekFrom::Start(len)).map_err(fail)?;
+        self.len = len;
         Ok(())
     }
 }
@@ -212,6 +272,25 @@ type ProofKey = ([u8; 32], usize);
 
 fn proof_key(tx: &TxInput) -> ProofKey {
     (sha256(&tx.proof), tx.kind.vk_index())
+}
+
+/// A request the builder took, kept so that a rollback can run it again.
+#[derive(Clone)]
+enum Logged {
+    Block(Arc<BlockInput>),
+    /// The node's checkpoint and the blob hints it ended with, which a replay does not make again.
+    EndCheckpoint(Arc<CheckpointInput>, Arc<CheckpointEnd>),
+}
+
+/// The builder's state at a checkpoint boundary, which a rollback restores. The sources and the
+/// proofs' cache are not in it: they answer the same whatever the epoch did.
+struct Snapshot<'r> {
+    /// The number of logged requests it follows.
+    log_len: usize,
+    blocks: usize,
+    frame_len: u64,
+    epoch: Epoch<'r, HostChonkEpoch>,
+    contracts: EpochContracts,
 }
 
 /// The builder of one epoch's input. It runs [`Epoch`] block by block, as the program does, with
@@ -229,6 +308,11 @@ pub struct EpochBuilder<'r> {
     preflight: bool,
     blob_opener: Option<BlobOpener>,
     failed: Option<BuildError>,
+    first_block: u32,
+    log: Vec<Logged>,
+    origin: Snapshot<'r>,
+    snapshots: VecDeque<Snapshot<'r>>,
+    snapshot_limit: usize,
 }
 
 impl<'r> EpochBuilder<'r> {
@@ -256,18 +340,30 @@ impl<'r> EpochBuilder<'r> {
         let mut frames = FrameFile::create(&options.frames).map_err(fail)?;
         frames.push(words_frame(&frame).map_err(fail)?).map_err(fail)?;
         frames.push(Frame::Words(witness)).map_err(fail)?;
+        let origin = Snapshot {
+            log_len: 0,
+            blocks: 0,
+            frame_len: frames.len,
+            epoch: epoch.clone(),
+            contracts: contracts.clone(),
+        };
         Ok(EpochBuilder {
             route,
             epoch,
             sources,
             contracts,
-            protocol_contracts: start.protocol_contracts,
+            protocol_contracts: start.protocol_contracts.clone(),
             prover_id: start.constants.prover_id,
             prepared: HashMap::new(),
             frames,
             preflight: options.preflight,
             blob_opener: options.blob_opener,
             failed: None,
+            first_block: start.first_block(),
+            log: Vec::new(),
+            origin,
+            snapshots: VecDeque::new(),
+            snapshot_limit: options.snapshots,
         })
     }
 
@@ -339,13 +435,19 @@ impl<'r> EpochBuilder<'r> {
     /// block it computes is the node's.
     pub fn add_block(&mut self, block: BlockInput) -> Result<BlockReport, BuildError> {
         self.check_usable()?;
-        let number = block.header.global_variables.block_number;
-        match self.run_block(&block) {
-            Ok(report) => Ok(report),
-            Err(error) => {
-                self.fail(error.unwrap_or_else(|reason| BuildError::Block { number, reason }))
+        match self.block_request(&block) {
+            Ok(report) => {
+                self.log.push(Logged::Block(Arc::new(block)));
+                Ok(report)
             }
+            Err(error) => self.fail(error),
         }
+    }
+
+    fn block_request(&mut self, block: &BlockInput) -> Result<BlockReport, BuildError> {
+        let number = block.header.global_variables.block_number;
+        self.run_block(block)
+            .map_err(|error| error.unwrap_or_else(|reason| BuildError::Block { number, reason }))
     }
 
     fn run_block(&mut self, block: &BlockInput) -> Result<BlockReport, Fallible> {
@@ -477,30 +579,151 @@ impl<'r> EpochBuilder<'r> {
         node: CheckpointInput,
     ) -> Result<CheckpointReport, BuildError> {
         self.check_usable()?;
+        match self.end_checkpoint_request(&node, None) {
+            Ok((mut report, end)) => {
+                self.log.push(Logged::EndCheckpoint(Arc::new(node), Arc::new(end)));
+                let started = Instant::now();
+                self.take_snapshot(self.log.len());
+                report.snapshot = started.elapsed();
+                Ok(report)
+            }
+            Err(error) => self.fail(error),
+        }
+    }
+
+    fn end_checkpoint_request(
+        &mut self,
+        node: &CheckpointInput,
+        known: Option<&CheckpointEnd>,
+    ) -> Result<(CheckpointReport, CheckpointEnd), BuildError> {
         let index = self.epoch.checkpoint_headers().len();
-        match self.run_end_checkpoint(&node.header, index) {
-            Ok(report) => Ok(report),
-            Err(error) => {
-                self.fail(error.unwrap_or_else(|reason| BuildError::Checkpoint { index, reason }))
+        self.run_end_checkpoint(&node.header, index, known).map_err(|error| {
+            error.unwrap_or_else(|reason| BuildError::Checkpoint { index, reason })
+        })
+    }
+
+    /// Keeps the state the next checkpoint starts from, after `log_len` requests, and drops the oldest snapshot beyond the
+    /// limit.
+    fn take_snapshot(&mut self, log_len: usize) {
+        if self.snapshot_limit == 0 {
+            return;
+        }
+        self.snapshots.push_back(Snapshot {
+            log_len,
+            blocks: self.blocks(),
+            frame_len: self.frames.len,
+            epoch: self.epoch.clone(),
+            contracts: self.contracts.clone(),
+        });
+        while self.snapshots.len() > self.snapshot_limit {
+            self.snapshots.pop_front();
+        }
+    }
+
+    /// Drops the blocks after `to_block` (and the checkpoints that include them), as a reorg does,
+    /// and puts the builder in the state it had when it had taken only what is left: the frame file
+    /// is cut back, the newest retained snapshot at or before `to_block`'s checkpoint is restored
+    /// (the epoch's start when none is that old), and the requests after it that are kept are run
+    /// again from the inputs the builder holds. The frames they make are the ones it made the
+    /// first time. A checkpoint that `to_block` is the last block of stays ended.
+    ///
+    /// A builder that failed is usable again afterwards. `to_block` must be the number of a block
+    /// the builder holds; a number below the epoch's first block would drop the block its start
+    /// state is of, so that is [`BuildError::MustRestart`], and nothing changes.
+    pub fn rollback(&mut self, to_block: u32) -> Result<RollbackReport, BuildError> {
+        let started = Instant::now();
+        let held = |entry: &Logged, number: u32| matches!(entry, Logged::Block(b) if b.header.global_variables.block_number == number);
+        if to_block < self.first_block {
+            return Err(BuildError::MustRestart(format!(
+                "block {to_block} is before the epoch's first block {}",
+                self.first_block
+            )));
+        }
+        let Some(position) = self.log.iter().rposition(|entry| held(entry, to_block)) else {
+            return Err(BuildError::Rollback(format!(
+                "block {to_block} is not one the builder holds"
+            )));
+        };
+        let mut keep = position + 1;
+        if matches!(self.log.get(keep), Some(Logged::EndCheckpoint(..))) {
+            keep += 1;
+        }
+        if self.failed.is_none() && keep == self.log.len() {
+            return Ok(RollbackReport { kept_blocks: self.blocks(), ..Default::default() });
+        }
+
+        self.log.truncate(keep);
+        self.snapshots.retain(|s| s.log_len <= keep);
+        let snapshot = self.snapshots.back().unwrap_or(&self.origin);
+        let (from, restored_blocks, from_start) =
+            (snapshot.log_len, snapshot.blocks, snapshot.log_len == 0);
+        let fail = |reason: String| BuildError::Rollback(reason);
+        self.frames.truncate(snapshot.frame_len).map_err(fail)?;
+        self.epoch = snapshot.epoch.clone();
+        self.contracts = snapshot.contracts.clone();
+        self.failed = None;
+        let restore = started.elapsed();
+
+        let started = Instant::now();
+        let (mut replayed_blocks, mut replayed_checkpoints) = (0, 0);
+        for i in from..keep {
+            let result = match self.log[i].clone() {
+                Logged::Block(block) => {
+                    replayed_blocks += 1;
+                    self.block_request(&block).map(drop)
+                }
+                Logged::EndCheckpoint(node, end) => {
+                    replayed_checkpoints += 1;
+                    let result = self.end_checkpoint_request(&node, Some(&end)).map(drop);
+                    if result.is_ok() {
+                        self.take_snapshot(i + 1);
+                    }
+                    result
+                }
+            };
+            if let Err(error) = result {
+                return self.fail(error);
             }
         }
+        Ok(RollbackReport {
+            kept_blocks: self.blocks(),
+            restored_blocks,
+            from_start,
+            replayed_blocks,
+            replayed_checkpoints,
+            restore,
+            replay: started.elapsed(),
+        })
+    }
+
+    /// The number of blocks the epoch had at each retained snapshot (not counting the epoch's
+    /// start, which is always retained).
+    pub fn snapshot_blocks(&self) -> Vec<usize> {
+        self.snapshots.iter().map(|s| s.blocks).collect()
     }
 
     fn run_end_checkpoint(
         &mut self,
         node: &CheckpointHeader,
         index: usize,
-    ) -> Result<CheckpointReport, Fallible> {
+        known: Option<&CheckpointEnd>,
+    ) -> Result<(CheckpointReport, CheckpointEnd), Fallible> {
         let started = Instant::now();
-        let data = self.epoch.open_checkpoint_data().map_err(|e| format!("blob data: {e:?}"))?;
-        let opening = match &self.blob_opener {
-            Some(open) => open(&data)?,
-            None => aztec_kzg::open(&data.fields, &data)
-                .map_err(|e| format!("the blobs' KZG opening: {}", e.0))?,
-        };
-        let end = CheckpointEnd {
-            blob_commitments: opening.commitments.iter().map(BlsPoint::from_g1).collect(),
-            blob_proof: BlsPoint::from_g1(&opening.proof),
+        let end = match known {
+            Some(end) => end.clone(),
+            None => {
+                let data =
+                    self.epoch.open_checkpoint_data().map_err(|e| format!("blob data: {e:?}"))?;
+                let opening = match &self.blob_opener {
+                    Some(open) => open(&data)?,
+                    None => aztec_kzg::open(&data.fields, &data)
+                        .map_err(|e| format!("the blobs' KZG opening: {}", e.0))?,
+                };
+                CheckpointEnd {
+                    blob_commitments: opening.commitments.iter().map(BlsPoint::from_g1).collect(),
+                    blob_proof: BlsPoint::from_g1(&opening.proof),
+                }
+            }
         };
         let opening_time = started.elapsed();
 
@@ -525,15 +748,19 @@ impl<'r> EpochBuilder<'r> {
         let end_time = started.elapsed();
 
         let started = Instant::now();
-        let blobs = data.blob_count();
-        self.frames.push(words_frame(&Step::CheckpointEnd(end))?)?;
-        Ok(CheckpointReport {
-            index,
-            blobs,
-            opening: opening_time,
-            end: end_time,
-            append: started.elapsed(),
-        })
+        let blobs = end.blob_commitments.len();
+        self.frames.push(words_frame(&Step::CheckpointEnd(end.clone()))?)?;
+        Ok((
+            CheckpointReport {
+                index,
+                blobs,
+                opening: opening_time,
+                end: end_time,
+                append: started.elapsed(),
+                snapshot: Duration::ZERO,
+            },
+            end,
+        ))
     }
 
     /// The epoch's input as of now, written to `out`: the frames so far, the epoch's end and the

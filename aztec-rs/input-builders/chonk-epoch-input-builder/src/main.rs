@@ -44,6 +44,9 @@ struct Cli {
     /// as the transactions arrive, instead of when each transaction's block comes.
     #[arg(long)]
     prefetch: bool,
+    /// How many checkpoint-start snapshots the builder keeps for rollbacks (the newest ones).
+    #[arg(long, default_value_t = aztec_epoch_builder::builder::DEFAULT_SNAPSHOTS)]
+    snapshots: usize,
     #[command(flatten)]
     output: OutputArgs,
 }
@@ -89,12 +92,13 @@ fn print_block(report: &BlockReport) {
 
 fn print_checkpoint(report: &CheckpointReport) {
     eprintln!(
-        "checkpoint {:>2}: {} blobs, opening {:>7.1} end {:>6.1} append {:>6.1} ms",
+        "checkpoint {:>2}: {} blobs, opening {:>7.1} end {:>6.1} append {:>6.1} snapshot {:>6.2} ms",
         report.index,
         report.blobs,
         ms(report.opening),
         ms(report.end),
-        ms(report.append)
+        ms(report.append),
+        ms(report.snapshot)
     );
 }
 
@@ -129,6 +133,7 @@ fn build(cli: &Cli) -> Result<()> {
     let frames = frames_path(&cli.output.output);
     let mut options = Options::new(&frames);
     options.preflight = cli.preflight || cli.output.expected_output.is_some();
+    options.snapshots = cli.snapshots;
 
     let starting = Instant::now();
     let mut builder = EpochBuilder::start(

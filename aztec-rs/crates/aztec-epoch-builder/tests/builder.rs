@@ -332,3 +332,232 @@ fn a_failed_request_poisons_the_builder() {
     assert!(matches!(error, BuildError::Failed(_)), "{error}");
     fs::remove_dir_all(&scratch).expect("removes");
 }
+
+/// The start and the records of each checkpoint (its blocks, then its end).
+fn by_checkpoint(records: &[Record]) -> (Record, Vec<Vec<Record>>) {
+    let mut checkpoints = vec![Vec::new()];
+    for record in &records[1..] {
+        checkpoints.last_mut().expect("a checkpoint").push(record.clone());
+        if matches!(record, Record::EndCheckpoint(_)) {
+            checkpoints.push(Vec::new());
+        }
+    }
+    assert!(checkpoints.pop().is_some_and(|open| open.is_empty()), "an open checkpoint");
+    (records[0].clone(), checkpoints)
+}
+
+fn last_block_number(checkpoint: &[Record]) -> u32 {
+    checkpoint
+        .iter()
+        .rev()
+        .find_map(|r| match r {
+            Record::Block(b) => Some(b.header.global_variables.block_number),
+            _ => None,
+        })
+        .expect("a block")
+}
+
+fn builder_at<'r>(
+    route: &'r HostChonkEpoch,
+    start: &Record,
+    seed: &Seed,
+    options: Options,
+) -> EpochBuilder<'r> {
+    let Record::Start(start) = start else { panic!("no start") };
+    EpochBuilder::start(route, (**start).clone(), sources(seed), options).expect("starts")
+}
+
+fn feed(builder: &mut EpochBuilder, checkpoints: &[Vec<Record>]) {
+    for record in checkpoints.iter().flatten() {
+        builder.apply(record.clone()).expect("applies");
+    }
+}
+
+fn input_of(builder: &EpochBuilder, out: &Path) -> Vec<u8> {
+    builder.finish(out).expect("finishes");
+    fs::read(out).expect("reads")
+}
+
+#[test]
+fn a_prefix_finish_equals_the_input_of_a_builder_fed_only_those_checkpoints() {
+    let Some(dir) = fixture("epoch-32-sha256") else { return };
+    let converted = convert(&dir).expect("converts");
+    let route = HostChonkEpoch::compiled_in().expect("route");
+    let scratch = scratch("prefixes");
+    let (start, checkpoints) = by_checkpoint(&converted.records);
+    assert_eq!(checkpoints.len(), 4);
+
+    let mut continuous =
+        builder_at(&route, &start, &converted.seed, Options::new(scratch.join("continuous")));
+    for k in 1..=3 {
+        feed(&mut continuous, &checkpoints[k - 1..k]);
+        let prefix = input_of(&continuous, &scratch.join(format!("prefix-{k}.bin")));
+
+        let mut fresh = builder_at(
+            &route,
+            &start,
+            &converted.seed,
+            Options::new(scratch.join(format!("fresh-{k}"))),
+        );
+        feed(&mut fresh, &checkpoints[..k]);
+        let alone = input_of(&fresh, &scratch.join(format!("alone-{k}.bin")));
+        assert_eq!(prefix, alone, "the prefix of {k} checkpoints differs");
+    }
+    fs::remove_dir_all(&scratch).expect("removes");
+}
+
+#[test]
+fn rolling_back_and_feeding_again_gives_the_input_of_a_builder_fed_only_what_is_kept() {
+    let Some(dir) = fixture("epoch-32-sha256") else { return };
+    let converted = convert(&dir).expect("converts");
+    let route = HostChonkEpoch::compiled_in().expect("route");
+    let scratch = scratch("rollback");
+    let (start, checkpoints) = by_checkpoint(&converted.records);
+    let mut options = Options::new(scratch.join("rolled"));
+    options.snapshots = 2;
+    let mut rolled = builder_at(&route, &start, &converted.seed, options);
+    feed(&mut rolled, &checkpoints);
+    assert_eq!(rolled.snapshot_blocks(), vec![3, 4]);
+    let whole = input_of(&rolled, &scratch.join("whole.bin"));
+
+    let mut straight =
+        builder_at(&route, &start, &converted.seed, Options::new(scratch.join("straight")));
+    let mut straight_inputs = Vec::new();
+    for (k, checkpoint) in checkpoints.iter().enumerate() {
+        feed(&mut straight, std::slice::from_ref(checkpoint));
+        straight_inputs.push(input_of(&straight, &scratch.join(format!("straight-{k}.bin"))));
+    }
+    assert_eq!(whole, straight_inputs[3], "the builder with snapshots differs from a straight one");
+    assert_eq!(whole, previous_input(&dir));
+
+    // Two checkpoints back is older than the retained snapshots: the epoch's start is restored.
+    let to = last_block_number(&checkpoints[1]);
+    let report = rolled.rollback(to).expect("rolls back");
+    assert!(report.from_start);
+    assert_eq!(
+        (report.kept_blocks, report.replayed_blocks, report.replayed_checkpoints),
+        (2, 2, 2)
+    );
+    assert_eq!(rolled.checkpoint_headers().len(), 2);
+    assert_eq!(rolled.snapshot_blocks(), vec![1, 2]);
+    assert_eq!(input_of(&rolled, &scratch.join("rolled-1.bin")), straight_inputs[1]);
+
+    feed(&mut rolled, &checkpoints[2..]);
+    assert_eq!(input_of(&rolled, &scratch.join("rolled-3.bin")), whole);
+
+    // The last two checkpoints' snapshots were made again by feeding: no replay.
+    let to = last_block_number(&checkpoints[2]);
+    let report = rolled.rollback(to).expect("rolls back");
+    assert!(!report.from_start);
+    assert_eq!(
+        (report.restored_blocks, report.replayed_blocks, report.replayed_checkpoints),
+        (3, 0, 0)
+    );
+    assert_eq!(input_of(&rolled, &scratch.join("rolled-2.bin")), straight_inputs[2]);
+    feed(&mut rolled, &checkpoints[3..]);
+    assert_eq!(input_of(&rolled, &scratch.join("rolled-3b.bin")), whole);
+
+    // A rollback to the last block is a no-op, to a block it does not hold or before the epoch is an error.
+    let to = last_block_number(&checkpoints[3]);
+    assert_eq!(rolled.rollback(to).expect("no-op").replayed_blocks, 0);
+    assert!(matches!(rolled.rollback(to + 1), Err(BuildError::Rollback(_))));
+    let Record::Start(start_input) = &start else { panic!("no start") };
+    let before = start_input.first_block() - 1;
+    assert!(matches!(rolled.rollback(before), Err(BuildError::MustRestart(_))));
+    assert_eq!(input_of(&rolled, &scratch.join("rolled-4.bin")), whole);
+
+    // The first block's checkpoint is the oldest the epoch can roll back to.
+    let to = last_block_number(&checkpoints[0]);
+    let report = rolled.rollback(to).expect("rolls back");
+    assert!(report.from_start);
+    assert_eq!(input_of(&rolled, &scratch.join("rolled-0.bin")), straight_inputs[0]);
+    fs::remove_dir_all(&scratch).expect("removes");
+}
+
+#[test]
+fn a_rollback_clears_a_failure_and_replays_the_open_checkpoint() {
+    let Some(dir) = fixture("epoch-32-sha256") else { return };
+    let converted = convert(&dir).expect("converts");
+    let route = HostChonkEpoch::compiled_in().expect("route");
+    let scratch = scratch("rollback-failure");
+    let (start, checkpoints) = by_checkpoint(&converted.records);
+    let mut builder =
+        builder_at(&route, &start, &converted.seed, Options::new(scratch.join("frames")));
+    feed(&mut builder, &checkpoints[..3]);
+
+    let last = &checkpoints[3];
+    let (Some(Record::Block(block)), Some(Record::EndCheckpoint(end))) =
+        (last.first(), last.last())
+    else {
+        panic!("a block and an end")
+    };
+    builder.add_block((**block).clone()).expect("the block");
+    let mut wrong = (**end).clone();
+    wrong.header.coinbase += Fr::ONE;
+    assert!(matches!(
+        builder.end_checkpoint(wrong),
+        Err(BuildError::CheckpointHeader { index: 3, .. })
+    ));
+    assert!(matches!(builder.add_tx(&block_tx(block)), Err(BuildError::Failed(_))));
+    assert!(matches!(builder.finish(&scratch.join("never.bin")), Err(BuildError::Failed(_))));
+
+    let report = builder.rollback(block.header.global_variables.block_number).expect("rolls back");
+    assert_eq!(
+        (report.restored_blocks, report.replayed_blocks, report.replayed_checkpoints),
+        (3, 1, 0)
+    );
+    builder.end_checkpoint((**end).clone()).expect("the right end");
+    let out = scratch.join("input.bin");
+    assert_eq!(input_of(&builder, &out), previous_input(&dir));
+    fs::remove_dir_all(&scratch).expect("removes");
+}
+
+fn block_tx(block: &aztec_epoch_builder::inputs::BlockInput) -> TxInput {
+    block.txs.first().expect("a transaction").clone()
+}
+
+#[test]
+fn a_rollback_across_a_class_deployment_restores_the_contract_overlay() {
+    let Some(dir) = fixture("epoch-72-sha256") else { return };
+    let converted = convert(&dir).expect("converts");
+    let route = HostChonkEpoch::compiled_in().expect("route");
+    let scratch = scratch("deployment");
+    let (start, checkpoints) = by_checkpoint(&converted.records);
+    let deployed = checkpoints
+        .iter()
+        .position(|c| {
+            c.iter().any(|r| match r {
+                Record::Block(b) => b
+                    .txs
+                    .iter()
+                    .any(|tx| tx.contract_class_log.as_ref().is_some_and(|l| !l.is_empty())),
+                _ => false,
+            })
+        })
+        .expect("a class deployment");
+    let target = (deployed + 2).max(20).min(checkpoints.len() - 3);
+    assert!(target > deployed);
+
+    let mut builder =
+        builder_at(&route, &start, &converted.seed, Options::new(scratch.join("frames")));
+    feed(&mut builder, &checkpoints);
+    let whole = input_of(&builder, &scratch.join("whole.bin"));
+    assert_eq!(whole, previous_input(&dir));
+
+    let report = builder.rollback(last_block_number(&checkpoints[target])).expect("rolls back");
+    assert!(report.from_start, "the newest snapshots are not that old");
+    assert_eq!(report.replayed_checkpoints, target + 1);
+    let replayed = input_of(&builder, &scratch.join("replayed.bin"));
+    let mut prefix =
+        builder_at(&route, &start, &converted.seed, Options::new(scratch.join("prefix-frames")));
+    feed(&mut prefix, &checkpoints[..=target]);
+    assert_eq!(replayed, input_of(&prefix, &scratch.join("prefix.bin")));
+
+    let report =
+        builder.rollback(last_block_number(&checkpoints[target - 2])).expect("rolls back again");
+    assert!(!report.from_start);
+    assert_eq!(report.replayed_blocks, 0);
+    feed(&mut builder, &checkpoints[target - 1..]);
+    assert_eq!(input_of(&builder, &scratch.join("restored.bin")), whole);
+    fs::remove_dir_all(&scratch).expect("removes");
+}
