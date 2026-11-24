@@ -11,7 +11,7 @@
 # going to the input builder (input_builder.sh), whose relative paths are the caller's. At least
 # one job is needed; -o goes before the first --job. For example:
 #
-#   sp1_runpod_prepare.sh --job tx-base --program honk --honk testdata/honk/public
+#   sp1_runpod_prepare.sh --job chonk --program chonk --chonk testdata/chonk-sha256/ecdsar1+transfer_0_recursions+private_fpc
 #
 # It builds the host tool with `sp1.sh build --cuda`, which has the `cuda` feature and the native
 # executor, and the guests; cargo rebuilds them only when they changed. It then writes <dir>,

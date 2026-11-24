@@ -3,7 +3,6 @@ resolver = "2"
 members = [
   "crates/aztec-crypto",
   "crates/aztec-chonk",
-  "crates/aztec-honk",
   "crates/aztec-epoch",
   "crates/aztec-epoch-chonk",
   "input-builders/aztec-epoch-builder",
@@ -26,7 +25,6 @@ members = [
   "input-builders/pilfflonk-input-builder",
   "input-builders/zisk-final-input-builder",
   "input-builders/chonk-input-builder",
-  "input-builders/honk-input-builder",
   "input-builders/chonk-epoch-input-builder",
 ]
 # The SP1 program and host tool are standalone workspaces with their own toolchain (sp1/README.md),
@@ -35,7 +33,6 @@ exclude = ["sp1", "zisk/program"]
 default-members = [
   "crates/aztec-crypto",
   "crates/aztec-chonk",
-  "crates/aztec-honk",
   "crates/aztec-epoch",
   "crates/aztec-epoch-chonk",
   "input-builders/aztec-epoch-builder",
@@ -58,7 +55,6 @@ default-members = [
   "input-builders/pilfflonk-input-builder",
   "input-builders/zisk-final-input-builder",
   "input-builders/chonk-input-builder",
-  "input-builders/honk-input-builder",
   "input-builders/chonk-epoch-input-builder",
 ]
 
@@ -71,7 +67,6 @@ publish = false
 [workspace.dependencies]
 aztec-crypto = { path = "crates/aztec-crypto" }
 aztec-chonk = { path = "crates/aztec-chonk" }
-aztec-honk = { path = "crates/aztec-honk" }
 aztec-epoch = { path = "crates/aztec-epoch" }
 aztec-epoch-chonk = { path = "crates/aztec-epoch-chonk" }
 aztec-epoch-builder = { path = "input-builders/aztec-epoch-builder" }

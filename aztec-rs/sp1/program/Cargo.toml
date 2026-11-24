@@ -12,7 +12,6 @@ publish = false
 sp1-zkvm = "=6.10.0"
 aztec-crypto = { path = "../../crates/aztec-crypto", features = ["sp1"] }
 aztec-chonk = { path = "../../crates/aztec-chonk", features = ["sp1"] }
-aztec-honk = { path = "../../crates/aztec-honk", features = ["sp1"] }
 # The BN254 pairing on SP1's precompiles, for the proof verifiers' programs.
 substrate-bn = { package = "substrate-bn-succinct-rs", version = "=0.6.1" }
 

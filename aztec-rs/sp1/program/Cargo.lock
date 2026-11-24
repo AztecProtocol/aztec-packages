@@ -207,20 +207,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "aztec-honk"
-version = "0.1.0"
-dependencies = [
- "aztec-chonk",
- "aztec-crypto",
-]
-
-[[package]]
 name = "aztec-sp1-program"
 version = "0.1.0"
 dependencies = [
  "aztec-chonk",
  "aztec-crypto",
- "aztec-honk",
  "sp1-zkvm",
  "substrate-bn-succinct-rs",
 ]

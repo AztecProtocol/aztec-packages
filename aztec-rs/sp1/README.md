@@ -7,7 +7,6 @@ SP1, measures their cost and proves them. The programs' inputs come from the inp
 | Program (`--program`) | What it does | Input builder options |
 |---|---|---|
 | `chonk` | verifies Chonk proofs, with SHA-256 transcripts | `--chonk` |
-| `honk` | verifies UltraHonk rollup proofs, with Keccak transcripts | `--honk` |
 
 A guest reads its input as a list of byte frames, the same ones as ZisK's guest of the same name:
 `scripts/input_builder.sh <program> --help` describes a program's input, and the file it writes
@@ -72,11 +71,11 @@ Natively, and in the tests, the inverses are computed in place.
 ## The driver
 
 ```bash
-../scripts/input_builder.sh honk --honk ../testdata/honk/public -o /tmp/honk.bin --expected-output /tmp/honk.out
+../scripts/input_builder.sh chonk --chonk ../testdata/chonk-sha256/ecdsar1+transfer_0_recursions+private_fpc -o /tmp/chonk.bin --expected-output /tmp/chonk.out
 ../scripts/sp1.sh build [--bump] [--cuda]
-../scripts/sp1.sh execute --program honk --input /tmp/honk.bin --expected-output /tmp/honk.out [--bump]
-../scripts/sp1.sh prove --program honk --input /tmp/honk.bin [--expected-output <file>] [--mode core|compressed|plonk|groth16] [-o proof.bin] [--shard-log2 <n>] [--cpus 32|64] [--max-memory-gb <n>]
-../scripts/sp1.sh vkey --program honk [--input <file> [--expected-output <file>] -o keys.json]
+../scripts/sp1.sh execute --program chonk --input /tmp/chonk.bin --expected-output /tmp/chonk.out [--bump]
+../scripts/sp1.sh prove --program chonk --input /tmp/chonk.bin [--expected-output <file>] [--mode core|compressed|plonk|groth16] [-o proof.bin] [--shard-log2 <n>] [--cpus 32|64] [--max-memory-gb <n>]
+../scripts/sp1.sh vkey --program chonk [--input <file> [--expected-output <file>] -o keys.json]
 ```
 
 - `execute` runs the guest in SP1's executor without proving and prints the cycle count, the

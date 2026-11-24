@@ -286,7 +286,6 @@ dependencies = [
  "aztec-epoch",
  "aztec-epoch-builder",
  "aztec-epoch-chonk",
- "aztec-honk",
  "aztec-kzg",
  "aztec-wire",
  "clap",
@@ -391,14 +390,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "aztec-honk"
-version = "0.1.0"
-dependencies = [
- "aztec-chonk",
- "aztec-crypto",
-]
-
-[[package]]
 name = "aztec-ipa"
 version = "0.1.0"
 dependencies = [
@@ -456,7 +447,6 @@ dependencies = [
  "aztec-crypto",
  "aztec-epoch",
  "aztec-epoch-chonk",
- "aztec-honk",
  "aztec-ipa",
  "aztec-ipa-prover",
  "aztec-kzg",
@@ -862,18 +852,6 @@ name = "hex"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
-
-[[package]]
-name = "honk-input-builder"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "aztec-chonk",
- "aztec-crypto",
- "aztec-honk",
- "clap",
- "input-builder-common",
-]
 
 [[package]]
 name = "iana-time-zone"

@@ -422,14 +422,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "aztec-honk"
-version = "0.1.0"
-dependencies = [
- "aztec-chonk",
- "aztec-crypto",
-]
-
-[[package]]
 name = "aztec-ipa"
 version = "0.1.0"
 dependencies = [
@@ -445,7 +437,6 @@ dependencies = [
  "aztec-crypto",
  "aztec-epoch",
  "aztec-epoch-chonk",
- "aztec-honk",
  "zisk-pilfflonk-verifier",
  "zisk-stark-verifier",
  "ziskos",

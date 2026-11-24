@@ -1,4 +1,4 @@
-//! Sums of points in buckets, for the bucket method of multi-scalar multiplication: the Honk
+//! Sums of points in buckets, for the bucket method of multi-scalar multiplication: the Chonk
 //! verifier's MSMs on BN254's G1 ([`crate::msm::msm_buckets`]) and the IPA's on Grumpkin.
 //!
 //! A bucket is empty until its first point, which it takes as it is; it is filled from then on, so

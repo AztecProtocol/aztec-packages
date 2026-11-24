@@ -421,7 +421,7 @@ mod tests {
             [half, half << 16, 0, 0],
             [half + 1, 0, 0, 1 << 60],
         ] {
-            // The Honk verifier's windows, and the IPA's 16 bits.
+            // The windows the bucket method considers, and the IPA's 16 bits.
             for c in (1..=MAX_BUCKET_WINDOW).chain([16]) {
                 let mut digits = Vec::new();
                 signed_digits(&limbs, c, |window, digit| digits.push((window, digit)));

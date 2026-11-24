@@ -22,7 +22,6 @@ program natively on the same input.
 | Program (`--program`) | What it does | Input builder options |
 |---|---|---|
 | `chonk` | verifies Chonk proofs, with SHA-256 transcripts | `--chonk` |
-| `honk` | verifies UltraHonk rollup proofs, with Keccak transcripts | `--honk` |
 | `chonk-epoch` | verifies an epoch's Chonk proofs itself | `--chonk-epoch` |
 | `pilfflonk` | verifies ZisK's blake3 pilfflonk SNARK | `--pilfflonk-proof` |
 | `zisk-final` | verifies the final STARK (`vadcop_final`) of ZisK's blake3 proof | `--zisk-proof` |

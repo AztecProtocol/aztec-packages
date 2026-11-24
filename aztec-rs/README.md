@@ -1,6 +1,6 @@
 # aztec-rs
 
-Aztec protocol components in Rust: the AVM fast simulator, verifiers of Chonk and UltraHonk proofs,
+Aztec protocol components in Rust: the AVM fast simulator, a verifier of Chonk proofs,
 the IPA and KZG checks, and the epoch programs that check an epoch's transactions, with the host
 tools that run them in the SP1 and ZisK zkVMs. The core crates are `no_std` + `alloc`, so that they
 run as guest programs inside a RISC-V zkVM.
@@ -32,7 +32,6 @@ tests and the host utilities they use. Dependencies point `tools/` -> `input-bui
 | `avm-simulator` | no | The AVM interpreter, transaction execution, DB traits, hinted DBs and the DB over the checked trees |
 | `avm-guest` | no | One public transaction's simulation input inside an epoch (`PublicSimulationInput`), the `codec` of the epoch's frames (every value in whole 64-bit words, field elements as their four limbs), and the DBs that record and replay the answers of a native simulation (`db_answers`) |
 | `aztec-chonk` | no | A verifier of Chonk proofs (Aztec's client IVC proofs) |
-| `aztec-honk` | no | A verifier of Keccak UltraHonk rollup proofs |
 | `aztec-ipa` | no | The IPA check of Grumpkin opening claims over bb's 2^15-point SRS, whose points it compiles in: one claim (bb `reduce_verify`), a Chonk proof's TripleIPA opening (bb `TripleIPA::reduce_verify`), the fold of either kind into one claim (a TripleIPA claim's commitments computed, or given and checked against their terms), and the SRS's fixed-base MSM |
 | `aztec-ipa-srs` (`tools/`) | yes | Writes `aztec-ipa`'s SRS data from bb's SRS file (`scripts/gen_ipa_srs.sh`; the data is not committed) |
 | `aztec-epoch` | no | The epoch programs' shared code: everything above the transactions' proofs, which each route verifies |

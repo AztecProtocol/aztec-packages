@@ -12,7 +12,6 @@ publish = false
 ziskos = { version = "=1.4.0-alpha", default-features = false }
 aztec-crypto = { path = "../../crates/aztec-crypto", features = ["zisk"] }
 aztec-chonk = { path = "../../crates/aztec-chonk", features = ["zisk"] }
-aztec-honk = { path = "../../crates/aztec-honk", features = ["zisk"] }
 aztec-epoch = { path = "../../crates/aztec-epoch", features = ["zisk"] }
 aztec-epoch-chonk = { path = "../../crates/aztec-epoch-chonk", features = ["zisk"] }
 zisk-stark-verifier = { path = "../../crates/zisk-stark-verifier" }

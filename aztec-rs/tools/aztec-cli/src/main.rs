@@ -28,9 +28,6 @@ enum Command {
     /// Chonk (client) proofs.
     #[command(subcommand)]
     Chonk(ChonkCommand),
-    /// UltraHonk rollup proofs with a Keccak transcript.
-    #[command(subcommand)]
-    Honk(HonkCommand),
     /// The epoch program.
     #[command(subcommand)]
     Epoch(EpochCommand),
@@ -69,19 +66,6 @@ struct EpochRunArgs {
     /// The Chonk proofs' transcript, as for `chonk verify`.
     #[arg(long)]
     transcript: Option<String>,
-}
-
-#[derive(Subcommand)]
-enum HonkCommand {
-    /// Verifies a proof up to its IPA claim, from a directory with bb's `vk`, `public_inputs` and
-    /// `proof`, and prints what it reduces to and the operations it took.
-    Verify(HonkVerifyArgs),
-}
-
-#[derive(Args)]
-struct HonkVerifyArgs {
-    /// Directory with the proof's `vk`, `public_inputs` and `proof`.
-    dir: PathBuf,
 }
 
 #[derive(Subcommand)]
@@ -331,52 +315,6 @@ fn chonk_verify(args: &ChonkVerifyArgs) -> Result<bool> {
     Ok(true)
 }
 
-fn honk_verify(args: &HonkVerifyArgs) -> Result<bool> {
-    use aztec_honk::codec::words;
-    let read = |name: &str| {
-        let path = args.dir.join(name);
-        std::fs::read(&path).with_context(|| format!("cannot read {}", path.display()))
-    };
-    let (vk, public_inputs, proof) = (read("vk")?, read("public_inputs")?, read("proof")?);
-    let bad = |what: &str, e: aztec_honk::VerifyError| anyhow::anyhow!("bad {what}: {e:?}");
-    aztec_honk::stats::take();
-    let advisor = CountingAdvisor::default();
-    let start = std::time::Instant::now();
-    let vk = aztec_honk::HonkVk::from_bytes(&vk).map_err(|e| bad("VK", e))?;
-    let verdict = aztec_honk::verify(
-        &vk,
-        words(&public_inputs).map_err(|e| bad("public inputs", e))?,
-        words(&proof).map_err(|e| bad("proof", e))?,
-        &aztec_chonk::host::ArkworksPairing::new(),
-        &advisor,
-    );
-    let elapsed = start.elapsed();
-    let stats = aztec_honk::stats::take();
-    let reduced = match verdict {
-        Ok(reduced) => reduced,
-        Err(e) => {
-            println!("rejected: {e:?}");
-            return Ok(false);
-        }
-    };
-    let claim = &reduced.rollup_io.ipa_claim;
-    println!("verified in {:.3} s", elapsed.as_secs_f64());
-    println!("vk hash: {}", reduced.vk_hash);
-    println!("log circuit size: {}", vk.vk.log_circuit_size);
-    println!("circuit public inputs: {}", reduced.public_inputs.len());
-    println!("IPA claim:");
-    println!("  commitment: ({}, {})", claim.commitment.x, claim.commitment.y);
-    println!("  opens at {} to {}", claim.challenge, claim.evaluation);
-    println!("operations:");
-    println!("  Keccak-f permutations: {}", stats.keccak_permutations);
-    println!("  G1 MSMs: {} with {} terms", stats.g1_msms, stats.g1_msm_terms);
-    println!("  field inversions: {} Fr, {} Fq", stats.fr_inversions, stats.fq_inversions);
-    // Every affine G1 addition or doubling takes one inverse in Fq.
-    println!("  G1 additions and doublings: {}", advisor.fq.get() - stats.fq_inversions);
-    println!("  pairing checks: {}", stats.pairing_checks);
-    Ok(true)
-}
-
 fn epoch_run(args: &EpochRunArgs) -> Result<bool> {
     let frames =
         aztec_epoch_builder::file::FileFrames::read(&args.input).map_err(anyhow::Error::msg)?;
@@ -384,7 +322,7 @@ fn epoch_run(args: &EpochRunArgs) -> Result<bool> {
     println!("transcript: {oracle:?}");
     let route = aztec_epoch_chonk::ChonkEpoch::with_oracle(oracle)
         .map_err(|e| anyhow::anyhow!("bad VK: {e:?}"))?;
-    aztec_honk::stats::take();
+    aztec_chonk::stats::take();
     let advisor = CountingAdvisor::default();
     let start = std::time::Instant::now();
     let verdict = aztec_epoch::run_frames_outcome(
@@ -394,7 +332,7 @@ fn epoch_run(args: &EpochRunArgs) -> Result<bool> {
         &advisor,
     );
     let elapsed = start.elapsed();
-    let stats = aztec_honk::stats::take();
+    let stats = aztec_chonk::stats::take();
     let outcome = match verdict {
         Ok(outcome) => outcome,
         Err(e) => {
@@ -497,7 +435,6 @@ fn main() -> ExitCode {
         Command::AvmSimulate(args) => avm_simulate(args),
         Command::Chonk(ChonkCommand::ExtractVk(args)) => extract_vk(args),
         Command::Chonk(ChonkCommand::Verify(args)) => chonk_verify(args),
-        Command::Honk(HonkCommand::Verify(args)) => honk_verify(args),
         Command::Epoch(EpochCommand::Run(args)) => epoch_run(args),
         Command::Epoch(EpochCommand::TxBaseOutput(args)) => epoch_tx_base_output(args),
     };
