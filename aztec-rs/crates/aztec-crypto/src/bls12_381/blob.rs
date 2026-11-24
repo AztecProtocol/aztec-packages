@@ -45,8 +45,7 @@ impl BlobPoint {
     /// `z`, with the weights of the first `slots` slots (at most 4096); `None` if `z` is a 4096th
     /// root of unity, where the formula divides by zero.
     ///
-    /// The weights come from one inversion, of `z^4096 - 1`, by the descent of
-    /// `noir-protocol-circuits/crates/blob/src/blob.nr` (`__compute_fracs`): with `z_k = z^(2^k)`,
+    /// The weights come from one inversion, of `z^4096 - 1`, by a descent: with `z_k = z^(2^k)`,
     /// `(z_{k-1} - v)(z_{k-1} + v) = z_k - v^2` turns the inverse of each level's `z_k - w_k^t`
     /// into two of the level below for two multiplications, and the last level folds in the
     /// numerators. Only the entries above the used slots are computed: about 2.5 multiplications a

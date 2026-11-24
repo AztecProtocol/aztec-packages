@@ -1,7 +1,0 @@
-[package]
-name = "tx_base_private"
-type = "bin"
-authors = [""]
-
-[dependencies]
-types = { path = "../../../../noir-projects/fnd/noir-protocol-circuits/crates/types" }

@@ -1,8 +1,7 @@
-//! The private kernels' outputs as the tx base circuits expose them: the serialized
-//! `PrivateToRollupKernelCircuitPublicInputs` of a private-only transaction, or
-//! `PrivateToPublicKernelCircuitPublicInputs` of one with public calls, then the tx hash and the
-//! anchor block header's hash (`noir/crates/tx_base_{private,public}`). Each route's kernel outputs
-//! have this layout ([`crate::Route::verify`]).
+//! The private kernels' outputs: the serialized `PrivateToRollupKernelCircuitPublicInputs` of a
+//! private-only transaction, or `PrivateToPublicKernelCircuitPublicInputs` of one with public calls,
+//! then the tx hash and the anchor block header's hash. Each route's kernel outputs have this
+//! layout ([`crate::Route::verify`]).
 //!
 //! Only the fields the epoch program reads are decoded, at their offsets in the serialization.
 

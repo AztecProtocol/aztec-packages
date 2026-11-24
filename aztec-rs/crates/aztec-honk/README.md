@@ -21,8 +21,7 @@ relations are transcribed from its `Relations.sol`. It reuses `aztec-chonk`'s fi
 traits, the codec of the public inputs' pairing points and IPA claim, and the pairing check.
 
 It matches the proof format of aztec-packages `7e37790c46` (`BB_COMMIT`), the commit that made bb
-prove this flavor. `scripts/gen_honk_vectors.sh` proves the Chonk wrapper circuits of `noir/` with
-the current bb; the tests verify the committed output in `testdata/honk`.
+prove this flavor. The tests verify the committed proofs in `testdata/honk`.
 
 ## Features
 

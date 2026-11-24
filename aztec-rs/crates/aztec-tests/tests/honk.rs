@@ -1,5 +1,5 @@
 //! The Keccak UltraHonk rollup verifier against real proofs: the committed vectors of
-//! `testdata/honk`, made by `scripts/gen_honk_vectors.sh`.
+//! `testdata/honk`.
 
 use aztec_chonk::host::ArkworksPairing;
 use aztec_crypto::Fr;

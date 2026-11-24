@@ -16,8 +16,8 @@ use input_builder_common::{OutputArgs, counted_files, names, run};
     about = "Makes the input of the Keccak UltraHonk verifier's guest program"
 )]
 struct Cli {
-    /// Rollup proofs, each a directory with the `proof`, `public_inputs` and `vk` (as
-    /// `scripts/gen_honk_vectors.sh` writes them), verified as one batch.
+    /// Rollup proofs, each a directory with the `proof`, `public_inputs` and `vk` (the layout of
+    /// `testdata/honk`), verified as one batch.
     #[arg(long = "honk", num_args = 1.., required = true)]
     honk: Vec<PathBuf>,
     #[command(flatten)]
