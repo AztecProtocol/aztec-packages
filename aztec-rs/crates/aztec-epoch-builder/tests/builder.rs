@@ -604,3 +604,79 @@ fn a_class_log_carried_in_full_gives_the_input_of_the_log_cut_at_its_emitted_len
     assert_eq!(build(&padded, "padded"), build(&recorded.records, "cut"));
     fs::remove_dir_all(&scratch).expect("removes");
 }
+
+/// The y coordinate of the commitment whose limbs start at field `at`, negated.
+fn negate_commitment_y(proof: &mut [u8], at: usize) -> Option<()> {
+    let field = |proof: &[u8], i: usize| {
+        let bytes: [u8; 32] = proof[i * 32..(i + 1) * 32].try_into().expect("32 bytes");
+        Fr::from_be_bytes_canonical(&bytes).map(|f| f.to_canonical_limbs())
+    };
+    let (lo, hi) = (field(proof, at)?, field(proof, at + 1)?);
+    let y = aztec_crypto::Fq::from_canonical_limbs([
+        lo[0],
+        lo[1],
+        lo[2] | (hi[0] << 8),
+        (hi[0] >> 56) | (hi[1] << 8),
+    ])?;
+    let neg = (-y).to_canonical_limbs();
+    let lo = Fr::from_canonical_limbs([neg[0], neg[1], neg[2] & 0xff, 0])?;
+    let hi = Fr::from_canonical_limbs([(neg[2] >> 8) | (neg[3] << 56), neg[3] >> 8, 0, 0])?;
+    proof[at * 32..(at + 1) * 32].copy_from_slice(&lo.to_be_bytes());
+    proof[(at + 1) * 32..(at + 2) * 32].copy_from_slice(&hi.to_be_bytes());
+    Some(())
+}
+
+/// The first block of the fixture's log, with its last transaction's proof changed so that it
+/// reduces and only its own pairing check rejects it (the y coordinate of the proof's last
+/// commitment, a KZG quotient the pairing reads, negated). Returns the records before the block,
+/// the block and the index of the changed transaction.
+fn first_block_with_a_wrong_pairing(
+    records: &[Record],
+) -> (Vec<Record>, aztec_epoch_builder::inputs::BlockInput, usize) {
+    let at = records.iter().position(|r| matches!(r, Record::Block(_))).expect("a block");
+    let Record::Block(block) = &records[at] else { unreachable!() };
+    let mut block = (**block).clone();
+    let index = block.txs.len() - 1;
+    let proof = &mut block.txs[index].proof;
+    let fields = proof.len() / 32;
+    negate_commitment_y(proof, fields - 2).expect("a commitment's limbs");
+    (records[..at].to_vec(), block, index)
+}
+
+#[test]
+fn a_proof_whose_pairing_fails_is_rejected_when_it_is_added_and_when_its_block_is_added() {
+    let Some(dir) = fixture("epoch-32-sha256") else { return };
+    let recorded = load(&dir);
+    let route = HostChonkEpoch::compiled_in().expect("route");
+    let scratch = scratch("wrong-pairing");
+    let (before, block, index) = first_block_with_a_wrong_pairing(&recorded.records);
+    let wrong = &block.txs[index];
+    let reduces = route.route.prepare(wrong.kind, &wrong.proof);
+    assert!(
+        matches!(
+            reduces,
+            Err(aztec_epoch::EpochError::Proof(aztec_epoch::VerifyError::Rejected("pairing")))
+        ),
+        "{reduces:?}"
+    );
+
+    let mut options = Options::new(scratch.join("add-frames"));
+    options.preflight = true;
+    let mut builder = drive(&route, &before, &recorded.seed, options).expect("starts");
+    let Err(BuildError::Block { reason, .. }) = builder.add_txs(&block.txs) else {
+        panic!("a proof with a wrong pairing was taken")
+    };
+    assert!(reason.contains(&format!("transaction {index}")), "{reason}");
+    assert!(reason.contains("pairing"), "{reason}");
+
+    let mut builder =
+        drive(&route, &before, &recorded.seed, Options::new(scratch.join("block-frames")))
+            .expect("starts");
+    let Err(BuildError::Block { reason, .. }) = builder.add_block(block.clone()) else {
+        panic!("a block with a wrong pairing was taken")
+    };
+    assert!(reason.contains(&format!("transaction {index}")), "{reason}");
+    assert!(reason.contains("pairing"), "{reason}");
+    assert!(matches!(builder.finish(&scratch.join("never.bin")), Err(BuildError::Failed(_))));
+    fs::remove_dir_all(&scratch).expect("removes");
+}

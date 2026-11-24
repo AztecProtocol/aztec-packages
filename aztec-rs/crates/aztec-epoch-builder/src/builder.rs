@@ -379,18 +379,18 @@ impl<'r> EpochBuilder<'r> {
         Err(error)
     }
 
-    /// Reduces `tx`'s Chonk proof and makes its advice ahead of the block that holds it, and keeps
-    /// them by the proof's hash for [`EpochBuilder::add_block`]. Does nothing for a proof already
-    /// kept.
+    /// Reduces `tx`'s Chonk proof, checks its pairing and makes its advice ahead of the block that
+    /// holds it, and keeps them by the proof's hash for [`EpochBuilder::add_block`]. Does nothing
+    /// for a proof already kept.
     pub fn add_tx(&mut self, tx: &TxInput) -> Result<(), BuildError> {
         self.check_usable()?;
         let key = proof_key(tx);
         if !self.prepared.contains_key(&key) {
-            let prepared = self
-                .route
-                .route
-                .prepare(tx.kind, &tx.proof)
-                .map_err(|e| BuildError::Block { number: 0, reason: format!("a proof: {e:?}") })?;
+            let prepared =
+                self.route.route.prepare(tx.kind, &tx.proof).map_err(|e| BuildError::Block {
+                    number: 0,
+                    reason: format!("proof {}: a Chonk proof: {e:?}", hex(&key.0)),
+                })?;
             self.prepared.insert(key, Arc::new(prepared));
         }
         Ok(())
@@ -406,23 +406,26 @@ impl<'r> EpochBuilder<'r> {
         }
     }
 
-    /// The proofs of `txs` not kept yet, reduced in parallel, one thread for each core.
+    /// The proofs of `txs` not kept yet, reduced and pairing-checked in parallel, one thread for
+    /// each core. A rejected proof's error names its transaction's index in `txs` and its hash.
     fn prepare(&mut self, txs: &[TxInput]) -> Result<usize, String> {
-        let mut missing: BTreeMap<ProofKey, &TxInput> = BTreeMap::new();
-        for tx in txs {
+        let mut missing: BTreeMap<ProofKey, (usize, &TxInput)> = BTreeMap::new();
+        for (index, tx) in txs.iter().enumerate() {
             let key = proof_key(tx);
             if !self.prepared.contains_key(&key) {
-                missing.entry(key).or_insert(tx);
+                missing.entry(key).or_insert((index, tx));
             }
         }
-        let jobs: Vec<(&ProofKey, &&TxInput)> = missing.iter().collect();
+        let jobs: Vec<(&ProofKey, &(usize, &TxInput))> = missing.iter().collect();
         let route = &self.route.route;
         let results = aztec_ipa::prover::parallel_map(jobs.len(), |i| {
-            let tx = jobs[i].1;
+            let tx = jobs[i].1.1;
             route.prepare(tx.kind, &tx.proof)
         });
-        for ((key, _), result) in jobs.iter().zip(results) {
-            let prepared = result.map_err(|e| format!("a Chonk proof: {e:?}"))?;
+        for ((key, (index, _)), result) in jobs.iter().zip(results) {
+            let prepared = result.map_err(|e| {
+                format!("transaction {index} (proof {}): a Chonk proof: {e:?}", hex(&key.0))
+            })?;
             self.prepared.insert(**key, Arc::new(prepared));
         }
         Ok(jobs.len())

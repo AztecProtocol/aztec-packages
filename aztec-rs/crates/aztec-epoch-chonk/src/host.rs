@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use std::vec::Vec;
 
 use aztec_chonk::group::KzgPairingCheck;
+use aztec_chonk::host::ArkworksPairing;
 use aztec_crypto::Fr;
 use aztec_crypto::advice::{Advisor, InPlace};
 use aztec_epoch::input::Frames;
@@ -31,10 +32,19 @@ impl ChonkEpoch {
     /// The proof (a Chonk proof as bb writes it) of a transaction of `kind`, reduced once as
     /// [`Route::reduce`] does, with its advice made by the host's MSMs
     /// ([`aztec_ipa::prover::advice`]) instead of read from a frame.
+    ///
+    /// The proof's own pairing check is made here, on its terms alone, as
+    /// [`aztec_chonk::verify`] does; [`HostChonkEpoch`]'s finish does not check the pairing again,
+    /// so a [`PreparedTx`] is a proof whose pairing holds.
     pub fn prepare(&self, kind: TxKind, proof: &[u8]) -> Result<PreparedTx, EpochError> {
         let fields = aztec_chonk::proof::fields_from_bytes(proof)?;
         let vk = &self.vks[kind.vk_index()];
         let reduced = aztec_chonk::reduce_deferred(vk, &fields, self.oracle, &InPlace)?;
+        let points =
+            aztec_chonk::pairing_points(&[(vk, &reduced.pairing_terms)], self.oracle, &InPlace);
+        if !points.check(&ArkworksPairing::new()) {
+            return Err(EpochError::Proof(VerifyError::Rejected("pairing")));
+        }
         let advice = aztec_ipa::prover::advice(&reduced.triple_ipa, self.oracle)?;
         let binding = reduced.pairing_terms.binding;
         let opening = AdvisedOpening { opening: reduced.triple_ipa, binding, advice };
@@ -69,6 +79,10 @@ impl FoldSink {
 
 /// The route the host runs an epoch with: [`ChonkEpoch`]'s, except for its finish, which makes the
 /// IPA proof of the openings' fold and checks it, in place of checking the proof an input carries.
+///
+/// The finish does not check the proofs' pairing: [`ChonkEpoch::prepare`] checks each proof's, and
+/// the finish takes the reduced proofs of prepared transactions. [`Route::reduce`] does not check
+/// it, which is why this route cannot run an input's frames (it has no tail to read).
 ///
 /// The fold's two MSMs (the advice's check and the folded commitment) are arkworks', inside the
 /// same `fold_advised_reads` the program runs, with the same identity check. The slopes of the
@@ -105,22 +119,11 @@ impl Route for HostChonkEpoch {
         &self,
         reduced: Vec<ChonkReduced>,
         sink: &FoldSink,
-        pairing: &dyn KzgPairingCheck,
+        _pairing: &dyn KzgPairingCheck,
         advisor: &A,
     ) -> Result<(), EpochError> {
         let route = &self.route;
         let mut fold = Fold::default();
-        let terms: Vec<_> =
-            reduced.iter().map(|r| (&route.vks[r.kind.vk_index()], &r.terms)).collect();
-        let started = Instant::now();
-        let points =
-            (!terms.is_empty()).then(|| aztec_chonk::pairing_points(&terms, route.oracle, advisor));
-        fold.timings.push(("pairing points of the proofs", started.elapsed()));
-        let started = Instant::now();
-        if points.is_some_and(|points| !points.check(pairing)) {
-            return Err(EpochError::Proof(VerifyError::Rejected("pairing")));
-        }
-        fold.timings.push(("pairing check of the proofs", started.elapsed()));
         let openings: Vec<AdvisedOpening> = reduced.into_iter().map(|r| r.opening).collect();
         if openings.is_empty() {
             *sink.0.borrow_mut() = fold;
