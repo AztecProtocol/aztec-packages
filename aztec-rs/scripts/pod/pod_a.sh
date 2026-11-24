@@ -6,14 +6,19 @@
 #   pod_a.sh setup [--no-apt]
 #   pod_a.sh l1 start|stop|status
 #   pod_a.sh deploy
+#   pod_a.sh start
+#   pod_a.sh stop [--keep-l1]
+#   pod_a.sh status
+#   pod_a.sh logs <anvil|deploy|sequencer|broker|prover> [tail options]
 #   pod_a.sh reset [--yes]
 #
 # Environment: PROFILE=real|fast (real: mainnet timing, 72 s L2 slots and 32-slot epochs; fast: spartan's
 # devnet timing, 36 s slots and 8-slot epochs; profiles/*.env, every value overridable by the environment),
-# PORT_BASE (default 8000: anvil on 127.0.0.1:8545, the sequencer on 8080 and 8880, the prover on 8081 and
-# 8881), DATA_DIR (default $HOME/aztec-pod), BUNDLE_DIR (default: the parent of this script's directory),
-# TEST_ACCOUNTS=true (fund the test accounts in genesis, off by default), POD_MNEMONIC. See pod_lib.sh for
-# the rest (L1 key indices, the DATA_DIR layout, the process helpers).
+# PORT_BASE (default 8000: anvil on 127.0.0.1:8545, the sequencer on 8080 and 8880, the proving broker on
+# 8081 and 8881, the prover node on 8082 and 8882), DATA_DIR (default $HOME/aztec-pod), BUNDLE_DIR (default:
+# the parent of this script's directory), TEST_ACCOUNTS=true (fund the test accounts in genesis, off by
+# default), POD_MNEMONIC. See pod_lib.sh for the rest (L1 key indices, the DATA_DIR layout, the process
+# helpers).
 #
 # setup installs libatomic1, libudev1, libcap2, libtcmalloc-minimal4t64, curl, jq and rsync, as root or with
 # sudo (only the missing ones; --no-apt skips it and only checks), then checks glibc is 2.39 or later and
@@ -21,10 +26,14 @@
 # run again.
 #
 # l1 start runs anvil on 127.0.0.1 with the profile's L1 slot as its block time (12 s), chain id 31337,
-# the osaka hardfork and anvil's default 32 slots per epoch. Its state is $DATA_DIR/anvil/state.json, dumped
+# the osaka hardfork and 1 slot per epoch (as labs' startAnvil, so the finalized tag trails the head by a
+# block or two). Its state is $DATA_DIR/anvil/state.json, dumped
 # every 60 s and when anvil stops, and loaded when it starts, so that a restart keeps L1 (a kill loses up to
-# 60 s). The first l1 start records the profile in $DATA_DIR/profile. Never warp anvil's time: the nodes
-# follow the system clock. l1 stop sends SIGTERM and waits for the state dump (up to 2 minutes). l1 status
+# 60 s). The first l1 start records the profile in $DATA_DIR/profile. Never warp anvil's time while nodes
+# run: they follow the system clock. A restarted anvil continues from its head block's timestamp, so l1 start
+# moves its clock forward to the system clock when the head is older (before any node is started), and
+# deploy restarts anvil once after the deploy, which jumps L1 to the start of L2 slot 1 and leaves it up to
+# 36 s ahead of the system clock; the restart waits until the system clock has passed the head. l1 stop sends SIGTERM and waits for the state dump (up to 2 minutes). l1 status
 # shows the process and anvil's block number.
 #
 # deploy runs `aztec deploy-l1-contracts` with the mock verifier, the sponsored FPC in genesis and the
@@ -32,6 +41,25 @@
 # JSON of the addresses to $DATA_DIR/l1-contracts.json and its log to $DATA_DIR/logs/deploy.log. It does
 # nothing when l1-contracts.json exists and its registry has code on anvil. A PROFILE that differs from the
 # recorded one is refused.
+#
+# start starts, in order, whichever of these is not running: anvil, the L1 deploy, the sequencer node
+# (`aztec start --node --sequencer`, RPC on PORT_BASE+80), the proving broker (`aztec start --prover-broker`,
+# RPC on PORT_BASE+81: a prover agent connects to http://<this host>:<PORT_BASE+81>) and the prover node
+# (`aztec start --prover-node` using that broker, no local agent, RPC on PORT_BASE+82). The broker is a
+# process of its own because `--prover-node --prover-broker` together is rejected by the CLI. The prover
+# node gets its txs from the sequencer's RPC, builds each epoch with aztec-epoch-builder
+# (PROVER_NODE_EPOCH_PROOF=zisk-execute) and enqueues the epoch job on the broker.
+# The nodes run with P2P off, committee size 0 (the sequencer proposes from the first slot after
+# the deploy), blobs in $DATA_DIR/blobs and their data in $DATA_DIR/{sequencer,broker,prover}. Keys
+# (POD_MNEMONIC): index 1 is the sequencer's validator, publisher and coinbase, index 2 the prover's
+# publisher. start can be run again and resumes from the data. Environment: TEST_ACCOUNTS as deployed,
+# P2P_ENABLED=true to turn P2P on (then SEQ_MIN_PEERS_TO_PROPOSE=0, and the prover bootstraps to the
+# sequencer: set PROVER_BOOTSTRAP_NODES), NODE_READY_TIMEOUT (seconds, 600).
+#
+# stop stops the prover node, the broker, the sequencer and anvil (anvil keeps L1 in its state file); --keep-l1 leaves anvil
+# running. status prints each process, the L1 block, the sequencer's L2 tips (proposed, checkpointed, proven:
+# block and checkpoint numbers) and the last log line of each node that mentions a checkpoint or an epoch
+# proof. logs tails a process's log, 100 lines by default.
 #
 # reset stops every process of DATA_DIR and deletes DATA_DIR, after a confirmation prompt (--yes skips it).
 set -euo pipefail
@@ -108,6 +136,40 @@ function cmd_setup {
   say "setup ok; data in $DATA_DIR"
 }
 
+function l1_head_timestamp {
+  cast block latest --rpc-url "$(rpc_url)" -f timestamp
+}
+
+# sync_l1_clock moves anvil's clock forward to the system clock when the head block is older (after a
+# downtime a restarted anvil continues from the head's timestamp, so L1 would lag the nodes' clock by the
+# downtime and never catch up). It never moves time backwards.
+function sync_l1_clock {
+  local head now
+  head=$(l1_head_timestamp)
+  now=$(date +%s)
+  if [ "$head" -lt "$now" ]; then
+    cast rpc anvil_setTime "$now" --rpc-url "$(rpc_url)" >/dev/null
+    say "anvil's clock was $((now - head)) s behind the system clock, synced"
+  fi
+}
+
+# settle_l1_clock runs after a deploy. The deploy jumps anvil to the start of L2 slot 1, which leaves the head
+# block's timestamp ahead of the system clock by up to a slot, and the interval mining keeps it there: the
+# sequencer's simulations at slot starts then collide with the head (anvil requires strictly increasing
+# timestamps). Anvil is restarted once the system clock has passed the head, which drops the offset.
+function settle_l1_clock {
+  local head now
+  head=$(l1_head_timestamp)
+  now=$(date +%s)
+  [ "$head" -gt "$now" ] || return 0
+  say "anvil is $((head - now)) s ahead of the system clock after the deploy; restarting it at $head"
+  proc_stop anvil "$anvil_stop_timeout"
+  while [ "$(date +%s)" -le "$head" ]; do
+    sleep 1
+  done
+  cmd_l1 start
+}
+
 function cmd_l1 {
   [ $# -eq 1 ] || usage
   require_bundle
@@ -118,11 +180,12 @@ function cmd_l1 {
         record_profile
       fi
       mkdir -p "$DATA_DIR/anvil"
-      proc_start anvil anvil --host 127.0.0.1 --port "$(port anvil)" --chain-id 31337 --hardfork osaka \
+      proc_start anvil anvil --host 127.0.0.1 --port "$(port anvil)" --chain-id 31337 --hardfork osaka --slots-in-an-epoch 1 \
         --block-time "$ETHEREUM_SLOT_DURATION" --accounts 20 --gas-limit 60000000 \
         --state "$DATA_DIR/anvil/state.json" --state-interval "$anvil_save_interval"
       wait_ready anvil 60 cast chain-id --rpc-url "$(rpc_url)"
       say "anvil is up at $(rpc_url), profile $PROFILE, block time ${ETHEREUM_SLOT_DURATION}s"
+      sync_l1_clock
       ;;
     stop)
       proc_stop anvil "$anvil_stop_timeout"
@@ -174,7 +237,156 @@ function cmd_deploy {
   rm -f "$raw"
   has_code "$registry" || die "the registry $registry has no code on anvil after the deploy"
   record_profile
+  settle_l1_clock
   say "deployed in $((SECONDS - start)) s: registry $registry, rollup $(jq -r .rollupAddress "$out"), saved to $out"
+}
+
+node_ready_timeout=${NODE_READY_TIMEOUT:-600}
+
+function rpc_call {
+  local url=$1 method=$2
+  curl -sf --max-time 5 -H 'content-type: application/json' \
+    -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$method\",\"params\":[]}" "$url"
+}
+
+function node_up {
+  rpc_call "http://127.0.0.1:$(port "$1")" node_getNodeVersion | jq -e .result >/dev/null
+}
+
+function broker_up {
+  curl -sf --max-time 5 "http://127.0.0.1:$(port broker)/status" >/dev/null
+}
+
+# node_env starts the environment shared by both nodes in the current shell (call it in a subshell).
+function node_env {
+  local registry
+  registry=$(jq -r .registryAddress "$DATA_DIR/l1-contracts.json")
+  export ETHEREUM_HOSTS=$(rpc_url) L1_CHAIN_ID=31337 REGISTRY_CONTRACT_ADDRESS=$registry
+  export SPONSORED_FPC=true TEST_ACCOUNTS=${TEST_ACCOUNTS:-false}
+  export P2P_ENABLED=${P2P_ENABLED:-false}
+  export PROVER_REAL_PROOFS=true
+  export BLOB_FILE_STORE_UPLOAD_URL=file://$DATA_DIR/blobs BLOB_FILE_STORE_URLS=file://$DATA_DIR/blobs
+  unset NETWORK
+}
+
+function start_sequencer {
+  mkdir -p "$DATA_DIR/blobs" "$DATA_DIR/sequencer"
+  (
+    node_env
+    export AZTEC_PORT=$(port seq) AZTEC_ADMIN_PORT=$(port seq_admin) DATA_DIRECTORY=$DATA_DIR/sequencer
+    export VALIDATOR_PRIVATE_KEYS=$(key_of $VALIDATOR_INDEX) SEQ_PUBLISHER_PRIVATE_KEY=$(key_of $VALIDATOR_INDEX)
+    export COINBASE=$(address_of $VALIDATOR_INDEX)
+    if [ "$P2P_ENABLED" = true ]; then
+      export P2P_PORT=$((PORT_BASE + 400)) P2P_IP=127.0.0.1 SEQ_MIN_PEERS_TO_PROPOSE=0
+    fi
+    proc_start sequencer aztec start --node --sequencer
+  )
+}
+
+function start_broker {
+  mkdir -p "$DATA_DIR/broker"
+  (
+    node_env
+    export AZTEC_PORT=$(port broker) AZTEC_ADMIN_PORT=$(port broker_admin) DATA_DIRECTORY=$DATA_DIR/broker
+    export RPC_MAX_BODY_SIZE=50mb
+    proc_start broker aztec start --prover-broker
+  )
+}
+
+function start_prover {
+  mkdir -p "$DATA_DIR/blobs" "$DATA_DIR/prover"
+  (
+    node_env
+    export AZTEC_PORT=$(port prover) AZTEC_ADMIN_PORT=$(port prover_admin) DATA_DIRECTORY=$DATA_DIR/prover
+    export PROVER_BROKER_HOST=http://127.0.0.1:$(port broker)
+    export TX_COLLECTION_NODE_RPC_URLS=http://127.0.0.1:$(port seq)
+    export PROVER_PUBLISHER_PRIVATE_KEY=$(key_of $PROVER_INDEX) PROVER_AGENT_COUNT=0
+    export PROVER_NODE_EPOCH_PROOF=zisk-execute PROVER_NODE_EPOCH_BUILDER_BIN=$BUNDLE_DIR/bin/aztec-epoch-builder
+    if [ "$P2P_ENABLED" = true ]; then
+      export P2P_PORT=$((PORT_BASE + 401)) P2P_IP=127.0.0.1 SEQ_MIN_PEERS_TO_PROPOSE=0
+      export BOOTSTRAP_NODES=${PROVER_BOOTSTRAP_NODES:-}
+    fi
+    proc_start prover aztec start --prover-node
+  )
+}
+
+function cmd_start {
+  [ $# -eq 0 ] || usage
+  require_bundle
+  load_profile
+  local start=$SECONDS
+  if ! proc_running anvil; then
+    cmd_l1 start
+  fi
+  cmd_deploy
+  if ! proc_running sequencer; then
+    start_sequencer
+  fi
+  wait_ready sequencer "$node_ready_timeout" node_up seq
+  say "sequencer is up at http://127.0.0.1:$(port seq) after $((SECONDS - start)) s"
+  if ! proc_running broker; then
+    start_broker
+  fi
+  wait_ready broker "$node_ready_timeout" broker_up
+  say "proving broker is up at http://127.0.0.1:$(port broker) after $((SECONDS - start)) s"
+  if ! proc_running prover; then
+    start_prover
+  fi
+  wait_ready prover "$node_ready_timeout" node_up prover
+  say "prover node is up at http://127.0.0.1:$(port prover) after $((SECONDS - start)) s"
+}
+
+function cmd_stop {
+  local keep_l1=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --keep-l1) keep_l1=1 ;;
+      *) usage ;;
+    esac
+    shift
+  done
+  proc_stop prover
+  proc_stop broker
+  proc_stop sequencer
+  if [ $keep_l1 -eq 0 ]; then
+    proc_stop anvil "$anvil_stop_timeout"
+  fi
+}
+
+function last_progress_line {
+  local name=$1 pattern=$2 line
+  [ -f "$log_dir/$name.log" ] || return 0
+  line=$(grep -E '^\[' "$log_dir/$name.log" | grep -iE "$pattern" | tail -n 1 | cut -c1-300)
+  [ -z "$line" ] || echo "  $name: $line"
+}
+
+function cmd_status {
+  [ $# -eq 0 ] || usage
+  require_bundle
+  local name
+  for name in anvil sequencer broker prover; do
+    proc_status "$name"
+  done
+  if proc_running anvil; then
+    echo "L1 block: $(cast block-number --rpc-url "$(rpc_url)" 2>/dev/null || echo unavailable)"
+  fi
+  local tips
+  if proc_running sequencer && tips=$(rpc_call "http://127.0.0.1:$(port seq)" node_getChainTips) &&
+    [ -n "$(jq -r '.result // empty' <<<"$tips")" ]; then
+    jq -r '.result | "L2 tips: proposed block \(.proposed.number), checkpointed block \(.checkpointed.block.number) (checkpoint \(.checkpointed.checkpoint.number)), proven block \(.proven.block.number) (checkpoint \(.proven.checkpoint.number))"' <<<"$tips"
+  else
+    echo "L2 tips: unavailable"
+  fi
+  echo "last checkpoint and epoch proof lines:"
+  for name in sequencer prover; do
+    last_progress_line "$name" 'published checkpoint|checkpoint publish failed|new checkpoint'
+    last_progress_line "$name" 'epoch.*(proof|prove|proving)|(proof|prove|proving).*epoch'
+  done
+}
+
+function cmd_logs {
+  [ $# -ge 1 ] || usage
+  proc_logs "$@"
 }
 
 function cmd_reset {
@@ -210,6 +422,10 @@ case "$sub" in
   setup) cmd_setup "$@" ;;
   l1) cmd_l1 "$@" ;;
   deploy) cmd_deploy "$@" ;;
+  start) cmd_start "$@" ;;
+  stop) cmd_stop "$@" ;;
+  status) cmd_status "$@" ;;
+  logs) cmd_logs "$@" ;;
   reset) cmd_reset "$@" ;;
   *) usage ;;
 esac
