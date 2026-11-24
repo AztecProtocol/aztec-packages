@@ -5,6 +5,14 @@
 # zisk_runpod_prepare.sh and sp1_runpod_prepare.sh: the output directory, the jobs (a program and its
 # input builder's options), their ELFs, their inputs, BUILD_INFO and the tarball.
 
+# Prints each worker the ZisK coordinator knows and its state (0 disconnected, 1 ready, 3 computing, ...),
+# from the coordinator's metrics at $metrics_url (default http://127.0.0.1:9090); nothing when it does not
+# answer.
+function worker_states {
+  { curl -sf --max-time 5 "${metrics_url:-http://127.0.0.1:9090}/metrics" 2>/dev/null || true; } \
+    | sed -n 's/^coordinator_worker_state{worker_id="\([^"]*\)"} \([0-9]*\)$/\1 \2/p'
+}
+
 # Fails unless the directory $1 is absent, empty, or one a prepare script wrote, which it may
 # replace.
 function runpod_check_output {

@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Runs labs' full prover end-to-end test (src/single-node/prover/server/full.test.ts) through the real epoch
 # proving pipeline: the prover node feeds the epoch to the epoch builder service, and a broker job runs the
-# chonk-epoch program in ZisK's emulator on the builder's input. The job does not prove: it fails if the
-# execution fails and returns a fake proof, which L1's mock verifier accepts once the program's digest equals
-# the one the rollup rebuilds.
+# chonk-epoch program in ZisK's emulator on the builder's input. The prover agent runs scripts/epoch_prove.sh
+# (EPOCH_PROVE_BIN_PATH) with EPOCH_REAL_PROOFS=0 on the thin-LTO ELF (EPOCH_ELF): the job does not prove, it
+# fails if the execution fails and returns a fake proof, which L1's mock verifier accepts once the program's
+# digest equals the one the rollup rebuilds.
 #
 # Usage: zisk_e2e.sh [--fake-proofs] [-o <dir>]
 #
@@ -53,7 +54,8 @@ elf=$("$here/scripts/zisk.sh" elf --program chonk-epoch --thin-lto)
 mkdir -p "$out"
 echo "Running the end-to-end test, $mode (log: $out/e2e.log)"
 e2e="$root/labs/yarn-project/end-to-end"
-(cd "$e2e" && limited env -u root -u ci3 PROVER_NODE_EPOCH_BUILDER_BIN="$builder" ZISK_EPOCH_ELF="$elf" \
+(cd "$e2e" && limited env -u root -u ci3 PROVER_NODE_EPOCH_BUILDER_BIN="$builder" \
+  EPOCH_PROVE_BIN_PATH="$here/scripts/epoch_prove.sh" EPOCH_REAL_PROOFS=0 EPOCH_ELF="$elf" \
   ZISKEMU="$ziskemu" BB_BINARY_PATH="$bb" FAKE_PROOFS="$fake" LOG_LEVEL=verbose \
   ./scripts/test_simple.sh src/single-node/prover/server/full.test.ts) > "$out/e2e.log" 2>&1 \
   || { echo "the end-to-end test failed, see $out/e2e.log" >&2; exit 1; }

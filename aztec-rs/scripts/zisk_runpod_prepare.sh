@@ -30,12 +30,17 @@
 #
 #   zisk_runpod.sh, ziskup.sh, runpod_lib.sh, runpod_stages.sh, runpod_watchlog.sh
 #                                  the scripts the machine runs
+#   epoch_prove.sh                 the script the prover agent spawns to prove an epoch's input (it reads
+#                                  elf/chonk-epoch-default.elf and its VK file, so a bundle for the network
+#                                  needs a chonk-epoch job and fat LTO)
 #   cuda_peer_check.py             checks the machine's direct GPU-to-GPU copies (a diagnostic)
 #   bin/aztec-zisk                 the host tool
 #   lib/cuda_peer_shim.so          hides direct GPU-to-GPU access from the prover, which
 #                                  zisk_runpod.sh prove preloads with several GPUs in one process
 #                                  (built here from scripts/cuda_peer_shim.c with gcc)
 #   elf/<guest>.elf                the ELF of each guest the jobs use, as zisk.sh names it
+#   elf/<guest>.vk.json            its program key and the key of the release's final aggregation circuit
+#                                  (aztec-zisk vkey -o), which epoch_prove.sh verifies proofs against
 #   inputs/<job>.input.bin         each job's ZisK input file (27 MB for chonk-epoch's epoch-72-sha256)
 #   asm-cache/*.bin                the four binaries of ZisK's assembly emulator for each ELF
 #                                  (360 MB, 125 MB in the tarball, per ELF), which zisk_runpod.sh
@@ -46,7 +51,8 @@
 #                                  version, and each job's steps and public output's sha256
 #
 # Everything slow runs at the same time: each distinct ELF's assembly emulator setup (ZisK's
-# program-setup, in a private HOME so that the setups do not share ~/.zisk/cache), and each job's
+# program-setup, in a private HOME so that the setups do not share ~/.zisk/cache), each distinct ELF's
+# VK file (aztec-zisk vkey, which runs the ROM setup in a directory of its own), and each job's
 # input file and execution, and the tarball is compressed with pigz when there is one. A job makes
 # its input file with the input builder, which also computes the public output the guest must
 # commit by running the program natively, and executes it with the host tool on the ELF it ships
@@ -61,7 +67,8 @@
 # target/zisk-work/job-cache/<key>, where the key covers the program, the ELF, the host tool, the
 # input builder and the builder's arguments, with the name, size and modification time of every
 # file under an argument that is a path; and an ELF's emulator binaries in
-# target/zisk-work/asm-cache-by-elf/<key>, keyed by the ELF and ZisK's version. A job or an ELF
+# target/zisk-work/asm-cache-by-elf/<key> and its VK file in target/zisk-work/vk-cache-by-elf/<key>.vk.json,
+# keyed by the ELF and ZisK's version. A job or an ELF
 # seen before costs nothing, so adding a job to a bundle only makes and executes that job (and
 # sets up its ELF, if it has a new one); the rest of a run is copying, BUILD_INFO and compression.
 # --no-cache makes and executes everything again.
@@ -137,7 +144,8 @@ runpod_build_jobs "$root/scripts/zisk.sh" "$root" "${build_options[@]}"
 
 work_root=$root/target/zisk-work
 asm_cache=$work_root/asm-cache-by-elf
-mkdir -p "$work_root" "$asm_cache"
+vk_cache=$work_root/vk-cache-by-elf
+mkdir -p "$work_root" "$asm_cache" "$vk_cache"
 
 # The key of an ELF's emulator binaries: the ELF and ZisK's version.
 function asm_key {
@@ -194,10 +202,32 @@ function asm_setup {
   echo "$program: the emulator's binaries: $(find "$dir" -name '*.bin' | wc -l) files"
 }
 
+# Writes the VK file of the ELF $1 to $2: its program key and the aggregation key, from ZisK's ROM setup of
+# the ELF, which runs in a directory of its own so that the setups of several ELFs can run at the same
+# time. Reuses the copy in $vk_cache/<key>.vk.json when there is one.
+function vk_setup {
+  local elf=$1 dest=$2 program key cached vk_log
+  program=$(basename "$elf" .elf)
+  key=$(asm_key "$elf")
+  cached=$vk_cache/$key.vk.json
+  if [ "$use_cache" -eq 1 ] && [ -f "$cached" ]; then
+    echo "$program: the VK file is cached ($key)"
+  else
+    echo "$program: deriving the VK file (aztec-zisk vkey)"
+    vk_log=$work_root/vk-$program.log
+    "$root/target/release/aztec-zisk" vkey --elf "$elf" --work-dir "$work_root/vk-work-$program" \
+      -o "$cached.tmp.$$" >"$vk_log" 2>&1 \
+      || { tail -n 12 "$vk_log" >&2; echo "$program: aztec-zisk vkey failed (full log: $vk_log)" >&2; return 1; }
+    mv "$cached.tmp.$$" "$cached"
+  fi
+  cp "$cached" "$dest"
+}
+
 asm_pids=()
+vk_pids=()
 function stop_children {
   local pid
-  for pid in ${asm_pids[@]+"${asm_pids[@]}"}; do
+  for pid in ${asm_pids[@]+"${asm_pids[@]}"} ${vk_pids[@]+"${vk_pids[@]}"}; do
     runpod_kill_tree "$pid"
   done
 }
@@ -207,11 +237,13 @@ runpod_new_output "$out"
 mkdir -p "$out/bin" "$out/lib" "$out/elf" "$out/inputs"
 cp "$root/scripts/zisk_runpod.sh" "$root/scripts/ziskup.sh" "$root/scripts/runpod_lib.sh" \
   "$root/scripts/runpod_stages.sh" "$root/scripts/runpod_watchlog.sh" \
-  "$root/scripts/cuda_peer_check.py" "$out/"
+  "$root/scripts/cuda_peer_check.py" "$root/scripts/epoch_prove.sh" "$out/"
 cp "$root/target/release/aztec-zisk" "$out/bin/"
 gcc -O2 -Wall -shared -fPIC -o "$out/lib/cuda_peer_shim.so" "$root/scripts/cuda_peer_shim.c" -ldl
 for i in "${distinct[@]}"; do
   cp "${elfs[$i]}" "$out/elf/"
+  vk_setup "${elfs[$i]}" "$out/elf/$(basename "${elfs[$i]}" .elf).vk.json" &
+  vk_pids+=($!)
 done
 
 if [ "$asm_check" -eq 1 ]; then
@@ -244,6 +276,14 @@ if [ "$asm_status" -ne 0 ]; then
   echo "the assembly emulator's setup failed for an ELF (logs: $work_root/asm-setup-*.log)" >&2
   exit 1
 fi
+vk_status=0
+for pid in ${vk_pids[@]+"${vk_pids[@]}"}; do
+  wait "$pid" || vk_status=1
+done
+if [ "$vk_status" -ne 0 ]; then
+  echo "the VK file could not be derived for an ELF (logs: $work_root/vk-*.log)" >&2
+  exit 1
+fi
 if [ "$asm_check" -eq 1 ]; then
   mkdir -p "$out/asm-cache"
   for i in "${distinct[@]}"; do
@@ -258,7 +298,7 @@ fi
   if [ "$thin_lto" -eq 1 ]; then echo "lto thin"; else echo "lto fat"; fi
   runpod_job_lines
   echo "zisk $zisk_version ($(cargo-zisk-dev --version) on the dev host)"
-  (cd "$out" && files=(bin/aztec-zisk lib/cuda_peer_shim.so elf/*.elf inputs/*.input.bin) \
+  (cd "$out" && files=(bin/aztec-zisk lib/cuda_peer_shim.so elf/*.elf elf/*.vk.json inputs/*.input.bin) \
     && { [ ! -d asm-cache ] || files+=(asm-cache/*); } && sha256sum "${files[@]}") | sed 's/^/sha256 /'
   printf '%s\n' "${measures[@]}"
 } >"$out/BUILD_INFO"

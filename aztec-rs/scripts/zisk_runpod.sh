@@ -395,13 +395,6 @@ function loop_count {
   echo "${n:-0}"
 }
 
-# Prints each worker the coordinator knows and its state, from the coordinator's metrics; nothing
-# when it does not answer.
-function worker_states {
-  { curl -sf --max-time 5 "$metrics_url/metrics" 2>/dev/null || true; } \
-    | sed -n 's/^coordinator_worker_state{worker_id="\([^"]*\)"} \([0-9]*\)$/\1 \2/p'
-}
-
 function state_name {
   local names=(disconnected ready "setting up" computing recovering error "connected, no program set up")
   echo "${names[$1]:-state $1}"
