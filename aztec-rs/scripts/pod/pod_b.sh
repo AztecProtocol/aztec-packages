@@ -10,14 +10,15 @@
 #   pod_b.sh status
 #   pod_b.sh logs [tail options]
 #
-# Environment: BROKER_URL (the broker the agent takes jobs from; default http://127.0.0.1:<PORT_BASE+81>, the
-# local end of the tunnel; set it for a pod on a private network with pod A), PORT_BASE (default 8000: the
-# tunnel's local end is PORT_BASE+81, the agent's own RPC port is PORT_BASE+83 and its admin port PORT_BASE+883,
-# both on the pod, clear of pod A's +80, +81, +880, +882, +400 and +401), POD_A_BROKER_PORT (the broker's port on pod A, default 8081, which is pod A's PORT_BASE+81),
-# DATA_DIR (default $HOME/aztec-pod), BUNDLE_DIR (default: the parent of this script's directory),
-# EPOCH_PROVE_BIN_PATH (the epoch prover script; default $HOME/zisk-runpod/epoch_prove.sh), EPOCH_REAL_PROOFS
-# (passed to the script as it is; unset means the script's default, real proofs, and 0 is fake proofs), CRS_PATH
-# (default ~/.bb-crs). See pod_lib.sh for the rest.
+# Environment: BROKER_URL (the broker the agent takes jobs from; default http://127.0.0.1:<POD_B_BROKER_PORT>, the
+# local end of the tunnel; set it for a pod on a private network with pod A), POD_B_BROKER_PORT (the tunnel's local
+# port on pod B, default 18081: RunPod's nginx holds 8081 on a pod), PORT_BASE (default 8000: the agent's own RPC
+# port is PORT_BASE+83 and its admin port PORT_BASE+883, both on the pod, clear of pod A's +80, +81, +880, +882, +400
+# and +401), POD_A_BROKER_PORT (the broker's port on pod A, default 8081, which is pod A's PORT_BASE+81), DATA_DIR
+# (default $HOME/aztec-pod), BUNDLE_DIR (default: the parent of this script's directory), EPOCH_PROVE_BIN_PATH (the
+# epoch prover script; default $HOME/zisk-runpod/epoch_prove.sh), EPOCH_REAL_PROOFS (passed to the script as it is;
+# unset means the script's default, real proofs, and 0 is fake proofs), CRS_PATH (default ~/.bb-crs). See pod_lib.sh
+# for the rest.
 #
 # setup installs libatomic1, libtcmalloc-minimal4t64, curl, jq, rsync and openssh-client, as root or with sudo
 # (only the missing ones; --no-apt skips it and only checks), then checks glibc is 2.39 or later, that the
@@ -25,14 +26,15 @@
 # does not install ZisK or start its prover: those are the zisk-runpod bundle's `zisk_runpod.sh setup` and
 # `zisk_runpod.sh serve`, which the real mode needs. It can be run again.
 #
-# tunnel keeps `ssh -N -C -L 127.0.0.1:<PORT_BASE+81>:127.0.0.1:<POD_A_BROKER_PORT> <ssh target>` running, as the
-# process "tunnel", restarting it five seconds after it exits (ServerAliveInterval 15, so a dead link is noticed
-# in under a minute). -C compresses the tunnel: the epoch input reaches the agent base64-encoded in the
-# broker's reply, which compresses well. The target is tried once first, without a password prompt (keys or an ssh agent), and a
-# failure ends the command. -p is the target's ssh port. The broker has no authentication, so it is reached only
-# through this tunnel and never exposed. Run it again to replace a running tunnel. When pod B cannot reach pod A
-# (pod A on the dev host, which exposes no port), pod A opens the same forward the other way instead
-# (`pod_a.sh tunnel <pod B>`), and this command is not used.
+# tunnel keeps `ssh -N -C -L 127.0.0.1:<POD_B_BROKER_PORT>:127.0.0.1:<POD_A_BROKER_PORT> <ssh target>` running, as
+# the process "tunnel", restarting it five seconds after it exits (ServerAliveInterval 15, so a dead link is noticed
+# in under a minute). -C compresses the tunnel: the epoch input reaches the agent base64-encoded in the broker's
+# reply, which compresses well. The target is tried once first, without a password prompt (keys or an ssh agent), and
+# a failure ends the command. -p is the target's ssh port. The broker has no authentication, so it is reached only
+# through this tunnel and never exposed. The command reports "up" only when an ssh process listens on the local port
+# (another server on it fails the command, and ssh exits when it cannot bind the port). Run it again to replace a
+# running tunnel. When pod B cannot reach pod A (pod A on the dev host, which exposes no port), pod A opens the same
+# forward the other way instead (`pod_a.sh tunnel <pod B>`), and this command is not used.
 #
 # start first runs `$EPOCH_PROVE_BIN_PATH check` and refuses to start the agent when it fails (in real mode:
 # `zisk_runpod.sh serve` is not running or its workers are not ready). It then runs `aztec start --prover-agent`
@@ -42,10 +44,10 @@
 # before pod A). It waits until the agent's RPC answers, and then reports whether $CRS_PATH changed since before
 # the start.
 #
-# stop stops the agent, then runs `$EPOCH_PROVE_BIN_PATH abort` (the script runs in a process group of its own,
-# so it outlives the agent), and stops the tunnel. status shows both processes, the mode (real or fake) and the
-# script's path, whether the broker answers at BROKER_URL, and the lines of the agent's log about jobs. logs tails the agent's log (100 lines by default; -f follows), or the
-# tunnel's with `logs tunnel`.
+# stop stops the agent, then runs `$EPOCH_PROVE_BIN_PATH abort` (the script runs in a process group of its own, so it
+# outlives the agent), and stops the tunnel. status shows both processes, the mode (real or fake) and the script's
+# path, whether the broker answers at BROKER_URL, and the lines of the agent's log about jobs. logs tails the agent's
+# log (100 lines by default; -f follows), or the tunnel's with `logs tunnel`.
 set -euo pipefail
 here=$(dirname "$(realpath "${BASH_SOURCE[0]}")")
 source "$here/pod_lib.sh"
@@ -54,6 +56,7 @@ packages=(libatomic1 libtcmalloc-minimal4t64 curl jq rsync openssh-client)
 agent_ready_timeout=180
 agent_stop_timeout=30
 POD_A_BROKER_PORT=${POD_A_BROKER_PORT:-8081}
+POD_B_BROKER_PORT=${POD_B_BROKER_PORT:-18081}
 EPOCH_PROVE_BIN_PATH=${EPOCH_PROVE_BIN_PATH:-$HOME/zisk-runpod/epoch_prove.sh}
 CRS_PATH=${CRS_PATH:-$HOME/.bb-crs}
 
@@ -63,7 +66,7 @@ function usage {
 }
 
 function broker_url {
-  echo "${BROKER_URL:-http://127.0.0.1:$((PORT_BASE + 81))}"
+  echo "${BROKER_URL:-http://127.0.0.1:$POD_B_BROKER_PORT}"
 }
 
 function agent_port {
@@ -145,6 +148,11 @@ function tunnel_usage {
   exit 1
 }
 
+# tunnel_listens <port> succeeds when an ssh process listens on 127.0.0.1:<port>.
+function tunnel_listens {
+  ss -ltnp 2>/dev/null | grep "127.0.0.1:$1 .*\"ssh\"" >/dev/null
+}
+
 function cmd_tunnel {
   local target= ssh_port=
   while [ $# -gt 0 ]; do
@@ -179,23 +187,24 @@ function cmd_tunnel {
     die "cannot ssh to $target${ssh_port:+ (port $ssh_port)}: ${out##*$'\n'}"
 
   local local_port forward
-  local_port=$((PORT_BASE + 81))
+  local_port=$POD_B_BROKER_PORT
   forward=127.0.0.1:$local_port:127.0.0.1:$POD_A_BROKER_PORT
   proc_stop tunnel 5
   proc_start tunnel bash -c 'while true; do ssh -N -L "$0" "${@:2}" "$1"; echo "tunnel exited ($?), restarting in 5 s" >&2; sleep 5; done' \
     "$forward" "$target" "${ssh_args[@]}"
   local i
   for i in $(seq 40); do
-    ss -ltn 2>/dev/null | grep "127.0.0.1:$local_port " >/dev/null && break
+    tunnel_listens "$local_port" && break
     sleep 0.5
   done
-  ss -ltn 2>/dev/null | grep "127.0.0.1:$local_port " >/dev/null ||
-    { proc_logs tunnel -n 10 >&2 || true; die "the tunnel is not listening on 127.0.0.1:$local_port"; }
+  tunnel_listens "$local_port" ||
+    { proc_logs tunnel -n 10 >&2 || true; die "no ssh listens on 127.0.0.1:$local_port (is another server on that port?)"; }
   say "tunnel up: 127.0.0.1:$local_port -> $target 127.0.0.1:$POD_A_BROKER_PORT; the agent's default BROKER_URL is http://127.0.0.1:$local_port"
-}
-
-function broker_answers {
-  curl -sf --max-time 5 "$(broker_url)/status" >/dev/null
+  if broker_answers "http://127.0.0.1:$local_port"; then
+    say "the broker answers"
+  else
+    say "the broker does not answer yet (pod A not started?); the agent retries"
+  fi
 }
 
 function cmd_start {
@@ -207,8 +216,8 @@ function cmd_start {
     return 0
   fi
   "$EPOCH_PROVE_BIN_PATH" check || die "the epoch prover script's check failed; the agent is not started"
-  if ! broker_answers; then
-    say "warning: the broker does not answer at $(broker_url)/status (is the tunnel up, or pod A running?); the agent retries"
+  if ! broker_answers "$(broker_url)"; then
+    say "warning: the broker does not answer at $(broker_url) (is the tunnel up, or pod A running?); the agent retries"
   fi
 
   mkdir -p "$DATA_DIR/agent"
@@ -255,7 +264,7 @@ function cmd_status {
     0) say "epoch proofs: fake (EPOCH_REAL_PROOFS=0), script $EPOCH_PROVE_BIN_PATH" ;;
     *) say "epoch proofs: real, script $EPOCH_PROVE_BIN_PATH" ;;
   esac
-  if broker_answers; then
+  if broker_answers "$(broker_url)"; then
     say "broker answers at $(broker_url)"
   else
     say "broker does not answer at $(broker_url)"

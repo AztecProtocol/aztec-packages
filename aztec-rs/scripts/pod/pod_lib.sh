@@ -22,7 +22,7 @@
 #
 # Functions: say, die, as_root, port, rpc_url, load_profile, record_profile, key_of, address_of,
 # has_code, proc_start, proc_running, proc_pid, proc_stop, proc_status, proc_names, proc_logs,
-# wait_ready.
+# wait_ready, broker_reply_ok, broker_answers.
 
 lib_dir=$(dirname "$(realpath "${BASH_SOURCE[0]}")")
 BUNDLE_DIR=${BUNDLE_DIR:-$(dirname "$lib_dir")}
@@ -116,7 +116,7 @@ function proc_pid {
 }
 
 # proc_running <name> succeeds when the process proc_start started under that name is alive. The pid is
-# checked against the POD_PROC tag in the process's environment, so a reused pid does not count..
+# checked against the POD_PROC tag in the process's environment, so a reused pid does not count.
 function proc_running {
   local pid
   pid=$(proc_pid "$1")
@@ -218,4 +218,19 @@ function wait_ready {
   done
   tail -n 20 "$log_dir/$name.log" >&2 || true
   die "$name was not ready after ${timeout}s"
+}
+
+# broker_probe_body is a JSON-RPC request that only the proving broker answers with a valid result: a read-only
+# status query for a job that does not exist. A bare connect or an HTTP status cannot tell the broker from any
+# other server on the port.
+broker_probe_body='{"jsonrpc":"2.0","id":1,"method":"proverBroker_getProvingJobStatus","params":["pod-probe"]}'
+
+# broker_reply_ok succeeds when stdin is the broker's reply to broker_probe_body.
+function broker_reply_ok {
+  jq -e '.result.status | type == "string"' >/dev/null 2>&1
+}
+
+# broker_answers <url> succeeds when the proving broker answers broker_probe_body at the URL.
+function broker_answers {
+  curl -sf --max-time 5 -H 'content-type: application/json' -d "$broker_probe_body" "$1" | broker_reply_ok
 }

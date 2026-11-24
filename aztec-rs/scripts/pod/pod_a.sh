@@ -18,7 +18,7 @@
 # PORT_BASE (default 8000: anvil on 127.0.0.1:8545, the sequencer on 8080 and 8880, the prover node, which
 # serves the proving broker too, on 8081 and 8881), DATA_DIR (default $HOME/aztec-pod), BUNDLE_DIR (default:
 # the parent of this script's directory), TEST_ACCOUNTS=true (fund the test accounts in genesis, off by
-# default), POD_MNEMONIC, POD_B_BROKER_PORT (tunnel's port on pod B, default 8081). See pod_lib.sh for the rest
+# default), POD_MNEMONIC, POD_B_BROKER_PORT (tunnel's port on pod B, default 18081). See pod_lib.sh for the rest
 # (L1 key indices, the DATA_DIR layout, the process helpers).
 #
 # setup installs libatomic1, libudev1, libcap2, libtcmalloc-minimal4t64, curl, jq and rsync, as root or with
@@ -56,15 +56,17 @@
 # P2P_ENABLED=true to turn P2P on (then SEQ_MIN_PEERS_TO_PROPOSE=0, and the prover bootstraps to the
 # sequencer: set PROVER_BOOTSTRAP_NODES), NODE_READY_TIMEOUT (seconds, 600).
 #
-# tunnel is for a pod A that pod B cannot reach, such as the dev host, which exposes no port: it keeps
-# `ssh -N -C -R 127.0.0.1:<POD_B_BROKER_PORT>:127.0.0.1:<PORT_BASE+81> <pod B ssh target>` running, as the process
-# "tunnel", restarting it five seconds after it exits (ServerAliveInterval 15). Pod B's sshd then listens on its
-# own loopback, POD_B_BROKER_PORT (default 8081, the BROKER_URL pod_b.sh's agent uses by default), and forwards to
-# this host's broker; nothing is exposed on either side. On pod B, start the agent without `pod_b.sh tunnel`. The
-# target is tried once first, without a password prompt (keys or an ssh agent), and a failure ends the command. -p
-# is the target's ssh port. It does not need pod A's nodes: open it before start (connections through it fail
-# until the broker is up, and the agent retries). Run it again to replace a running tunnel. stop, start and their
-# restarts leave it up; `tunnel stop` stops it, and so does reset.
+# tunnel is for a pod A that pod B cannot reach, such as the dev host, which exposes no port: it keeps `ssh -N -C -R
+# 127.0.0.1:<POD_B_BROKER_PORT>:127.0.0.1:<PORT_BASE+81> <pod B ssh target>` running, as the process "tunnel",
+# restarting it five seconds after it exits (ServerAliveInterval 15). Pod B's sshd then listens on its own loopback,
+# POD_B_BROKER_PORT (default 18081, the BROKER_URL pod_b.sh's agent uses by default; not 8081, which RunPod's nginx
+# holds on a pod), and forwards to this host's broker; nothing is exposed on either side. On pod B, start the agent
+# without `pod_b.sh tunnel`. The target is tried once first, without a password prompt (keys or an ssh agent), and a
+# failure ends the command. -p is the target's ssh port. It does not need pod A's nodes: open it before start
+# (connections through it fail until the broker is up, and the agent retries). The command reports "up" only when a
+# broker request sent from pod B through the port gets the broker's reply (or, with pod A's prover not started yet,
+# when the forward is ours and ends the connection); another server on the port fails it. Run it again to replace a
+# running tunnel. stop, start and their restarts leave it up; `tunnel stop` stops it, and so does reset.
 #
 # stop stops the prover node, the sequencer and anvil (anvil keeps L1 in its state file); --keep-l1 leaves anvil
 # running. status prints each process, the L1 block, the sequencer's L2 tips (proposed,
@@ -80,7 +82,7 @@ packages=(libatomic1 libudev1 libcap2 libtcmalloc-minimal4t64 curl jq rsync)
 binaries=(node anvil forge cast bb noir-execute aztec-epoch-builder aztec)
 anvil_save_interval=60
 anvil_stop_timeout=120
-POD_B_BROKER_PORT=${POD_B_BROKER_PORT:-8081}
+POD_B_BROKER_PORT=${POD_B_BROKER_PORT:-18081}
 
 function usage {
   sed -n '2,/^set -euo/p' "${BASH_SOURCE[0]}" | sed '$d' | sed 's/^# \{0,1\}//' >&2
@@ -436,18 +438,27 @@ function cmd_tunnel {
   proc_stop tunnel 5
   proc_start tunnel bash -c 'while true; do ssh -N -R "$0" "${@:2}" "$1"; echo "tunnel exited ($?), restarting in 5 s" >&2; sleep 5; done' \
     "$forward" "$target" "${ssh_args[@]}"
-  # The remote end listens once pod B's sshd has accepted the forward; probe it from pod B's side.
-  local i listening=0
+  # Probe from pod B's side, through the remote port: only a broker reply, or the forward ending the connection
+  # because the broker is not up yet (curl 52 or 56), shows the forward is ours.
+  local i listening=0 broker=0 reply rc
   for i in $(seq 20); do
-    if ssh "${ssh_args[@]}" "$target" "bash -c 'exec 3<>/dev/tcp/127.0.0.1/$remote_port'" 2>/dev/null; then
+    reply=$(ssh "${ssh_args[@]}" "$target" "curl -s --max-time 5 -H 'content-type: application/json' -d '$broker_probe_body' http://127.0.0.1:$remote_port; rc=\$?; echo; echo curl=\$rc" 2>/dev/null) || reply=
+    rc=${reply##*curl=}
+    if broker_reply_ok <<<"${reply%curl=*}"; then
+      listening=1 broker=1
+      break
+    elif [ "$rc" = 52 ] || [ "$rc" = 56 ]; then
       listening=1
       break
     fi
     sleep 1
   done
   [ "$listening" -eq 1 ] ||
-    { proc_logs tunnel -n 10 >&2 || true; die "the tunnel is not listening on $target's 127.0.0.1:$remote_port"; }
+    { proc_logs tunnel -n 10 >&2 || true; die "the broker does not answer through $target's 127.0.0.1:$remote_port (curl exit ${rc:-?}; is another server on that port?)"; }
   say "tunnel up: $target 127.0.0.1:$remote_port -> this host's broker 127.0.0.1:$(port prover); pod B's default BROKER_URL is http://127.0.0.1:$remote_port"
+  if [ "$broker" -eq 0 ]; then
+    say "the broker does not answer yet (pod A's prover is not running); the agent retries"
+  fi
 }
 
 function cmd_reset {
