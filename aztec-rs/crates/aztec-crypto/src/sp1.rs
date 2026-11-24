@@ -106,6 +106,7 @@ pub(crate) fn mul_mod(a: &[u64; 4], b: &[u64; 4], m: &[u64; 4]) -> [u64; 4] {
 
 /// A SHA-256 state in the layout of SP1's precompiles, with the message schedule they compress it
 /// with. Each block overwrites the whole schedule, so it is kept between blocks.
+#[derive(Clone)]
 pub(crate) struct Sha256State {
     state: [u64; 8],
     schedule: [u64; 64],

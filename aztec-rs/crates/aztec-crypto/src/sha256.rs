@@ -73,6 +73,7 @@ pub fn sha256(message: &[u8]) -> [u8; 32] {
 
 /// SHA-256 fed incrementally: [`Sha256::update`] compresses each block as soon as it is complete,
 /// straight from the input where it can.
+#[derive(Clone)]
 pub struct Sha256 {
     state: State,
     /// The bytes of the current block absorbed so far, `block[..filled]`.
@@ -146,6 +147,7 @@ fn finish(mut state: State, rest: &[u8], length: u64) -> [u8; 32] {
 
 /// A SHA-256 state, compressed in software.
 #[cfg(not(any(zkvm = "sp1", zkvm = "zisk")))]
+#[derive(Clone)]
 struct State([u32; 8]);
 
 #[cfg(not(any(zkvm = "sp1", zkvm = "zisk")))]

@@ -636,6 +636,7 @@ pub(crate) fn mul_add_mod(a: &[u64; 4], b: &[u64; 4], c: &[u64; 4], m: &[u64; 4]
 }
 
 /// A SHA-256 state in the layout of ZisK's precompile.
+#[derive(Clone)]
 pub(crate) struct Sha256State([u64; 4]);
 
 impl Sha256State {

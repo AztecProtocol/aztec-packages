@@ -1,6 +1,6 @@
 [package]
 name = "chonk-epoch-input-builder"
-description = "Makes the input of the chonk-epoch guest program from an epoch fixture."
+description = "Makes the input of the chonk-epoch guest program from an epoch's requests and seed."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -12,10 +12,8 @@ path = "src/main.rs"
 
 [dependencies]
 input-builder-common.workspace = true
-aztec-epoch = { workspace = true, features = ["host"] }
+aztec-epoch-builder.workspace = true
 aztec-epoch-chonk = { workspace = true, features = ["host"] }
-aztec-chonk = { workspace = true, features = ["host"] }
-aztec-crypto.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 

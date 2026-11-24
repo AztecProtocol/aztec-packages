@@ -152,7 +152,7 @@ pub fn simulate_fast<C: ContractDb, M: MerkleDb>(
 
 /// What the transactions of a batch, such as an epoch, share: the bytecodes they retrieved and the
 /// hashes they computed. A transaction alone is a batch of one.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct BatchCache {
     pub bytecodes: BatchBytecodes,
     pub hashes: HashMemo,

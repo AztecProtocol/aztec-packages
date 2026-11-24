@@ -78,7 +78,7 @@ pub fn get_contract_instance<C: ContractDb, M: MerkleDb>(
 
 /// The contract instances whose addresses a batch of transactions has derived, by the address
 /// they were retrieved at, with the leaf slot of their class updates' hash.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct DerivedInstances {
     by_address: BTreeMap<FrKey, (ContractInstance, Fr)>,
 }
@@ -246,7 +246,7 @@ pub fn check_contract_class(
 /// The class id identifies the bytecode, so a class that one transaction retrieved serves the
 /// later ones: the contract DB is asked for it, and its payload checked against the class id and
 /// decoded into bytecode ([`check_contract_class`]), once per batch.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct BatchBytecodes {
     index_by_class: BTreeMap<FrKey, usize>,
     code: Vec<(Vec<u8>, InstructionCache)>,

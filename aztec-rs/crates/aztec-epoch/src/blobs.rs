@@ -65,6 +65,7 @@ pub fn checkpoint_end_marker(fields: u32) -> Fr {
 }
 
 /// A checkpoint's blob data as it is made, block by block, with its SHA-256 chain.
+#[derive(Clone)]
 pub struct DataChain {
     fields: Vec<Fr>,
     block: Sha256,

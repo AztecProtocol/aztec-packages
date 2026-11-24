@@ -166,7 +166,7 @@ pub fn fee_juice_balance_slot(fee_payer: &AztecAddress) -> Fr {
 /// slots of the storage slots they read and write, their fee payers' balance leaf slots, and the
 /// AVM's Poseidon2 permutations, with which contracts derive the slots of their maps. A lookup
 /// costs far less than a Poseidon2 permutation.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct HashMemo {
     leaf_slots: BTreeMap<(FrKey, FrKey), Fr>,
     fee_payer_leaf_slots: BTreeMap<FrKey, Fr>,

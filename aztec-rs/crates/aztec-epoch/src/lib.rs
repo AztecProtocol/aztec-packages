@@ -226,6 +226,25 @@ pub struct Epoch<'r, R: Route> {
     checkpoint_first_block: usize,
 }
 
+impl<R: Route> Clone for Epoch<'_, R> {
+    fn clone(&self) -> Self {
+        Epoch {
+            route: self.route,
+            constants: self.constants.clone(),
+            hints: self.hints.clone(),
+            state: self.state.clone(),
+            reduced: self.reduced.clone(),
+            counts: self.counts.clone(),
+            protocol_contracts: self.protocol_contracts.clone(),
+            opening: self.opening.clone(),
+            out_hashes: self.out_hashes.clone(),
+            checkpoint_headers: self.checkpoint_headers.clone(),
+            blob_challenges: self.blob_challenges.clone(),
+            checkpoint_first_block: self.checkpoint_first_block,
+        }
+    }
+}
+
 impl<'r, R: Route> Epoch<'r, R> {
     /// The epoch that starts as `frame` says, whose previous block header `env`'s witness binds to
     /// the archive.
@@ -256,6 +275,17 @@ impl<'r, R: Route> Epoch<'r, R> {
     /// What the epoch's transition has computed so far.
     pub fn transition(&self) -> &Transition {
         self.state.transition()
+    }
+
+    /// The headers of the checkpoints ended so far.
+    pub fn checkpoint_headers(&self) -> &[CheckpointHeader] {
+        &self.checkpoint_headers
+    }
+
+    /// The blob data the open checkpoint would end with ([`Epoch::end_checkpoint`] builds the same),
+    /// leaving the checkpoint open: what its blobs' commitments and proof are made of.
+    pub fn open_checkpoint_data(&self) -> Result<blobs::CheckpointData, EpochError> {
+        self.state.open_checkpoint_data()
     }
 
     /// Runs the next block of the open checkpoint, or of a new one: checks its transactions
@@ -429,7 +459,7 @@ impl<'r, R: Route> Epoch<'r, R> {
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Counts {
     private: usize,
     public: usize,

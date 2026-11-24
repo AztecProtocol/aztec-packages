@@ -8,10 +8,17 @@
 //! - [`contracts`]: the contracts the epoch's own transactions deploy, and the contract DB of a
 //!   simulation;
 //! - [`env`]: the recording environment the stepper runs in;
+//! - [`file`]: an input file read back as the program's frames;
+//! - [`derive`]: what the builder derives of a public transaction from its kernel output;
+//! - [`builder`]: [`builder::EpochBuilder`], which drives the stepper block by block and writes
+//!   the input;
 //! - [`convert`]: the converter from the fixture directories the previous loader reads.
 
+pub mod builder;
 pub mod contracts;
 pub mod convert;
+pub mod derive;
 pub mod env;
+pub mod file;
 pub mod inputs;
 pub mod seed;

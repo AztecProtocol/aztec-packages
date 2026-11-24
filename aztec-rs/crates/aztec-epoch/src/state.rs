@@ -122,6 +122,7 @@ fn first_touch(trees: &WorldTrees, archive: &PartialTree<Fr>) -> u64 {
 }
 
 /// The transition so far: the trees and the archive, and what the open checkpoint has made.
+#[derive(Clone)]
 pub struct State {
     archive: PartialTree<Fr>,
     trees: WorldTrees,
@@ -288,6 +289,11 @@ impl State {
             .push(out_hash::checkpoint_out_hash(&block_out_hashes));
         self.transition.inbox_rolling_hashes.push(self.inbox_rolling_hash);
         Ok(())
+    }
+
+    /// The blob data the open checkpoint would end with, leaving the checkpoint open.
+    pub fn open_checkpoint_data(&self) -> Result<CheckpointData, EpochError> {
+        self.chain.clone().end_checkpoint()
     }
 
     /// The transition, with the archive's root and what the trees held.

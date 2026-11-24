@@ -6,7 +6,7 @@
 #                          [--job <name> --program <program> <input options>]...
 #
 # A job is a guest program and the raw input its input builder makes the ZisK input file from
-# (input_builder.sh: the program's own options, such as `--chonk-epoch <fixture dir>`). Everything
+# (input_builder.sh: the program's own options, such as `--run <run.bin> --seed <seed.bin>`). Everything
 # after `--job <name>` up to the next --job is that job's: --program, which selects the guest as in
 # zisk.sh and the input builder (<program>-input-builder) and is required, and the other options,
 # which go to the input builder, whose relative paths are the caller's. At least one job is needed.
@@ -15,8 +15,10 @@
 # recursion guests:
 #
 #   zisk_runpod_prepare.sh \
-#     --job epoch-72 --program chonk-epoch --chonk-epoch corpus/epoch-72-sha256 \
-#     --job epoch-32 --program chonk-epoch --chonk-epoch corpus/epoch-32-sha256 \
+#     --job epoch-72 --program chonk-epoch --run corpus/live-m2/epoch-72-sha256/run.bin \
+#       --seed corpus/live-m2/epoch-72-sha256/seed.bin \
+#     --job epoch-32 --program chonk-epoch --run corpus/live-m2/epoch-32-sha256/run.bin \
+#       --seed corpus/live-m2/epoch-32-sha256/seed.bin \
 #     --job final --program zisk-final --zisk-proof testdata/zisk-recursion/vadcop_final.proof \
 #     --job sample --program pilfflonk --pilfflonk-proof ../l1-contracts/test/vendor/zisk/blake3_pilfflonk.json
 #

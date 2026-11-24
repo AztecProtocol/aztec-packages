@@ -5,7 +5,7 @@
 #   input_builder.sh <program> <input builder options>
 #
 # The builder is the binary <program>-input-builder (input-builders/), and its options (--help)
-# are the program's own, such as `--chonk-epoch <fixture dir>`, with -o <input file> for the file it
+# are the program's own, such as `--run <run.bin> --seed <seed.bin>`, with -o <input file> for the file it
 # writes and --expected-output <file> for the public output the guest must commit, which
 # zisk.sh execute and prove take as --input and --expected-output. For example:
 #

@@ -11,6 +11,10 @@ aztec-core.workspace = true
 aztec-crypto.workspace = true
 aztec-epoch = { workspace = true, features = ["host"] }
 avm-guest.workspace = true
+aztec-chonk = { workspace = true, features = ["host"] }
+aztec-epoch-chonk = { workspace = true, features = ["host"] }
+aztec-ipa = { workspace = true, features = ["host"] }
+aztec-kzg.workspace = true
 avm-simulator.workspace = true
 aztec-wire.workspace = true
 serde.workspace = true
