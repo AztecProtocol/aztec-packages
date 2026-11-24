@@ -1,0 +1,194 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Facundo <facundo@aztec-labs.com>
+Date: Tue, 24 Nov 2026 21:18:43 +0000
+Subject: [PATCH] fix(prover-client): the agent stops and drains while the
+ broker is unreachable
+
+
+diff --git a/yarn-project/prover-client/src/proving_broker/proving_agent.ts b/yarn-project/prover-client/src/proving_broker/proving_agent.ts
+index 7da220cf5343bf6eb50e45ad3a6e4d9f7a08fd45..a95a52473c540a1264134558c8c4da365fbedbc3 100644
+--- a/yarn-project/prover-client/src/proving_broker/proving_agent.ts
++++ b/yarn-project/prover-client/src/proving_broker/proving_agent.ts
+@@ -3,6 +3,7 @@ import { type Logger, type LoggerBindings, createLogger } from '@aztec-labs/foun
+ import { type PromiseWithResolvers, promiseWithResolvers } from '@aztec-labs/foundation/promise';
+ import { RunningPromise } from '@aztec-labs/foundation/running-promise';
+ import { truncate } from '@aztec-labs/foundation/string';
++import { execWithSignal } from '@aztec-labs/foundation/timer';
+ import { ProvingError } from '@aztec-labs/stdlib/errors';
+ import type {
+   GetProvingJobResponse,
+@@ -37,6 +38,10 @@ export class ProvingAgent {
+   private log: Logger;
+   private drained?: PromiseWithResolvers<void>;
+   private drainPromise?: Promise<void>;
++  /** Aborted by `stop`. Broker calls are abandoned instead of retried until they succeed. */
++  private stopping = new AbortController();
++  /** Aborted by `drain` when no job is claimed, so a call to claim one is abandoned as well. */
++  private drainingIdle = new AbortController();
+ 
+   constructor(
+     /** The source of proving jobs */
+@@ -67,12 +72,15 @@ export class ProvingAgent {
+     if (!this.isRunning()) {
+       this.drained = undefined;
+       this.drainPromise = undefined;
++      this.stopping = new AbortController();
++      this.drainingIdle = new AbortController();
+     }
+     this.runningPromise.start();
+   }
+ 
+   public async stop(): Promise<void> {
+     this.currentJobController?.abort();
++    this.stopping.abort();
+     await this.runningPromise.stop();
+   }
+ 
+@@ -87,6 +95,9 @@ export class ProvingAgent {
+ 
+     const drained = (this.drained = promiseWithResolvers<void>());
+     this.log.info('Draining prover agent', { jobId: this.currentJobController?.getJobId() });
++    if (!this.currentJobController) {
++      this.drainingIdle.abort();
++    }
+     this.drainPromise = (async () => {
+       await this.runningPromise.trigger();
+       await drained.promise;
+@@ -133,7 +144,9 @@ export class ProvingAgent {
+           // Winding down: the controller triggers this loop again when the prover returns.
+           return;
+         }
+-        const progress = await this.broker.reportProvingJobProgress(jobId, startedAt, this.getJobFilter());
++        const progress = await this.fromBroker(
++          this.broker.reportProvingJobProgress(jobId, startedAt, this.getJobFilter()),
++        );
+         if (progress && 'aborted' in progress) {
+           this.log.info(`Job id=${jobId} was aborted by the broker, aborting the proof`);
+           this.currentJobController.abort();
+@@ -164,7 +177,7 @@ export class ProvingAgent {
+         return;
+       }
+     } else if (!this.drained) {
+-      maybeJob = await this.broker.getProvingJob(this.getJobFilter());
++      maybeJob = await this.fromBroker(this.broker.getProvingJob(this.getJobFilter()), this.drainingIdle.signal);
+     }
+ 
+     if (maybeJob) {
+@@ -190,11 +203,8 @@ export class ProvingAgent {
+     try {
+       inputs = await this.proofStore.getProofInput(job.inputsUri);
+     } catch {
+-      const maybeJob = await this.broker.reportProvingJobError(
+-        job.id,
+-        'Failed to load proof inputs',
+-        true,
+-        this.getJobFilter(),
++      const maybeJob = await this.fromBroker(
++        this.broker.reportProvingJobError(job.id, 'Failed to load proof inputs', true, this.getJobFilter()),
+       );
+ 
+       if (maybeJob) {
+@@ -235,6 +245,28 @@ export class ProvingAgent {
+     this.currentJobController.start();
+   }
+ 
++  /**
++   * Waits for a broker call, which retries for as long as the broker is unreachable. The agent gives up on the call
++   * and resolves with undefined once it is stopping, or once any of the given signals aborts.
++   */
++  private async fromBroker<T>(call: Promise<T>, ...abandonWhen: AbortSignal[]): Promise<T | undefined> {
++    const signal = AbortSignal.any([this.stopping.signal, ...abandonWhen]);
++    const abandoned = new Error('Abandoned the call to the broker');
++    try {
++      return await execWithSignal(
++        () => call,
++        signal,
++        () => abandoned,
++      );
++    } catch (err) {
++      if (err !== abandoned) {
++        throw err;
++      }
++      this.log.warn('Abandoning a call to the broker because the agent is shutting down');
++      return undefined;
++    }
++  }
++
+   private getJobFilter(): ProvingJobFilter {
+     return this.drained ? { allowList: this.proofAllowList, allowNewJobs: false } : { allowList: this.proofAllowList };
+   }
+@@ -257,11 +289,13 @@ export class ProvingAgent {
+         `Job id=${jobId} type=${ProvingRequestType[type]} failed err=${error.message} retry=${retry}`,
+         error,
+       );
+-      maybeJob = await this.broker.reportProvingJobError(jobId, error.message, retry, this.getJobFilter());
++      maybeJob = await this.fromBroker(
++        this.broker.reportProvingJobError(jobId, error.message, retry, this.getJobFilter()),
++      );
+     } else {
+       const outputUri = await this.proofStore.saveProofOutput(jobId, type, result);
+       this.log.info(`Job id=${jobId} type=${ProvingRequestType[type]} completed outputUri=${truncate(outputUri)}`);
+-      maybeJob = await this.broker.reportProvingJobSuccess(jobId, outputUri, this.getJobFilter());
++      maybeJob = await this.fromBroker(this.broker.reportProvingJobSuccess(jobId, outputUri, this.getJobFilter()));
+     }
+ 
+     return maybeJob;
+diff --git a/yarn-project/prover-client/src/proving_broker/proving_agent_unreachable_broker.test.ts b/yarn-project/prover-client/src/proving_broker/proving_agent_unreachable_broker.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..940c33064076d5fe0ae4f7232387f66b9f0d8e5c
+--- /dev/null
++++ b/yarn-project/prover-client/src/proving_broker/proving_agent_unreachable_broker.test.ts
+@@ -0,0 +1,53 @@
++import { retryFastUntil } from '@aztec-labs/foundation/retry';
++import { sleep } from '@aztec-labs/foundation/sleep';
++import { makeTracedFetch } from '@aztec-labs/telemetry-client';
++import { createServer } from 'http';
++import type { AddressInfo } from 'net';
++
++import { MockProver } from '../test/mock_prover.js';
++import { InlineProofStore } from './proof_store/index.js';
++import { ProvingAgent } from './proving_agent.js';
++import { createProvingJobBrokerClient, proverBrokerBackoff } from './rpc.js';
++
++describe('proving agent with an unreachable broker', () => {
++  const STOP_WITHIN_MS = 3000;
++
++  let requests: number;
++  let url: string;
++  let server: ReturnType<typeof createServer>;
++  let agent: ProvingAgent;
++
++  beforeEach(async () => {
++    requests = 0;
++    // What a reverse proxy that is not the broker answers: a 405 with an HTML body.
++    server = createServer((req, res) => {
++      req.resume();
++      requests++;
++      res.writeHead(405, { 'content-type': 'text/html' }).end('<html>405 Not Allowed</html>');
++    });
++    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
++    url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
++
++    const broker = createProvingJobBrokerClient(url, {}, makeTracedFetch(proverBrokerBackoff, false));
++    agent = new ProvingAgent(broker, new InlineProofStore(), new MockProver(), undefined, 50);
++    agent.start();
++    await retryFastUntil(() => requests > 0, 'the agent calls the broker');
++  });
++
++  afterEach(async () => {
++    await new Promise(resolve => server.close(resolve));
++  });
++
++  const returnsPromptly = async (stopping: Promise<void>) => {
++    const outcome = await Promise.race([stopping.then(() => 'stopped'), sleep(STOP_WITHIN_MS).then(() => 'hung')]);
++    expect(outcome).toBe('stopped');
++  };
++
++  it('stops while the broker keeps answering 405', async () => {
++    await returnsPromptly(agent.stop());
++  });
++
++  it('drains while the broker keeps answering 405', async () => {
++    await returnsPromptly(agent.drain());
++  });
++});
