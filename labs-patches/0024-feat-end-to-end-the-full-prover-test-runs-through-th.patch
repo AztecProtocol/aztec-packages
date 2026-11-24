@@ -1,0 +1,227 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Facundo <facundo@aztec-labs.com>
+Date: Tue, 24 Nov 2026 16:04:09 +0000
+Subject: [PATCH] feat(end-to-end): the full prover test runs through the epoch
+ builder and ZisK's emulator in both modes
+
+Client-side proofs are real in both modes; the mock verifier is deployed in both. The prover node
+runs with proverNodeEpochProof 'zisk-execute' and the builder, ELF and ziskemu paths from
+PROVER_NODE_EPOCH_BUILDER_BIN, ZISK_EPOCH_ELF and ZISKEMU, and the test fails at once when one is
+missing. The epoch feeder logs the time and the builder's phase times of each AddBlock, EndCheckpoint
+and Finish.
+
+diff --git a/yarn-project/end-to-end/src/fixtures/e2e_prover_test.ts b/yarn-project/end-to-end/src/fixtures/e2e_prover_test.ts
+index aec37cb812209db738be1ff1e0c0fd337d631a49..a5a829c3e1b287083dbdf8acffa6926de8362647 100644
+--- a/yarn-project/end-to-end/src/fixtures/e2e_prover_test.ts
++++ b/yarn-project/end-to-end/src/fixtures/e2e_prover_test.ts
+@@ -16,6 +16,7 @@ import { TokenContract } from '@aztec-labs/noir-contracts.js/Token';
+ import type { ContractInstanceWithAddress } from '@aztec-labs/stdlib/contract';
+ import type { AztecNodeAdmin } from '@aztec-labs/stdlib/interfaces/client';
+ import { getGenesisValues } from '@aztec-labs/world-state/testing';
++import { access } from 'node:fs/promises';
+ import { type Hex, getContract } from 'viem';
+ import { privateKeyToAddress } from 'viem/accounts';
+ 
+@@ -44,6 +45,31 @@ type ProvenSetup = {
+  * harness, and a hand-built prover node) rather than the base's default fake-prover config.
+  */
+ 
++async function getEpochProgramPaths() {
++  const paths = {
++    builderBin: process.env.PROVER_NODE_EPOCH_BUILDER_BIN,
++    elf: process.env.ZISK_EPOCH_ELF,
++    ziskemu: process.env.ZISKEMU,
++  };
++  const names = {
++    builderBin: 'PROVER_NODE_EPOCH_BUILDER_BIN (the aztec-epoch-builder binary)',
++    elf: 'ZISK_EPOCH_ELF (the chonk-epoch ELF)',
++    ziskemu: 'ZISKEMU (the ziskemu executable)',
++  };
++  for (const key of Object.keys(paths) as (keyof typeof paths)[]) {
++    const path = paths[key];
++    if (!path) {
++      throw new Error(`${names[key]} is not set`);
++    }
++    try {
++      await access(path);
++    } catch {
++      throw new Error(`${names[key]} does not exist: ${path}`);
++    }
++  }
++  return paths as { [K in keyof typeof paths]: string };
++}
++
+ export class FullProverTest extends SingleNodeTestContext {
+   static TOKEN_NAME = 'USDC';
+   static TOKEN_SYMBOL = 'USD';
+@@ -127,7 +153,7 @@ export class FullProverTest extends SingleNodeTestContext {
+         coinbase: this.coinbase,
+         fundSponsoredFPC: true,
+         additionallyFundedAccounts: await generateSchnorrAccounts(2),
+-        l1ContractsArgs: { realVerifier: this.realProofs },
++        l1ContractsArgs: { realVerifier: false },
+       },
+       // This subclass builds its environment with a bespoke `setup(...)` call rather than the base's,
+       // so it has to repeat the base's PXE default: anchor to the checkpointed tip, since a proposed
+@@ -156,21 +182,23 @@ export class FullProverTest extends SingleNodeTestContext {
+ 
+     const config = this.context.aztecNodeConfig;
+ 
+-    // Configure a full prover PXE
+-    let noirExecuteConfig: Awaited<ReturnType<typeof getNoirExecuteConfig>> | undefined;
+-    let bbConfig: Awaited<ReturnType<typeof getBBConfig>> | undefined;
+-    if (this.realProofs) {
+-      [noirExecuteConfig, bbConfig] = await Promise.all([getNoirExecuteConfig(this.logger), getBBConfig(this.logger)]);
+-      if (!noirExecuteConfig || !bbConfig) {
+-        throw new Error('Missing noir-execute or BB config');
+-      }
++    // Configure a full prover PXE. Client-side proofs are real in both modes: the epoch builder and the
++    // epoch program verify them.
++    const [noirExecuteConfig, bbConfig] = await Promise.all([
++      getNoirExecuteConfig(this.logger),
++      getBBConfig(this.logger),
++    ]);
++    if (!noirExecuteConfig || !bbConfig) {
++      throw new Error('Missing noir-execute or BB config');
++    }
+ 
+-      this.noirExecuteConfigCleanup = noirExecuteConfig.cleanup;
+-      this.bbConfigCleanup = bbConfig.cleanup;
++    this.noirExecuteConfigCleanup = noirExecuteConfig.cleanup;
++    this.bbConfigCleanup = bbConfig.cleanup;
+ 
+-      await Barretenberg.initSingleton({ backend: BackendType.NativeUnixSocket });
++    await Barretenberg.initSingleton({ backend: BackendType.NativeUnixSocket });
+ 
+-      this.logger.debug(`Configuring the node for real proofs...`);
++    if (this.realProofs) {
++      this.logger.debug(`Configuring the node to verify client proofs...`);
+       await this.aztecNodeAdmin.setConfig({
+         realProofs: true,
+         minTxsPerBlock: this.minNumberOfTxsPerBlock,
+@@ -192,7 +220,7 @@ export class FullProverTest extends SingleNodeTestContext {
+     const { wallet: provenWallet, teardown: provenTeardown } = await setupPXEAndGetWallet(
+       this.aztecNode,
+       this.context.aztecNode,
+-      { proverEnabled: this.realProofs, syncChainTip: 'checkpointed' },
++      { proverEnabled: true, syncChainTip: 'checkpointed' },
+       undefined,
+       'pxe-proven',
+     );
+@@ -246,6 +274,8 @@ export class FullProverTest extends SingleNodeTestContext {
+       await getStandardContractGenesisNullifiers(),
+     );
+ 
++    const epochProgram = await getEpochProgramPaths();
++
+     const proverNodeConfig: Parameters<typeof createAztecNodeService>[0] = {
+       ...config,
+       enableProverNode: true,
+@@ -255,6 +285,10 @@ export class FullProverTest extends SingleNodeTestContext {
+       proverId: this.proverAddress,
+       realProofs: this.realProofs,
+       proverAgentCount: 2,
++      proverNodeEpochProof: 'zisk-execute',
++      proverNodeEpochBuilderBin: epochProgram.builderBin,
++      ziskEpochElf: epochProgram.elf,
++      ziskemuPath: epochProgram.ziskemu,
+       proverPublisherPrivateKeys: [new SecretValue(proverNodePrivateKeyHex)],
+       proverNodeMaxPendingJobs: 100,
+       proverNodeMaxParallelBlocksPerEpoch: 32,
+diff --git a/yarn-project/end-to-end/src/single-node/prover/server/full.test.ts b/yarn-project/end-to-end/src/single-node/prover/server/full.test.ts
+index 6e7295e2f2642eb98e9d6d14a444289c7ec8e7d7..9d990a6d7fc7ceb3f9025d1fa8e84129b7001086 100644
+--- a/yarn-project/end-to-end/src/single-node/prover/server/full.test.ts
++++ b/yarn-project/end-to-end/src/single-node/prover/server/full.test.ts
+@@ -30,9 +30,9 @@ import { ProvenTx, proveInteraction } from '../../../test-wallet/utils.js';
+ 
+ const REAL_PROOFS = !parseBooleanEnv(process.env.FAKE_PROOFS);
+ 
+-// Real proving can take 10+ min per epoch; under pipelined 12s slots a multi-epoch test
+-// can exceed 30 min. Keep 15 min for fake proofs, 45 min for real.
+-const TIMEOUT = REAL_PROOFS ? 45 * 60 * 1000 : 15 * 60 * 1000;
++// Client-side proofs are real in both modes (the epoch builder and the epoch program verify them), and the
++// epoch program runs in ZisK's emulator.
++const TIMEOUT = 45 * 60 * 1000;
+ 
+ // Apply the same budget to module-level hooks (beforeAll/afterAll/afterEach) so the
+ // pipelined setup chain (account deploys + token deploy + mint + epoch advance +
+@@ -40,10 +40,11 @@ const TIMEOUT = REAL_PROOFS ? 45 * 60 * 1000 : 15 * 60 * 1000;
+ jest.setTimeout(TIMEOUT);
+ 
+ // End-to-end proof pipeline: client proves transactions, submits to node, sequencer builds blocks,
+-// prover node generates epoch proofs, and L1 verifies them. FullProverTest uses real BB proofs when
+-// FAKE_PROOFS=0 (CI_FULL only); fake proofs otherwise. Setup: PIPELINING_SETUP_OPTS (ethSlot=4s,
+-// aztecSlot=12s). Timeout is 45 min real / 15 min fake. Time-warp: cheatCodes.rollup.advanceToNextEpoch.
+-// jest.setTimeout(TIMEOUT) is 45 min for real proofs, 15 min for fake proofs.
++// prover node runs the epoch program in ZisK's emulator over the epoch builder's input, and L1's mock verifier
++// accepts the fake proof once the program's digest equals the one L1 rebuilds. Client proofs are real in both modes;
++// FAKE_PROOFS only decides whether the node verifies them. Setup: PIPELINING_SETUP_OPTS (ethSlot=4s, aztecSlot=12s).
++// Time-warp: cheatCodes.rollup.advanceToNextEpoch. Needs PROVER_NODE_EPOCH_BUILDER_BIN, ZISK_EPOCH_ELF and ZISKEMU
++// (aztec-rs/scripts/zisk_e2e.sh sets them).
+ describe('single-node/prover/full', () => {
+   const COINBASE_ADDRESS = EthAddress.random();
+   const t = new FullProverTest('full_prover', 1, COINBASE_ADDRESS, REAL_PROOFS);
+@@ -87,8 +88,7 @@ describe('single-node/prover/full', () => {
+     await t.tokenSim.check();
+   });
+ 
+-  // With real proofs, waits for an epoch proof verifier on L1 that verifies a proof of the epoch program's output digest.
+-  (REAL_PROOFS ? it.skip : it)(
++  it(
+     'makes both public and private transfers',
+     async () => {
+       logger.info(`Starting test for public and private transfer`);
+diff --git a/yarn-project/prover-node/src/epoch-builder/feeder.ts b/yarn-project/prover-node/src/epoch-builder/feeder.ts
+index 78d1daaa8a9df261db965abae1eaec903aed4028..f6c7415460623d8b2f9ba454def5dea810b97ac6 100644
+--- a/yarn-project/prover-node/src/epoch-builder/feeder.ts
++++ b/yarn-project/prover-node/src/epoch-builder/feeder.ts
+@@ -4,6 +4,7 @@ import type { EthAddress } from '@aztec-labs/foundation/eth-address';
+ import { type Logger, createLogger } from '@aztec-labs/foundation/log';
+ import { type PromiseWithResolvers, promiseWithResolvers } from '@aztec-labs/foundation/promise';
+ import { SerialQueue } from '@aztec-labs/foundation/queue';
++import { Timer } from '@aztec-labs/foundation/timer';
+ import { getVKTreeRoot } from '@aztec-labs/noir-protocol-circuits-types/vk-tree';
+ import { ProtocolContractsList } from '@aztec-labs/protocol-contracts';
+ import { CdbIpcServer, PublicContractsDB } from '@aztec-labs/simulator/server';
+@@ -356,7 +357,14 @@ export class EpochInputFeeder {
+         );
+       }
+       try {
++        const finishTimer = new Timer();
+         const response = await this.api().finish({ epochId: feed.id, outPath, preflight: null, close: null });
++        this.log.verbose(`Finished the builder's epoch ${epoch}`, {
++          inputBytes: response.inputBytes,
++          txs: response.txs,
++          phases: response.phases,
++          durationMs: finishTimer.ms(),
++        });
+         return {
+           outPath,
+           inputBytes: Number(response.inputBytes),
+@@ -472,14 +480,24 @@ export class EpochInputFeeder {
+         if (feed.aborted) {
+           throw new EpochAbortedError(`Epoch ${feed.epoch} was aborted`);
+         }
+-        await this.api().addBlock({
++        const addBlockTimer = new Timer();
++        const added = await this.api().addBlock({
+           epochId: feed.id,
+           header: blockHeader(block.header),
+           l1ToL2Messages: messagesPerBlock[i].map(field),
+           txs: block.body.txEffects.map(effect => txMessage(txs.get(effect.txHash.toString())!)),
+         });
++        this.log.verbose(`Added block ${block.number} to the builder's epoch ${feed.epoch}`, {
++          ...added,
++          durationMs: addBlockTimer.ms(),
++        });
+       }
+-      await this.api().endCheckpoint({ epochId: feed.id, header: checkpointHeader(checkpoint.header) });
++      const endCheckpointTimer = new Timer();
++      const ended = await this.api().endCheckpoint({ epochId: feed.id, header: checkpointHeader(checkpoint.header) });
++      this.log.verbose(`Ended checkpoint ${checkpoint.number} in the builder's epoch ${feed.epoch}`, {
++        ...ended,
++        durationMs: endCheckpointTimer.ms(),
++      });
+     } catch (err) {
+       if (err instanceof EpochAbortedError) {
+         throw err;
