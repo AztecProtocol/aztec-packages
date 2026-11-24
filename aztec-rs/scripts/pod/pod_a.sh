@@ -22,8 +22,7 @@
 #
 # setup installs libatomic1, libudev1, libcap2, libtcmalloc-minimal4t64, curl, jq and rsync, as root or with
 # sudo (only the missing ones; --no-apt skips it and only checks), then checks glibc is 2.39 or later and
-# that the bundle's binaries and the ELF are there and run (no missing libraries, versions printed). It can be
-# run again.
+# that the bundle's binaries are there and run (no missing libraries, versions printed). It can be run again.
 #
 # l1 start runs anvil on 127.0.0.1 with the profile's L1 slot as its block time (12 s), chain id 31337,
 # the osaka hardfork and 1 slot per epoch (as labs' startAnvil, so the finalized tag trails the head by a
@@ -47,8 +46,8 @@
 # (`aztec start --node --sequencer`, RPC on PORT_BASE+80) and the prover node with its in-process proving
 # broker (`aztec start --prover-node --prover-broker`, no local agent, RPC on PORT_BASE+81: a prover agent
 # connects to http://<this host>:<PORT_BASE+81>). The prover node gets its txs from the sequencer's RPC,
-# builds each epoch with aztec-epoch-builder (PROVER_NODE_EPOCH_PROOF=zisk-execute) and enqueues the epoch
-# job on its broker.
+# builds each epoch with aztec-epoch-builder (PROVER_NODE_EPOCH_PROOF=zkvm) and enqueues the epoch job on its
+# broker, which resends no job (PROVER_BROKER_JOB_MAX_RETRIES=1: a job whose agent died is not given to another).
 # The nodes run with P2P off, committee size 0 (the sequencer proposes from the first slot after
 # the deploy), blobs in $DATA_DIR/blobs and their data in $DATA_DIR/{sequencer,prover}. Keys
 # (POD_MNEMONIC): index 1 is the sequencer's validator, publisher and coinbase, index 2 the prover's
@@ -123,7 +122,6 @@ function cmd_setup {
       failed=1
     fi
   done
-  [ -f "$BUNDLE_DIR/elf/chonk-epoch.elf" ] || { say "missing: $BUNDLE_DIR/elf/chonk-epoch.elf"; failed=1; }
   [ -d "$BUNDLE_DIR/tree" ] || { say "missing: $BUNDLE_DIR/tree"; failed=1; }
   [ $failed -eq 0 ] || die "setup check failed"
   say "node $(node --version)"
@@ -293,7 +291,8 @@ function start_prover {
     export AZTEC_PORT=$(port prover) AZTEC_ADMIN_PORT=$(port prover_admin) DATA_DIRECTORY=$DATA_DIR/prover
     export TX_COLLECTION_NODE_RPC_URLS=http://127.0.0.1:$(port seq)
     export PROVER_PUBLISHER_PRIVATE_KEY=$(key_of $PROVER_INDEX) PROVER_AGENT_COUNT=0
-    export PROVER_NODE_EPOCH_PROOF=zisk-execute PROVER_NODE_EPOCH_BUILDER_BIN=$BUNDLE_DIR/bin/aztec-epoch-builder
+    export PROVER_NODE_EPOCH_PROOF=zkvm PROVER_NODE_EPOCH_BUILDER_BIN=$BUNDLE_DIR/bin/aztec-epoch-builder
+    export PROVER_BROKER_JOB_MAX_RETRIES=1
     if [ "$P2P_ENABLED" = true ]; then
       export P2P_PORT=$((PORT_BASE + 401)) P2P_IP=127.0.0.1 SEQ_MIN_PEERS_TO_PROPOSE=0
       export BOOTSTRAP_NODES=${PROVER_BOOTSTRAP_NODES:-}

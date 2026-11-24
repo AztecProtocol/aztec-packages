@@ -17,16 +17,18 @@
 #   bin/       as real files: node, anvil, forge, cast, bb, noir-execute, aztec-epoch-builder, and the wrapper
 #              aztec (and aztec-wallet, the CLI wallet), which runs the node CLI from tree/ with the environment the release image sets (bb and
 #              noir-execute paths, UV_THREADPOOL_SIZE, tcmalloc when installed) and PROVER_NODE_EPOCH_BUILDER_BIN
-#              and ZISK_EPOCH_ELF pointing into the bundle, each only when not already set
-#   elf/       chonk-epoch.elf, the thin-LTO build of the epoch program
+#              pointing into the bundle, when not already set
 #   scripts/   a copy of aztec-rs/scripts/pod/ (the pod scripts locate the bundle as the parent of their scripts/)
 #   MANIFEST   the root and labs commits (and whether they are dirty), labs' fnd-hashes, the sha256 of each
-#              binary and of the ELF, the node and anvil versions, and the sizes
+#              binary, the node and anvil versions, and the sizes
+#
+# The bundle carries no epoch program: nothing on the node side runs it. The agent spawns the epoch prover script
+# of the zisk-runpod bundle (EPOCH_PROVE_BIN_PATH, see pod_b.sh).
 #
 # What it does: checks that the tree is built (labs' yarn-project compiled in the use-local state, bb and
-# noir-execute built, anvil, forge and cast installed); builds the epoch builder and the ELF (cargo and zisk.sh,
-# both incremental) while it stages the tree, every directory in a job of its own, with rsync -a --delete; copies
-# the binaries, the ELF and the pod scripts; writes MANIFEST; and checks the result: no broken or absolute symlink,
+# noir-execute built, anvil, forge and cast installed); builds the epoch builder (cargo, incremental) while it
+# stages the tree, every directory in a job of its own, with rsync -a --delete; copies the binaries and the pod
+# scripts; writes MANIFEST; and checks the result: no broken or absolute symlink,
 # each portal link resolves to a real path inside the bundle, each portal target finds its dependencies inside the
 # bundle, and `bin/aztec --version` and `bin/aztec-wallet --version` run.
 #
@@ -115,11 +117,9 @@ wait_jobs() {
   [ "$bad" -eq 0 ] || exit 1
 }
 
-# 2. What this script owns: the epoch builder and the ELF.
+# 2. What this script owns: the epoch builder.
 build_builder() { (cd "$here" && cargo build --quiet --release --locked -p aztec-epoch-service); }
-build_elf() { "$here/scripts/zisk.sh" build --program chonk-epoch --thin-lto; }
 job build-builder build_builder
-job build-elf build_elf
 
 # 3. The tree.
 stage() { # stage <name> <src dir, with a trailing slash> <dest dir> [rsync options...]
@@ -193,7 +193,7 @@ done <"$work/ancestors"
 wait_jobs
 
 # 4. Binaries and the wrapper.
-mkdir -p "$out/bin" "$out/elf" "$out/scripts"
+mkdir -p "$out/bin" "$out/scripts"
 node_bin=$(command -v node)
 declare -A bins=(
   [node]=$node_bin
@@ -213,7 +213,7 @@ wrapper=$work/aztec
 cat >"$wrapper" <<'EOF'
 #!/usr/bin/env bash
 # Runs the aztec CLI of this bundle: tree/labs/yarn-project/aztec with the bundle's node, and the environment of
-# labs' release image. PROVER_NODE_EPOCH_BUILDER_BIN and ZISK_EPOCH_ELF default to the bundle's files.
+# labs' release image. PROVER_NODE_EPOCH_BUILDER_BIN defaults to the bundle's file.
 set -euo pipefail
 bundle=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
 work=${AZTEC_BUNDLE_WORK:-${TMPDIR:-/tmp}/aztec-bundle-$(id -u)}
@@ -225,7 +225,6 @@ export BB_WORKING_DIRECTORY=${BB_WORKING_DIRECTORY:-$work/bb}
 export NOIR_EXECUTE_BINARY_PATH=${NOIR_EXECUTE_BINARY_PATH:-$bundle/bin/noir-execute}
 export NOIR_EXECUTE_WORKING_DIRECTORY=${NOIR_EXECUTE_WORKING_DIRECTORY:-$work/noir-execute}
 export PROVER_NODE_EPOCH_BUILDER_BIN=${PROVER_NODE_EPOCH_BUILDER_BIN:-$bundle/bin/aztec-epoch-builder}
-export ZISK_EPOCH_ELF=${ZISK_EPOCH_ELF:-$bundle/elf/chonk-epoch.elf}
 mkdir -p "$BB_WORKING_DIRECTORY" "$NOIR_EXECUTE_WORKING_DIRECTORY"
 if [ -z "${LD_PRELOAD:-}" ] && ldconfig -p 2>/dev/null | grep -q 'libtcmalloc_minimal.so.4'; then
   export LD_PRELOAD=libtcmalloc_minimal.so.4
@@ -243,10 +242,7 @@ sed -e '2,3c\
 chmod +x "$wallet_wrapper"
 rsync -a "$wallet_wrapper" "$out/bin/aztec-wallet"
 
-# 5. The ELF and the pod scripts.
-elf=$("$here/scripts/zisk.sh" elf --program chonk-epoch --thin-lto)
-[ -f "$elf" ] || fail "the chonk-epoch ELF was not built at $elf"
-rsync -a "$elf" "$out/elf/chonk-epoch.elf"
+# 5. The pod scripts.
 if [ -d "$here/scripts/pod" ]; then
   rsync -a --delete "$here/scripts/pod/" "$out/scripts/"
 else
@@ -270,7 +266,7 @@ sz_files=$((sz_labs - sz_nm))
 sz_portal=$(size $portal_dirs)
 sz_anc=$(size $anc_dirs)
 sz_bin=$(size "$out/bin")
-sz_total=$(size "$out/tree" "$out/bin" "$out/elf" "$out/scripts")
+sz_total=$(size "$out/tree" "$out/bin" "$out/scripts")
 {
   echo "bundle: $out"
   echo "created: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -284,7 +280,7 @@ sz_total=$(size "$out/tree" "$out/bin" "$out/elf" "$out/scripts")
   else
     echo "fnd-hashes: missing"
   fi
-  (cd "$out" && sha256sum bin/* elf/chonk-epoch.elf | sed 's/^/sha256: /')
+  (cd "$out" && sha256sum bin/* | sed 's/^/sha256: /')
   echo "size, yarn-project files: $(mb "$sz_files")"
   echo "size, yarn-project node_modules: $(mb "$sz_nm")"
   echo "size, portal targets: $(mb "$sz_portal")"

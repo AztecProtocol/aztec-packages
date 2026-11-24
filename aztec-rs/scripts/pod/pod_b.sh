@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Pod B of the single-node network: the prover agent, which takes the epoch proof job from pod A's proving broker
-# and runs the epoch program in ZisK's emulator. It runs from the bundle node_bundle_prepare.sh writes, as
-# <bundle>/scripts/pod_b.sh, on Ubuntu 24.04 (a pod, or the dev host).
+# and hands it to the epoch prover script (epoch_prove.sh of the zisk-runpod bundle). It runs from the bundle
+# node_bundle_prepare.sh writes, as <bundle>/scripts/pod_b.sh, on Ubuntu 24.04 (a pod, or the dev host).
 #
 #   pod_b.sh setup [--no-apt]
 #   pod_b.sh tunnel <ssh target> [-p <ssh port>]
@@ -14,14 +14,16 @@
 # local end of the tunnel; set it for a pod on a private network with pod A), PORT_BASE (default 8000: the
 # tunnel's local end is PORT_BASE+81, the agent's own RPC port is PORT_BASE+83 and its admin port PORT_BASE+883,
 # both on the pod, clear of pod A's +80, +81, +880, +882, +400 and +401), POD_A_BROKER_PORT (the broker's port on pod A, default 8081, which is pod A's PORT_BASE+81),
-# DATA_DIR (default $HOME/aztec-pod), BUNDLE_DIR (default: the parent of this script's directory), ZISKEMU
-# (default ~/.zisk/bin/ziskemu), CRS_PATH (default ~/.bb-crs). See pod_lib.sh for the rest.
+# DATA_DIR (default $HOME/aztec-pod), BUNDLE_DIR (default: the parent of this script's directory),
+# EPOCH_PROVE_BIN_PATH (the epoch prover script; default $HOME/zisk-runpod/epoch_prove.sh), EPOCH_REAL_PROOFS
+# (passed to the script as it is; unset means the script's default, real proofs, and 0 is fake proofs), CRS_PATH
+# (default ~/.bb-crs). See pod_lib.sh for the rest.
 #
 # setup installs libatomic1, libtcmalloc-minimal4t64, curl, jq, rsync and openssh-client, as root or with sudo
 # (only the missing ones; --no-apt skips it and only checks), then checks glibc is 2.39 or later, that the
-# bundle's node, aztec, ELF and tree are there and run, and that ZisK is installed: ziskemu at $ZISKEMU, or
-# ~/.zisk/bin/ziskemu. It does not install ZisK: that is the zisk-runpod bundle's `zisk_runpod.sh setup`. It can
-# be run again.
+# bundle's node, aztec and tree are there and run, and that the epoch prover script exists and is executable. It
+# does not install ZisK or start its prover: those are the zisk-runpod bundle's `zisk_runpod.sh setup` and
+# `zisk_runpod.sh serve`, which the real mode needs. It can be run again.
 #
 # tunnel keeps `ssh -N -C -L 127.0.0.1:<PORT_BASE+81>:127.0.0.1:<POD_A_BROKER_PORT> <ssh target>` running, as the
 # process "tunnel", restarting it five seconds after it exits (ServerAliveInterval 15, so a dead link is noticed
@@ -30,13 +32,16 @@
 # failure ends the command. -p is the target's ssh port. The broker has no authentication, so it is reached only
 # through this tunnel and never exposed. Run it again to replace a running tunnel.
 #
-# start runs `aztec start --prover-agent` as the process "agent": one agent for EPOCH_ZKVM_PROOF jobs only,
-# PROVER_REAL_PROOFS=false (so it needs neither bb nor noir-execute and downloads no CRS), ZISK_EPOCH_ELF
-# <bundle>/elf/chonk-epoch.elf and ZISKEMU. It waits until the agent's RPC answers, which is after it
-# connected to the broker, and then reports whether $CRS_PATH changed since before the start.
+# start first runs `$EPOCH_PROVE_BIN_PATH check` and refuses to start the agent when it fails (in real mode:
+# `zisk_runpod.sh serve` is not running or its workers are not ready). It then runs `aztec start --prover-agent`
+# as the process "agent": one agent for EPOCH_ZKVM_PROOF jobs only, PROVER_REAL_PROOFS=false (so it needs neither
+# bb nor noir-execute and downloads no CRS), with EPOCH_PROVE_BIN_PATH exported. It waits until the agent's RPC
+# answers, which is after it connected to the broker, and then reports whether $CRS_PATH changed since before the
+# start.
 #
-# stop stops the agent and the tunnel. status shows both, whether the broker answers at BROKER_URL, and the
-# lines of the agent's log about jobs. logs tails the agent's log (100 lines by default; -f follows), or the
+# stop stops the agent, then runs `$EPOCH_PROVE_BIN_PATH abort` (the script runs in a process group of its own,
+# so it outlives the agent), and stops the tunnel. status shows both processes, the mode (real or fake) and the
+# script's path, whether the broker answers at BROKER_URL, and the lines of the agent's log about jobs. logs tails the agent's log (100 lines by default; -f follows), or the
 # tunnel's with `logs tunnel`.
 set -euo pipefail
 here=$(dirname "$(realpath "${BASH_SOURCE[0]}")")
@@ -46,7 +51,7 @@ packages=(libatomic1 libtcmalloc-minimal4t64 curl jq rsync openssh-client)
 agent_ready_timeout=180
 agent_stop_timeout=30
 POD_A_BROKER_PORT=${POD_A_BROKER_PORT:-8081}
-ZISKEMU=${ZISKEMU:-$HOME/.zisk/bin/ziskemu}
+EPOCH_PROVE_BIN_PATH=${EPOCH_PROVE_BIN_PATH:-$HOME/zisk-runpod/epoch_prove.sh}
 CRS_PATH=${CRS_PATH:-$HOME/.bb-crs}
 
 function usage {
@@ -119,16 +124,15 @@ function cmd_setup {
       failed=1
     fi
   done
-  [ -f "$BUNDLE_DIR/elf/chonk-epoch.elf" ] || { say "missing: $BUNDLE_DIR/elf/chonk-epoch.elf"; failed=1; }
   [ -d "$BUNDLE_DIR/tree" ] || { say "missing: $BUNDLE_DIR/tree"; failed=1; }
-  if [ ! -x "$ZISKEMU" ] && ! command -v "$ZISKEMU" >/dev/null 2>&1; then
-    say "missing: ziskemu at $ZISKEMU. ZisK is installed by the zisk-runpod bundle's zisk_runpod.sh setup, not here"
+  if [ ! -x "$EPOCH_PROVE_BIN_PATH" ]; then
+    say "missing or not executable: $EPOCH_PROVE_BIN_PATH (the zisk-runpod bundle's epoch_prove.sh; ZisK is installed by its zisk_runpod.sh setup, not here)"
     failed=1
   fi
   [ $failed -eq 0 ] || die "setup check failed"
   say "node $(node --version)"
   say "aztec $(aztec --version 2>&1 | tail -1)"
-  say "$("$ZISKEMU" --version 2>&1 | head -1)"
+  say "epoch prover script $EPOCH_PROVE_BIN_PATH"
   mkdir -p "$DATA_DIR"
   say "setup ok; data in $DATA_DIR"
 }
@@ -194,13 +198,12 @@ function broker_answers {
 function cmd_start {
   [ $# -eq 0 ] || usage
   require_bundle
-  [ -x "$ZISKEMU" ] || command -v "$ZISKEMU" >/dev/null 2>&1 || die "no ziskemu at $ZISKEMU; see pod_b.sh setup"
-  local elf=$BUNDLE_DIR/elf/chonk-epoch.elf
-  [ -f "$elf" ] || die "no ELF at $elf"
+  [ -x "$EPOCH_PROVE_BIN_PATH" ] || die "no executable epoch prover script at $EPOCH_PROVE_BIN_PATH; see pod_b.sh setup"
   if proc_running agent; then
     say "agent is already running (pid $(proc_pid agent))"
     return 0
   fi
+  "$EPOCH_PROVE_BIN_PATH" check || die "the epoch prover script's check failed; the agent is not started"
   if ! broker_answers; then
     say "warning: the broker does not answer at $(broker_url)/status (is the tunnel up, or pod A running?); the agent retries"
   fi
@@ -214,8 +217,7 @@ function cmd_start {
   export PROVER_AGENT_COUNT=1
   export PROVER_AGENT_PROOF_TYPES=EPOCH_ZKVM_PROOF
   export PROVER_REAL_PROOFS=false
-  export ZISK_EPOCH_ELF=$elf
-  export ZISKEMU
+  export EPOCH_PROVE_BIN_PATH
   export AZTEC_PORT AZTEC_ADMIN_PORT DATA_DIRECTORY=$DATA_DIR/agent
   AZTEC_PORT=$(agent_port)
   AZTEC_ADMIN_PORT=$(agent_admin_port)
@@ -236,6 +238,9 @@ function cmd_start {
 function cmd_stop {
   [ $# -eq 0 ] || usage
   proc_stop agent "$agent_stop_timeout"
+  if [ -x "$EPOCH_PROVE_BIN_PATH" ]; then
+    "$EPOCH_PROVE_BIN_PATH" abort || say "warning: $EPOCH_PROVE_BIN_PATH abort failed"
+  fi
   proc_stop tunnel 5
 }
 
@@ -243,6 +248,10 @@ function cmd_status {
   [ $# -eq 0 ] || usage
   proc_status agent
   proc_status tunnel
+  case "${EPOCH_REAL_PROOFS:-1}" in
+    0) say "epoch proofs: fake (EPOCH_REAL_PROOFS=0), script $EPOCH_PROVE_BIN_PATH" ;;
+    *) say "epoch proofs: real, script $EPOCH_PROVE_BIN_PATH" ;;
+  esac
   if broker_answers; then
     say "broker answers at $(broker_url)"
   else
