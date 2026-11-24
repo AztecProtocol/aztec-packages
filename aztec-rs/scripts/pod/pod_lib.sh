@@ -116,12 +116,12 @@ function proc_pid {
 }
 
 # proc_running <name> succeeds when the process proc_start started under that name is alive. The pid is
-# checked against the POD_PROC tag in the process's environment, so a reused pid does not count.
+# checked against the POD_PROC tag in the process's environment, so a reused pid does not count..
 function proc_running {
   local pid
   pid=$(proc_pid "$1")
   [ -n "$pid" ] && [ -r "/proc/$pid/environ" ] &&
-    tr '\0' '\n' <"/proc/$pid/environ" | grep -qxF "POD_PROC=$1@$DATA_DIR"
+    grep -qzxF "POD_PROC=$1@$DATA_DIR" "/proc/$pid/environ"
 }
 
 # proc_start <name> <command...> runs the command in the background in a session of its own (which outlives
