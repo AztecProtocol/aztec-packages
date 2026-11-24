@@ -1,0 +1,1016 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Facundo <facundo@aztec-labs.com>
+Date: Tue, 24 Nov 2026 19:42:44 +0000
+Subject: [PATCH] refactor: the agent proves epochs through
+ EPOCH_PROVE_BIN_PATH, with no ZisK in the node or the agent
+
+
+diff --git a/CHANGELOG-OPERATORS.md b/CHANGELOG-OPERATORS.md
+index c2726b193880ec9fb30bb4b3613e1e9f16261302..420c722cae6fe25fc49ba8ea7039f2fb0089dbce 100644
+--- a/CHANGELOG-OPERATORS.md
++++ b/CHANGELOG-OPERATORS.md
+@@ -40,17 +40,17 @@ A prover node that enqueues jobs into its own broker passes them by function cal
+ 
+ **Migration**: none. Nodes that run the broker as a separate process keep working.
+ 
+-### Prover nodes can run the epoch program in ZisK's emulator: `PROVER_NODE_EPOCH_PROOF`, `PROVER_NODE_EPOCH_BUILDER_BIN`
++### Prover nodes can prove epochs with the epoch builder and an epoch prover: `PROVER_NODE_EPOCH_PROOF`, `PROVER_NODE_EPOCH_BUILDER_BIN`
+ 
+-`PROVER_NODE_EPOCH_PROOF` selects how a prover node produces an epoch proof: `mock` (the default) or `zisk-execute`. In `zisk-execute` mode the node feeds every checkpoint it gathers to the `aztec-epoch-builder` service, whose binary is set with `PROVER_NODE_EPOCH_BUILDER_BIN` (required in this mode), and the node fails to start without it. The default behaves as before.
++`PROVER_NODE_EPOCH_PROOF` selects how a prover node produces an epoch proof: `mock` (the default) or `zkvm`. In `zkvm` mode the node feeds every checkpoint it gathers to the `aztec-epoch-builder` service, whose binary is set with `PROVER_NODE_EPOCH_BUILDER_BIN` (required in this mode), and the node fails to start without it. The default behaves as before.
+ 
+-Prover nodes no longer re-execute each checkpoint's public calls. A checkpoint now counts as executed once its transactions are gathered (`mock`) or once the builder accepted it (`zisk-execute`), so a node no longer spends time and a world-state fork on that re-execution, and `Txs failed processing` failures from it no longer occur.
++Prover nodes no longer re-execute each checkpoint's public calls. A checkpoint now counts as executed once its transactions are gathered (`mock`) or once the builder accepted it (`zkvm`), so a node no longer spends time and a world-state fork on that re-execution, and `Txs failed processing` failures from it no longer occur.
+ 
+-### Prover agents run the zkVM epoch program in ZisK's emulator when `ZISK_EPOCH_ELF` is set
++### Prover agents prove epochs through the executable `EPOCH_PROVE_BIN_PATH` names
+ 
+-Epoch proving now goes through a broker job of type `EPOCH_ZKVM_PROOF`, whose input is the epoch program's input and the digest L1 expects. A prover agent with `ZISK_EPOCH_ELF` set to the ZisK ELF of the epoch program runs it in `ziskemu` and fails the job if the execution fails or the program commits to another digest. It does not prove: it returns a fake proof of 6,752 zero bytes, which only L1's mock verifier accepts. `ZISKEMU` sets the path of the `ziskemu` executable and defaults to `ziskemu` on the `PATH`.
++Epoch proving now goes through a broker job of type `EPOCH_ZKVM_PROOF`, whose input is the epoch program's input and the digest L1 expects. A prover agent with `EPOCH_PROVE_BIN_PATH` set runs `<EPOCH_PROVE_BIN_PATH> prove <input file> <out dir>` in its own process group. The executable writes the proof L1's verifier takes to `<out dir>/proof` and the digest the program committed to `<out dir>/digest`, and prints a `steps=<n>` line. The agent fails the job if the executable fails or the digest differs from the one L1 expects, and aborts a job by sending SIGINT to the process group.
+ 
+-An agent without `ZISK_EPOCH_ELF` rejects every epoch job and says to set it. The job's input is 23 MB for a recorded epoch, so a broker that agents reach over RPC needs a shared proof store (`PROVER_PROOF_STORE`) rather than the inline default, whose URI exceeds the RPC server's default body limit.
++An agent without `EPOCH_PROVE_BIN_PATH` rejects every epoch job and says to set it. The job's input is 23 MB for a recorded epoch, so a broker that agents reach over RPC needs a shared proof store (`PROVER_PROOF_STORE`) rather than the inline default, whose URI exceeds the RPC server's default body limit.
+ 
+ **Migration**: none.
+ 
+diff --git a/yarn-project/aztec/src/cli/cmds/start_prover_agent.ts b/yarn-project/aztec/src/cli/cmds/start_prover_agent.ts
+index 69637c4e411cdc8226c1043103de15417a1faac7..28a5e279bb42286c9b1e405cae3965873b693298 100644
+--- a/yarn-project/aztec/src/cli/cmds/start_prover_agent.ts
++++ b/yarn-project/aztec/src/cli/cmds/start_prover_agent.ts
+@@ -3,7 +3,7 @@ import { getConfigFromMappings } from '@aztec-labs/foundation/config';
+ import type { NamespacedApiHandlers } from '@aztec-labs/foundation/json-rpc/server';
+ import { Agent, makeUndiciFetch } from '@aztec-labs/foundation/json-rpc/undici';
+ import type { LogFn } from '@aztec-labs/foundation/log';
+-import { buildServerCircuitProver, ziskExecuteConfigMappings } from '@aztec-labs/prover-client';
++import { buildServerCircuitProver, epochProveConfigMappings } from '@aztec-labs/prover-client';
+ import {
+   type ProverAgentConfig,
+   ProvingAgent,
+@@ -32,7 +32,7 @@ export async function startProverAgent(
+ 
+   const config = {
+     ...getProverNodeAgentConfigFromEnv(), // get default config from env
+-    ...getConfigFromMappings(ziskExecuteConfigMappings),
++    ...getConfigFromMappings(epochProveConfigMappings),
+     ...extractRelevantOptions<ProverAgentConfig>(options, proverAgentConfigMappings, 'proverAgent'), // override with command line options
+   };
+ 
+diff --git a/yarn-project/end-to-end/src/fixtures/e2e_prover_test.ts b/yarn-project/end-to-end/src/fixtures/e2e_prover_test.ts
+index a5a829c3e1b287083dbdf8acffa6926de8362647..6a1d467f9941971e7690298bf7fcf7a9d2a73dea 100644
+--- a/yarn-project/end-to-end/src/fixtures/e2e_prover_test.ts
++++ b/yarn-project/end-to-end/src/fixtures/e2e_prover_test.ts
+@@ -48,13 +48,11 @@ type ProvenSetup = {
+ async function getEpochProgramPaths() {
+   const paths = {
+     builderBin: process.env.PROVER_NODE_EPOCH_BUILDER_BIN,
+-    elf: process.env.ZISK_EPOCH_ELF,
+-    ziskemu: process.env.ZISKEMU,
++    epochProveBin: process.env.EPOCH_PROVE_BIN_PATH,
+   };
+   const names = {
+     builderBin: 'PROVER_NODE_EPOCH_BUILDER_BIN (the aztec-epoch-builder binary)',
+-    elf: 'ZISK_EPOCH_ELF (the chonk-epoch ELF)',
+-    ziskemu: 'ZISKEMU (the ziskemu executable)',
++    epochProveBin: 'EPOCH_PROVE_BIN_PATH (the epoch prover script)',
+   };
+   for (const key of Object.keys(paths) as (keyof typeof paths)[]) {
+     const path = paths[key];
+@@ -285,10 +283,9 @@ export class FullProverTest extends SingleNodeTestContext {
+       proverId: this.proverAddress,
+       realProofs: this.realProofs,
+       proverAgentCount: 2,
+-      proverNodeEpochProof: 'zisk-execute',
++      proverNodeEpochProof: 'zkvm',
+       proverNodeEpochBuilderBin: epochProgram.builderBin,
+-      ziskEpochElf: epochProgram.elf,
+-      ziskemuPath: epochProgram.ziskemu,
++      epochProveBinPath: epochProgram.epochProveBin,
+       proverPublisherPrivateKeys: [new SecretValue(proverNodePrivateKeyHex)],
+       proverNodeMaxPendingJobs: 100,
+       proverNodeMaxParallelBlocksPerEpoch: 32,
+diff --git a/yarn-project/end-to-end/src/single-node/prover/server/full.test.ts b/yarn-project/end-to-end/src/single-node/prover/server/full.test.ts
+index 9d990a6d7fc7ceb3f9025d1fa8e84129b7001086..87987e9770d1f041518f1d7fbb315b6b0f8c17f4 100644
+--- a/yarn-project/end-to-end/src/single-node/prover/server/full.test.ts
++++ b/yarn-project/end-to-end/src/single-node/prover/server/full.test.ts
+@@ -30,8 +30,8 @@ import { ProvenTx, proveInteraction } from '../../../test-wallet/utils.js';
+ 
+ const REAL_PROOFS = !parseBooleanEnv(process.env.FAKE_PROOFS);
+ 
+-// Client-side proofs are real in both modes (the epoch builder and the epoch program verify them), and the
+-// epoch program runs in ZisK's emulator.
++// Client-side proofs are real in both modes (the epoch builder and the epoch program verify them). The epoch prover
++// script runs with EPOCH_REAL_PROOFS=0, which executes the epoch program and returns a fake proof.
+ const TIMEOUT = 45 * 60 * 1000;
+ 
+ // Apply the same budget to module-level hooks (beforeAll/afterAll/afterEach) so the
+@@ -39,12 +39,12 @@ const TIMEOUT = 45 * 60 * 1000;
+ // prover-node startup) doesn't time out.
+ jest.setTimeout(TIMEOUT);
+ 
+-// End-to-end proof pipeline: client proves transactions, submits to node, sequencer builds blocks,
+-// prover node runs the epoch program in ZisK's emulator over the epoch builder's input, and L1's mock verifier
+-// accepts the fake proof once the program's digest equals the one L1 rebuilds. Client proofs are real in both modes;
+-// FAKE_PROOFS only decides whether the node verifies them. Setup: PIPELINING_SETUP_OPTS (ethSlot=4s, aztecSlot=12s).
+-// Time-warp: cheatCodes.rollup.advanceToNextEpoch. Needs PROVER_NODE_EPOCH_BUILDER_BIN, ZISK_EPOCH_ELF and ZISKEMU
+-// (aztec-rs/scripts/zisk_e2e.sh sets them).
++// End-to-end proof pipeline: client proves transactions, submits to node, sequencer builds blocks, prover agent runs
++// the epoch prover (EPOCH_PROVE_BIN_PATH, with EPOCH_REAL_PROOFS=0) over the epoch builder's input, and L1's mock
++// verifier accepts the fake proof once the program's digest equals the one L1 rebuilds. Client proofs are real in both
++// modes; FAKE_PROOFS only decides whether the node verifies them. Setup: PIPELINING_SETUP_OPTS (ethSlot=4s,
++// aztecSlot=12s). Time-warp: cheatCodes.rollup.advanceToNextEpoch. Needs PROVER_NODE_EPOCH_BUILDER_BIN and
++// EPOCH_PROVE_BIN_PATH (the aztec-rs e2e script sets them).
+ describe('single-node/prover/full', () => {
+   const COINBASE_ADDRESS = EthAddress.random();
+   const t = new FullProverTest('full_prover', 1, COINBASE_ADDRESS, REAL_PROOFS);
+diff --git a/yarn-project/foundation/src/config/env_var.ts b/yarn-project/foundation/src/config/env_var.ts
+index 9f9c8825bab6d270d36b51da5e508a9d5b629b93..9c57bc0be66fc5a9b89c82e06aebf7de24247e09 100644
+--- a/yarn-project/foundation/src/config/env_var.ts
++++ b/yarn-project/foundation/src/config/env_var.ts
+@@ -422,5 +422,4 @@ export type EnvVar =
+   | 'VALIDATOR_HA_POOL_MIN'
+   | 'VALIDATOR_HA_POOL_IDLE_TIMEOUT_MS'
+   | 'VALIDATOR_HA_POOL_CONNECTION_TIMEOUT_MS'
+-  | 'ZISK_EPOCH_ELF'
+-  | 'ZISKEMU';
++  | 'EPOCH_PROVE_BIN_PATH';
+diff --git a/yarn-project/prover-client/src/config.ts b/yarn-project/prover-client/src/config.ts
+index 6ce6e7f14372b83185bcf5973655a606f3411ee1..34844e6ea499751a3dc05875c388f5cb7f8b1407 100644
+--- a/yarn-project/prover-client/src/config.ts
++++ b/yarn-project/prover-client/src/config.ts
+@@ -13,7 +13,7 @@ import {
+   proverAgentConfigMappings,
+   proverBrokerConfigMappings,
+ } from './proving_broker/config.js';
+-import { type ZiskExecuteConfig, ziskExecuteConfigMappings } from './zkvm/config.js';
++import { type EpochProveConfig, epochProveConfigMappings } from './zkvm/config.js';
+ 
+ /** The prover configuration as defined by the user. */
+ export type ProverClientUserConfig = ProverConfig &
+@@ -21,7 +21,7 @@ export type ProverClientUserConfig = ProverConfig &
+   ProverBrokerConfig &
+   BBConfig &
+   ACVMConfig &
+-  ZiskExecuteConfig;
++  EpochProveConfig;
+ 
+ /** The prover configuration with all missing fields resolved. */
+ export type ProverClientConfig = ProverClientUserConfig & Required<Pick<ProverClientUserConfig, 'proverId'>>;
+@@ -81,7 +81,7 @@ export const proverClientConfigMappings: ConfigMappingsType<ProverClientUserConf
+   ...proverConfigMappings,
+   ...proverAgentConfigMappings,
+   ...proverBrokerConfigMappings,
+-  ...ziskExecuteConfigMappings,
++  ...epochProveConfigMappings,
+ };
+ 
+ /**
+diff --git a/yarn-project/prover-client/src/orchestrator/epoch-zkvm-prover.test.ts b/yarn-project/prover-client/src/orchestrator/epoch-zkvm-prover.test.ts
+index 67ba0126feda8c61c125131fb49769ede5424a4b..38556820edd8fb3a7dc35284fb5633e9c50341f5 100644
+--- a/yarn-project/prover-client/src/orchestrator/epoch-zkvm-prover.test.ts
++++ b/yarn-project/prover-client/src/orchestrator/epoch-zkvm-prover.test.ts
+@@ -75,8 +75,8 @@ describe('EpochZkvmProver', () => {
+     };
+   });
+ 
+-  const makeProver = (mode: 'mock' | 'zisk-execute') =>
+-    new EpochZkvmProver({ proverId, ...(mode === 'zisk-execute' ? { facade, inputSource } : {}) });
++  const makeProver = (mode: 'mock' | 'zkvm') =>
++    new EpochZkvmProver({ proverId, ...(mode === 'zkvm' ? { facade, inputSource } : {}) });
+ 
+   it('derives the public inputs L1 checks from the checkpoints', async () => {
+     const [first, second] = checkpoints;
+@@ -100,7 +100,7 @@ describe('EpochZkvmProver', () => {
+ 
+   it('runs the epoch program on the builder input and returns its digest with the same public inputs', async () => {
+     const mock = await makeProver('mock').prove(epoch, checkpoints);
+-    const proof = await makeProver('zisk-execute').prove(epoch, checkpoints);
++    const proof = await makeProver('zkvm').prove(epoch, checkpoints);
+     expect(proof.digest).toEqual(digest);
+     expect(proof.publicInputs).toEqual(mock.publicInputs);
+     expect(proof.proof.withoutPublicInputs().length).toBe(64);
+@@ -115,26 +115,26 @@ describe('EpochZkvmProver', () => {
+   });
+ 
+   it('releases the builder epoch once the proof is done', async () => {
+-    await makeProver('zisk-execute').prove(epoch, checkpoints);
++    await makeProver('zkvm').prove(epoch, checkpoints);
+     expect(released).toEqual([epoch]);
+   });
+ 
+   it('passes on the feeder error of a stale session without running a job', async () => {
+     finishError = Object.assign(new Error('Epoch 7 is not open in the builder'), { retryable: true });
+-    await expect(makeProver('zisk-execute').prove(epoch, checkpoints)).rejects.toBe(finishError);
++    await expect(makeProver('zkvm').prove(epoch, checkpoints)).rejects.toBe(finishError);
+     expect(jobInput).toBeUndefined();
+     expect(released).toEqual([]);
+   });
+ 
+   it('does not release the builder epoch when the job fails', async () => {
+     jobResult = () => Promise.reject(new Error('the program committed another digest'));
+-    await expect(makeProver('zisk-execute').prove(epoch, checkpoints)).rejects.toThrow(/another digest/);
++    await expect(makeProver('zkvm').prove(epoch, checkpoints)).rejects.toThrow(/another digest/);
+     expect(released).toEqual([]);
+   });
+ 
+   it('aborts the job when cancelled, and leaves the builder epoch open', async () => {
+     jobResult = () => new Promise(() => {});
+-    const prover = makeProver('zisk-execute');
++    const prover = makeProver('zkvm');
+     const proving = prover.prove(epoch, checkpoints);
+     proving.catch(() => {});
+     while (!jobSignal) {
+@@ -148,7 +148,7 @@ describe('EpochZkvmProver', () => {
+ 
+   it('keeps the job when cancelled without aborting jobs', async () => {
+     jobResult = () => new Promise(() => {});
+-    const prover = makeProver('zisk-execute');
++    const prover = makeProver('zkvm');
+     const proving = prover.prove(epoch, checkpoints);
+     proving.catch(() => {});
+     while (!jobSignal) {
+@@ -159,7 +159,7 @@ describe('EpochZkvmProver', () => {
+   });
+ 
+   it('rejects a proof requested after a cancel', async () => {
+-    const prover = makeProver('zisk-execute');
++    const prover = makeProver('zkvm');
+     prover.cancel();
+     await expect(prover.prove(epoch, checkpoints)).rejects.toBeInstanceOf(TopTreeCancelledError);
+   });
+diff --git a/yarn-project/prover-client/src/orchestrator/epoch-zkvm-prover.ts b/yarn-project/prover-client/src/orchestrator/epoch-zkvm-prover.ts
+index 88ad08a98d8fc3c28a9eac96b891e48b9e7f09b8..1f096b642a5250f02a5e02d88ba53a9da86ac48c 100644
+--- a/yarn-project/prover-client/src/orchestrator/epoch-zkvm-prover.ts
++++ b/yarn-project/prover-client/src/orchestrator/epoch-zkvm-prover.ts
+@@ -45,8 +45,8 @@ export type EpochZkvmProof = {
+   digest?: Buffer32;
+ };
+ 
+-/** How the epoch proof is made: `mock` returns a zero proof, `zisk-execute` runs the epoch program in ZisK's emulator. */
+-export type EpochProofMode = 'mock' | 'zisk-execute';
++/** How the epoch proof is made: `mock` returns a zero proof, `zkvm` has an agent prove the epoch's input with the epoch prover. */
++export type EpochProofMode = 'mock' | 'zkvm';
+ 
+ /** What `EpochZkvmProver` needs from the epoch input feeder of the prover node. */
+ export interface EpochInputSource {
+@@ -86,9 +86,9 @@ export function computeEpochProofPublicInputs(
+ }
+ 
+ /**
+- * The single place the epoch proof comes from. In `zisk-execute` mode it takes the epoch's input from the builder
+- * and has an agent run the epoch program on it in ZisK's emulator, which returns a fake proof together with the digest
+- * the program committed. In `mock` mode it returns a zero proof without running anything.
++ * The single place the epoch proof comes from. In `zkvm` mode it takes the epoch's input from the builder
++ * and has an agent prove it with the epoch prover, which returns the proof together with the digest the program
++ * committed. In `mock` mode it returns a zero proof without running anything.
+  */
+ export class EpochZkvmProver {
+   private readonly log: Logger;
+@@ -105,7 +105,7 @@ export class EpochZkvmProver {
+   }
+ 
+   public get mode(): EpochProofMode {
+-    return this.deps.inputSource ? 'zisk-execute' : 'mock';
++    return this.deps.inputSource ? 'zkvm' : 'mock';
+   }
+ 
+   /** Proves the epoch made of the given contiguous checkpoints. */
+@@ -123,7 +123,7 @@ export class EpochZkvmProver {
+       return { publicInputs, proof: Proof.empty() };
+     }
+     if (!facade) {
+-      throw new Error('The epoch prover in zisk-execute mode needs the broker facade');
++      throw new Error('The epoch prover in zkvm mode needs the broker facade');
+     }
+ 
+     const timer = new Timer();
+diff --git a/yarn-project/prover-client/src/prover-client/prover-client.ts b/yarn-project/prover-client/src/prover-client/prover-client.ts
+index e9eb137cdf359461d1baf89a2073fe47372e30ee..73cd8f77ff7b7dd5c1e381b9f49384afe4b7fc22 100644
+--- a/yarn-project/prover-client/src/prover-client/prover-client.ts
++++ b/yarn-project/prover-client/src/prover-client/prover-client.ts
+@@ -20,7 +20,7 @@ import { type EpochInputSource, EpochZkvmProver } from '../orchestrator/epoch-zk
+ import { BrokerCircuitProverFacade } from '../proving_broker/broker_prover_facade.js';
+ import { InlineProofStore, type ProofStore, createProofStore } from '../proving_broker/proof_store/index.js';
+ import { ProvingAgent } from '../proving_broker/proving_agent.js';
+-import { type ZiskExecuteConfig, createZkvmProver } from '../zkvm/index.js';
++import { type EpochProveConfig, createZkvmProver } from '../zkvm/index.js';
+ 
+ /**
+  * The factory surface that the prover-node's epoch sessions depend on. Implemented by `ProverClient`.
+@@ -202,7 +202,7 @@ export class ProverClient implements EpochProverManager, EpochProverFactory {
+ }
+ 
+ export function buildServerCircuitProver(
+-  config: Omit<ActualProverConfig, 'enqueueConcurrency'> & ACVMConfig & BBConfig & ZiskExecuteConfig,
++  config: Omit<ActualProverConfig, 'enqueueConcurrency'> & ACVMConfig & BBConfig & EpochProveConfig,
+   _telemetry: TelemetryClient,
+ ): Promise<ServerCircuitProver> {
+   return Promise.resolve(createZkvmProver(config));
+diff --git a/yarn-project/prover-client/src/zkvm/config.ts b/yarn-project/prover-client/src/zkvm/config.ts
+index 770083fb96c18faa856240f249ab635660086930..65ec20ceb0f277d1b4d8f7f9a230ed46458f1726 100644
+--- a/yarn-project/prover-client/src/zkvm/config.ts
++++ b/yarn-project/prover-client/src/zkvm/config.ts
+@@ -1,20 +1,14 @@
+ import type { ConfigMappingsType } from '@aztec-labs/foundation/config';
+ 
+-export type ZiskExecuteConfig = {
+-  /** The path of the ZisK ELF of the epoch program. */
+-  ziskEpochElf?: string;
+-  /** The path of the ziskemu executable. Defaults to `ziskemu` on the PATH. */
+-  ziskemuPath?: string;
++export type EpochProveConfig = {
++  /** The path of the epoch prover executable. */
++  epochProveBinPath?: string;
+ };
+ 
+-export const ziskExecuteConfigMappings: ConfigMappingsType<ZiskExecuteConfig> = {
+-  ziskEpochElf: {
+-    env: 'ZISK_EPOCH_ELF',
++export const epochProveConfigMappings: ConfigMappingsType<EpochProveConfig> = {
++  epochProveBinPath: {
++    env: 'EPOCH_PROVE_BIN_PATH',
+     description:
+-      'The ZisK ELF of the epoch program. When set, epoch proving jobs run it in the ZisK emulator and return a fake proof.',
+-  },
+-  ziskemuPath: {
+-    env: 'ZISKEMU',
+-    description: 'The path of the ziskemu executable. Defaults to ziskemu on the PATH.',
++      'The epoch prover executable. It is called as `<bin> prove <input file> <out dir>` and writes `proof` and `digest` to the out dir and a `steps=<n>` line to stdout.',
+   },
+ };
+diff --git a/yarn-project/prover-client/src/zkvm/epoch_prove_bin_prover.test.ts b/yarn-project/prover-client/src/zkvm/epoch_prove_bin_prover.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..f32892f81b0df03022999459835491ada440f208
+--- /dev/null
++++ b/yarn-project/prover-client/src/zkvm/epoch_prove_bin_prover.test.ts
+@@ -0,0 +1,100 @@
++import { Buffer32 } from '@aztec-labs/foundation/buffer';
++import { AbortError } from '@aztec-labs/foundation/error';
++import { retryFastUntil } from '@aztec-labs/foundation/retry';
++import { EpochZkvmProofInputs } from '@aztec-labs/stdlib/proofs';
++import { Buffer } from 'buffer';
++import { existsSync } from 'fs';
++import { chmod, mkdtemp, readFile, rm, writeFile } from 'fs/promises';
++import { tmpdir } from 'os';
++import { join } from 'path';
++
++import { EpochProveBinProver } from './epoch_prove_bin_prover.js';
++
++const DIGEST = new Buffer32(Buffer.alloc(32, 0xab));
++const PROOF = Buffer.alloc(6752, 7);
++
++describe('EpochProveBinProver', () => {
++  let workDir: string;
++  let inputs: EpochZkvmProofInputs;
++
++  beforeEach(async () => {
++    workDir = await mkdtemp(join(tmpdir(), 'epoch-prove-bin-prover-test-'));
++    inputs = new EpochZkvmProofInputs(Buffer.from('epoch input'), DIGEST);
++  });
++
++  afterEach(() => rm(workDir, { recursive: true, force: true }));
++
++  /** Writes an executable that stands in for the epoch prover: it records its input, then runs `body`. */
++  const makeScript = async (body: string) => {
++    const script = join(workDir, 'epoch_prove.sh');
++    await writeFile(
++      script,
++      [
++        '#!/bin/bash',
++        'mode="$1"; input="$2"; out="$3"',
++        '[ "$mode" = prove ] || { echo "unexpected mode $mode"; exit 2; }',
++        `cp "$input" "${join(workDir, 'seen-input.bin')}"`,
++        body,
++      ].join('\n'),
++    );
++    await chmod(script, 0o755);
++    return new EpochProveBinProver(script);
++  };
++
++  const writeOutputs = async (digest: Buffer32) => {
++    const proofFixture = join(workDir, 'proof.fixture');
++    const digestFixture = join(workDir, 'digest.fixture');
++    await writeFile(proofFixture, PROOF);
++    await writeFile(digestFixture, digest.toBuffer());
++    return `cp "${proofFixture}" "$out/proof"; cp "${digestFixture}" "$out/digest"`;
++  };
++
++  it('returns the proof, the digest and the step count, and gives the script the input', async () => {
++    const prover = await makeScript(`${await writeOutputs(DIGEST)}\necho "steps=1234"`);
++
++    const result = await prover.proveEpochZkvm(inputs);
++
++    expect(result.proof.equals(PROOF)).toBe(true);
++    expect(result.digest.equals(DIGEST)).toBe(true);
++    expect(result.steps).toBe(1234);
++    expect((await readFile(join(workDir, 'seen-input.bin'))).toString()).toBe('epoch input');
++  });
++
++  it('fails with the tail of the output when the script fails', async () => {
++    const prover = await makeScript('echo "the coordinator is down"; exit 3');
++
++    await expect(prover.proveEpochZkvm(inputs)).rejects.toThrow(/code 3: .*the coordinator is down/s);
++  });
++
++  it('fails when the digest is not the one L1 expects', async () => {
++    const prover = await makeScript(`${await writeOutputs(new Buffer32(Buffer.alloc(32, 0xcd)))}\necho "steps=1"`);
++
++    await expect(prover.proveEpochZkvm(inputs)).rejects.toThrow(/but L1 expects/);
++  });
++
++  it('fails when the executable does not exist', async () => {
++    const prover = new EpochProveBinProver(join(workDir, 'missing'));
++
++    await expect(prover.proveEpochZkvm(inputs)).rejects.toThrow(/Cannot run/);
++  });
++
++  it('sends SIGINT to the script and its children on abort', async () => {
++    const pidFile = join(workDir, 'child-pid');
++    const marker = join(workDir, 'got-sigint');
++    const prover = await makeScript(
++      `bash -c 'trap "echo child > \\"${marker}\\"; exit 0" INT; echo $$ > "${pidFile}"; sleep 30 & wait'`,
++    );
++    const controller = new AbortController();
++
++    const proving = prover.proveEpochZkvm(inputs, controller.signal);
++    const assertion = expect(proving).rejects.toThrow(AbortError);
++    await retryFastUntil(
++      async () => existsSync(pidFile) && (await readFile(pidFile, 'utf-8')).trim() !== '',
++      'the child starts',
++    );
++    controller.abort();
++    await assertion;
++
++    await retryFastUntil(() => existsSync(marker), 'the child gets SIGINT');
++  });
++});
+diff --git a/yarn-project/prover-client/src/zkvm/epoch_prove_bin_prover.ts b/yarn-project/prover-client/src/zkvm/epoch_prove_bin_prover.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..237c56908c47ed2c339e5f070c3c707292320b59
+--- /dev/null
++++ b/yarn-project/prover-client/src/zkvm/epoch_prove_bin_prover.ts
+@@ -0,0 +1,175 @@
++import { Buffer32 } from '@aztec-labs/foundation/buffer';
++import { AbortError } from '@aztec-labs/foundation/error';
++import { type Logger, type LoggerBindings, createLogger } from '@aztec-labs/foundation/log';
++import { Timer } from '@aztec-labs/foundation/timer';
++import { ProvingError } from '@aztec-labs/stdlib/errors';
++import type { ServerCircuitProver } from '@aztec-labs/stdlib/interfaces/server';
++import { type EpochZkvmProofInputs, EpochZkvmProofResult } from '@aztec-labs/stdlib/proofs';
++import { Buffer } from 'buffer';
++import { spawn } from 'child_process';
++import { mkdir, mkdtemp, readFile, rm, writeFile } from 'fs/promises';
++import { tmpdir } from 'os';
++import { basename, join } from 'path';
++
++import type { EpochProveConfig } from './config.js';
++
++const OUTPUT_TAIL_CHARS = 2000;
++const KILL_AFTER_ABORT_MS = 60_000;
++
++type ScriptRun = { exitCode: number | null; output: string; spawnError?: Error };
++
++/**
++ * Proves an epoch by running the epoch prover executable as `<bin> prove <input file> <out dir>`. The executable
++ * writes the proof L1 takes to `<out dir>/proof`, the digest the program committed to `<out dir>/digest`, and prints a
++ * `steps=<n>` line. The executable runs in its own process group, and an abort sends SIGINT to the group.
++ */
++export class EpochProveBinProver implements ServerCircuitProver {
++  private readonly log: Logger;
++
++  constructor(
++    private readonly binPath: string,
++    bindings?: LoggerBindings,
++  ) {
++    this.log = createLogger('prover-client:epoch-prove-bin', bindings);
++  }
++
++  public async proveEpochZkvm(
++    inputs: EpochZkvmProofInputs,
++    signal?: AbortSignal,
++    epochNumber?: number,
++  ): Promise<EpochZkvmProofResult> {
++    signal?.throwIfAborted();
++    const workDir = await mkdtemp(join(tmpdir(), 'epoch-prove-'));
++    const outDir = join(workDir, 'out');
++    const inputFile = join(workDir, 'input.bin');
++    let finished: Promise<unknown> = Promise.resolve();
++    try {
++      await mkdir(outDir);
++      await writeFile(inputFile, inputs.input);
++      const timer = new Timer();
++      const { run, whenDone } = this.runScript(['prove', inputFile, outDir], signal);
++      finished = whenDone;
++      const result = await run;
++      if (result.spawnError) {
++        throw new ProvingError(`Cannot run ${this.binPath}: ${result.spawnError.message}`, result.spawnError);
++      }
++      if (result.exitCode !== 0) {
++        throw new ProvingError(`${this.binPath} exited with code ${result.exitCode}: ${tail(result.output)}`);
++      }
++
++      const steps = parseSteps(result.output);
++      const digest = await readDigest(join(outDir, 'digest'), inputs.expectedDigest);
++      const proof = await readOutput(join(outDir, 'proof'));
++      this.log.info(`Proved the epoch`, { epochNumber, steps, proofBytes: proof.length, durationMs: timer.ms() });
++      return new EpochZkvmProofResult(proof, digest, steps);
++    } finally {
++      // After an abort the script may still be winding down and reading its files, so the clean-up waits for it.
++      const cleanup = () => rm(workDir, { recursive: true, force: true });
++      if (signal?.aborted) {
++        void finished.then(cleanup, cleanup);
++      } else {
++        await cleanup();
++      }
++    }
++  }
++
++  /**
++   * Spawns the script in its own process group. `run` settles when the script exits, or rejects at once on abort;
++   * `whenDone` settles when the script has exited.
++   */
++  private runScript(args: string[], signal?: AbortSignal) {
++    let onAbort: (() => void) | undefined;
++    let killTimer: NodeJS.Timeout | undefined;
++    const exited = new Promise<ScriptRun>(resolve => {
++      const child = spawn(this.binPath, args, { stdio: ['ignore', 'pipe', 'pipe'], detached: true });
++      let output = '';
++      const collect = (chunk: Buffer) => {
++        output = (output + chunk.toString()).slice(-OUTPUT_TAIL_CHARS * 4);
++      };
++      child.stdout.on('data', collect);
++      child.stderr.on('data', collect);
++
++      const killGroup = (killSignal: NodeJS.Signals) => {
++        try {
++          process.kill(-child.pid!, killSignal);
++        } catch {
++          // The group is gone already.
++        }
++      };
++      onAbort = () => {
++        if (child.pid === undefined) {
++          return;
++        }
++        killGroup('SIGINT');
++        killTimer = setTimeout(() => killGroup('SIGKILL'), KILL_AFTER_ABORT_MS);
++        killTimer.unref();
++      };
++      signal?.addEventListener('abort', onAbort, { once: true });
++
++      let settled = false;
++      const settle = (result: ScriptRun) => {
++        if (!settled) {
++          settled = true;
++          clearTimeout(killTimer);
++          signal?.removeEventListener('abort', onAbort!);
++          resolve(result);
++        }
++      };
++      child.on('error', spawnError => settle({ exitCode: null, output, spawnError }));
++      child.on('close', exitCode => settle({ exitCode, output }));
++    });
++
++    const aborted = new Promise<never>((_, reject) => {
++      signal?.addEventListener('abort', () => reject(new AbortError('The epoch proof was aborted')), { once: true });
++    });
++    return { run: Promise.race([exited, aborted]), whenDone: exited };
++  }
++}
++
++/** The prover of a node without an epoch prover executable configured: every epoch job fails and says what to set. */
++export class UnconfiguredEpochProver implements ServerCircuitProver {
++  public proveEpochZkvm(): Promise<EpochZkvmProofResult> {
++    return Promise.reject(
++      new ProvingError('Cannot prove the epoch: set EPOCH_PROVE_BIN_PATH to the epoch prover executable'),
++    );
++  }
++}
++
++/** Returns the prover that runs the configured executable, and a prover that rejects when none is configured. */
++export function createZkvmProver(config: EpochProveConfig, bindings?: LoggerBindings): ServerCircuitProver {
++  return config.epochProveBinPath
++    ? new EpochProveBinProver(config.epochProveBinPath, bindings)
++    : new UnconfiguredEpochProver();
++}
++
++function tail(output: string): string {
++  return output.length > OUTPUT_TAIL_CHARS ? `...${output.slice(-OUTPUT_TAIL_CHARS)}` : output;
++}
++
++function parseSteps(output: string): number {
++  const match = /steps=(\d+)/.exec(output);
++  if (!match) {
++    throw new ProvingError(`No step count in the epoch prover's output: ${tail(output)}`);
++  }
++  return Number(match[1]);
++}
++
++async function readOutput(path: string): Promise<Buffer> {
++  try {
++    return await readFile(path);
++  } catch (err) {
++    throw new ProvingError(`The epoch prover wrote no ${basename(path)}`, err as Error);
++  }
++}
++
++async function readDigest(path: string, expectedDigest: Buffer32): Promise<Buffer32> {
++  const bytes = await readOutput(path);
++  if (bytes.length !== Buffer32.SIZE) {
++    throw new ProvingError(`The epoch prover wrote a ${bytes.length}-byte digest, expected ${Buffer32.SIZE}`);
++  }
++  const digest = new Buffer32(bytes);
++  if (!digest.equals(expectedDigest)) {
++    throw new ProvingError(`The epoch program committed to ${digest} but L1 expects ${expectedDigest}`);
++  }
++  return digest;
++}
+diff --git a/yarn-project/prover-client/src/zkvm/index.ts b/yarn-project/prover-client/src/zkvm/index.ts
+index d249e59538f9d3694d87b1840905538de6cbcc87..58cbf68aa8768119bca08799aaeed5ecb36291da 100644
+--- a/yarn-project/prover-client/src/zkvm/index.ts
++++ b/yarn-project/prover-client/src/zkvm/index.ts
+@@ -1,2 +1,2 @@
+ export * from './config.js';
+-export * from './zisk_execute_prover.js';
++export * from './epoch_prove_bin_prover.js';
+diff --git a/yarn-project/prover-client/src/zkvm/zisk_execute_prover.test.ts b/yarn-project/prover-client/src/zkvm/zisk_execute_prover.test.ts
+deleted file mode 100644
+index 012cf310fba1cd3cf586786ea57aed107ad35fed..0000000000000000000000000000000000000000
+--- a/yarn-project/prover-client/src/zkvm/zisk_execute_prover.test.ts
++++ /dev/null
+@@ -1,156 +0,0 @@
+-import { Buffer32 } from '@aztec-labs/foundation/buffer';
+-import { AbortError } from '@aztec-labs/foundation/error';
+-import { retryFastUntil } from '@aztec-labs/foundation/retry';
+-import { Timer } from '@aztec-labs/foundation/timer';
+-import { EpochZkvmProofInputs } from '@aztec-labs/stdlib/proofs';
+-import { Buffer } from 'buffer';
+-import { existsSync } from 'fs';
+-import { chmod, mkdtemp, readFile, rm, writeFile } from 'fs/promises';
+-import { tmpdir } from 'os';
+-import { join } from 'path';
+-
+-import { FAKE_PROOF_BYTES, ZISK_PUBLIC_OUTPUT_BYTES, ZiskExecuteProver } from './zisk_execute_prover.js';
+-
+-const DIGEST = new Buffer32(Buffer.alloc(32, 0xab));
+-
+-function outputsFor(digest: Buffer, trailing = Buffer.alloc(ZISK_PUBLIC_OUTPUT_BYTES - digest.length)) {
+-  return Buffer.concat([digest, trailing]);
+-}
+-
+-describe('ZiskExecuteProver', () => {
+-  let workDir: string;
+-  let inputs: EpochZkvmProofInputs;
+-
+-  beforeEach(async () => {
+-    workDir = await mkdtemp(join(tmpdir(), 'zisk-execute-prover-test-'));
+-    inputs = new EpochZkvmProofInputs(Buffer.from('epoch input'), DIGEST);
+-  });
+-
+-  afterEach(() => rm(workDir, { recursive: true, force: true }));
+-
+-  /** Writes an executable that stands in for ziskemu: it copies `outputs` to the `-o` file, prints `stdout` and exits with `exitCode`. */
+-  const makeEmulator = async (opts: { outputs?: Buffer; stdout?: string; exitCode?: number; body?: string }) => {
+-    const script = join(workDir, 'ziskemu');
+-    const outputsFixture = join(workDir, 'fixture.bin');
+-    await writeFile(outputsFixture, opts.outputs ?? Buffer.alloc(0));
+-    await writeFile(
+-      script,
+-      [
+-        '#!/bin/bash',
+-        'while [ $# -gt 0 ]; do',
+-        '  case "$1" in -o) out="$2"; shift;; -i) input="$2"; shift;; esac',
+-        '  shift',
+-        'done',
+-        `cp "${outputsFixture}" "$out"`,
+-        `cp "$input" "${join(workDir, 'seen-input.bin')}"`,
+-        opts.body ?? '',
+-        `echo "${opts.stdout ?? 'steps=1234 duration=0.5'}"`,
+-        `exit ${opts.exitCode ?? 0}`,
+-      ].join('\n'),
+-    );
+-    await chmod(script, 0o755);
+-    return new ZiskExecuteProver('program.elf', script);
+-  };
+-
+-  it('returns a fake proof, the digest and the step count, and gives the emulator the input', async () => {
+-    const prover = await makeEmulator({ outputs: outputsFor(DIGEST.toBuffer()) });
+-
+-    const result = await prover.proveEpochZkvm(inputs);
+-
+-    expect(result.digest.equals(DIGEST)).toBe(true);
+-    expect(result.steps).toBe(1234);
+-    expect(result.proof).toEqual(Buffer.alloc(FAKE_PROOF_BYTES));
+-    expect(await readFile(join(workDir, 'seen-input.bin'))).toEqual(inputs.input);
+-  });
+-
+-  it('fails with the end of the emulator output when it exits with an error', async () => {
+-    const prover = await makeEmulator({ exitCode: 3, stdout: 'guest panicked at the check' });
+-
+-    await expect(prover.proveEpochZkvm(inputs)).rejects.toThrow(/code 3.*guest panicked at the check/s);
+-  });
+-
+-  it('fails when the program commits to another digest', async () => {
+-    const prover = await makeEmulator({ outputs: outputsFor(Buffer.alloc(32, 0xcd)) });
+-
+-    await expect(prover.proveEpochZkvm(inputs)).rejects.toThrow(/committed to/);
+-  });
+-
+-  it('fails when the output after the digest is not zero', async () => {
+-    const trailing = Buffer.alloc(ZISK_PUBLIC_OUTPUT_BYTES - 32);
+-    trailing[100] = 1;
+-    const prover = await makeEmulator({ outputs: outputsFor(DIGEST.toBuffer(), trailing) });
+-
+-    await expect(prover.proveEpochZkvm(inputs)).rejects.toThrow(/non-zero/);
+-  });
+-
+-  it('fails when the output has the wrong size', async () => {
+-    const prover = await makeEmulator({ outputs: DIGEST.toBuffer() });
+-
+-    await expect(prover.proveEpochZkvm(inputs)).rejects.toThrow(/output bytes/);
+-  });
+-
+-  it('fails when the emulator reports no steps', async () => {
+-    const prover = await makeEmulator({ outputs: outputsFor(DIGEST.toBuffer()), stdout: 'done' });
+-
+-    await expect(prover.proveEpochZkvm(inputs)).rejects.toThrow(/No step count/);
+-  });
+-
+-  it('fails when the emulator cannot be started', async () => {
+-    const prover = new ZiskExecuteProver('program.elf', join(workDir, 'missing-ziskemu'));
+-
+-    await expect(prover.proveEpochZkvm(inputs)).rejects.toThrow(/Cannot run/);
+-  });
+-
+-  it('kills the emulator on abort', async () => {
+-    const pidFile = join(workDir, 'pid');
+-    const prover = await makeEmulator({ body: `echo $$ > "${pidFile}"; exec sleep 30` });
+-    const controller = new AbortController();
+-
+-    const proving = prover.proveEpochZkvm(inputs, controller.signal);
+-    const assertion = expect(proving).rejects.toThrow(AbortError);
+-    await retryFastUntil(
+-      async () => existsSync(pidFile) && (await readFile(pidFile, 'utf-8')).trim() !== '',
+-      'the emulator starts',
+-    );
+-    controller.abort();
+-    await assertion;
+-
+-    const pid = Number((await readFile(pidFile, 'utf-8')).trim());
+-    expect(() => process.kill(pid, 0)).toThrow();
+-  });
+-
+-  it('does not start the emulator when already aborted', async () => {
+-    const prover = await makeEmulator({ outputs: outputsFor(DIGEST.toBuffer()) });
+-
+-    await expect(prover.proveEpochZkvm(inputs, AbortSignal.abort())).rejects.toThrow();
+-    expect(existsSync(join(workDir, 'seen-input.bin'))).toBe(false);
+-  });
+-});
+-
+-describe('ZiskExecuteProver on a recorded epoch', () => {
+-  const elf = process.env.ZISK_EPOCH_ELF;
+-  const inputPath = process.env.ZISK_EPOCH_INPUT;
+-  const ziskemu = process.env.ZISKEMU;
+-  const digestPath = inputPath?.replace(/\.bin$/, '.out');
+-  const available =
+-    !!elf && !!inputPath && !!digestPath && existsSync(elf) && existsSync(inputPath) && existsSync(digestPath);
+-
+-  (available ? it : it.skip)(
+-    'executes the epoch program and commits to the recorded digest',
+-    async () => {
+-      const input = await readFile(inputPath!);
+-      const digest = new Buffer32((await readFile(digestPath!)).subarray(0, 32));
+-      const prover = new ZiskExecuteProver(elf!, ziskemu || undefined);
+-
+-      const timer = new Timer();
+-      const result = await prover.proveEpochZkvm(new EpochZkvmProofInputs(input, digest));
+-      const seconds = timer.ms() / 1000;
+-      // eslint-disable-next-line no-console
+-      console.log(`Executed the epoch program: ${result.steps} steps in ${seconds} s`);
+-
+-      expect(result.digest.equals(digest)).toBe(true);
+-      expect(result.steps).toBeGreaterThan(0);
+-    },
+-    10 * 60_000,
+-  );
+-});
+diff --git a/yarn-project/prover-client/src/zkvm/zisk_execute_prover.ts b/yarn-project/prover-client/src/zkvm/zisk_execute_prover.ts
+deleted file mode 100644
+index f75b5137c5c0be6ba8d97548dda79be9ff1c119d..0000000000000000000000000000000000000000
+--- a/yarn-project/prover-client/src/zkvm/zisk_execute_prover.ts
++++ /dev/null
+@@ -1,142 +0,0 @@
+-import { Buffer32 } from '@aztec-labs/foundation/buffer';
+-import { AbortError } from '@aztec-labs/foundation/error';
+-import { type Logger, type LoggerBindings, createLogger } from '@aztec-labs/foundation/log';
+-import { Timer } from '@aztec-labs/foundation/timer';
+-import { ProvingError } from '@aztec-labs/stdlib/errors';
+-import type { ServerCircuitProver } from '@aztec-labs/stdlib/interfaces/server';
+-import { type EpochZkvmProofInputs, EpochZkvmProofResult } from '@aztec-labs/stdlib/proofs';
+-import { Buffer } from 'buffer';
+-import { spawn } from 'child_process';
+-import { mkdtemp, readFile, rm, writeFile } from 'fs/promises';
+-import { tmpdir } from 'os';
+-import { join } from 'path';
+-
+-import type { ZiskExecuteConfig } from './config.js';
+-
+-/** The size of the public output the epoch program writes: the 32-byte digest, then zeros. */
+-export const ZISK_PUBLIC_OUTPUT_BYTES = 256;
+-
+-/** The size of a pilfflonk proof, so the fake proof costs L1 the calldata a real one would. */
+-export const FAKE_PROOF_BYTES = 6752;
+-
+-const OUTPUT_TAIL_CHARS = 2000;
+-
+-type EmulatorRun = { exitCode: number | null; output: string };
+-
+-/**
+- * Runs the zkVM epoch program in ZisK's emulator instead of proving it. It fails when the execution fails or the
+- * program does not commit to the expected digest, and otherwise returns a fake proof that L1's mock verifier accepts.
+- */
+-export class ZiskExecuteProver implements ServerCircuitProver {
+-  private readonly log: Logger;
+-
+-  constructor(
+-    private readonly elfPath: string,
+-    private readonly ziskemuPath: string = 'ziskemu',
+-    bindings?: LoggerBindings,
+-  ) {
+-    this.log = createLogger('prover-client:zisk-execute', bindings);
+-  }
+-
+-  public async proveEpochZkvm(
+-    inputs: EpochZkvmProofInputs,
+-    signal?: AbortSignal,
+-    epochNumber?: number,
+-  ): Promise<EpochZkvmProofResult> {
+-    signal?.throwIfAborted();
+-    const workDir = await mkdtemp(join(tmpdir(), 'zisk-epoch-'));
+-    try {
+-      const inputFile = join(workDir, 'input.bin');
+-      const outputsFile = join(workDir, 'outputs.bin');
+-      await writeFile(inputFile, inputs.input);
+-
+-      const timer = new Timer();
+-      const run = await this.runEmulator(['-e', this.elfPath, '-i', inputFile, '-o', outputsFile, '-m'], signal);
+-      if (run.exitCode !== 0) {
+-        throw new ProvingError(`ziskemu exited with code ${run.exitCode}: ${tail(run.output)}`);
+-      }
+-
+-      const steps = parseSteps(run.output);
+-      const digest = checkOutputs(await readFile(outputsFile), inputs.expectedDigest);
+-      this.log.info(`Executed the epoch program`, { epochNumber, steps, durationMs: timer.ms() });
+-      return new EpochZkvmProofResult(Buffer.alloc(FAKE_PROOF_BYTES), digest, steps);
+-    } finally {
+-      await rm(workDir, { recursive: true, force: true });
+-    }
+-  }
+-
+-  private runEmulator(args: string[], signal?: AbortSignal): Promise<EmulatorRun> {
+-    return new Promise((resolve, reject) => {
+-      const child = spawn(this.ziskemuPath, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+-      let output = '';
+-      const collect = (chunk: Buffer) => {
+-        output = (output + chunk.toString()).slice(-OUTPUT_TAIL_CHARS * 4);
+-      };
+-      child.stdout.on('data', collect);
+-      child.stderr.on('data', collect);
+-
+-      const onAbort = () => child.kill('SIGKILL');
+-      signal?.addEventListener('abort', onAbort, { once: true });
+-
+-      child.on('error', err => {
+-        signal?.removeEventListener('abort', onAbort);
+-        reject(new ProvingError(`Cannot run ${this.ziskemuPath}: ${err.message}`, err));
+-      });
+-      child.on('close', exitCode => {
+-        signal?.removeEventListener('abort', onAbort);
+-        if (signal?.aborted) {
+-          reject(new AbortError('The epoch program execution was aborted'));
+-        } else {
+-          resolve({ exitCode, output });
+-        }
+-      });
+-    });
+-  }
+-}
+-
+-/** The prover of a node without a ZisK ELF configured: every epoch job fails and says what to configure. */
+-export class UnconfiguredZkvmProver implements ServerCircuitProver {
+-  public proveEpochZkvm(): Promise<EpochZkvmProofResult> {
+-    return Promise.reject(
+-      new ProvingError(
+-        'Cannot prove the epoch: set ZISK_EPOCH_ELF to the ZisK ELF of the epoch program (and ZISKEMU to the ziskemu path if it is not on the PATH)',
+-      ),
+-    );
+-  }
+-}
+-
+-/** Returns the emulator prover when the configuration names an ELF, and a prover that rejects otherwise. */
+-export function createZkvmProver(config: ZiskExecuteConfig, bindings?: LoggerBindings): ServerCircuitProver {
+-  return config.ziskEpochElf
+-    ? new ZiskExecuteProver(config.ziskEpochElf, config.ziskemuPath || undefined, bindings)
+-    : new UnconfiguredZkvmProver();
+-}
+-
+-function tail(output: string): string {
+-  return output.length > OUTPUT_TAIL_CHARS ? `...${output.slice(-OUTPUT_TAIL_CHARS)}` : output;
+-}
+-
+-/** Reads the step count from ziskemu's metrics line, `steps=<n> duration=<seconds>`. */
+-function parseSteps(output: string): number {
+-  const match = /steps=(\d+)/.exec(output);
+-  if (!match) {
+-    throw new ProvingError(`No step count in ziskemu's output: ${tail(output)}`);
+-  }
+-  return Number(match[1]);
+-}
+-
+-function checkOutputs(outputs: Buffer, expectedDigest: Buffer32): Buffer32 {
+-  if (outputs.length !== ZISK_PUBLIC_OUTPUT_BYTES) {
+-    throw new ProvingError(
+-      `The epoch program wrote ${outputs.length} output bytes, expected ${ZISK_PUBLIC_OUTPUT_BYTES}`,
+-    );
+-  }
+-  const digest = new Buffer32(outputs.subarray(0, Buffer32.SIZE));
+-  if (!digest.equals(expectedDigest)) {
+-    throw new ProvingError(`The epoch program committed to ${digest} but L1 expects ${expectedDigest}`);
+-  }
+-  if (!outputs.subarray(Buffer32.SIZE).every(byte => byte === 0)) {
+-    throw new ProvingError('The epoch program wrote non-zero output after the digest');
+-  }
+-  return digest;
+-}
+diff --git a/yarn-project/prover-node/src/config.ts b/yarn-project/prover-node/src/config.ts
+index 9322a38c1392d22d4297536e78c8886b5caeddf2..141b6263273c963bbebf7ffb34e8b17f63d3716d 100644
+--- a/yarn-project/prover-node/src/config.ts
++++ b/yarn-project/prover-node/src/config.ts
+@@ -39,12 +39,12 @@ export type ProverNodeConfig = ProverClientUserConfig &
+   Pick<SharedNodeConfig, 'web3SignerUrl'>;
+ 
+ /**
+- * How the prover node produces an epoch proof: `mock` submits a placeholder proof, `zisk-execute` feeds each epoch to
+- * the epoch input builder and runs the epoch program in ZisK's emulator.
++ * How the prover node produces an epoch proof: `mock` submits a placeholder proof, `zkvm` feeds each epoch to
++ * the epoch input builder and has a prover agent prove the input with the epoch prover.
+  */
+-export type ProverNodeEpochProofMode = 'mock' | 'zisk-execute';
++export type ProverNodeEpochProofMode = 'mock' | 'zkvm';
+ 
+-export const proverNodeEpochProofModes: readonly ProverNodeEpochProofMode[] = ['mock', 'zisk-execute'];
++export const proverNodeEpochProofModes: readonly ProverNodeEpochProofMode[] = ['mock', 'zkvm'];
+ 
+ export type SpecificProverNodeConfig = {
+   proverNodeMaxPendingJobs: number;
+@@ -132,8 +132,8 @@ export const specificProverNodeConfigMappings: ConfigMappingsType<SpecificProver
+   proverNodeEpochProof: {
+     env: 'PROVER_NODE_EPOCH_PROOF',
+     description:
+-      "How epoch proofs are produced: 'mock' submits a placeholder proof; 'zisk-execute' feeds each epoch to the " +
+-      "epoch input builder and runs the epoch program in ZisK's emulator, without proving.",
++      "How epoch proofs are produced: 'mock' submits a placeholder proof; 'zkvm' feeds each epoch to the " +
++      'epoch input builder and has a prover agent prove the input with the epoch prover (EPOCH_PROVE_BIN_PATH).',
+     parseEnv: (val: string) => {
+       if (!(proverNodeEpochProofModes as readonly string[]).includes(val)) {
+         throw new RangeError(
+@@ -146,7 +146,7 @@ export const specificProverNodeConfigMappings: ConfigMappingsType<SpecificProver
+   },
+   proverNodeEpochBuilderBin: {
+     env: 'PROVER_NODE_EPOCH_BUILDER_BIN',
+-    description: "Path of the aztec-epoch-builder binary. Required when PROVER_NODE_EPOCH_PROOF is 'zisk-execute'.",
++    description: "Path of the aztec-epoch-builder binary. Required when PROVER_NODE_EPOCH_PROOF is 'zkvm'.",
+     defaultValue: undefined,
+   },
+ };
+diff --git a/yarn-project/prover-node/src/factory.ts b/yarn-project/prover-node/src/factory.ts
+index 067bea78d598072aa98cf3cb4c7aaace370cbf3f..7ec7cf7b21d3373aa7ae086c9847f9b5d9b3ecc7 100644
+--- a/yarn-project/prover-node/src/factory.ts
++++ b/yarn-project/prover-node/src/factory.ts
+@@ -200,11 +200,11 @@ async function createEpochInputFeeder(
+   worldState: Pick<WorldStateSynchronizer, 'getCommitted' | 'syncImmediate'>,
+   log: Logger,
+ ): Promise<EpochInputFeeder | undefined> {
+-  if (config.proverNodeEpochProof !== 'zisk-execute') {
++  if (config.proverNodeEpochProof !== 'zkvm') {
+     return undefined;
+   }
+   if (!config.proverNodeEpochBuilderBin) {
+-    throw new Error("PROVER_NODE_EPOCH_BUILDER_BIN must be set when PROVER_NODE_EPOCH_PROOF is 'zisk-execute'");
++    throw new Error("PROVER_NODE_EPOCH_BUILDER_BIN must be set when PROVER_NODE_EPOCH_PROOF is 'zkvm'");
+   }
+   const feeder = new EpochInputFeeder(
+     { binary: config.proverNodeEpochBuilderBin, proverId },
+diff --git a/yarn-project/prover-node/src/prover-node.ts b/yarn-project/prover-node/src/prover-node.ts
+index 7d131005b2ae7579803b1cde7c8ec3d7d1be3517..9ddbed3a725740a5a8252f53807b8d32e66b90dc 100644
+--- a/yarn-project/prover-node/src/prover-node.ts
++++ b/yarn-project/prover-node/src/prover-node.ts
+@@ -177,7 +177,7 @@ export class ProverNode implements L2BlockStreamEventHandler, ProverNodeApi, Tra
+     return this.prover.getProverId();
+   }
+ 
+-  /** The epoch input feeder, when the node runs with `proverNodeEpochProof` set to `zisk-execute`. */
++  /** The epoch input feeder, when the node runs with `proverNodeEpochProof` set to `zkvm`. */
+   public getEpochInputFeeder(): EpochInputFeeder | undefined {
+     return this.epochInputFeeder;
+   }
