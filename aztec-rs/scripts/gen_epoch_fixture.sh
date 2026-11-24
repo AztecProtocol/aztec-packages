@@ -5,10 +5,9 @@
 #
 # Usage: gen_epoch_fixture.sh [-o <dir>] [-s <schedule>]
 #
-# 1. Builds the epoch builder service (aztec-epoch-builder, release) and generates its TypeScript
-#    client (gen_epoch_builder_client.sh).
-# 2. Runs the end-to-end test scripts/epoch_fixture.test.ts (copied, with scripts/epoch_builder_driver.ts
-#    and the client, into labs' end-to-end/src/automine for the run, and removed afterwards). It proves
+# 1. Builds the epoch builder service (aztec-epoch-builder, release).
+# 2. Runs the end-to-end test scripts/epoch_fixture.test.ts (copied, with scripts/epoch_builder_driver.ts,
+#    into labs' end-to-end/src/automine for the run, and removed afterwards). It proves
 #    private and public transfers for real with the PXE, in the blocks of <schedule>: a comma-separated
 #    list of transaction counts, one per block (default 2,2,0), the transfers private and public
 #    alternating in each block. The blocks are the slots of one complete epoch, each block its own
@@ -53,20 +52,17 @@ limited() {
 
 (cd "$here" && cargo build --quiet --release --locked -p aztec-epoch-service)
 builder="$here/target/release/aztec-epoch-builder"
-"$here/scripts/gen_epoch_builder_client.sh" > /dev/null
 
 e2e="$root/labs/yarn-project/end-to-end"
 staged=(
   "$e2e/src/automine/aztec_epoch_fixture.test.ts"
   "$e2e/src/automine/epoch_builder_driver.ts"
-  "$e2e/src/automine/generated"
 )
 trap 'rm -rf "${staged[@]}"' EXIT
 rm -rf "$out"
-mkdir -p "$out" "$e2e/src/automine/generated"
+mkdir -p "$out"
 cp "$here/scripts/epoch_fixture.test.ts" "${staged[0]}"
 cp "$here/scripts/epoch_builder_driver.ts" "${staged[1]}"
-cp -r "$here/scripts/generated/epoch-builder" "${staged[2]}/"
 echo "Running the end-to-end test (log: $out/e2e.log)"
 (cd "$e2e" && limited env -u root -u ci3 EPOCH_FIXTURE_OUT="$out" EPOCH_BUILDER_BIN="$builder" \
   BB_BINARY_PATH="$bb" BB_CHONK_TRANSCRIPT=sha256 EPOCH_FIXTURE_SCHEDULE="$schedule" \

@@ -1,8 +1,7 @@
 // Records an epoch fixture for aztec-rs: an epoch of real Chonk proofs of token transfers, built into
 // the chonk-epoch program's input by the epoch builder service (input-builders/aztec-epoch-service) from the
-// network that produced it. scripts/gen_epoch_fixture.sh copies this file, the driver
-// (epoch_builder_driver.ts) and the service's generated TypeScript client into end-to-end/src/automine/
-// and runs it. The network runs as it does in any end-to-end test (the C++ AVM, real client proofs),
+// network that produced it. scripts/gen_epoch_fixture.sh copies this file and the driver
+// (epoch_builder_driver.ts) into end-to-end/src/automine/ and runs it. The network runs as it does in any end-to-end test (the C++ AVM, real client proofs),
 // and the test hands the builder, in record mode, the node's world state database (its socket) and a
 // contract database over the node's archiver (a `CdbIpcServer` the test hosts), then runs the driver.
 //
@@ -52,18 +51,18 @@ import { TokenContract } from '@aztec-labs/noir-contracts.js/Token';
 import { getVkData } from '@aztec-labs/noir-protocol-circuits-types/server/vks';
 import { ChildContract } from '@aztec-labs/noir-test-contracts.js/Child';
 import { TestContract } from '@aztec-labs/noir-test-contracts.js/Test';
-import { PublicContractsDB } from '@aztec-labs/simulator/server';
+import { EpochBuilderService } from '@aztec-labs/prover-node/epoch-builder';
+import { CdbIpcServer, PublicContractsDB } from '@aztec-labs/simulator/server';
 import { jest } from '@jest/globals';
 import { mkdir, mkdtemp, rm, stat, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
-import { CdbIpcServer } from '../../../simulator/dest/public/cdb_ipc_server.js';
 import { type SentL1ToL2Message, sendL1ToL2Message } from '../fixtures/l1_to_l2_messaging.js';
 import { mintTokensToPrivate } from '../fixtures/token_utils.js';
 import { type ProvenTx, proveInteraction } from '../test-wallet/utils.js';
 import { AutomineTestContext } from './automine_test_context.js';
-import { EpochBuilderService, buildEpoch } from './epoch_builder_driver.js';
+import { buildEpoch } from './epoch_builder_driver.js';
 
 type Kind = 'private' | 'public';
 

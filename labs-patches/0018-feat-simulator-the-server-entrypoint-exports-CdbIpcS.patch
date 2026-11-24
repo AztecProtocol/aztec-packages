@@ -1,0 +1,15 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Facundo <facundo@aztec-labs.com>
+Date: Tue, 24 Nov 2026 14:33:12 +0000
+Subject: [PATCH] feat(simulator): the server entrypoint exports CdbIpcServer
+
+
+diff --git a/yarn-project/simulator/src/server.ts b/yarn-project/simulator/src/server.ts
+index de95f843876f3eb7a4c8482722f4a67764958dba..5469f25c53f9dec2c665d65225e6ce6db17e5353 100644
+--- a/yarn-project/simulator/src/server.ts
++++ b/yarn-project/simulator/src/server.ts
+@@ -4,3 +4,4 @@ export { WASMSimulatorWithBlobs } from './private/acvm_wasm_with_blobs.js';
+ export { NativeACVMSimulator } from './private/acvm_native.js';
+ export { type CircuitSimulator, type DecodedError, type ProtocolCircuitResult } from './private/circuit_simulator.js';
+ export * from './common/index.js';
++export { CdbIpcServer } from './public/cdb_ipc_server.js';

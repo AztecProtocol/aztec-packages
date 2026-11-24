@@ -644,13 +644,13 @@ ${methods}
     for (const cmd of schema.commands) {
       const cmdType = this.typeName(cmd.name);
       const respType = this.typeName(cmd.responseType);
-      types.add(cmdType);
-      types.add(respType);
+      types.add(`type ${cmdType}`);
+      types.add(`type ${respType}`);
       types.add(`from${cmdType}`);
       types.add(`to${respType}`);
     }
 
-    types.add(baseInterface);
+    types.add(`type ${baseInterface}`);
     types.add(this.errorClassName(schema.errorTypeName));
 
     const sortedTypes = Array.from(types).sort();
