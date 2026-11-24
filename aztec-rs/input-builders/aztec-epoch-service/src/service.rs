@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use aztec_epoch_builder::builder::{BuildError, DEFAULT_SNAPSHOTS, EpochBuilder, Options};
 use aztec_epoch_builder::inputs::{RecordRef, encode};
-use aztec_epoch_chonk::host::HostChonkEpoch;
+use aztec_epoch_builder::route::HostChonkEpoch;
 use sha2::{Digest, Sha256};
 
 use crate::live::{self, Handles};

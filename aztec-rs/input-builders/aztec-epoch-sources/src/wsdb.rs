@@ -8,7 +8,7 @@ use aztec_core::types::{
     PublicDataLeafValue as CorePublicDataValue,
 };
 use aztec_crypto::{Fr, FrKey};
-use aztec_epoch::snapshot::covers;
+use aztec_epoch_builder::low_leaf::covers;
 use aztec_epoch_builder::seed::StartState;
 
 use crate::CallClock;

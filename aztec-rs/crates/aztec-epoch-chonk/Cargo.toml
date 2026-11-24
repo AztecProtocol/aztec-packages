@@ -17,9 +17,6 @@ aztec-ipa.workspace = true
 # The zkVMs' precompiles (see aztec-crypto).
 sp1 = ["aztec-epoch/sp1", "aztec-ipa/sp1"]
 zisk = ["aztec-epoch/zisk", "aztec-ipa/zisk"]
-# The route the epoch builder runs an epoch with (`host`), with the IPA proof of its TripleIPA
-# openings' fold, for the host: tests, the CLI, the builder and the zkVM host tools.
-host = ["aztec-chonk/host", "aztec-epoch/host", "aztec-ipa/host"]
 
 [lints]
 workspace = true

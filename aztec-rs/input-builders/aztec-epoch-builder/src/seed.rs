@@ -11,12 +11,12 @@ use std::fmt;
 use std::fs;
 use std::path::Path;
 
+use crate::low_leaf::covers;
 use aztec_core::trees::{LeafPreimage, LoadedLeaves, TreeError, WitnessSource, WorldTrees};
 use aztec_core::types::{
     AztecAddress, ContractClassId, ContractInstance, MerkleTreeId, PublishedContractClass,
 };
 use aztec_crypto::{Fr, FrKey};
-use aztec_epoch::snapshot::covers;
 use serde::{Deserialize, Serialize};
 
 use crate::inputs::{decode_all, encode};

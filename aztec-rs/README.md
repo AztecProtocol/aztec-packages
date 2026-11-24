@@ -18,11 +18,12 @@ work.
 
 ## Crates
 
-`crates/` holds the guest crates (the `no_std` code that runs inside a zkVM; a crate may have a `host`
-feature for host-side helpers), the simulator and the shared types. `input-builders/` holds everything
+`crates/` holds the guest crates (the `no_std` code that runs inside a zkVM, with the simulator and the
+shared types); no input-building code is left in them, except the pairing check on arkworks behind the
+`host` feature of the verifiers (`ArkworksPairing` in `aztec-chonk`). `input-builders/` holds everything
 that builds a guest program's input on the host: one thin CLI per program, the epoch builder with its
-sources and service, and `aztec-kzg`. `tools/` holds the `aztec-rs` CLI, the integration tests and the
-host utilities they use. Dependencies point `tools/` -> `input-builders/` -> `crates/`.
+sources and service, `aztec-kzg` and the IPA prover. `tools/` holds the `aztec-rs` CLI, the integration
+tests and the host utilities they use. Dependencies point `tools/` -> `input-builders/` -> `crates/`.
 
 | Crate | `std` | Contents |
 |---|---|---|
@@ -37,7 +38,8 @@ host utilities they use. Dependencies point `tools/` -> `input-builders/` -> `cr
 | `aztec-epoch` | no | The epoch programs' shared code: everything above the transactions' proofs, which each route verifies |
 | `aztec-epoch-chonk` | no | The chonk-epoch program's route: the transactions' Chonk proofs, verified without a tx base, and their TripleIPA openings through their fold |
 | `aztec-wire` (`tools/`) | yes | barretenberg-compatible msgpack decoding and encoding of the AVM simulator's inputs and outputs |
-| `aztec-epoch-builder` (`input-builders/`) | yes | The host's epoch input builder: drives the epoch program's stepper with recording readers, from the epoch's blocks, to make the chonk-epoch program's input |
+| `aztec-epoch-builder` (`input-builders/`) | yes | The host's epoch input builder: drives the epoch program's stepper with recording readers, from the epoch's blocks, to make the chonk-epoch program's input; the chonk-epoch route it runs with (each transaction's Chonk proof prepared, the fold of their openings proved) |
+| `aztec-ipa-prover` (`input-builders/`) | yes | The IPA prover of folded claims and of TripleIPA openings, on arkworks' threads, and the slopes of the folded claim's SRS MSM |
 | `aztec-epoch-sources` (`input-builders/`) | yes | The epoch builder's real sources of what lives outside the epoch: the start state from the world state database (wsdb) and the contract base from the contract database (cdb) over IPC |
 | `aztec-epoch-service` (`input-builders/`) | yes | The epoch builder as a service: the `aztec-epoch-builder` binary and the generated server and client of its IPC schema |
 | `aztec-kzg` (`input-builders/`) | yes | The host's side of the epoch program's blob opening: KZG commitments and proofs with c-kzg, and the check L1's point-evaluation precompile makes |

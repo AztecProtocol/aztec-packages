@@ -27,7 +27,7 @@ struct Cli {
     #[arg(long = "ipa-fold-threads")]
     fold_threads: Option<usize>,
     /// With --ipa-fold: also records the slopes of the SRS MSM's bucket additions
-    /// (`aztec_ipa::prover::folded_slopes`), whose additions in the program then take them instead
+    /// (`aztec_ipa_prover::folded_slopes`), whose additions in the program then take them instead
     /// of inverses.
     #[arg(long = "ipa-slopes", requires = "fold")]
     slopes: bool,
@@ -49,7 +49,7 @@ fn prove_folded(
         .map_err(|e| anyhow!("a claim does not decode: {e:?}"))?;
     let claims: Vec<_> = decoded.iter().map(|(claim, proof)| (*claim, proof.as_slice())).collect();
     let start = Instant::now();
-    let proof = aztec_ipa::prover::prove_folded(&claims, threads)
+    let proof = aztec_ipa_prover::prove_folded(&claims, threads)
         .map_err(|e| anyhow!("the claims do not fold: {e:?}"))?;
     println!(
         "folded claim's IPA proof: {:.0} ms on {threads} threads",
@@ -57,7 +57,7 @@ fn prove_folded(
     );
     let slopes = if slopes {
         let start = Instant::now();
-        let slopes = aztec_ipa::prover::folded_slopes(&claims, &proof)
+        let slopes = aztec_ipa_prover::folded_slopes(&claims, &proof)
             .map_err(|e| anyhow!("the fold does not verify: {e:?}"))?;
         println!(
             "slopes: {} recorded in {:.0} ms",

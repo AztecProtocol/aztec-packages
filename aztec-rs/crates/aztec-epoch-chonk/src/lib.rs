@@ -20,19 +20,14 @@
 //! transactions' come:
 //!
 //! 1. the IPA proof of the fold of the TripleIPA openings (`aztec_ipa::triple_ipa::fold_advised`),
-//!    which the host makes (`aztec_ipa::prover`), as bb writes fields (bytes); empty for an epoch
+//!    which the host makes (`aztec-ipa-prover`), as bb writes fields (bytes); empty for an epoch
 //!    without transactions;
 //! 2. the slopes of the bucket additions of the folded claim's SRS MSM, which the host records
-//!    (`aztec_ipa::prover::folded_claim_slopes`), four limbs each (words); empty, the additions
+//!    (`aztec_ipa_prover::folded_claim_slopes`), four limbs each (words); empty, the additions
 //!    take inverses instead.
 #![no_std]
 
 extern crate alloc;
-#[cfg(feature = "host")]
-extern crate std;
-
-#[cfg(feature = "host")]
-pub mod host;
 
 use alloc::vec::Vec;
 
@@ -87,6 +82,19 @@ pub struct ChonkReduced {
     kind: TxKind,
     terms: PairingTerms,
     opening: AdvisedOpening,
+}
+
+impl ChonkReduced {
+    /// What a Chonk proof of a transaction of `kind` reduces to, with its pairing `terms` and its
+    /// TripleIPA `opening`.
+    pub fn new(kind: TxKind, terms: PairingTerms, opening: AdvisedOpening) -> ChonkReduced {
+        ChonkReduced { kind, terms, opening }
+    }
+
+    /// The TripleIPA opening, which [`ChonkEpoch::finish`] folds with the other proofs'.
+    pub fn into_opening(self) -> AdvisedOpening {
+        self.opening
+    }
 }
 
 /// What the input carries for the check of the Chonk proofs' TripleIPA openings: the IPA proof of

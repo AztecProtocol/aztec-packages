@@ -16,6 +16,7 @@ members = [
   "tools/aztec-cli",
   "tools/aztec-tests",
   "input-builders/aztec-kzg",
+  "input-builders/aztec-ipa-prover",
   "crates/aztec-ipa",
   "tools/aztec-ipa-srs",
   "crates/zisk-stark-verifier",
@@ -48,6 +49,7 @@ default-members = [
   "tools/aztec-cli",
   "tools/aztec-tests",
   "input-builders/aztec-kzg",
+  "input-builders/aztec-ipa-prover",
   "crates/aztec-ipa",
   "tools/aztec-ipa-srs",
   "crates/zisk-stark-verifier",
@@ -80,6 +82,7 @@ aztec-epoch-service = { path = "input-builders/aztec-epoch-service" }
 aztec-core = { path = "crates/aztec-core" }
 avm-guest = { path = "crates/avm-guest" }
 avm-simulator = { path = "crates/avm-simulator" }
+aztec-ipa-prover = { path = "input-builders/aztec-ipa-prover" }
 aztec-wire = { path = "tools/aztec-wire" }
 sha2 = "0.10"
 aztec-kzg = { path = "input-builders/aztec-kzg" }

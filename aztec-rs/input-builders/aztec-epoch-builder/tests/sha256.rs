@@ -8,6 +8,7 @@ use aztec_chonk::host::ArkworksPairing;
 use aztec_crypto::advice::InPlace;
 use aztec_crypto::sha256::sha256;
 use aztec_epoch_builder::inputs::{Record, read_records};
+use aztec_epoch_builder::route;
 use aztec_epoch_chonk::ChonkEpoch;
 use sha2::{Digest, Sha256};
 
@@ -130,7 +131,7 @@ fn time_the_per_proof_pairing_check() {
         check += started.elapsed();
 
         let started = Instant::now();
-        std::hint::black_box(route.prepare(tx.kind, &tx.proof).expect("prepares"));
+        std::hint::black_box(route::prepare(&route, tx.kind, &tx.proof).expect("prepares"));
         prepare += started.elapsed();
     }
     let each = |d: Duration| d.as_secs_f64() * 1e3 / txs.len() as f64;

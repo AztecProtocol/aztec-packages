@@ -1,9 +1,7 @@
-//! The IPA prover, for the host: the proof of a claim that [`crate::verify`] checks, as bb's
+//! The IPA prover, for the host: the proof of a claim that [`aztec_ipa::verify`] checks, as bb's
 //! `IPA::compute_opening_proof` makes it, with arkworks' Grumpkin arithmetic. It makes the proof
-//! of the claims' fold ([`crate::fold`]) that [`crate::verify_folded`] takes, and of TripleIPA
-//! openings' ([`crate::triple_ipa`]).
-
-use alloc::vec::Vec;
+//! of the claims' fold ([`aztec_ipa::fold`]) that [`aztec_ipa::verify_folded`] takes, and of TripleIPA
+//! openings' ([`aztec_ipa::triple_ipa`]).
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -17,8 +15,8 @@ use aztec_chonk::{DeferredTripleIpa, VerifyError};
 use aztec_crypto::advice::{BatchedSlopeRecorder, InPlace};
 use aztec_crypto::{Fq, Fr, Point};
 
-use crate::triple_ipa::{self, AdvisedOpening};
-use crate::{Claim, Folded, LOG_N, N, PROOF_FIELDS, fold, srs};
+use aztec_ipa::triple_ipa::{self, AdvisedOpening};
+use aztec_ipa::{Claim, Folded, LOG_N, N, PROOF_FIELDS, challenge_poly, fold, srs, zeros};
 
 type Scalar = ark_grumpkin::Fr;
 
@@ -74,8 +72,8 @@ pub fn prove(claim: &Claim, polynomial: &[Fq; N], threads: usize) -> Vec<Fr> {
     proof
 }
 
-/// [`crate::fold`] of the claims, natively, and the IPA proof of the folded claim
-/// ([`prove`]), for [`crate::verify_folded`].
+/// [`aztec_ipa::fold`] of the claims, natively, and the IPA proof of the folded claim
+/// ([`prove`]), for [`aztec_ipa::verify_folded`].
 pub fn prove_folded(claims: &[(Claim, &[Fr])], threads: usize) -> Result<Vec<Fr>, VerifyError> {
     Ok(prove_fold(&fold(claims, &InPlace)?, threads))
 }
@@ -160,7 +158,7 @@ pub fn prove_fold(folded: &Folded, threads: usize) -> Vec<Fr> {
 /// [`Folded::polynomial`] on `threads` threads: each takes a run of the openings and sums their
 /// challenge polynomials with their powers of `alpha`, and the threads' sums are added. Field
 /// arithmetic is exact, so the result is the same.
-pub fn folded_polynomial(folded: &Folded, threads: usize) -> alloc::boxed::Box<[Fq; N]> {
+pub fn folded_polynomial(folded: &Folded, threads: usize) -> Box<[Fq; N]> {
     let openings = folded.challenges_inv.len();
     let run = openings.div_ceil(threads.clamp(1, openings.max(1))).max(1);
     let partial_sums: Vec<_> = std::thread::scope(|scope| {
@@ -172,12 +170,12 @@ pub fn folded_polynomial(folded: &Folded, threads: usize) -> alloc::boxed::Box<[
                 power *= folded.alpha;
             }
             workers.push(scope.spawn(move || {
-                let mut sum = crate::zeros();
-                let mut scaled = crate::zeros();
+                let mut sum = zeros();
+                let mut scaled = zeros();
                 let mut power = first;
                 for (i, challenges_inv) in challenges.iter().enumerate() {
                     let target = if i == 0 { &mut sum } else { &mut scaled };
-                    crate::challenge_poly(challenges_inv, power, target);
+                    challenge_poly(challenges_inv, power, target);
                     if i > 0 {
                         for (c, s) in sum.iter_mut().zip(scaled.iter()) {
                             *c += *s;
@@ -194,7 +192,7 @@ pub fn folded_polynomial(folded: &Folded, threads: usize) -> alloc::boxed::Box<[
             .collect()
     });
     let mut sums = partial_sums.into_iter();
-    let mut combined = sums.next().unwrap_or_else(crate::zeros);
+    let mut combined = sums.next().unwrap_or_else(zeros);
     for sum in sums {
         for (c, s) in combined.iter_mut().zip(sum.iter()) {
             *c += *s;
@@ -229,7 +227,7 @@ pub fn advice(
     Ok([unshifted, shifted, univariate, reduced.commitment])
 }
 
-/// The slopes [`crate::verify_folded`] asks its advisor for when the advisor gives slopes, in
+/// The slopes [`aztec_ipa::verify_folded`] asks its advisor for when the advisor gives slopes, in
 /// order: a native run of it with [`BatchedSlopeRecorder`] (which records the same list as
 /// [`aztec_crypto::advice::SlopeRecorder`], faster), for a guest to run it with the same claims and
 /// proof and a [`aztec_crypto::advice::SlopeTape`] of these slopes.
@@ -238,7 +236,7 @@ pub fn folded_slopes(
     proof: &[Fr],
 ) -> Result<Vec<[u64; 4]>, VerifyError> {
     let recorder = BatchedSlopeRecorder::new(InPlace);
-    crate::verify_folded(claims, proof, &recorder)?;
+    aztec_ipa::verify_folded(claims, proof, &recorder)?;
     Ok(recorder.into_slopes())
 }
 
@@ -263,11 +261,11 @@ pub fn folded_advised_slopes(
     folded_claim_slopes(&fold_advised(openings, oracle)?.claim, proof)
 }
 
-/// The slopes of [`crate::verify`] of a folded claim and its IPA proof: what
+/// The slopes of [`aztec_ipa::verify`] of a folded claim and its IPA proof: what
 /// [`folded_advised_slopes`] records after its fold, for a fold made once.
 pub fn folded_claim_slopes(claim: &Claim, proof: &[Fr]) -> Result<Vec<[u64; 4]>, VerifyError> {
     let recorder = BatchedSlopeRecorder::new(InPlace);
-    crate::verify(claim, proof, &recorder)?;
+    aztec_ipa::verify(claim, proof, &recorder)?;
     Ok(recorder.into_slopes())
 }
 
@@ -332,10 +330,10 @@ pub(crate) fn point(p: Affine) -> Point {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{srs_msm, verify, zeros};
+    use aztec_ipa::{srs_msm, verify};
 
     /// A claim about a pseudo-random polynomial, with the polynomial.
-    fn random_claim() -> (Claim, alloc::boxed::Box<[Fq; N]>) {
+    fn random_claim() -> (Claim, Box<[Fq; N]>) {
         let mut state = aztec_crypto::sha256(b"prover");
         let mut next = || {
             state = aztec_crypto::sha256(&state);

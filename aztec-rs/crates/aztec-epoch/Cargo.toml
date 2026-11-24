@@ -18,8 +18,6 @@ serde.workspace = true
 # The zkVMs' precompiles (see aztec-crypto).
 sp1 = ["avm-guest/sp1", "aztec-chonk/sp1"]
 zisk = ["avm-guest/zisk", "aztec-chonk/zisk"]
-# What only a host uses (`snapshot`): tests, the CLI, the builder and the zkVM host tools.
-host = []
 
 [lints]
 workspace = true

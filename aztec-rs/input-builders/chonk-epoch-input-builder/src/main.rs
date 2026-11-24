@@ -15,8 +15,8 @@ use aztec_epoch_builder::builder::{
     Applied, BlockReport, CheckpointReport, EpochBuilder, FinishReport, Options, Sources,
 };
 use aztec_epoch_builder::inputs::{Record, read_records};
+use aztec_epoch_builder::route::HostChonkEpoch;
 use aztec_epoch_builder::seed::Seed;
-use aztec_epoch_chonk::host::HostChonkEpoch;
 use clap::Parser;
 use input_builder_common::{OutputArgs, run};
 

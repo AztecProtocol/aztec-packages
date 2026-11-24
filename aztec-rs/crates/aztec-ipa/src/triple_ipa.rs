@@ -134,7 +134,7 @@ pub fn fold_advised<A: Advisor + ?Sized>(
 
 /// An advised opening's transcript ([`read`]), with its advice as `C`: its reduced opening and its
 /// zetas.
-pub(crate) fn read_advised(
+pub fn read_advised(
     opening: &AdvisedOpening,
     oracle: Oracle,
     advisor: &dyn Advisor,
@@ -144,7 +144,7 @@ pub(crate) fn read_advised(
 
 /// [`fold_advised`] of openings whose transcripts have been read ([`read_advised`]), in order,
 /// with its two MSMs (`Σ scalars_i·points_i`) made by `msm`.
-pub(crate) fn fold_advised_reads(
+pub fn fold_advised_reads(
     openings: &[AdvisedOpening],
     reads: Vec<(Opening, [Fq; 3])>,
     msm: impl Fn(&[Point], &[Fq]) -> Point,
@@ -254,7 +254,7 @@ fn claim_fields(claim: &TripleIpaClaim) -> Vec<Fr> {
 /// `C` is what `combined` makes of the claim and the zetas: [`combine`] computes it from the
 /// claim's commitments, or it is advice, which the caller checks. Returns the opening and the
 /// zetas.
-pub(crate) fn read(
+pub fn read(
     claim: &TripleIpaClaim,
     proof: &[Fr],
     oracle: Oracle,

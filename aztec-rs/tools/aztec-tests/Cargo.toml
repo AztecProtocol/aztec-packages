@@ -9,12 +9,13 @@ publish.workspace = true
 [dependencies]
 aztec-chonk = { workspace = true, features = ["host"] }
 aztec-honk = { workspace = true, features = ["host"] }
-aztec-epoch = { workspace = true, features = ["host"] }
-aztec-epoch-chonk = { workspace = true, features = ["host"] }
+aztec-epoch.workspace = true
+aztec-epoch-chonk.workspace = true
 aztec-core.workspace = true
 aztec-crypto.workspace = true
 avm-simulator.workspace = true
-aztec-ipa = { workspace = true, features = ["host"] }
+aztec-ipa.workspace = true
+aztec-ipa-prover.workspace = true
 aztec-wire.workspace = true
 
 [dev-dependencies]

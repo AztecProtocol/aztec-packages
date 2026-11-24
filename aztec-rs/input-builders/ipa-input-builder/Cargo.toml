@@ -12,7 +12,8 @@ path = "src/main.rs"
 
 [dependencies]
 input-builder-common.workspace = true
-aztec-ipa = { workspace = true, features = ["host"] }
+aztec-ipa.workspace = true
+aztec-ipa-prover.workspace = true
 aztec-crypto.workspace = true
 anyhow.workspace = true
 clap.workspace = true

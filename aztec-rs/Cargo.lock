@@ -338,6 +338,7 @@ dependencies = [
  "aztec-epoch",
  "aztec-epoch-chonk",
  "aztec-ipa",
+ "aztec-ipa-prover",
  "aztec-kzg",
  "serde",
  "sha2",
@@ -363,7 +364,6 @@ dependencies = [
  "aztec-crypto",
  "aztec-epoch",
  "aztec-epoch-builder",
- "aztec-epoch-chonk",
  "aztec-epoch-sources",
  "aztec-kzg",
  "clap",
@@ -407,6 +407,18 @@ dependencies = [
  "ark-grumpkin",
  "aztec-chonk",
  "aztec-crypto",
+]
+
+[[package]]
+name = "aztec-ipa-prover"
+version = "0.1.0"
+dependencies = [
+ "ark-ec",
+ "ark-ff",
+ "ark-grumpkin",
+ "aztec-chonk",
+ "aztec-crypto",
+ "aztec-ipa",
  "rayon",
 ]
 
@@ -446,6 +458,7 @@ dependencies = [
  "aztec-epoch-chonk",
  "aztec-honk",
  "aztec-ipa",
+ "aztec-ipa-prover",
  "aztec-kzg",
  "aztec-wire",
  "serde_json",
@@ -558,7 +571,6 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "aztec-epoch-builder",
- "aztec-epoch-chonk",
  "clap",
  "input-builder-common",
 ]
@@ -925,6 +937,7 @@ dependencies = [
  "anyhow",
  "aztec-crypto",
  "aztec-ipa",
+ "aztec-ipa-prover",
  "clap",
  "input-builder-common",
 ]

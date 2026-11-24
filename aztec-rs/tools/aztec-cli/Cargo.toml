@@ -13,8 +13,8 @@ path = "src/main.rs"
 [dependencies]
 aztec-chonk = { workspace = true, features = ["host", "stats"] }
 aztec-honk = { workspace = true, features = ["host", "stats"] }
-aztec-epoch = { workspace = true, features = ["host"] }
-aztec-epoch-chonk = { workspace = true, features = ["host"] }
+aztec-epoch.workspace = true
+aztec-epoch-chonk.workspace = true
 aztec-epoch-builder.workspace = true
 aztec-core.workspace = true
 aztec-crypto.workspace = true

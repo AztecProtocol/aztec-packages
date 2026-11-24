@@ -8,20 +8,16 @@
 //! multi-scalar multiplication over the SRS ([`srs_msm`]), whose points are compiled in (see
 //! `srs`). Several claims share one: [`verify_batch`] and [`verify_combined`] still add each
 //! claim's `2^15`-coefficient challenge polynomial into its scalars, while [`verify_folded`] checks
-//! one claim that folds them all, whose IPA proof the host makes ([`prover`], feature `host`).
+//! one claim that folds them all, whose IPA proof the host makes (the `aztec-ipa-prover` crate).
 //!
 //! A Chonk proof defers a TripleIPA opening instead: three claims, which its proof's own transcript
 //! reduces to one IPA opening ([`triple_ipa`]). The fold takes those openings too.
 #![no_std]
 
 extern crate alloc;
-#[cfg(feature = "host")]
-extern crate std;
 
 mod msm;
-#[cfg(feature = "host")]
-pub mod prover;
-mod srs;
+pub mod srs;
 pub mod triple_ipa;
 
 use alloc::vec::Vec;
@@ -168,8 +164,9 @@ fn read_inner_product(
 /// What an IPA proves, with its proof's transcript run: `<a, b> = evaluation` for the vector `a`
 /// that `commitment` commits to and the opening vector `b`, which the verifier knows only through
 /// `b_zero`, its inner product with the challenge polynomial's coefficients.
-struct Opening {
-    commitment: Point,
+pub struct Opening {
+    /// The commitment to the vector `a`.
+    pub commitment: Point,
     evaluation: Fq,
     b_zero: Fq,
     rounds: Rounds,
@@ -354,7 +351,7 @@ fn evaluate_challenge_poly(challenges_inv: &[Fq; LOG_N], r: Fq) -> Fq {
 /// bb `construct_poly_from_u_challenges_inv`, times `scale`: the coefficients of
 /// `scale·Π_i (1 + u_{k-1-i}^-1·X^(2^i))`, so coefficient `j` is `scale` times the product of the
 /// `u_{k-1-b}^-1` over the bits `b` set in `j`.
-fn challenge_poly(challenges_inv: &[Fq; LOG_N], scale: Fq, s: &mut [Fq; N]) {
+pub fn challenge_poly(challenges_inv: &[Fq; LOG_N], scale: Fq, s: &mut [Fq; N]) {
     s[0] = scale;
     let mut len = 1;
     for inverse in challenges_inv {
@@ -368,7 +365,7 @@ fn challenge_poly(challenges_inv: &[Fq; LOG_N], scale: Fq, s: &mut [Fq; N]) {
 }
 
 /// A vector of `N` zeros on the heap.
-fn zeros() -> alloc::boxed::Box<[Fq; N]> {
+pub fn zeros() -> alloc::boxed::Box<[Fq; N]> {
     alloc::vec![Fq::ZERO; N].into_boxed_slice().try_into().unwrap_or_else(|_| unreachable!())
 }
 
@@ -515,8 +512,10 @@ pub fn verify_combined<A: Advisor + ?Sized>(
 #[derive(Clone, Debug, PartialEq)]
 pub struct Folded {
     pub claim: Claim,
-    alpha: Fq,
-    challenges_inv: Vec<[Fq; LOG_N]>,
+    /// The random linear combination's challenge.
+    pub alpha: Fq,
+    /// Each claim's inverse challenges, in order.
+    pub challenges_inv: Vec<[Fq; LOG_N]>,
 }
 
 impl Folded {

@@ -1,0 +1,20 @@
+[package]
+name = "aztec-ipa-prover"
+description = "The IPA prover of folded claims, for the host: the proof of a claim that aztec-ipa checks (host only)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+aztec-chonk.workspace = true
+aztec-crypto.workspace = true
+aztec-ipa.workspace = true
+# arkworks' threads (`parallel`), which the guests' builds must not have.
+ark-ec = { workspace = true, features = ["parallel"] }
+ark-ff = { workspace = true, features = ["parallel"] }
+ark-grumpkin.workspace = true
+rayon = "1.10"
+
+[lints]
+workspace = true

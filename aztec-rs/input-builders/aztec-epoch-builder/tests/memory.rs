@@ -14,9 +14,8 @@ use aztec_crypto::advice::InPlace;
 use aztec_epoch::Route;
 use aztec_epoch_builder::builder::{Applied, EpochBuilder, Options, Sources};
 use aztec_epoch_builder::inputs::{Record, read_records};
+use aztec_epoch_builder::route::{FoldSink, HostChonkEpoch, prepare};
 use aztec_epoch_builder::seed::Seed;
-use aztec_epoch_chonk::host::FoldSink;
-use aztec_epoch_chonk::host::HostChonkEpoch;
 
 struct Counting;
 
@@ -178,11 +177,11 @@ fn memory_per_structure_and_per_snapshot() {
         kb(inputs / txs.len())
     );
 
-    let _ = route.route.prepare(txs[0].kind, &txs[0].proof).expect("warms up");
+    let _ = prepare(&route.route, txs[0].kind, &txs[0].proof).expect("warms up");
     let (mut cache, mut advice, mut reduced_total, mut kernel_total) = (0, 0, 0, 0);
     for tx in &txs {
         let before = live();
-        let prepared = route.route.prepare(tx.kind, &tx.proof).expect("prepares");
+        let prepared = prepare(&route.route, tx.kind, &tx.proof).expect("prepares");
         cache += live() - before;
         advice += prepared.advice.len();
         kernel_total += prepared.kernel.len() * 32;
@@ -333,7 +332,7 @@ fn the_route_finish_peak_at_thousands_of_transactions() {
             _ => None,
         })
         .flatten()
-        .map(|tx| route.route.prepare(tx.kind, &tx.proof).expect("prepares"))
+        .map(|tx| prepare(&route.route, tx.kind, &tx.proof).expect("prepares"))
         .collect();
     let finish = |n: usize| {
         let reduced: Vec<_> =
@@ -380,7 +379,7 @@ fn the_route_finish_phases_at_thousands_of_transactions() {
             _ => None,
         })
         .flatten()
-        .map(|tx| route.route.prepare(tx.kind, &tx.proof).expect("prepares"))
+        .map(|tx| prepare(&route.route, tx.kind, &tx.proof).expect("prepares"))
         .collect();
     eprintln!("{} proofs", prepared.len());
     let finish = |n: usize| {

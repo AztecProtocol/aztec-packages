@@ -14,7 +14,7 @@ ipc-runtime = ["dep:ipc-runtime"]
 
 [dependencies]
 aztec-core.workspace = true
-aztec-epoch = { workspace = true, features = ["host"] }
+aztec-epoch.workspace = true
 aztec-crypto.workspace = true
 aztec-epoch-builder.workspace = true
 avm-simulator.workspace = true

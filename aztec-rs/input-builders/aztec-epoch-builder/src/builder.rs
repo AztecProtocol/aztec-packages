@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use crate::route::{FoldSink, HostChonkEpoch, PreparedTx, prepare};
 use avm_guest::{FORMAT_VERSION as SIMULATION_FORMAT_VERSION, PublicSimulationInput, codec};
 use aztec_chonk::host::ArkworksPairing;
 use aztec_core::types::{ProtocolContracts, SimulationConfig};
@@ -24,7 +25,6 @@ use aztec_epoch::input::{
 use aztec_epoch::kernel::{Half, Kernel, TxKind};
 use aztec_epoch::output::EpochOutput;
 use aztec_epoch::{Epoch, TxStep};
-use aztec_epoch_chonk::host::{FoldSink, HostChonkEpoch, PreparedTx};
 use aztec_kzg::Opening;
 use sha2::{Digest, Sha256};
 
@@ -388,7 +388,7 @@ impl<'r> EpochBuilder<'r> {
         let key = proof_key(tx);
         if !self.prepared.contains_key(&key) {
             let prepared =
-                self.route.route.prepare(tx.kind, &tx.proof).map_err(|e| BuildError::Block {
+                prepare(&self.route.route, tx.kind, &tx.proof).map_err(|e| BuildError::Block {
                     number: 0,
                     reason: format!("proof {}: a Chonk proof: {e:?}", hex(&key.0)),
                 })?;
@@ -411,7 +411,7 @@ impl<'r> EpochBuilder<'r> {
     /// each core. Returns how many were reduced, and the cache key of each transaction's proof. A
     /// rejected proof's error names its transaction's index in `txs` and its hash.
     fn prepare(&mut self, txs: &[TxInput]) -> Result<(usize, Vec<ProofKey>), String> {
-        let keys = aztec_ipa::prover::parallel_map(txs.len(), |i| proof_key(&txs[i]));
+        let keys = aztec_ipa_prover::parallel_map(txs.len(), |i| proof_key(&txs[i]));
         let mut missing: BTreeMap<ProofKey, (usize, &TxInput)> = BTreeMap::new();
         for (index, (tx, key)) in txs.iter().zip(&keys).enumerate() {
             if !self.prepared.contains_key(key) {
@@ -420,9 +420,9 @@ impl<'r> EpochBuilder<'r> {
         }
         let jobs: Vec<(&ProofKey, &(usize, &TxInput))> = missing.iter().collect();
         let route = &self.route.route;
-        let results = aztec_ipa::prover::parallel_map(jobs.len(), |i| {
+        let results = aztec_ipa_prover::parallel_map(jobs.len(), |i| {
             let tx = jobs[i].1.1;
-            route.prepare(tx.kind, &tx.proof)
+            prepare(route, tx.kind, &tx.proof)
         });
         for ((key, (index, _)), result) in jobs.iter().zip(results) {
             let prepared = result.map_err(|e| {

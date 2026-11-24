@@ -4,7 +4,6 @@
 
 use std::cell::RefCell;
 use std::time::{Duration, Instant};
-use std::vec::Vec;
 
 use aztec_chonk::group::KzgPairingCheck;
 use aztec_chonk::host::ArkworksPairing;
@@ -13,9 +12,8 @@ use aztec_crypto::advice::{Advisor, InPlace};
 use aztec_epoch::input::Frames;
 use aztec_epoch::kernel::TxKind;
 use aztec_epoch::{EpochError, Route, VerifyError};
+use aztec_epoch_chonk::{ChonkEpoch, ChonkReduced, ChonkTx, tx_base_output};
 use aztec_ipa::triple_ipa::{AdvisedOpening, encode_advice};
-
-use crate::{ChonkEpoch, ChonkReduced, ChonkTx, tx_base_output};
 
 /// What a builder makes of one Chonk proof, which depends on nothing else.
 #[derive(Clone, Debug)]
@@ -28,33 +26,31 @@ pub struct PreparedTx {
     pub advice: Vec<u8>,
 }
 
-impl ChonkEpoch {
-    /// The proof (a Chonk proof as bb writes it) of a transaction of `kind`, reduced once as
-    /// [`Route::reduce`] does, with its advice made by the host's MSMs
-    /// ([`aztec_ipa::prover::advice`]) instead of read from a frame.
-    ///
-    /// The proof's own pairing check is made here, on its terms alone, as
-    /// [`aztec_chonk::verify`] does; [`HostChonkEpoch`]'s finish does not check the pairing again,
-    /// so a [`PreparedTx`] is a proof whose pairing holds.
-    pub fn prepare(&self, kind: TxKind, proof: &[u8]) -> Result<PreparedTx, EpochError> {
-        let fields = aztec_chonk::proof::fields_from_bytes(proof)?;
-        let vk = &self.vks[kind.vk_index()];
-        let reduced = aztec_chonk::reduce_deferred(vk, &fields, self.oracle, &InPlace)?;
-        let points =
-            aztec_chonk::pairing_points(&[(vk, &reduced.pairing_terms)], self.oracle, &InPlace);
-        if !points.check(&ArkworksPairing::new()) {
-            return Err(EpochError::Proof(VerifyError::Rejected("pairing")));
-        }
-        let advice = aztec_ipa::prover::advice(&reduced.triple_ipa, self.oracle)?;
-        let binding = reduced.pairing_terms.binding;
-        let opening = AdvisedOpening { opening: reduced.triple_ipa, binding, advice };
-        let kernel = tx_base_output(kind, reduced.public_inputs)?;
-        Ok(PreparedTx {
-            kernel,
-            reduced: ChonkReduced { kind, terms: reduced.pairing_terms, opening },
-            advice: encode_advice(&[advice]),
-        })
+/// The proof (a Chonk proof as bb writes it) of a transaction of `kind`, reduced once as
+/// [`Route::reduce`] does, with its advice made by the host's MSMs
+/// ([`aztec_ipa_prover::advice`]) instead of read from a frame.
+///
+/// The proof's own pairing check is made here, on its terms alone, as
+/// [`aztec_chonk::verify`] does; [`HostChonkEpoch`]'s finish does not check the pairing again,
+/// so a [`PreparedTx`] is a proof whose pairing holds.
+pub fn prepare(route: &ChonkEpoch, kind: TxKind, proof: &[u8]) -> Result<PreparedTx, EpochError> {
+    let fields = aztec_chonk::proof::fields_from_bytes(proof)?;
+    let vk = &route.vks[kind.vk_index()];
+    let reduced = aztec_chonk::reduce_deferred(vk, &fields, route.oracle, &InPlace)?;
+    let points =
+        aztec_chonk::pairing_points(&[(vk, &reduced.pairing_terms)], route.oracle, &InPlace);
+    if !points.check(&ArkworksPairing::new()) {
+        return Err(EpochError::Proof(VerifyError::Rejected("pairing")));
     }
+    let advice = aztec_ipa_prover::advice(&reduced.triple_ipa, route.oracle)?;
+    let binding = reduced.pairing_terms.binding;
+    let opening = AdvisedOpening { opening: reduced.triple_ipa, binding, advice };
+    let kernel = tx_base_output(kind, reduced.public_inputs)?;
+    Ok(PreparedTx {
+        kernel,
+        reduced: ChonkReduced::new(kind, reduced.pairing_terms, opening),
+        advice: encode_advice(&[advice]),
+    })
 }
 
 /// What [`HostChonkEpoch`]'s finish makes: the IPA proof of the fold of the openings, as the input
@@ -80,7 +76,7 @@ impl FoldSink {
 /// The route the host runs an epoch with: [`ChonkEpoch`]'s, except for its finish, which makes the
 /// IPA proof of the openings' fold and checks it, in place of checking the proof an input carries.
 ///
-/// The finish does not check the proofs' pairing: [`ChonkEpoch::prepare`] checks each proof's, and
+/// The finish does not check the proofs' pairing: [`prepare`] checks each proof's, and
 /// the finish takes the reduced proofs of prepared transactions. [`Route::reduce`] does not check
 /// it, and the route cannot run an input's frames: it reads no tail.
 ///
@@ -124,7 +120,7 @@ impl Route for HostChonkEpoch {
     ) -> Result<(), EpochError> {
         let route = &self.route;
         let mut fold = Fold::default();
-        let openings: Vec<AdvisedOpening> = reduced.into_iter().map(|r| r.opening).collect();
+        let openings: Vec<AdvisedOpening> = reduced.into_iter().map(|r| r.into_opening()).collect();
         if openings.is_empty() {
             *sink.0.borrow_mut() = fold;
             return Ok(());
@@ -134,13 +130,13 @@ impl Route for HostChonkEpoch {
             fold.timings.push((name, started.elapsed()));
         };
         let started = Instant::now();
-        let folded = aztec_ipa::prover::fold_advised(&openings, route.oracle)?;
+        let folded = aztec_ipa_prover::fold_advised(&openings, route.oracle)?;
         time("fold the openings", started);
         let started = Instant::now();
-        let polynomial = aztec_ipa::prover::folded_polynomial(&folded, threads);
+        let polynomial = aztec_ipa_prover::folded_polynomial(&folded, threads);
         time("folded polynomial", started);
         let started = Instant::now();
-        let proof = aztec_ipa::prover::prove(&folded.claim, &polynomial, threads);
+        let proof = aztec_ipa_prover::prove(&folded.claim, &polynomial, threads);
         time("folded IPA proof", started);
         let started = Instant::now();
         aztec_ipa::verify(&folded.claim, &proof, advisor)?;

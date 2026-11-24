@@ -11,12 +11,12 @@ use aztec_chonk::proof::fields_from_bytes;
 use aztec_chonk::{DeferredTripleIpa, HidingVk, Oracle};
 use aztec_crypto::advice::{InPlace, SlopeTape};
 use aztec_crypto::{Fq, Fr, Point};
-use aztec_ipa::prover::{
-    folded_advised_slopes, folded_triple_ipa_slopes, prove_folded_advised, prove_folded_triple_ipa,
-};
 use aztec_ipa::triple_ipa::{
     self, AdvisedOpening, PROOF_FIELDS as TRIPLE_IPA_PROOF_FIELDS, verify_folded,
     verify_folded_advised,
+};
+use aztec_ipa_prover::{
+    folded_advised_slopes, folded_triple_ipa_slopes, prove_folded_advised, prove_folded_triple_ipa,
 };
 use aztec_tests::{read, testdata_dir};
 

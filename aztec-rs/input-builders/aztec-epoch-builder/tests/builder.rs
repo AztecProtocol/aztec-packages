@@ -12,8 +12,8 @@ use aztec_crypto::Fr;
 use aztec_epoch_builder::builder::{BuildError, EpochBuilder, Options, Sources};
 use aztec_epoch_builder::file::FileFrames;
 use aztec_epoch_builder::inputs::{Record, TxInput, read_records};
+use aztec_epoch_builder::route::{HostChonkEpoch, prepare};
 use aztec_epoch_builder::seed::Seed;
-use aztec_epoch_chonk::host::HostChonkEpoch;
 
 /// The digest of epoch-32-sha256's output.
 const EPOCH_32_DIGEST: &str = "b2ffd93df367abba7a65588d1928aa3ceee357cad51f2a6a791db0b9c7038fdb";
@@ -651,7 +651,7 @@ fn a_proof_whose_pairing_fails_is_rejected_when_it_is_added_and_when_its_block_i
     let scratch = scratch("wrong-pairing");
     let (before, block, index) = first_block_with_a_wrong_pairing(&recorded.records);
     let wrong = &block.txs[index];
-    let reduces = route.route.prepare(wrong.kind, &wrong.proof);
+    let reduces = prepare(&route.route, wrong.kind, &wrong.proof);
     assert!(
         matches!(
             reduces,

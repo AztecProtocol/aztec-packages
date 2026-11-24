@@ -59,8 +59,6 @@
 #![no_std]
 
 extern crate alloc;
-#[cfg(feature = "host")]
-extern crate std;
 
 pub mod blob_data;
 pub mod blobs;
@@ -71,8 +69,6 @@ pub mod input;
 pub mod kernel;
 pub mod out_hash;
 pub mod output;
-#[cfg(feature = "host")]
-pub mod snapshot;
 pub mod state;
 pub mod tie;
 pub mod tx_effects;
