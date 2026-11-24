@@ -1,0 +1,213 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Facundo <facundo@aztec-labs.com>
+Date: Tue, 24 Nov 2026 21:16:11 +0000
+Subject: [PATCH] fix(prover-client): the agent aborts the running proof when
+ the broker has aborted its job
+
+
+diff --git a/yarn-project/prover-client/src/proving_broker/epoch_zkvm_cancel.test.ts b/yarn-project/prover-client/src/proving_broker/epoch_zkvm_cancel.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..2c2567c45d7bd187826dd1ffb68b2a1dec0c1c3f
+--- /dev/null
++++ b/yarn-project/prover-client/src/proving_broker/epoch_zkvm_cancel.test.ts
+@@ -0,0 +1,63 @@
++import { EpochNumber } from '@aztec-labs/foundation/branded-types';
++import { Buffer32 } from '@aztec-labs/foundation/buffer';
++import { randomBytes } from '@aztec-labs/foundation/crypto/random';
++import { retryUntil } from '@aztec-labs/foundation/retry';
++import { EpochZkvmProofInputs } from '@aztec-labs/stdlib/proofs';
++import { existsSync } from 'fs';
++import { chmod, mkdtemp, readFile, rm, writeFile } from 'fs/promises';
++import { tmpdir } from 'os';
++import { join } from 'path';
++
++import { TestBroker } from '../test/mock_prover.js';
++import { EpochProveBinProver } from '../zkvm/epoch_prove_bin_prover.js';
++import { BrokerCircuitProverFacade } from './broker_prover_facade.js';
++
++describe('cancelling an epoch zkVM proof', () => {
++  let workDir: string;
++  let broker: TestBroker;
++  let facade: BrokerCircuitProverFacade;
++
++  beforeEach(async () => {
++    workDir = await mkdtemp(join(tmpdir(), 'epoch-zkvm-cancel-test-'));
++    const script = join(workDir, 'epoch_prove.sh');
++    await writeFile(
++      script,
++      [
++        '#!/bin/bash',
++        `echo $$ > "${join(workDir, 'pid')}"`,
++        `trap 'echo interrupted > "${join(workDir, 'interrupted')}"; exit 130' INT`,
++        'sleep 60 & wait',
++      ].join('\n'),
++    );
++    await chmod(script, 0o755);
++
++    broker = new TestBroker(1, new EpochProveBinProver(script), undefined, 100);
++    await broker.start();
++    facade = new BrokerCircuitProverFacade(broker, broker.getProofStore(), undefined, 50);
++    facade.start();
++  });
++
++  afterEach(async () => {
++    await facade.stop();
++    await broker.stop();
++    await rm(workDir, { recursive: true, force: true });
++  });
++
++  it('interrupts the epoch prover when the broker aborts the job and no other job is queued', async () => {
++    const inputs = new EpochZkvmProofInputs(randomBytes(64), new Buffer32(randomBytes(32)));
++    const controller = new AbortController();
++
++    const proving = facade.proveEpochZkvm(inputs, controller.signal, EpochNumber(16));
++    const rejection = expect(proving).rejects.toThrow('Aborted');
++    await retryUntil(
++      async () => existsSync(join(workDir, 'pid')) && (await readFile(join(workDir, 'pid'), 'utf-8')).trim() !== '',
++      'the epoch prover starts',
++      10,
++      0.05,
++    );
++    controller.abort();
++    await rejection;
++
++    await retryUntil(() => existsSync(join(workDir, 'interrupted')), 'the epoch prover gets SIGINT', 5, 0.1);
++  });
++});
+diff --git a/yarn-project/prover-client/src/proving_broker/proving_agent.ts b/yarn-project/prover-client/src/proving_broker/proving_agent.ts
+index e680f052f88dd14bbed8789c3c3112baab297fa2..7da220cf5343bf6eb50e45ad3a6e4d9f7a08fd45 100644
+--- a/yarn-project/prover-client/src/proving_broker/proving_agent.ts
++++ b/yarn-project/prover-client/src/proving_broker/proving_agent.ts
+@@ -129,7 +129,17 @@ export class ProvingAgent {
+       const result = this.currentJobController.getResult();
+ 
+       if (status === ProvingJobControllerStatus.RUNNING) {
+-        maybeJob = await this.broker.reportProvingJobProgress(jobId, startedAt, this.getJobFilter());
++        if (this.currentJobController.isAborted()) {
++          // Winding down: the controller triggers this loop again when the prover returns.
++          return;
++        }
++        const progress = await this.broker.reportProvingJobProgress(jobId, startedAt, this.getJobFilter());
++        if (progress && 'aborted' in progress) {
++          this.log.info(`Job id=${jobId} was aborted by the broker, aborting the proof`);
++          this.currentJobController.abort();
++        } else {
++          maybeJob = progress;
++        }
+       } else if (status === ProvingJobControllerStatus.DONE) {
+         if (result) {
+           maybeJob = await this.reportResult(jobId, proofType, result);
+diff --git a/yarn-project/prover-client/src/proving_broker/proving_broker.ts b/yarn-project/prover-client/src/proving_broker/proving_broker.ts
+index 9297698e3667dadb88f1d7c6ffa281266a0ed821..a8d253845503f8b0fc2009a320bf93f0e4093e58 100644
+--- a/yarn-project/prover-client/src/proving_broker/proving_broker.ts
++++ b/yarn-project/prover-client/src/proving_broker/proving_broker.ts
+@@ -7,6 +7,7 @@ import {
+   type GetProvingJobResponse,
+   type ProofUri,
+   type ProvingJob,
++  type ProvingJobAbortedResponse,
+   type ProvingJobBrokerDebug,
+   type ProvingJobConsumer,
+   type ProvingJobFilter,
+@@ -241,7 +242,7 @@ export class ProvingBroker implements ProvingJobProducer, ProvingJobConsumer, Pr
+     id: ProvingJobId,
+     startedAt: number,
+     filter?: ProvingJobFilter,
+-  ): Promise<{ job: ProvingJob; time: number } | undefined> {
++  ): Promise<GetProvingJobResponse | ProvingJobAbortedResponse | undefined> {
+     return this.#reportProvingJobProgress(id, startedAt, filter);
+   }
+ 
+@@ -608,16 +609,18 @@ export class ProvingBroker implements ProvingJobProducer, ProvingJobConsumer, Pr
+     id: ProvingJobId,
+     startedAt: number,
+     filter?: ProvingJobFilter,
+-  ): Promise<{ job: ProvingJob; time: number } | undefined> {
++  ): Promise<GetProvingJobResponse | ProvingJobAbortedResponse | undefined> {
+     const job = this.jobsCache.get(id);
+     if (!job) {
+       this.logger.warn(`Proving job id=${id} does not exist`, { provingJobId: id });
+       return await this.#getProvingJob(filter);
+     }
+ 
+-    if (this.resultsCache.has(id)) {
++    const result = this.resultsCache.get(id);
++    if (result) {
+       this.logger.warn(`Proving job id=${id} has already been completed`, { provingJobId: id });
+-      return await this.#getProvingJob(filter);
++      const next = await this.#getProvingJob(filter);
++      return next ?? (result.status === 'aborted' ? { aborted: true } : undefined);
+     }
+ 
+     const metadata = this.inProgress.get(id);
+diff --git a/yarn-project/prover-client/src/proving_broker/proving_job_controller.ts b/yarn-project/prover-client/src/proving_broker/proving_job_controller.ts
+index df11f3900379c1cf1741e21ab1cd5a75514a7f31..9594434d265fab51adb1be43f511cc1b4dab19be 100644
+--- a/yarn-project/prover-client/src/proving_broker/proving_job_controller.ts
++++ b/yarn-project/prover-client/src/proving_broker/proving_job_controller.ts
+@@ -80,6 +80,10 @@ export class ProvingJobController {
+     });
+   }
+ 
++  public isAborted(): boolean {
++    return this.abortController.signal.aborted;
++  }
++
+   public getJobId(): ProvingJobId {
+     return this.jobId;
+   }
+diff --git a/yarn-project/prover-client/src/proving_broker/rpc.ts b/yarn-project/prover-client/src/proving_broker/rpc.ts
+index dbf951ff2ccd4ce1f6c524a2ff15d33908c6280c..a899551442a3ccf8e7eb5f2cadbdd723f557298b 100644
+--- a/yarn-project/prover-client/src/proving_broker/rpc.ts
++++ b/yarn-project/prover-client/src/proving_broker/rpc.ts
+@@ -53,6 +53,10 @@ const GetProvingJobResponse = z.object({
+   time: z.number(),
+ });
+ 
++const ProvingJobAbortedResponse = z.object({
++  aborted: z.literal(true),
++});
++
+ export const ProvingJobProducerSchema: ApiSchemaFor<ProvingJobProducer> = {
+   enqueueProvingJob: z.function({ input: z.tuple([ProvingJob]), output: ProvingJobStatus }),
+   getProvingJobStatus: z.function({ input: z.tuple([ProvingJobId]), output: ProvingJobStatus }),
+@@ -74,7 +78,7 @@ export const ProvingJobConsumerSchema: ApiSchemaFor<ProvingJobConsumer> = {
+   }),
+   reportProvingJobProgress: z.function({
+     input: z.tuple([ProvingJobId, z.number(), optional(ProvingJobFilterSchema)]),
+-    output: GetProvingJobResponse.optional(),
++    output: z.union([GetProvingJobResponse, ProvingJobAbortedResponse]).optional(),
+   }),
+   reportProvingJobSuccess: z.function({
+     input: z.tuple([ProvingJobId, ProofUri, optional(ProvingJobFilterSchema)]),
+diff --git a/yarn-project/stdlib/src/interfaces/prover-broker.ts b/yarn-project/stdlib/src/interfaces/prover-broker.ts
+index 2dcde547a87e20f2b998afe828dba8d754dbef32..2b8ecc3b90498b32158d690dc1e9e65496c4b4d1 100644
+--- a/yarn-project/stdlib/src/interfaces/prover-broker.ts
++++ b/yarn-project/stdlib/src/interfaces/prover-broker.ts
+@@ -44,6 +44,11 @@ export type GetProvingJobResponse = {
+   time: number;
+ };
+ 
++/** Tells an agent that the job it reports progress on has been aborted, and no other job was available for it. */
++export type ProvingJobAbortedResponse = {
++  aborted: true;
++};
++
+ /**
+  * An interface for proving agents to request jobs and report results
+  */
+@@ -83,12 +88,14 @@ export interface ProvingJobConsumer {
+    * @param id - The ID of the job to report progress for
+    * @param startedAt - The unix epoch when the job was started
+    * @param filter - Optional filter for the type of job to get
++   * @returns A new job to work on instead, an abort notice if the job was aborted and no other job is available, or
++   * undefined to keep working on the job.
+    */
+   reportProvingJobProgress(
+     id: ProvingJobId,
+     startedAt: number,
+     filter?: ProvingJobFilter,
+-  ): Promise<GetProvingJobResponse | undefined>;
++  ): Promise<GetProvingJobResponse | ProvingJobAbortedResponse | undefined>;
+ }
+ 
+ export interface ProvingJobBroker extends ProvingJobProducer, ProvingJobConsumer {}
