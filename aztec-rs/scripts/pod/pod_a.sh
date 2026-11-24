@@ -263,6 +263,12 @@ function node_env {
   export P2P_ENABLED=${P2P_ENABLED:-false}
   export PROVER_REAL_PROOFS=true
   export BLOB_FILE_STORE_UPLOAD_URL=file://$DATA_DIR/blobs BLOB_FILE_STORE_URLS=file://$DATA_DIR/blobs
+  # On anvil the only earlier txs are the publishers' own, so a bid taken from recent L1 tips and bumped 20% compounds
+  # (the deploy's 50 to 99 gwei tips seed it; it reached 150 gwei in 12 txs, up to the 2000 gwei cap). The fixed-fee
+  # variable is only a floor in the publisher, so L1_GAS_PRICE_MAX caps the whole bid: the priority fee is clamped to
+  # the max fee, giving a flat 1 gwei bid.
+  export L1_FIXED_PRIORITY_FEE_PER_GAS_GWEI=${L1_FIXED_PRIORITY_FEE_PER_GAS_GWEI:-1}
+  export L1_GAS_PRICE_MAX=${L1_GAS_PRICE_MAX:-1}
   unset NETWORK
 }
 
