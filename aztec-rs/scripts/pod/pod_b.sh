@@ -105,8 +105,8 @@ function cmd_setup {
   fi
 
   local glibc
-  glibc=$(ldd --version | head -1 | grep -oE '[0-9]+\.[0-9]+$')
-  [ "$(printf '%s\n' 2.39 "$glibc" | sort -V | head -1)" = 2.39 ] || die "glibc $glibc, the bundle needs 2.39 or later"
+  glibc=$(ldd --version | sed -n 1p | grep -oE '[0-9]+\.[0-9]+$')
+  [ "$(printf '%s\n' 2.39 "$glibc" | sort -V | sed -n 1p)" = 2.39 ] || die "glibc $glibc, the bundle needs 2.39 or later"
   say "glibc $glibc"
 
   local tool failed=0
@@ -121,7 +121,7 @@ function cmd_setup {
     if [ ! -x "$path" ]; then
       say "missing: $path"
       failed=1
-    elif [ "$(head -c4 "$path" | tail -c3)" = ELF ] && ldd "$path" 2>&1 | grep -q 'not found'; then
+    elif [ "$(head -c4 "$path" | tail -c3)" = ELF ] && ldd "$path" 2>&1 | grep 'not found' >/dev/null; then
       say "missing libraries of $path:"
       ldd "$path" | grep 'not found' >&2
       failed=1
@@ -186,10 +186,10 @@ function cmd_tunnel {
     "$forward" "$target" "${ssh_args[@]}"
   local i
   for i in $(seq 40); do
-    ss -ltn 2>/dev/null | grep -q "127.0.0.1:$local_port " && break
+    ss -ltn 2>/dev/null | grep "127.0.0.1:$local_port " >/dev/null && break
     sleep 0.5
   done
-  ss -ltn 2>/dev/null | grep -q "127.0.0.1:$local_port " ||
+  ss -ltn 2>/dev/null | grep "127.0.0.1:$local_port " >/dev/null ||
     { proc_logs tunnel -n 10 >&2 || true; die "the tunnel is not listening on 127.0.0.1:$local_port"; }
   say "tunnel up: 127.0.0.1:$local_port -> $target 127.0.0.1:$POD_A_BROKER_PORT; the agent's default BROKER_URL is http://127.0.0.1:$local_port"
 }

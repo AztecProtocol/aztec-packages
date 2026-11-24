@@ -112,8 +112,8 @@ function cmd_setup {
   fi
 
   local glibc
-  glibc=$(ldd --version | head -1 | grep -oE '[0-9]+\.[0-9]+$')
-  [ "$(printf '%s\n' 2.39 "$glibc" | sort -V | head -1)" = 2.39 ] || die "glibc $glibc, the bundle needs 2.39 or later"
+  glibc=$(ldd --version | sed -n 1p | grep -oE '[0-9]+\.[0-9]+$')
+  [ "$(printf '%s\n' 2.39 "$glibc" | sort -V | sed -n 1p)" = 2.39 ] || die "glibc $glibc, the bundle needs 2.39 or later"
   say "glibc $glibc"
 
   local tool failed=0
@@ -128,7 +128,7 @@ function cmd_setup {
     if [ ! -x "$path" ]; then
       say "missing: $path"
       failed=1
-    elif [ "$(head -c4 "$path" | tail -c3)" = ELF ] && ldd "$path" 2>&1 | grep -q 'not found'; then
+    elif [ "$(head -c4 "$path" | tail -c3)" = ELF ] && ldd "$path" 2>&1 | grep 'not found' >/dev/null; then
       say "missing libraries of $path:"
       ldd "$path" | grep 'not found' >&2
       failed=1
@@ -137,10 +137,10 @@ function cmd_setup {
   [ -d "$BUNDLE_DIR/tree" ] || { say "missing: $BUNDLE_DIR/tree"; failed=1; }
   [ $failed -eq 0 ] || die "setup check failed"
   say "node $(node --version)"
-  say "$(anvil --version | head -1)"
-  say "$(forge --version | head -1)"
-  say "$(cast --version | head -1)"
-  say "bb $(bb --version 2>&1 | head -1)"
+  say "$(anvil --version | sed -n 1p)"
+  say "$(forge --version | sed -n 1p)"
+  say "$(cast --version | sed -n 1p)"
+  say "bb $(bb --version 2>&1 | sed -n 1p)"
   say "aztec $(aztec --version 2>&1 | tail -1)"
   mkdir -p "$DATA_DIR"
   say "setup ok; data in $DATA_DIR"
