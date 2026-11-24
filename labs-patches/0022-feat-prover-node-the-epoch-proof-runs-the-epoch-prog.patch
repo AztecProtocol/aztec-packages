@@ -1,0 +1,880 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Facundo <facundo@aztec-labs.com>
+Date: Tue, 24 Nov 2026 15:42:52 +0000
+Subject: [PATCH] feat(prover-node): the epoch proof runs the epoch program on
+ the builder's input and L1's digest is checked before submission
+
+EpochZkvmProver takes the epoch's input from the epoch input feeder, has an agent run the epoch program on it
+through the shared broker facade and returns the public inputs derived from the checkpoints, the fake proof and the
+digest the program committed. Without a feeder it returns the public inputs and a zero proof and runs nothing.
+
+Before submitting a proof that carries a digest, the session asks the rollup for the digest it rebuilds from the
+submission's arguments and fails without submitting on a mismatch. A stale-session error from the feeder ends the
+session as stopped. The feeder commits the node's prover id, so the public inputs and the digest agree.
+
+The epoch session test's stub checkpoint prover resolves whenExecuted, which the top-tree job awaits before the
+prove override; its never-resolving promise made every test that reaches the prove step wait forever.
+
+diff --git a/yarn-project/prover-client/src/orchestrator/epoch-zkvm-prover.test.ts b/yarn-project/prover-client/src/orchestrator/epoch-zkvm-prover.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..67ba0126feda8c61c125131fb49769ede5424a4b
+--- /dev/null
++++ b/yarn-project/prover-client/src/orchestrator/epoch-zkvm-prover.test.ts
+@@ -0,0 +1,166 @@
++import { CheckpointNumber, EpochNumber } from '@aztec-labs/foundation/branded-types';
++import { Buffer32 } from '@aztec-labs/foundation/buffer';
++import { Fr } from '@aztec-labs/foundation/curves/bn254';
++import { EthAddress } from '@aztec-labs/foundation/eth-address';
++import { sleep } from '@aztec-labs/foundation/sleep';
++import { Checkpoint } from '@aztec-labs/stdlib/checkpoint';
++import { type EpochZkvmProofInputs, EpochZkvmProofResult } from '@aztec-labs/stdlib/proofs';
++import { BlockHeader } from '@aztec-labs/stdlib/tx';
++import { Buffer } from 'buffer';
++import { writeFile } from 'fs/promises';
++
++import {
++  type CheckpointZkvmInputs,
++  type EpochInputSource,
++  EpochZkvmProver,
++  TopTreeCancelledError,
++} from './epoch-zkvm-prover.js';
++
++describe('EpochZkvmProver', () => {
++  const epoch = EpochNumber(7);
++  const proverId = EthAddress.random();
++  const input = Buffer.from('the epoch program input');
++  const digest = Buffer32.random();
++
++  let checkpoints: CheckpointZkvmInputs[];
++  let released: EpochNumber[];
++  let finished: { epoch: EpochNumber; expected: { number: number; archiveRoot: string }[] }[];
++  let finishError: Error | undefined;
++  let inputSource: EpochInputSource;
++  let jobInput: EpochZkvmProofInputs | undefined;
++  let jobSignal: AbortSignal | undefined;
++  let jobResult: () => Promise<EpochZkvmProofResult>;
++  let facade: { proveEpochZkvm: (i: EpochZkvmProofInputs, s?: AbortSignal) => Promise<EpochZkvmProofResult> };
++
++  beforeEach(async () => {
++    const first = await Checkpoint.random(CheckpointNumber(1), { numBlocks: 1 });
++    const second = await Checkpoint.random(CheckpointNumber(2), { numBlocks: 1 });
++    checkpoints = [first, second].map(checkpoint => ({
++      checkpoint,
++      previousInboxRollingHash: Fr.random(),
++      l2ToL1MsgsPerBlock: [],
++      blobFields: [],
++      previousBlockHeader: BlockHeader.empty(),
++      previousArchiveSiblingPath: undefined as never,
++    }));
++    released = [];
++    finished = [];
++    finishError = undefined;
++    jobInput = undefined;
++    jobSignal = undefined;
++    jobResult = () => Promise.resolve(new EpochZkvmProofResult(Buffer.alloc(64), digest, 1234));
++    inputSource = {
++      finish: async (e, expected, outPath) => {
++        if (finishError) {
++          throw finishError;
++        }
++        finished.push({
++          epoch: e,
++          expected: expected.map(c => ({ number: c.number, archiveRoot: `${c.archive.root}` })),
++        });
++        await writeFile(outPath, input);
++        return { outPath, digest: digest.toBuffer() };
++      },
++      abort: e => {
++        released.push(e);
++        return Promise.resolve();
++      },
++    };
++    facade = {
++      proveEpochZkvm: async (i, s) => {
++        jobInput = i;
++        jobSignal = s;
++        return await jobResult();
++      },
++    };
++  });
++
++  const makeProver = (mode: 'mock' | 'zisk-execute') =>
++    new EpochZkvmProver({ proverId, ...(mode === 'zisk-execute' ? { facade, inputSource } : {}) });
++
++  it('derives the public inputs L1 checks from the checkpoints', async () => {
++    const [first, second] = checkpoints;
++    const { publicInputs } = await makeProver('mock').prove(epoch, checkpoints);
++    expect(publicInputs).toEqual({
++      previousArchiveRoot: first.checkpoint.header.lastArchiveRoot,
++      endArchiveRoot: second.checkpoint.archive.root,
++      outHash: second.checkpoint.header.epochOutHash,
++      previousInboxRollingHash: first.previousInboxRollingHash,
++      endInboxRollingHash: second.checkpoint.header.inboxRollingHash,
++      proverId: proverId.toField(),
++    });
++  });
++
++  it('returns a zero proof with no digest and runs no job in mock mode', async () => {
++    const proof = await makeProver('mock').prove(epoch, checkpoints);
++    expect(proof.digest).toBeUndefined();
++    expect(proof.proof.buffer.every(byte => byte === 0)).toBe(true);
++    expect(jobInput).toBeUndefined();
++  });
++
++  it('runs the epoch program on the builder input and returns its digest with the same public inputs', async () => {
++    const mock = await makeProver('mock').prove(epoch, checkpoints);
++    const proof = await makeProver('zisk-execute').prove(epoch, checkpoints);
++    expect(proof.digest).toEqual(digest);
++    expect(proof.publicInputs).toEqual(mock.publicInputs);
++    expect(proof.proof.withoutPublicInputs().length).toBe(64);
++    expect(jobInput?.input).toEqual(input);
++    expect(jobInput?.expectedDigest).toEqual(digest);
++    expect(finished).toEqual([
++      {
++        epoch,
++        expected: checkpoints.map(c => ({ number: c.checkpoint.number, archiveRoot: `${c.checkpoint.archive.root}` })),
++      },
++    ]);
++  });
++
++  it('releases the builder epoch once the proof is done', async () => {
++    await makeProver('zisk-execute').prove(epoch, checkpoints);
++    expect(released).toEqual([epoch]);
++  });
++
++  it('passes on the feeder error of a stale session without running a job', async () => {
++    finishError = Object.assign(new Error('Epoch 7 is not open in the builder'), { retryable: true });
++    await expect(makeProver('zisk-execute').prove(epoch, checkpoints)).rejects.toBe(finishError);
++    expect(jobInput).toBeUndefined();
++    expect(released).toEqual([]);
++  });
++
++  it('does not release the builder epoch when the job fails', async () => {
++    jobResult = () => Promise.reject(new Error('the program committed another digest'));
++    await expect(makeProver('zisk-execute').prove(epoch, checkpoints)).rejects.toThrow(/another digest/);
++    expect(released).toEqual([]);
++  });
++
++  it('aborts the job when cancelled, and leaves the builder epoch open', async () => {
++    jobResult = () => new Promise(() => {});
++    const prover = makeProver('zisk-execute');
++    const proving = prover.prove(epoch, checkpoints);
++    proving.catch(() => {});
++    while (!jobSignal) {
++      await sleep(10);
++    }
++    prover.cancel({ abortJobs: true });
++    await expect(proving).rejects.toBeInstanceOf(TopTreeCancelledError);
++    expect(jobSignal.aborted).toBe(true);
++    expect(released).toEqual([]);
++  });
++
++  it('keeps the job when cancelled without aborting jobs', async () => {
++    jobResult = () => new Promise(() => {});
++    const prover = makeProver('zisk-execute');
++    const proving = prover.prove(epoch, checkpoints);
++    proving.catch(() => {});
++    while (!jobSignal) {
++      await sleep(10);
++    }
++    prover.cancel({ abortJobs: false });
++    expect(jobSignal.aborted).toBe(false);
++  });
++
++  it('rejects a proof requested after a cancel', async () => {
++    const prover = makeProver('zisk-execute');
++    prover.cancel();
++    await expect(prover.prove(epoch, checkpoints)).rejects.toBeInstanceOf(TopTreeCancelledError);
++  });
++});
+diff --git a/yarn-project/prover-client/src/orchestrator/epoch-zkvm-prover.ts b/yarn-project/prover-client/src/orchestrator/epoch-zkvm-prover.ts
+index 78b0011a23c431cb36058b52ba71975aa754ef45..88ad08a98d8fc3c28a9eac96b891e48b9e7f09b8 100644
+--- a/yarn-project/prover-client/src/orchestrator/epoch-zkvm-prover.ts
++++ b/yarn-project/prover-client/src/orchestrator/epoch-zkvm-prover.ts
+@@ -1,10 +1,20 @@
+-import type { ARCHIVE_HEIGHT } from '@aztec-labs/constants';
+-import type { EpochNumber } from '@aztec-labs/foundation/branded-types';
++import { type ARCHIVE_HEIGHT, PAIRING_POINTS_SIZE } from '@aztec-labs/constants';
++import type { CheckpointNumber, EpochNumber } from '@aztec-labs/foundation/branded-types';
++import { Buffer32 } from '@aztec-labs/foundation/buffer';
+ import type { Fr } from '@aztec-labs/foundation/curves/bn254';
++import type { EthAddress } from '@aztec-labs/foundation/eth-address';
++import { type Logger, createLogger } from '@aztec-labs/foundation/log';
+ import type { Tuple } from '@aztec-labs/foundation/serialize';
+-import type { Proof } from '@aztec-labs/stdlib/proofs';
++import { Timer } from '@aztec-labs/foundation/timer';
++import type { Checkpoint } from '@aztec-labs/stdlib/checkpoint';
++import { EpochZkvmProofInputs, Proof } from '@aztec-labs/stdlib/proofs';
+ import type { EpochProofPublicInputs } from '@aztec-labs/stdlib/rollup';
+ import type { BlockHeader } from '@aztec-labs/stdlib/tx';
++import { mkdtemp, readFile, rm } from 'fs/promises';
++import { tmpdir } from 'os';
++import { join } from 'path';
++
++import type { BrokerCircuitProverFacade } from '../proving_broker/broker_prover_facade.js';
+ 
+ /**
+  * Thrown by `EpochZkvmProver.prove` when the proof was cancelled, so callers can tell a cancellation apart from a
+@@ -19,6 +29,8 @@ export class TopTreeCancelledError extends Error {
+ 
+ /** What the epoch proof needs to know about one checkpoint of the epoch. */
+ export type CheckpointZkvmInputs = {
++  checkpoint: Checkpoint;
++  previousInboxRollingHash: Fr;
+   l2ToL1MsgsPerBlock: Fr[][][];
+   blobFields: Fr[];
+   previousBlockHeader: BlockHeader;
+@@ -29,30 +41,137 @@ export type CheckpointZkvmInputs = {
+ export type EpochZkvmProof = {
+   publicInputs: EpochProofPublicInputs;
+   proof: Proof;
++  /** The digest of the epoch program's output that L1 must rebuild from the submission. Unset for a mock proof. */
++  digest?: Buffer32;
++};
++
++/** How the epoch proof is made: `mock` returns a zero proof, `zisk-execute` runs the epoch program in ZisK's emulator. */
++export type EpochProofMode = 'mock' | 'zisk-execute';
++
++/** What `EpochZkvmProver` needs from the epoch input feeder of the prover node. */
++export interface EpochInputSource {
++  /** Writes the input of the epoch's checkpoints, which must be exactly `expected`, to `outPath`. */
++  finish(
++    epoch: EpochNumber,
++    expected: readonly { number: CheckpointNumber; archive: { root: Fr } }[],
++    outPath: string,
++  ): Promise<{ outPath: string; digest: Buffer }>;
++  /** Releases the epoch's state in the builder. */
++  abort(epoch: EpochNumber): Promise<void>;
++}
++
++/** Everything an `EpochZkvmProver` is made from. Without an `inputSource` the prover is in `mock` mode. */
++export type EpochZkvmProverDeps = {
++  proverId: EthAddress;
++  facade?: Pick<BrokerCircuitProverFacade, 'proveEpochZkvm'>;
++  inputSource?: EpochInputSource;
++  log?: Logger;
+ };
+ 
++/** The public inputs of the epoch made of the given contiguous checkpoints, as L1 checks them. */
++export function computeEpochProofPublicInputs(
++  checkpoints: readonly Pick<CheckpointZkvmInputs, 'checkpoint' | 'previousInboxRollingHash'>[],
++  proverId: EthAddress,
++): EpochProofPublicInputs {
++  const first = checkpoints[0];
++  const last = checkpoints[checkpoints.length - 1];
++  return {
++    previousArchiveRoot: first.checkpoint.header.lastArchiveRoot,
++    endArchiveRoot: last.checkpoint.archive.root,
++    outHash: last.checkpoint.header.epochOutHash,
++    previousInboxRollingHash: first.previousInboxRollingHash,
++    endInboxRollingHash: last.checkpoint.header.inboxRollingHash,
++    proverId: proverId.toField(),
++  };
++}
++
+ /**
+- * The single place the epoch proof comes from. It will call the zkVM program that proves the whole epoch; until that
+- * is wired in, `prove` fails.
++ * The single place the epoch proof comes from. In `zisk-execute` mode it takes the epoch's input from the builder
++ * and has an agent run the epoch program on it in ZisK's emulator, which returns a fake proof together with the digest
++ * the program committed. In `mock` mode it returns a zero proof without running anything.
+  */
+ export class EpochZkvmProver {
++  private readonly log: Logger;
++  private readonly abort = new AbortController();
++  private readonly cancelledPromise: Promise<never>;
+   private cancelled = false;
+ 
++  constructor(private readonly deps: EpochZkvmProverDeps) {
++    this.log = deps.log ?? createLogger('prover-client:epoch-zkvm-prover');
++    this.cancelledPromise = new Promise<never>((_, reject) => {
++      this.abort.signal.addEventListener('abort', () => reject(new TopTreeCancelledError()), { once: true });
++    });
++    this.cancelledPromise.catch(() => {});
++  }
++
++  public get mode(): EpochProofMode {
++    return this.deps.inputSource ? 'zisk-execute' : 'mock';
++  }
++
+   /** Proves the epoch made of the given contiguous checkpoints. */
+-  public prove(
+-    _epochNumber: EpochNumber,
+-    _checkpoints: CheckpointZkvmInputs[],
+-    _signal?: AbortSignal,
++  public async prove(
++    epochNumber: EpochNumber,
++    checkpoints: CheckpointZkvmInputs[],
++    signal?: AbortSignal,
+   ): Promise<EpochZkvmProof> {
+     if (this.cancelled) {
+-      return Promise.reject(new TopTreeCancelledError());
++      throw new TopTreeCancelledError();
++    }
++    const publicInputs = computeEpochProofPublicInputs(checkpoints, this.deps.proverId);
++    const { inputSource, facade } = this.deps;
++    if (!inputSource) {
++      return { publicInputs, proof: Proof.empty() };
++    }
++    if (!facade) {
++      throw new Error('The epoch prover in zisk-execute mode needs the broker facade');
++    }
++
++    const timer = new Timer();
++    const dir = await mkdtemp(join(tmpdir(), 'epoch-input-'));
++    try {
++      const built = await inputSource.finish(
++        epochNumber,
++        checkpoints.map(c => c.checkpoint),
++        join(dir, 'input.bin'),
++      );
++      const inputs = new EpochZkvmProofInputs(await readFile(built.outPath), Buffer32.fromBuffer(built.digest));
++      this.log.info(`Built the input of epoch ${epochNumber}: ${inputs.input.length} bytes`, {
++        epochNumber,
++        inputBytes: inputs.input.length,
++        digest: inputs.expectedDigest.toString(),
++        durationMs: timer.ms(),
++      });
++
++      const jobSignal = signal ? AbortSignal.any([signal, this.abort.signal]) : this.abort.signal;
++      const result = await Promise.race([facade.proveEpochZkvm(inputs, jobSignal, epochNumber), this.cancelledPromise]);
++      this.log.info(`Ran the epoch program for epoch ${epochNumber} in ${result.steps} steps`, {
++        epochNumber,
++        steps: result.steps,
++        digest: result.digest.toString(),
++        durationMs: timer.ms(),
++      });
++
++      await inputSource.abort(epochNumber).catch(err => this.log.warn(`Error releasing epoch ${epochNumber}`, err));
++      // The proof's bytes are all it holds, as the zero proof's are: report no public inputs so none are sliced off.
++      return {
++        publicInputs,
++        proof: new Proof(result.proof, PAIRING_POINTS_SIZE),
++        digest: result.digest,
++      };
++    } finally {
++      await rm(dir, { recursive: true, force: true });
+     }
+-    return Promise.reject(new Error('The epoch proof comes from the zkVM, which is not wired in yet'));
+   }
+ 
+-  /** Cancels the proof; `abortJobs` asks the prover to abort the jobs it has queued at the broker. */
+-  public cancel(_options: { abortJobs: boolean } = { abortJobs: true }) {
++  /**
++   * Cancels the proof. With `abortJobs` the job at the broker is aborted too. The builder's epoch stays open, so a
++   * later session over the same checkpoints can finish it.
++   */
++  public cancel(options: { abortJobs: boolean } = { abortJobs: true }) {
+     this.cancelled = true;
++    if (options.abortJobs) {
++      this.abort.abort();
++    }
+   }
+ 
+   public stop(): Promise<void> {
+diff --git a/yarn-project/prover-client/src/orchestrator/index.ts b/yarn-project/prover-client/src/orchestrator/index.ts
+index 3041c8a0ff40b88b279888da8bb5b9dab6c209a9..1febed0b4b6d08e9f929b6cf9f516eb6cb3b2af9 100644
+--- a/yarn-project/prover-client/src/orchestrator/index.ts
++++ b/yarn-project/prover-client/src/orchestrator/index.ts
+@@ -1,6 +1,10 @@
+ export {
+   EpochZkvmProver,
+   TopTreeCancelledError,
++  computeEpochProofPublicInputs,
+   type CheckpointZkvmInputs,
++  type EpochInputSource,
++  type EpochProofMode,
+   type EpochZkvmProof,
++  type EpochZkvmProverDeps,
+ } from './epoch-zkvm-prover.js';
+diff --git a/yarn-project/prover-client/src/prover-client/factory.ts b/yarn-project/prover-client/src/prover-client/factory.ts
+index ce25bc8e2af31298d79d896bf656baa519146909..6df18bbddf87018e6d04acec7e592602215c82af 100644
+--- a/yarn-project/prover-client/src/prover-client/factory.ts
++++ b/yarn-project/prover-client/src/prover-client/factory.ts
+@@ -6,6 +6,7 @@ import type {
+ import { type TelemetryClient, getTelemetryClient } from '@aztec-labs/telemetry-client';
+ 
+ import type { ProverClientConfig } from '../config.js';
++import type { EpochInputSource } from '../orchestrator/epoch-zkvm-prover.js';
+ import { ProverClient } from './prover-client.js';
+ 
+ export function createProverClient(
+@@ -13,6 +14,7 @@ export function createProverClient(
+   worldState: ForkMerkleTreeOperations & ReadonlyWorldStateAccess,
+   broker: ProvingJobBroker,
+   telemetry: TelemetryClient = getTelemetryClient(),
++  epochInputSource?: EpochInputSource,
+ ) {
+-  return ProverClient.new(config, worldState, broker, telemetry);
++  return ProverClient.new(config, worldState, broker, telemetry, epochInputSource);
+ }
+diff --git a/yarn-project/prover-client/src/prover-client/prover-client.ts b/yarn-project/prover-client/src/prover-client/prover-client.ts
+index 30e6e2c01e502e4d25d92a6c7693844640b00ae8..e9eb137cdf359461d1baf89a2073fe47372e30ee 100644
+--- a/yarn-project/prover-client/src/prover-client/prover-client.ts
++++ b/yarn-project/prover-client/src/prover-client/prover-client.ts
+@@ -16,7 +16,7 @@ import {
+ import { type TelemetryClient, getTelemetryClient } from '@aztec-labs/telemetry-client';
+ 
+ import type { ProverClientConfig } from '../config.js';
+-import { EpochZkvmProver } from '../orchestrator/epoch-zkvm-prover.js';
++import { type EpochInputSource, EpochZkvmProver } from '../orchestrator/epoch-zkvm-prover.js';
+ import { BrokerCircuitProverFacade } from '../proving_broker/broker_prover_facade.js';
+ import { InlineProofStore, type ProofStore, createProofStore } from '../proving_broker/proof_store/index.js';
+ import { ProvingAgent } from '../proving_broker/proving_agent.js';
+@@ -54,6 +54,7 @@ export class ProverClient implements EpochProverManager, EpochProverFactory {
+     private agentClient?: ProvingJobConsumer,
+     private telemetry: TelemetryClient = getTelemetryClient(),
+     private log: Logger = createLogger('prover-client:tx-prover'),
++    private epochInputSource?: EpochInputSource,
+   ) {}
+ 
+   /**
+@@ -82,7 +83,12 @@ export class ProverClient implements EpochProverManager, EpochProverFactory {
+   }
+ 
+   public createEpochZkvmProver(): EpochZkvmProver {
+-    return new EpochZkvmProver();
++    return new EpochZkvmProver({
++      proverId: this.config.proverId,
++      facade: this.epochInputSource ? this.getFacade() : undefined,
++      inputSource: this.epochInputSource,
++      log: this.log,
++    });
+   }
+ 
+   public getProverId(): EthAddress {
+@@ -142,10 +148,21 @@ export class ProverClient implements EpochProverManager, EpochProverFactory {
+     worldState: ForkMerkleTreeOperations & ReadonlyWorldStateAccess,
+     broker: ProvingJobBroker,
+     telemetry: TelemetryClient = getTelemetryClient(),
++    epochInputSource?: EpochInputSource,
+   ) {
+     const proofStore = await createProofStore(config.proofStore);
+     const failedProofStore = config.failedProofStore ? await createProofStore(config.failedProofStore) : undefined;
+-    const prover = new ProverClient(config, worldState, broker, proofStore, failedProofStore, broker, telemetry);
++    const prover = new ProverClient(
++      config,
++      worldState,
++      broker,
++      proofStore,
++      failedProofStore,
++      broker,
++      telemetry,
++      undefined,
++      epochInputSource,
++    );
+     await prover.start();
+     return prover;
+   }
+diff --git a/yarn-project/prover-node/src/epoch-builder/feeder.ts b/yarn-project/prover-node/src/epoch-builder/feeder.ts
+index 8e9af0e92489d60c592946bbb0483ce7a1b0d9ae..78d1daaa8a9df261db965abae1eaec903aed4028 100644
+--- a/yarn-project/prover-node/src/epoch-builder/feeder.ts
++++ b/yarn-project/prover-node/src/epoch-builder/feeder.ts
+@@ -1,5 +1,6 @@
+ import type { BlockNumber, CheckpointNumber, EpochNumber } from '@aztec-labs/foundation/branded-types';
+ import { Fr } from '@aztec-labs/foundation/curves/bn254';
++import type { EthAddress } from '@aztec-labs/foundation/eth-address';
+ import { type Logger, createLogger } from '@aztec-labs/foundation/log';
+ import { type PromiseWithResolvers, promiseWithResolvers } from '@aztec-labs/foundation/promise';
+ import { SerialQueue } from '@aztec-labs/foundation/queue';
+@@ -45,6 +46,8 @@ export interface EpochInputFeederConfig {
+   binary: string;
+   /** The fork key the builder's contract reads are registered under. Must not collide with the node's wsdb fork ids. */
+   cdbForkId?: number;
++  /** The prover id the epoch program commits to. Defaults to the first checkpoint's coinbase. */
++  proverId?: EthAddress;
+ }
+ 
+ export interface EpochInputFeederDeps {
+@@ -514,7 +517,7 @@ export class EpochInputFeeder {
+             version: field(first.version),
+             vkTreeRoot: field(getVKTreeRoot()),
+             protocolContractsHash: field(await ProtocolContractsList.hash()),
+-            proverId: field(checkpoint.header.coinbase.toField()),
++            proverId: field((this.config.proverId ?? checkpoint.header.coinbase).toField()),
+           },
+           protocolContracts: ProtocolContractsList.derivedAddresses.map(a => field(a.toField())),
+           previousBlock: blockHeader(previous),
+diff --git a/yarn-project/prover-node/src/factory.ts b/yarn-project/prover-node/src/factory.ts
+index f523029bd92f5f7a9497eba43247e6dcb757786f..067bea78d598072aa98cf3cb4c7aaace370cbf3f 100644
+--- a/yarn-project/prover-node/src/factory.ts
++++ b/yarn-project/prover-node/src/factory.ts
+@@ -7,6 +7,7 @@ import { RollupContract } from '@aztec-labs/ethereum/contracts';
+ import { L1TxUtils } from '@aztec-labs/ethereum/l1-tx-utils';
+ import { PublisherManager } from '@aztec-labs/ethereum/publisher-manager';
+ import { pick } from '@aztec-labs/foundation/collection';
++import type { EthAddress } from '@aztec-labs/foundation/eth-address';
+ import { type Logger, createLogger } from '@aztec-labs/foundation/log';
+ import { DateProvider } from '@aztec-labs/foundation/timer';
+ import { KeystoreManager } from '@aztec-labs/node-keystore';
+@@ -88,11 +89,17 @@ export async function createProverNode(
+   // Now create the prover client configuration from this.
+   const proverClientConfig: ProverClientConfig = { ...config, proverId };
+ 
+-  const epochInputFeeder = await createEpochInputFeeder(config, archiver, worldStateSynchronizer, log);
++  const epochInputFeeder = await createEpochInputFeeder(config, proverId, archiver, worldStateSynchronizer, log);
+ 
+   const broker = deps.broker ?? (await createAndStartProvingBroker(config, telemetry));
+ 
+-  const prover = await createProverClient(proverClientConfig, worldStateSynchronizer, broker, telemetry);
++  const prover = await createProverClient(
++    proverClientConfig,
++    worldStateSynchronizer,
++    broker,
++    telemetry,
++    epochInputFeeder,
++  );
+ 
+   const { l1RpcUrls: rpcUrls, l1ChainId: chainId } = config;
+   const chain = createEthereumChain(rpcUrls, chainId);
+@@ -188,6 +195,7 @@ export async function createProverNode(
+ /** Creates and starts the epoch input feeder when the node's epoch proofs run through the epoch input builder. */
+ async function createEpochInputFeeder(
+   config: Pick<SpecificProverNodeConfig, 'proverNodeEpochProof' | 'proverNodeEpochBuilderBin'>,
++  proverId: EthAddress,
+   archiver: Pick<Archiver, 'getL1Constants'> & ContractDataSource,
+   worldState: Pick<WorldStateSynchronizer, 'getCommitted' | 'syncImmediate'>,
+   log: Logger,
+@@ -199,7 +207,7 @@ async function createEpochInputFeeder(
+     throw new Error("PROVER_NODE_EPOCH_BUILDER_BIN must be set when PROVER_NODE_EPOCH_PROOF is 'zisk-execute'");
+   }
+   const feeder = new EpochInputFeeder(
+-    { binary: config.proverNodeEpochBuilderBin },
++    { binary: config.proverNodeEpochBuilderBin, proverId },
+     { worldState, contractDataSource: archiver, l1Constants: await archiver.getL1Constants(), log },
+   );
+   await feeder.start();
+diff --git a/yarn-project/prover-node/src/job/epoch-session.test.ts b/yarn-project/prover-node/src/job/epoch-session.test.ts
+index c8efbc25f06067bfe569b8379859373f11994863..94aa78d0931f098cc068a48568241c83b943418f 100644
+--- a/yarn-project/prover-node/src/job/epoch-session.test.ts
++++ b/yarn-project/prover-node/src/job/epoch-session.test.ts
+@@ -1,7 +1,9 @@
+ import { computeEpochBlobOpening, verifyEpochBlobOpening } from '@aztec-labs/blob-lib';
+ import { ARCHIVE_HEIGHT } from '@aztec-labs/constants';
++import type { RollupContract } from '@aztec-labs/ethereum/contracts';
+ import { makeTuple } from '@aztec-labs/foundation/array';
+ import { BlockNumber, CheckpointNumber, EpochNumber } from '@aztec-labs/foundation/branded-types';
++import { Buffer32 } from '@aztec-labs/foundation/buffer';
+ import { times } from '@aztec-labs/foundation/collection';
+ import { Fr } from '@aztec-labs/foundation/curves/bn254';
+ import { EthAddress } from '@aztec-labs/foundation/eth-address';
+@@ -17,6 +19,7 @@ import { BlockHeader } from '@aztec-labs/stdlib/tx';
+ import { getTelemetryClient } from '@aztec-labs/telemetry-client';
+ import { mock } from 'jest-mock-extended';
+ 
++import { StaleEpochSessionError } from '../epoch-builder/feeder.js';
+ import { ProverNodeJobMetrics } from '../metrics.js';
+ import type { ProofPublishingService, PublishCandidate, PublishOutcome } from '../proof-publishing-service.js';
+ import { CheckpointProver } from './checkpoint-prover.js';
+@@ -33,6 +36,7 @@ describe('EpochSession', () => {
+   let proverFactory: ReturnType<typeof mock<EpochProverFactory>>;
+   let publishingService: ReturnType<typeof mock<Pick<ProofPublishingService, 'submit' | 'withdraw'>>>;
+   let l2BlockSource: ReturnType<typeof mock<Pick<L2BlockSource, 'getCheckpoint'>>>;
++  let rollupContract: ReturnType<typeof mock<Pick<RollupContract, 'getEpochOutputDigest'>>>;
+   let zkvmProver: ReturnType<typeof mock<EpochZkvmProver>>;
+   let metrics: ProverNodeJobMetrics;
+   let dateProvider: DateProvider;
+@@ -58,6 +62,7 @@ describe('EpochSession', () => {
+     });
+     publishingService = mock<Pick<ProofPublishingService, 'submit' | 'withdraw'>>();
+     l2BlockSource = mock<Pick<L2BlockSource, 'getCheckpoint'>>();
++    rollupContract = mock<Pick<RollupContract, 'getEpochOutputDigest'>>();
+ 
+     const telemetry = getTelemetryClient();
+     metrics = new ProverNodeJobMetrics(telemetry.getMeter('test'), telemetry.getTracer('test'));
+@@ -419,6 +424,56 @@ describe('EpochSession', () => {
+     });
+   });
+ 
++  describe('epoch program proofs', () => {
++    const programDigest = Buffer32.random();
++
++    function makeProgramSession(l1Digest: Buffer32 | Error) {
++      if (l1Digest instanceof Error) {
++        rollupContract.getEpochOutputDigest.mockRejectedValue(l1Digest);
++      } else {
++        rollupContract.getEpochOutputDigest.mockResolvedValue(l1Digest);
++      }
++      return makeSession({
++        hooks: { topTreeProveOverride: () => Promise.resolve({ ...synthProof, digest: programDigest }) },
++      });
++    }
++
++    it('submits the proof when L1 rebuilds the digest the program committed', async () => {
++      publishingService.submit.mockResolvedValue('published');
++      const session = makeProgramSession(programDigest);
++      await expect(session.start()).resolves.toBe('completed');
++      expect(publishingService.submit).toHaveBeenCalledTimes(1);
++    });
++
++    it('fails without submitting when L1 rebuilds another digest', async () => {
++      const session = makeProgramSession(Buffer32.random());
++      await expect(session.start()).resolves.toBe('failed');
++      expect(session.hasFailed()).toBe(true);
++      expect(publishingService.submit).not.toHaveBeenCalled();
++    });
++
++    it('fails without submitting when L1 rejects the submission outright', async () => {
++      const session = makeProgramSession(new Error('Rollup__InvalidArchive'));
++      await expect(session.start()).resolves.toBe('failed');
++      expect(publishingService.submit).not.toHaveBeenCalled();
++    });
++
++    it('does not ask L1 for a digest when the proof has none', async () => {
++      publishingService.submit.mockResolvedValue('published');
++      await expect(makeSession().start()).resolves.toBe('completed');
++      expect(rollupContract.getEpochOutputDigest).not.toHaveBeenCalled();
++    });
++
++    it('ends "stopped", not "failed", when the epoch input builder no longer holds the checkpoints', async () => {
++      const session = makeSession({
++        hooks: { topTreeProveOverride: () => Promise.reject(new StaleEpochSessionError('epoch aborted')) },
++      });
++      await expect(session.start()).resolves.toBe('stopped');
++      expect(session.hasFailed()).toBe(false);
++      expect(publishingService.submit).not.toHaveBeenCalled();
++    });
++  });
++
+   // ---------------- hooks ----------------
+ 
+   describe('hooks', () => {
+@@ -498,6 +553,7 @@ describe('EpochSession', () => {
+       proverFactory,
+       proverId: EthAddress.ZERO,
+       publishingService,
++      rollupContract,
+       l2BlockSource,
+       metrics,
+       dateProvider,
+@@ -538,9 +594,7 @@ function makeStubProver(
+   opts: { executionError?: Error; isFailed?: boolean; isCancelled?: boolean } = {},
+ ): CheckpointProver {
+   const id = CheckpointProver.idFor(checkpoint);
+-  // By default whenExecuted never resolves in these tests; the prove override
+-  // bypasses any path that would actually await it.
+-  const executed: Promise<never> = opts.executionError ? Promise.reject(opts.executionError) : new Promise(() => {});
++  const executed: Promise<void> = opts.executionError ? Promise.reject(opts.executionError) : Promise.resolve();
+   // Suppress unhandled-rejection noise — tests that need the rejection observe it
+   // explicitly via the proveOverride hook.
+   executed.catch(() => {});
+diff --git a/yarn-project/prover-node/src/job/epoch-session.ts b/yarn-project/prover-node/src/job/epoch-session.ts
+index c3b35344568465deaeafc238579dfcede64cfe27..1d140623979e07e55815c012b4527eabad5b5c2c 100644
+--- a/yarn-project/prover-node/src/job/epoch-session.ts
++++ b/yarn-project/prover-node/src/job/epoch-session.ts
+@@ -1,9 +1,11 @@
++import type { RollupContract } from '@aztec-labs/ethereum/contracts';
+ import {
+   BlockNumber,
+   type CheckpointNumber,
+   type EpochNumber,
+   type SlotNumber,
+ } from '@aztec-labs/foundation/branded-types';
++import type { Buffer32 } from '@aztec-labs/foundation/buffer';
+ import type { EthAddress } from '@aztec-labs/foundation/eth-address';
+ import { type Logger, type LoggerBindings, createLogger } from '@aztec-labs/foundation/log';
+ import { promiseWithResolvers } from '@aztec-labs/foundation/promise';
+@@ -16,8 +18,10 @@ import { type EpochProvingJobState, EpochProvingJobTerminalState } from '@aztec-
+ import { Attributes, type Traceable, type Tracer, trackSpan } from '@aztec-labs/telemetry-client';
+ import * as crypto from 'node:crypto';
+ 
++import { StaleEpochSessionError } from '../epoch-builder/feeder.js';
+ import type { ProverNodeJobMetrics } from '../metrics.js';
+ import type { ProofPublishingService } from '../proof-publishing-service.js';
++import { getEpochOutputDigestArgs } from '../prover-node-publisher.js';
+ import { CheckpointProver } from './checkpoint-prover.js';
+ import { type EpochProof, TopTreeJob, type TopTreeJobHooks, type TopTreeProof } from './top-tree-job.js';
+ 
+@@ -70,6 +74,8 @@ export type EpochSessionDeps = {
+   proverFactory: EpochProverFactory;
+   proverId: EthAddress;
+   publishingService: Pick<ProofPublishingService, 'submit' | 'withdraw'>;
++  /** Rebuilds the digest an epoch proof must commit, to check a proof made by the epoch program before sending it. */
++  rollupContract?: Pick<RollupContract, 'getEpochOutputDigest'>;
+   l2BlockSource: Pick<L2BlockSource, 'getCheckpoint'>;
+   metrics: ProverNodeJobMetrics;
+   dateProvider: DateProvider;
+@@ -240,8 +246,11 @@ export class EpochSession implements Traceable {
+       //    session's own, genuine failure — and, because every prover is healthy and un-cancelled, it is
+       //    definitively NOT a prune. End in terminal 'failed' so the reconciler retains it (no pointless
+       //    re-prove) and uploads a race-free post-mortem.
++      //  - the epoch input builder no longer holds the session's checkpoints (a stale session): end in 'stopped',
++      //    so the reconciler rebuilds the session.
+       if (!this.isTerminal()) {
+-        this.state = this.checkpoints.some(c => c.isFailed() || c.isCancelled()) ? 'stopped' : 'failed';
++        const retryable = err instanceof StaleEpochSessionError;
++        this.state = retryable || this.checkpoints.some(c => c.isFailed() || c.isCancelled()) ? 'stopped' : 'failed';
+       }
+     } finally {
+       clearTimeout(this.deadlineTimeoutHandler);
+@@ -355,6 +364,10 @@ export class EpochSession implements Traceable {
+       0,
+     );
+ 
++    if (proof.digest) {
++      await this.checkEpochOutputDigest(proof, proof.digest, fromCheckpoint, toCheckpoint);
++    }
++
+     // Reflect the publish phase. Guard against a terminal state set concurrently by cancel() — the
+     // post-submit isTerminal() check below relies on cancel still winning.
+     if (!this.isTerminal()) {
+@@ -420,6 +433,33 @@ export class EpochSession implements Traceable {
+     }
+   }
+ 
++  /** Fails the session, with nothing submitted, unless L1 rebuilds the digest the epoch program committed. */
++  private async checkEpochOutputDigest(
++    proof: TopTreeProof,
++    programDigest: Buffer32,
++    fromCheckpoint: CheckpointNumber,
++    toCheckpoint: CheckpointNumber,
++  ): Promise<void> {
++    if (!this.deps.rollupContract) {
++      throw new Error('Cannot check the epoch output digest: the session has no rollup contract');
++    }
++    const l1Digest = await this.deps.rollupContract.getEpochOutputDigest(
++      getEpochOutputDigestArgs({
++        fromCheckpoint,
++        toCheckpoint,
++        publicInputs: proof.publicInputs,
++        blobOpening: proof.blobOpening,
++        headers: this.checkpoints.map(c => c.checkpoint.header),
++      }),
++    );
++    if (!l1Digest.equals(programDigest)) {
++      throw new Error(
++        `Epoch output digest mismatch for epoch ${this.spec.epochNumber} (checkpoints ${fromCheckpoint}..${toCheckpoint}): ` +
++          `the epoch program committed ${programDigest.toString()}, L1 rebuilds ${l1Digest.toString()}`,
++      );
++    }
++  }
++
+   private async teardownTopTreeIfNeeded(): Promise<void> {
+     if (this.topTreeJob) {
+       const job = this.topTreeJob;
+diff --git a/yarn-project/prover-node/src/job/top-tree-job.ts b/yarn-project/prover-node/src/job/top-tree-job.ts
+index 80c021dbc5ff36decf8f339f93b36eb9c0d1dc3b..e9de57252c800d9697dbe3a454be4d537b981ee5 100644
+--- a/yarn-project/prover-node/src/job/top-tree-job.ts
++++ b/yarn-project/prover-node/src/job/top-tree-job.ts
+@@ -184,6 +184,8 @@ export class TopTreeJob {
+       await Promise.all(this.snapshot.map(j => j.whenExecuted()));
+ 
+       const checkpointInputs: CheckpointZkvmInputs[] = this.snapshot.map(j => ({
++        checkpoint: j.checkpoint,
++        previousInboxRollingHash: j.previousInboxRollingHash,
+         l2ToL1MsgsPerBlock: j.checkpoint.blocks.map(b => b.body.txEffects.map(tx => tx.l2ToL1Msgs)),
+         blobFields: j.checkpoint.toBlobFields(),
+         previousBlockHeader: j.previousBlockHeader,
+@@ -204,7 +206,7 @@ export class TopTreeJob {
+           checkpointCount: this.snapshot.length,
+         },
+       );
+-      const { publicInputs, proof } = await (this.deps.hooks?.proveOverride
++      const { publicInputs, proof, digest } = await (this.deps.hooks?.proveOverride
+         ? this.deps.hooks.proveOverride(defaultProve)
+         : defaultProve());
+       await this.deps.hooks?.afterProve?.();
+@@ -216,7 +218,7 @@ export class TopTreeJob {
+         totalElapsedMs: this.executionTimer.ms(),
+       });
+ 
+-      this.result.resolve({ publicInputs, proof, blobOpening });
++      this.result.resolve({ publicInputs, proof, digest, blobOpening });
+     } catch (err) {
+       // Cancel paths surface as TopTreeCancelledError; everything else propagates as-is.
+       this.result.reject(err);
+diff --git a/yarn-project/prover-node/src/prover-node-publisher.ts b/yarn-project/prover-node/src/prover-node-publisher.ts
+index 36437aa3a4788994823bf91a8bd9be4eedb56b2a..239d74f6ac378cd6dbe96a7540c8464c7c69b319 100644
+--- a/yarn-project/prover-node/src/prover-node-publisher.ts
++++ b/yarn-project/prover-node/src/prover-node-publisher.ts
+@@ -22,6 +22,37 @@ import { type Hex, type TransactionReceipt, encodeFunctionData, formatEther, for
+ 
+ import { type EstimatedSubmitProofStats, ProverNodePublisherMetrics } from './metrics.js';
+ 
++function getEpochProofArgs(publicInputs: EpochProofPublicInputs) {
++  return {
++    previousArchive: publicInputs.previousArchiveRoot.toString(),
++    endArchive: publicInputs.endArchiveRoot.toString(),
++    outHash: publicInputs.outHash.toString(),
++    previousInboxRollingHash: publicInputs.previousInboxRollingHash.toString(),
++    endInboxRollingHash: publicInputs.endInboxRollingHash.toString(),
++    proverId: EthAddress.fromField(publicInputs.proverId).toString(),
++  };
++}
++
++/**
++ * The arguments of the rollup's `getEpochOutputDigest` view for a proof submission of the given range: the ones the
++ * submission sends, with the headers of every checkpoint of the range.
++ */
++export function getEpochOutputDigestArgs(args: {
++  fromCheckpoint: CheckpointNumber;
++  toCheckpoint: CheckpointNumber;
++  publicInputs: EpochProofPublicInputs;
++  blobOpening: EpochBlobOpening;
++  headers: CheckpointHeader[];
++}) {
++  return [
++    BigInt(args.fromCheckpoint),
++    BigInt(args.toCheckpoint),
++    getEpochProofArgs(args.publicInputs),
++    args.headers.map(header => header.toViem()),
++    getEpochBlobOpeningInputs(args.blobOpening),
++  ] as const;
++}
++
+ /** Arguments to the submitEpochProof method of the rollup contract */
+ export type L1SubmitEpochProofArgs = {
+   epochSize: number;
+@@ -427,17 +458,6 @@ export class ProverNodePublisher {
+     }
+   }
+ 
+-  private getEpochProofArgs(publicInputs: EpochProofPublicInputs) {
+-    return {
+-      previousArchive: publicInputs.previousArchiveRoot.toString(),
+-      endArchive: publicInputs.endArchiveRoot.toString(),
+-      outHash: publicInputs.outHash.toString(),
+-      previousInboxRollingHash: publicInputs.previousInboxRollingHash.toString(),
+-      endInboxRollingHash: publicInputs.endInboxRollingHash.toString(),
+-      proverId: EthAddress.fromField(publicInputs.proverId).toString(),
+-    };
+-  }
+-
+   private getSubmitEpochProofArgs(
+     args: {
+       fromCheckpoint: CheckpointNumber;
+@@ -456,7 +476,7 @@ export class ProverNodePublisher {
+     return {
+       start: BigInt(args.fromCheckpoint),
+       end: BigInt(args.toCheckpoint),
+-      args: this.getEpochProofArgs(args.publicInputs),
++      args: getEpochProofArgs(args.publicInputs),
+       provenCheckpointFees: headers
+         .slice(0, provenPrefixLength)
+         .map(({ coinbase, accumulatedFees }) => ({ coinbase, accumulatedFees })),
+diff --git a/yarn-project/prover-node/src/session-manager.ts b/yarn-project/prover-node/src/session-manager.ts
+index b250c80af1f052f49eb49b84ca57e9e1ac8281c8..0b54cc5e42d590923dc3d54c5c7a1eb5d51c7dd5 100644
+--- a/yarn-project/prover-node/src/session-manager.ts
++++ b/yarn-project/prover-node/src/session-manager.ts
+@@ -62,8 +62,11 @@ export type SessionManagerDeps = {
+   >;
+   proverFactory: EpochProverFactory;
+   proverId: EthAddress;
+-  /** Read to tell whether this prover already holds a full-epoch proof of an epoch the proven tip covers. */
+-  rollupContract: Pick<RollupContract, 'getHasSubmittedFullEpochProof'>;
++  /**
++   * Read to tell whether this prover already holds a full-epoch proof of an epoch the proven tip covers, and to
++   * rebuild the digest of the epoch program's output that a proof must commit.
++   */
++  rollupContract: Pick<RollupContract, 'getHasSubmittedFullEpochProof' | 'getEpochOutputDigest'>;
+   publishingService: ProofPublishingService;
+   metrics: ProverNodeJobMetrics;
+   dateProvider: DateProvider;
+@@ -484,6 +487,7 @@ export class SessionManager {
+       proverFactory: this.deps.proverFactory,
+       proverId: this.deps.proverId,
+       publishingService: this.deps.publishingService,
++      rollupContract: this.deps.rollupContract,
+       l2BlockSource: this.deps.l2BlockSource,
+       metrics: this.deps.metrics,
+       dateProvider: this.deps.dateProvider,
