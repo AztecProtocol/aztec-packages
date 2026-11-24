@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Facundo <facundo@aztec-labs.com>
+Date: Tue, 24 Nov 2026 18:07:08 +0000
+Subject: [PATCH] fix(aztec): --prover-node --prover-broker starts the broker
+ in process
+
+--prover-node implies --node, and startProverBroker refused every call with options.node set, so the in-process broker of a prover node could never start. The guard now lets --node through when --prover-node is set; --sequencer, --p2p-bootstrap, --txe and a --node without --prover-node are still refused.
+
+diff --git a/CHANGELOG-OPERATORS.md b/CHANGELOG-OPERATORS.md
+index 0d671183da48f1d9e7a9e73743a067f626146cca..c2726b193880ec9fb30bb4b3613e1e9f16261302 100644
+--- a/CHANGELOG-OPERATORS.md
++++ b/CHANGELOG-OPERATORS.md
+@@ -32,6 +32,14 @@ setting it starts with the default of 30s rather than the value it was given.
+ 
+ ## Unreleased
+ 
++### `aztec start --prover-node --prover-broker` starts the broker in the prover node's process
++
++The combination was refused with "Starting a prover broker with --node, --sequencer, ... is not supported", because `--prover-node` implies `--node`. It now starts a prover node with an in-process proving broker, as `--prover-node` with `--prover-broker-url` already worked against a remote one. A broker next to `--sequencer`, `--p2p-bootstrap` or `--txe`, or next to a plain `--node` without `--prover-node`, is still refused.
++
++A prover node that enqueues jobs into its own broker passes them by function call, so they do not pass through the RPC server's request body limit. Prover agents that connect to this broker still do.
++
++**Migration**: none. Nodes that run the broker as a separate process keep working.
++
+ ### Prover nodes can run the epoch program in ZisK's emulator: `PROVER_NODE_EPOCH_PROOF`, `PROVER_NODE_EPOCH_BUILDER_BIN`
+ 
+ `PROVER_NODE_EPOCH_PROOF` selects how a prover node produces an epoch proof: `mock` (the default) or `zisk-execute`. In `zisk-execute` mode the node feeds every checkpoint it gathers to the `aztec-epoch-builder` service, whose binary is set with `PROVER_NODE_EPOCH_BUILDER_BIN` (required in this mode), and the node fails to start without it. The default behaves as before.
+diff --git a/yarn-project/aztec/src/cli/cmds/start_prover_broker.ts b/yarn-project/aztec/src/cli/cmds/start_prover_broker.ts
+index 820cdba4757ceb270dbeb3f051a5b591d87fe500..a5869f7f6d9c29253f457addf03fb8a11ca9e3d2 100644
+--- a/yarn-project/aztec/src/cli/cmds/start_prover_broker.ts
++++ b/yarn-project/aztec/src/cli/cmds/start_prover_broker.ts
+@@ -24,8 +24,11 @@ export async function startProverBroker(
+   services: NamespacedApiHandlers,
+   userLog: LogFn,
+ ): Promise<{ broker: ProvingJobBroker; config: ProverBrokerConfig }> {
+-  if (options.node || options.sequencer || options.p2pBootstrap || options.txe) {
+-    userLog(`Starting a prover broker with --node, --sequencer, --p2p-bootstrap, or --txe is not supported.`);
++  // --prover-node implies --node, so a broker next to a prover node is the in-process broker.
++  if ((options.node && !options.proverNode) || options.sequencer || options.p2pBootstrap || options.txe) {
++    userLog(
++      `Starting a prover broker with --node (without --prover-node), --sequencer, --p2p-bootstrap, or --txe is not supported.`,
++    );
+     process.exit(1);
+   }
+ 
