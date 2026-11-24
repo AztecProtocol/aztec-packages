@@ -11,6 +11,7 @@ use aztec_crypto::{Fr, FrKey};
 use aztec_epoch::snapshot::covers;
 use aztec_epoch_builder::seed::StartState;
 
+use crate::CallClock;
 use crate::wsdb_wire::{Backend, Bin32, IpcError, WorldStateRevision, WsdbApi};
 
 /// Why the world state database could not answer.
@@ -61,6 +62,23 @@ fn empty_leaf(tree: MerkleTreeId) -> LeafPreimage {
     }
 }
 
+/// A backend that adds the time of its calls to a clock.
+struct Timed<B> {
+    inner: B,
+    clock: CallClock,
+}
+
+impl<B: Backend> Backend for Timed<B> {
+    fn call(&mut self, input: &[u8]) -> crate::wsdb_wire::Result<Vec<u8>> {
+        let Timed { inner, clock } = self;
+        clock.time(|| inner.call(input))
+    }
+
+    fn destroy(&mut self) -> crate::wsdb_wire::Result<()> {
+        self.inner.destroy()
+    }
+}
+
 /// The world state the epoch starts from, read from a world state database (wsdb) at one
 /// committed block: `WorldStateRevision { forkId: 0, blockNumber: start_block,
 /// includeUncommitted: false }`. It never writes to the database and never forks it.
@@ -79,7 +97,8 @@ fn empty_leaf(tree: MerkleTreeId) -> LeafPreimage {
 /// that fails makes the [`TreeError`] the trees see (`WitnessMissing`); the reason is kept for
 /// [`take_error`](WsdbStartState::take_error).
 pub struct WsdbStartState<B: Backend> {
-    api: WsdbApi<B>,
+    api: WsdbApi<Timed<B>>,
+    clock: CallClock,
     revision: WorldStateRevision,
     start_block: u32,
     info: BTreeMap<MerkleTreeId, TreeInfo>,
@@ -106,8 +125,10 @@ impl WsdbStartState<ipc_runtime::IpcClient> {
 impl<B: Backend> WsdbStartState<B> {
     /// A start state over `backend`, at the end of block `start_block`.
     pub fn new(backend: B, start_block: u32) -> Result<Self, WsdbError> {
+        let clock = CallClock::default();
         let mut start = WsdbStartState {
-            api: WsdbApi::new(backend),
+            api: WsdbApi::new(Timed { inner: backend, clock: clock.clone() }),
+            clock,
             revision: WorldStateRevision {
                 fork_id: 0,
                 block_number: start_block,
@@ -153,6 +174,11 @@ impl<B: Backend> WsdbStartState<B> {
     /// The calls made to the database so far, the ones that opened this source included.
     pub fn calls(&self) -> u64 {
         self.calls
+    }
+
+    /// The time the calls so far took, in microseconds.
+    pub fn micros(&self) -> u64 {
+        self.clock.micros()
     }
 
     /// The reason of the last failed call, if any since the last time.

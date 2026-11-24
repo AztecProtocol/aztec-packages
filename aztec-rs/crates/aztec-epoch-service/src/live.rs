@@ -209,6 +209,14 @@ impl<B: WsdbBackend, C: CdbBackend> Handles<B, C> {
         )
     }
 
+    /// The time the calls to wsdb and cdb took so far, in microseconds, for a live epoch.
+    pub fn micros(&self) -> (Option<u64>, Option<u64>) {
+        (
+            self.start.as_ref().map(|s| s.with(|s| s.wsdb().micros())),
+            self.base.as_ref().map(|b| b.with(|b| b.cdb().micros())),
+        )
+    }
+
     /// What the live sources know about why a request failed, which the builder's own error
     /// loses: wsdb's reason for a failed read, and the contracts cdb was asked for and did not
     /// have. `None` when there is nothing to add.

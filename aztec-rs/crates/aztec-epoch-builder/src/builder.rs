@@ -21,7 +21,7 @@ use aztec_epoch::fixture::header_diff;
 use aztec_epoch::input::{
     BlockFrame, BlsPoint, CheckpointEnd, EpochFrame, FORMAT_VERSION, Frame, Step,
 };
-use aztec_epoch::kernel::{Kernel, TxKind};
+use aztec_epoch::kernel::{Half, Kernel, TxKind};
 use aztec_epoch::output::EpochOutput;
 use aztec_epoch::{Epoch, TxStep};
 use aztec_epoch_chonk::host::{FoldSink, HostChonkEpoch, PreparedTx};
@@ -496,14 +496,14 @@ impl<'r> EpochBuilder<'r> {
                     Some(input)
                 }
             };
+            let class_log = emitted_class_log(tx, &prepared.kernel)?;
             steps.push(TxStep {
                 kernel: prepared.kernel.clone(),
                 reduced: prepared.reduced.clone(),
-                class_log: tx.contract_class_log.clone().filter(|log| !log.is_empty()),
+                class_log: class_log.clone().filter(|log| !log.is_empty()),
                 simulation,
             });
-            route_frames
-                .push((prepared.clone(), tx.contract_class_log.clone().unwrap_or_default()));
+            route_frames.push((prepared.clone(), class_log.unwrap_or_default()));
         }
         timings.derive = started.elapsed();
 
@@ -970,4 +970,35 @@ pub fn checkpoint_header_diff(computed: &CheckpointHeader, node: &CheckpointHead
     field!(total_mana_used);
     field!(accumulated_fees);
     differences.join("; ")
+}
+
+/// The transaction's contract class log as the frames and the blob hold it: the fields its kernel's
+/// log hash covers. A log the transaction carries in full (`CONTRACT_CLASS_LOG_SIZE_IN_FIELDS`
+/// fields, zero-padded after its emitted length) is cut there.
+fn emitted_class_log(tx: &TxInput, kernel: &[Fr]) -> Result<Option<Vec<Fr>>, String> {
+    let Some(log) = tx.contract_class_log.as_ref().filter(|log| !log.is_empty()) else {
+        return Ok(None);
+    };
+    let kernel = Kernel::new(tx.kind, kernel).map_err(|e| format!("a kernel output: {e:?}"))?;
+    let halves: &[Half] = match tx.kind {
+        TxKind::Private => &[Half::NonRevertible],
+        TxKind::Public => &[Half::NonRevertible, Half::Revertible],
+    };
+    let emitted = halves
+        .iter()
+        .copied()
+        .map(|half| kernel.contract_class_log(half).map_err(|e| format!("a kernel output: {e:?}")))
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
+        .flatten()
+        .next()
+        .map(|hash| hash.length as usize)
+        .ok_or("a contract class log for a transaction whose kernel emits none")?;
+    if log.len() < emitted {
+        return Err(format!(
+            "a contract class log of {} fields, shorter than the {emitted} its kernel emits",
+            log.len()
+        ));
+    }
+    Ok(Some(log[..emitted].to_vec()))
 }

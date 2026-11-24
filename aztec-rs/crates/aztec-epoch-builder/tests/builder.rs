@@ -5,6 +5,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use aztec_core::constants::CONTRACT_CLASS_LOG_SIZE_IN_FIELDS;
 use aztec_core::trees::LeafPreimage;
 use aztec_crypto::Fr;
 use aztec_epoch::input::Frame;
@@ -559,5 +560,37 @@ fn a_rollback_across_a_class_deployment_restores_the_contract_overlay() {
     assert_eq!(report.replayed_blocks, 0);
     feed(&mut builder, &checkpoints[target - 1..]);
     assert_eq!(input_of(&builder, &scratch.join("restored.bin")), whole);
+    fs::remove_dir_all(&scratch).expect("removes");
+}
+
+#[test]
+fn a_class_log_carried_in_full_gives_the_input_of_the_log_cut_at_its_emitted_length() {
+    let Some(dir) = fixture("epoch-32-sha256") else { return };
+    let converted = convert(&dir).expect("converts");
+    let route = HostChonkEpoch::compiled_in().expect("route");
+    let scratch = scratch("padded-class-log");
+    let build = |records: &[Record], name: &str| {
+        let builder = drive(
+            &route,
+            records,
+            &converted.seed,
+            Options::new(scratch.join(format!("{name}-frames"))),
+        )
+        .expect("builds");
+        input_of(&builder, &scratch.join(format!("{name}.bin")))
+    };
+    let mut padded = converted.records.clone();
+    let mut logs = 0;
+    for record in &mut padded {
+        let Record::Block(block) = record else { continue };
+        for tx in &mut block.txs {
+            if let Some(log) = tx.contract_class_log.as_mut().filter(|l| !l.is_empty()) {
+                log.resize(CONTRACT_CLASS_LOG_SIZE_IN_FIELDS, Fr::from_u64(0));
+                logs += 1;
+            }
+        }
+    }
+    assert!(logs > 0, "the fixture has a class log");
+    assert_eq!(build(&padded, "padded"), build(&converted.records, "cut"));
     fs::remove_dir_all(&scratch).expect("removes");
 }

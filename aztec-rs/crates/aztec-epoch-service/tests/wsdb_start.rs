@@ -270,7 +270,9 @@ fn a_live_start_checks_the_start_state_and_reads_it_from_the_database() {
         assert_eq!(started.first_block, 2);
         let status = api.status(Some(1)).unwrap().epochs.remove(0);
         assert!(status.wsdb_calls.is_some_and(|calls| calls >= 5), "{status:?}");
+        assert!(status.wsdb_micros.is_some_and(|micros| micros > 0), "{status:?}");
         assert_eq!(status.cdb_calls, Some(0));
+        assert_eq!(status.cdb_micros, Some(0));
     };
     run();
     let _ = fs::remove_dir_all(&dir);

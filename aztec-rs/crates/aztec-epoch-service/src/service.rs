@@ -373,6 +373,7 @@ impl Service {
             .filter(|(id, _)| r.epoch_id.is_none_or(|wanted| wanted == **id))
             .map(|(id, open)| {
                 let (wsdb_calls, cdb_calls) = open.handles.calls();
+                let (wsdb_micros, cdb_micros) = open.handles.micros();
                 wire::EpochStatus {
                     epoch_id: *id,
                     first_block: open.first_block,
@@ -384,6 +385,8 @@ impl Service {
                     failure: open.failure.clone().or_else(|| open.log_error.clone()),
                     wsdb_calls,
                     cdb_calls,
+                    wsdb_micros,
+                    cdb_micros,
                 }
             })
             .collect();

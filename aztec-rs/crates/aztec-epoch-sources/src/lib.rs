@@ -17,6 +17,27 @@
 pub mod cdb;
 pub mod wsdb;
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Instant;
+
+/// The time spent in a service's calls, shared between a source and the backend it wraps.
+#[derive(Clone, Default)]
+pub(crate) struct CallClock(Arc<AtomicU64>);
+
+impl CallClock {
+    pub(crate) fn time<T>(&self, call: impl FnOnce() -> T) -> T {
+        let started = Instant::now();
+        let result = call();
+        self.0.fetch_add(started.elapsed().as_micros() as u64, Ordering::Relaxed);
+        result
+    }
+
+    pub(crate) fn micros(&self) -> u64 {
+        self.0.load(Ordering::Relaxed)
+    }
+}
+
 pub use cdb::CdbContractBase;
 pub use wsdb::{WsdbError, WsdbStartState};
 

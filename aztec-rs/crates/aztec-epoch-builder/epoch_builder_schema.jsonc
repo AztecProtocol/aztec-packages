@@ -201,9 +201,11 @@
       "frameBytes": "u64",
       // The failure that poisons the epoch, if any.
       "failure": "string?",
-      // Calls made to wsdb and cdb so far (live sources).
+      // Calls made to wsdb and cdb so far (live sources), and the time they took in microseconds.
       "wsdbCalls": "u64?",
-      "cdbCalls": "u64?"
+      "cdbCalls": "u64?",
+      "wsdbMicros": "u64?",
+      "cdbMicros": "u64?"
     }
   },
 

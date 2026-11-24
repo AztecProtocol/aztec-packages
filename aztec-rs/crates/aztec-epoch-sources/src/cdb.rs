@@ -10,6 +10,7 @@ use aztec_crypto::{Fr, FrKey, Point};
 use aztec_epoch_builder::seed::{ContractBase, SourceError};
 use serde::Deserialize;
 
+use crate::CallClock;
 #[cfg(feature = "ipc-runtime")]
 use crate::cdb_wire::IpcError;
 use crate::cdb_wire::{Backend, Bin32, CdbApi};
@@ -159,6 +160,23 @@ pub fn decode_class(
     })
 }
 
+/// A backend that adds the time of its calls to a clock.
+struct Timed<B> {
+    inner: B,
+    clock: CallClock,
+}
+
+impl<B: Backend> Backend for Timed<B> {
+    fn call(&mut self, input: &[u8]) -> crate::cdb_wire::Result<Vec<u8>> {
+        let Timed { inner, clock } = self;
+        clock.time(|| inner.call(input))
+    }
+
+    fn destroy(&mut self) -> crate::cdb_wire::Result<()> {
+        self.inner.destroy()
+    }
+}
+
 /// The contracts deployed before the epoch, read from the node's contract database (cdb) under a
 /// fork key the node registered for the builder. It asks `GetContractInstance` and
 /// `GetContractClass` only: never `AddContracts`, never a checkpoint.
@@ -183,7 +201,8 @@ pub fn decode_class(
 ///    simulation's `check_contract_class` checks every class against its id; the payload given is
 ///    the canonical one for the bytecode.
 pub struct CdbContractBase<B: Backend> {
-    api: CdbApi<B>,
+    api: CdbApi<Timed<B>>,
+    clock: CallClock,
     fork_id: u64,
     instances: BTreeMap<FrKey, (AztecAddress, Option<ContractInstance>)>,
     classes: BTreeMap<FrKey, (ContractClassId, Option<PublishedContractClass>)>,
@@ -205,8 +224,10 @@ impl CdbContractBase<ipc_runtime::IpcClient> {
 impl<B: Backend> CdbContractBase<B> {
     /// A contract base over `backend`, under the fork key `fork_id`.
     pub fn new(backend: B, fork_id: u64) -> Self {
+        let clock = CallClock::default();
         CdbContractBase {
-            api: CdbApi::new(backend),
+            api: CdbApi::new(Timed { inner: backend, clock: clock.clone() }),
+            clock,
             fork_id,
             instances: BTreeMap::new(),
             classes: BTreeMap::new(),
@@ -217,6 +238,11 @@ impl<B: Backend> CdbContractBase<B> {
     /// The calls made to the database so far.
     pub fn calls(&self) -> u64 {
         self.calls
+    }
+
+    /// The time the calls so far took, in microseconds.
+    pub fn micros(&self) -> u64 {
+        self.clock.micros()
     }
 
     /// The addresses that were asked for and that the database does not know.

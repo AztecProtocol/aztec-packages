@@ -1,12 +1,14 @@
-// Records an epoch fixture for aztec-rs: real Chonk proofs of token transfers, the hiding
-// kernels' VKs with their VK tree paths, the blocks and checkpoints that hold the transfers, and the
-// world state the epoch starts from. The fixture is one complete epoch. scripts/gen_epoch_fixture.sh copies this file into
-// end-to-end/src/automine/ and runs it with DUMP_AVM_INPUTS_TO_DIR set, so that the node also dumps
-// the AVM inputs of the public transfers.
+// Records an epoch fixture for aztec-rs: an epoch of real Chonk proofs of token transfers, built into
+// the chonk-epoch program's input by the epoch builder service (crates/aztec-epoch-service) from the
+// network that produced it. scripts/gen_epoch_fixture.sh copies this file, the driver
+// (epoch_builder_driver.ts) and the service's generated TypeScript client into end-to-end/src/automine/
+// and runs it. The network runs as it does in any end-to-end test (the C++ AVM, real client proofs),
+// and the test hands the builder, in record mode, the node's world state database (its socket) and a
+// contract database over the node's archiver (a `CdbIpcServer` the test hosts), then runs the driver.
 //
 // $EPOCH_FIXTURE_SCHEDULE (default "2,2,0") is a comma-separated list of transaction counts, one per
 // block. The automine sequencer makes each block its own checkpoint in the next slot, so the epoch
-// has one checkpoint per entry. After the setup (token and Test contract deploys, mints, and an
+// has one checkpoint of one block per entry. After the setup (token and Test contract deploys, mints, and an
 // L1-to-L2 message that a block before the epoch consumes) the test mines empty blocks until the
 // chain tip is in the last slot before an epoch, marks the chain proven, and builds the scheduled
 // blocks from that epoch's first slot on. A block with 0 transactions is empty. A block with k
@@ -26,47 +28,42 @@
 // and the second checkpoint consumes none. The test asserts that the epoch it records holds all of
 // these, since their timing depends on L1.
 //
-// It writes to $EPOCH_FIXTURE_OUT:
-// - fixture.json: the epoch's constants, the hinted root rollup outputs, the full header of the
-//   block before the epoch, the checkpoints (full header, the node's blob fields, the versioned
-//   hashes of its blobs from the CheckpointProposed event on L1) with their blocks (full header,
-//   L1-to-L2 messages, and their txs in order: hash, kind, the hashes of its L2-to-L1 messages as
-//   its effect holds them, the fields of the tx's contract class log if it has one, as many as the
-//   log's emitted length, and for the transaction that consumes an L1-to-L2 message, the message's
-//   leaf and index), and `start`: witnesses from
-//   the world state at the block before the epoch, for each tree, of the leaves the epoch's
-//   transactions touch and of the next free leaf (`paths`: index, preimage fields, sibling path),
-//   and the low leaf of each nullifier and public data slot they write (`lowLeaves`);
-// - txs/<tx hash>/kernel_public_inputs and chonk_proof: the kernel's public inputs, and the Chonk
-//   proof as bb writes it (the public inputs, then the proof), 32 big-endian bytes per field;
-// - vks/<circuit>.vk: the hiding kernel's VK as bb writes it, and vks/<circuit>.json its fields,
-//   hash, VK tree index and sibling path.
+// It waits until the epoch's checkpoints are on L1, then writes to $EPOCH_FIXTURE_OUT:
+// - run.bin: the request log, the builder library's `Record` file: the epoch's start, then each block
+//   and each checkpoint end as the driver sent them (the checkpoint headers are L1's, which the
+//   builder checks per checkpoint);
+// - seed.bin: the answers the world state database and the contract database gave, which replay
+//   the epoch's builder without them;
+// - input.bin and input.out: the chonk-epoch program's input, and the 32-byte digest it must commit;
+// - vks/<circuit>.vk and vks/<circuit>.json: the hiding kernels' VKs as bb writes them, and their
+//   fields, hash, VK tree index and sibling path;
+// - manifest.json: the schedule, the transaction count, sizes, hashes and the builder's timings and
+//   its wsdb and cdb query counts and times.
 import { EthAddress } from '@aztec-labs/aztec.js/addresses';
 import { BatchCall } from '@aztec-labs/aztec.js/contracts';
+import { NO_WAIT } from '@aztec-labs/aztec.js/contracts';
 import { computePrivateContentHash } from '@aztec-labs/aztec.js/crypto';
-import { RollupContract } from '@aztec-labs/ethereum/contracts';
+import { waitForTx } from '@aztec-labs/aztec.js/node';
+import { BlockNumber, CheckpointNumber, EpochNumber } from '@aztec-labs/foundation/branded-types';
 import { Fr } from '@aztec-labs/foundation/curves/bn254';
-import { TokenContract } from '@aztec-labs/noir-contracts.js/Token';
-import { ChildContract } from '@aztec-labs/noir-test-contracts.js/Child';
-import { TestContract } from '@aztec-labs/noir-test-contracts.js/Test';
-import { getVKTreeRoot } from '@aztec-labs/noir-protocol-circuits-types/vk-tree';
-import { getVkData } from '@aztec-labs/noir-protocol-circuits-types/server/vks';
-import { BlockNumber, CheckpointNumber, SlotNumber } from '@aztec-labs/foundation/branded-types';
 import { retryUntil } from '@aztec-labs/foundation/retry';
 import { Timer } from '@aztec-labs/foundation/timer';
-import { bufferToHex } from '@aztec-labs/foundation/string';
-import { NO_WAIT } from '@aztec-labs/aztec.js/contracts';
-import { waitForTx } from '@aztec-labs/aztec.js/node';
-import { getEpochAtSlot } from '@aztec-labs/stdlib/epoch-helpers';
-import { MerkleTreeId } from '@aztec-labs/stdlib/trees';
+import { TokenContract } from '@aztec-labs/noir-contracts.js/Token';
+import { getVkData } from '@aztec-labs/noir-protocol-circuits-types/server/vks';
+import { ChildContract } from '@aztec-labs/noir-test-contracts.js/Child';
+import { TestContract } from '@aztec-labs/noir-test-contracts.js/Test';
+import { PublicContractsDB } from '@aztec-labs/simulator/server';
 import { jest } from '@jest/globals';
-import { mkdir, writeFile } from 'fs/promises';
+import { mkdir, mkdtemp, rm, stat, writeFile } from 'fs/promises';
+import { tmpdir } from 'os';
 import { join } from 'path';
 
+import { CdbIpcServer } from '../../../simulator/dest/public/cdb_ipc_server.js';
 import { type SentL1ToL2Message, sendL1ToL2Message } from '../fixtures/l1_to_l2_messaging.js';
 import { mintTokensToPrivate } from '../fixtures/token_utils.js';
 import { type ProvenTx, proveInteraction } from '../test-wallet/utils.js';
 import { AutomineTestContext } from './automine_test_context.js';
+import { EpochBuilderService, buildEpoch } from './epoch_builder_driver.js';
 
 type Kind = 'private' | 'public';
 
@@ -81,7 +78,6 @@ const kindsOf = (index: number, count: number): Kind[] =>
 const ACCOUNTS = Math.max(2, ...SCHEDULE.map((count, i) => kindsOf(i, count).filter(k => k === 'private').length));
 
 const hex = (value: { toString(): string }) => value.toString();
-const fieldBytes = (fields: Fr[]) => Buffer.concat(fields.map(f => f.toBuffer()));
 
 /** What the fixture records of a checkpoint, as far as its messages go. */
 type RecordedCheckpoint = {
@@ -138,19 +134,19 @@ function checkMessages(
   expect(withMessages).toEqual([['private 3'], ['private 1', 'public 1'], ...late]);
 }
 
-/** A witness of a leaf in the world state the epoch starts from. */
-type Path = { index: string; leaf: string[]; siblingPath: string[] };
-type LowLeaf = { key: string; index: string };
-
 describe('aztec-rs epoch fixture', () => {
   jest.setTimeout(60 * 60 * 1000);
 
   const out = process.env.EPOCH_FIXTURE_OUT;
+  const builderBinary = process.env.EPOCH_BUILDER_BIN;
   let t: AutomineTestContext;
 
   beforeAll(async () => {
     if (!out) {
       throw new Error('EPOCH_FIXTURE_OUT is not set');
+    }
+    if (!builderBinary) {
+      throw new Error('EPOCH_BUILDER_BIN is not set');
     }
     if (SCHEDULE.some(n => !Number.isInteger(n) || n < 0)) {
       throw new Error('EPOCH_FIXTURE_SCHEDULE must be a comma-separated list of non-negative integers');
@@ -163,7 +159,7 @@ describe('aztec-rs epoch fixture', () => {
 
   afterAll(() => t?.context.teardown());
 
-  it('records real proofs of private and public transfers and the world state they start from', async () => {
+  it('builds the input of an epoch of real private and public transfers from the network that produced it', async () => {
     const { wallet, aztecNode, aztecNodeAdmin, logger, accounts } = t;
     const admin = accounts[0];
     const { l1Client, l1ContractAddresses } = t.context.deployL1ContractsValues;
@@ -337,9 +333,7 @@ describe('aztec-rs epoch fixture', () => {
         const receipts = await Promise.all(hashes.map(h => waitForTx(aztecNode, h)));
         expect(new Set(receipts.map(r => r.blockNumber)).size).toBe(1);
         const block = (await aztecNode.getBlock(receipts[0].blockNumber!, { includeTransactions: true }))!;
-        expect(block.body.txEffects.map(e => e.txHash.toString()).sort()).toEqual(
-          hashes.map(h => h.toString()).sort(),
-        );
+        expect(block.body.txEffects.map(e => e.txHash.toString()).sort()).toEqual(hashes.map(h => h.toString()).sort());
         landed = await tip();
         expect(landed.block).toBe(block.number);
         txs.push(...proven);
@@ -352,14 +346,21 @@ describe('aztec-rs epoch fixture', () => {
       current = landed;
       logger.info(`Block ${landed.block} (slot ${slotOf(landed.checkpoint)}) holds ${txs.length} txs so far`);
     }
+    const epoch = EpochNumber(firstSlot / epochDuration);
+    await retryUntil(
+      async () => (await aztecNode.getCheckpointsData({ epoch })).length >= SCHEDULE.length,
+      "the epoch's checkpoints on L1",
+      120,
+      0.5,
+    );
+    const onL1 = (await aztecNode.getCheckpointsData({ epoch })).sort(
+      (a, b) => a.checkpointNumber - b.checkpointNumber,
+    );
+    expect(onL1.map(slotOf)).toEqual(SCHEDULE.map((_, i) => firstSlot + i));
+    expect(onL1.map(c => c.startBlock)).toEqual(blockNumbers);
 
     for (const { tx, kind } of txs) {
       expect(tx.data.forPublic !== undefined).toBe(kind === 'public');
-      const dir = join(out!, 'txs', tx.getTxHash().toString());
-      await mkdir(dir, { recursive: true });
-      const publicInputs = tx.data.publicInputs().toFields();
-      await writeFile(join(dir, 'kernel_public_inputs'), fieldBytes(publicInputs));
-      await writeFile(join(dir, 'chonk_proof'), fieldBytes([...publicInputs, ...tx.chonkProof.fields]));
     }
 
     await mkdir(join(out!, 'vks'), { recursive: true });
@@ -384,183 +385,132 @@ describe('aztec-rs epoch fixture', () => {
     const blocks = await Promise.all(
       blockNumbers.map(async n => (await aztecNode.getBlock(n, { includeTransactions: true }))!),
     );
-    const checkpointNumbers = [...new Set(blocks.map(b => b.checkpointNumber))];
-    const checkpoints = await Promise.all(checkpointNumbers.map(async n => (await aztecNode.getCheckpoint(n))!));
-    // The range must hold every block of its checkpoints, so that the epoch program sees all their txs.
-    for (const checkpoint of checkpoints) {
-      for (let i = 0; i < checkpoint.blockCount; i++) {
-        expect(blockNumbers).toContain(checkpoint.startBlock + i);
-      }
-    }
-    const previousCheckpoint = (await aztecNode.getCheckpoint(CheckpointNumber(checkpointNumbers[0] - 1)))!;
-    const last = checkpoints[checkpoints.length - 1];
-    expect(checkpoints.map(slotOf)).toEqual(SCHEDULE.map((_, i) => firstSlot + i));
-    expect(getEpochAtSlot(SlotNumber(slotOf(previousCheckpoint)), { epochDuration })).toBeLessThan(
-      getEpochAtSlot(SlotNumber(firstSlot), { epochDuration }),
-    );
-
-    // The world state at the block before the epoch.
-    const startBlock = BlockNumber(blockNumbers[0] - 1);
-    const previousHeader = (await aztecNode.getBlock(startBlock))!.header;
-    const worldState = t.context.aztecNodeService['worldStateSynchronizer'];
-    const snapshot = worldState.getSnapshot(startBlock);
-    const startState = previousHeader.state;
-    expect((await snapshot.getTreeInfo(MerkleTreeId.ARCHIVE)).root).toEqual(blocks[0].header.lastArchive.root.toBuffer());
-    expect((await snapshot.getTreeInfo(MerkleTreeId.NOTE_HASH_TREE)).root).toEqual(
-      startState.partial.noteHashTree.root.toBuffer(),
-    );
-
-    const path = async (tree: MerkleTreeId, index: bigint, leaf: string[]): Promise<Path> => ({
-      index: index.toString(),
-      leaf,
-      siblingPath: (await snapshot.getSiblingPath(tree, index)).toFields().map(hex),
-    });
-    const lowLeaf = async (tree: MerkleTreeId.NULLIFIER_TREE | MerkleTreeId.PUBLIC_DATA_TREE, key: Fr) => {
-      const low = (await snapshot.getPreviousValueIndex(tree, key.toBigInt()))!;
-      const preimage = (await snapshot.getLeafPreimage(tree, low.index))!;
-      return {
-        path: await path(tree, low.index, preimage.toHashInputs().map(b => bufferToHex(b))),
-        lowLeaf: { key: hex(key), index: low.index.toString() },
-      };
-    };
-    const nextFree = async (tree: MerkleTreeId, index: bigint) => [await path(tree, index, [])];
-    const start = {
-      noteHash: { paths: await nextFree(MerkleTreeId.NOTE_HASH_TREE, startState.partial.noteHashTree.nextAvailableLeafIndex) },
-      nullifier: {
-        paths: await nextFree(MerkleTreeId.NULLIFIER_TREE, startState.partial.nullifierTree.nextAvailableLeafIndex),
-        lowLeaves: [] as LowLeaf[],
-      },
-      publicData: {
-        paths: await nextFree(MerkleTreeId.PUBLIC_DATA_TREE, startState.partial.publicDataTree.nextAvailableLeafIndex),
-        lowLeaves: [] as LowLeaf[],
-      },
-      l1ToL2: {
-        paths: await nextFree(MerkleTreeId.L1_TO_L2_MESSAGE_TREE, startState.l1ToL2MessageTree.nextAvailableLeafIndex),
-      },
-      archive: { paths: await nextFree(MerkleTreeId.ARCHIVE, BigInt(startBlock) + 1n) },
-    };
     for (const effect of blocks.flatMap(b => b.body.txEffects)) {
-      for (const nullifier of effect.nullifiers) {
-        const { path: p, lowLeaf: l } = await lowLeaf(MerkleTreeId.NULLIFIER_TREE, nullifier);
-        start.nullifier.paths.push(p);
-        start.nullifier.lowLeaves.push(l);
-      }
-      for (const write of effect.publicDataWrites) {
-        const { path: p, lowLeaf: l } = await lowLeaf(MerkleTreeId.PUBLIC_DATA_TREE, write.leafSlot);
-        start.publicData.paths.push(p);
-        start.publicData.lowLeaves.push(l);
-      }
+      expect(effect.revertCode.isOK()).toBe(true);
     }
-    const anchors = new Set([
-      Number(startBlock),
-      ...txs.map(({ tx }) => Number(tx.data.constants.anchorBlockHeader.globalVariables.blockNumber)),
-    ]);
-    for (const n of [...anchors].filter(n => n <= startBlock)) {
-      const hash = await (await aztecNode.getBlock(BlockNumber(n)))!.header.hash();
-      start.archive.paths.push(await path(MerkleTreeId.ARCHIVE, BigInt(n), [hex(hash)]));
-    }
-
-    // Each block's L1-to-L2 messages, from the world state after it.
-    const messages = async (n: BlockNumber, from: bigint, to: bigint) => {
-      const after = worldState.getSnapshot(n);
-      const leaves: string[] = [];
-      for (let i = from; i < to; i++) {
-        leaves.push(hex((await after.getLeafValue(MerkleTreeId.L1_TO_L2_MESSAGE_TREE, i))!));
-      }
-      return leaves;
-    };
-    let messageCount = startState.l1ToL2MessageTree.nextAvailableLeafIndex;
-
-    const fixture = {
-      chainId: hex(blocks[0].header.globalVariables.chainId),
-      version: hex(blocks[0].header.globalVariables.version),
-      vkTreeRoot: hex(getVKTreeRoot()),
-      protocolContractsHash: hex(txs[0].tx.data.constants.protocolContractsHash),
-      proverId: hex(checkpoints[0].header.coinbase.toField()),
-      previousArchiveRoot: hex(blocks[0].header.lastArchive.root),
-      newArchiveRoot: hex(blocks[blocks.length - 1].archive.root),
-      outHash: hex(last.header.epochOutHash),
-      previousInboxRollingHash: hex(previousCheckpoint.header.inboxRollingHash),
-      endInboxRollingHash: hex(last.header.inboxRollingHash),
-      previousBlockHeader: previousHeader.toFields().map(hex),
-      checkpoints: [] as unknown[],
-      start,
-    };
-    const rollup = new RollupContract(l1Client, l1ContractAddresses.rollupAddress.toString());
-    const proposed = await rollup.getCheckpointProposedEvents(0n, await l1Client.getBlockNumber({ cacheTime: 0 }));
-    const blockSource = t.context.aztecNodeService['blockSource'];
-    for (const checkpoint of checkpoints) {
-      const checkpointBlocks = [];
-      for (const b of blocks.filter(b => b.checkpointNumber === checkpoint.number)) {
-        const next = b.header.state.l1ToL2MessageTree.nextAvailableLeafIndex;
+    const node = t.context.aztecNodeService;
+    const messageSource = node['l1ToL2MessageSource'];
+    const startHeader = (await aztecNode.getBlockData(BlockNumber(blockNumbers[0] - 1)))!.header;
+    const startCount = BigInt(startHeader.state.l1ToL2MessageTree.nextAvailableLeafIndex);
+    let messageCount = startCount;
+    const recorded: RecordedCheckpoint[] = [];
+    for (const checkpoint of onL1) {
+      const checkpointBlocks: RecordedCheckpoint['blocks'] = [];
+      for (const b of blocks.filter(b => b.checkpointNumber === checkpoint.checkpointNumber)) {
+        const next = BigInt(b.header.state.l1ToL2MessageTree.nextAvailableLeafIndex);
         checkpointBlocks.push({
-          number: b.number,
-          headerHash: hex(await b.header.hash()),
-          header: b.header.toFields().map(hex),
-          globalVariables: b.header.globalVariables.toFields().map(hex),
-          l1ToL2Messages: await messages(b.number, messageCount, next),
+          l1ToL2Messages: (await messageSource.getL1ToL2MessagesBetweenLeafCounts(messageCount, next)).map(hex),
           txs: b.body.txEffects.map(e => {
             const hash = e.txHash.toString();
-            const { tx, kind } = txs.find(({ tx }) => tx.getTxHash().toString() === hash)!;
-            const classLog = tx.getContractClassLogs()[0];
-            const classLogFields = classLog?.fields.fields.slice(0, classLog.emittedLength).map(hex);
-            const consumed =
-              consumer?.hash === hash
-                ? {
-                    msgHash: hex(consumer.message.msgHash),
-                    index: consumer.message.globalLeafIndex.toBigInt().toString(),
-                  }
-                : undefined;
+            const { kind } = txs.find(({ tx }) => tx.getTxHash().toString() === hash)!;
             return {
               hash,
               kind,
               l2ToL1Msgs: e.l2ToL1Msgs.map(hex),
-              ...(classLogFields ? { contractClassLogFields: classLogFields } : {}),
-              ...(consumed ? { consumesL1ToL2Message: consumed } : {}),
+              ...(consumer?.hash === hash
+                ? {
+                    consumesL1ToL2Message: {
+                      msgHash: hex(consumer.message.msgHash),
+                      index: consumer.message.globalLeafIndex.toBigInt().toString(),
+                    },
+                  }
+                : {}),
             };
           }),
         });
         messageCount = next;
       }
-      const h = checkpoint.header;
-      const published = (await blockSource.getCheckpoint({ number: checkpoint.number }))!;
-      const event = proposed.find(e => e.args.checkpointNumber === checkpoint.number);
-      fixture.checkpoints.push({
-        number: checkpoint.number,
-        headerHash: hex(await h.hash()),
-        coinbase: hex(h.coinbase.toField()),
-        fees: hex(h.accumulatedFees),
-        header: {
-          lastArchiveRoot: hex(h.lastArchiveRoot),
-          blockHeadersHash: hex(h.blockHeadersHash),
-          blobsHash: hex(h.blobsHash),
-          inboxRollingHash: hex(h.inboxRollingHash),
-          epochOutHash: hex(h.epochOutHash),
-          slotNumber: h.slotNumber.toString(),
-          timestamp: h.timestamp.toString(),
-          coinbase: hex(h.coinbase.toField()),
-          feeRecipient: hex(h.feeRecipient.toField()),
-          feePerDaGas: h.gasFees.feePerDaGas.toString(),
-          feePerL2Gas: h.gasFees.feePerL2Gas.toString(),
-          totalManaUsed: hex(h.totalManaUsed),
-          accumulatedFees: hex(h.accumulatedFees),
-        },
-        blobFields: published.checkpoint.toBlobFields().map(hex),
-        versionedBlobHashes: (event?.args.versionedBlobHashes ?? []).map(b => bufferToHex(b)),
-        blocks: checkpointBlocks,
-      });
+      recorded.push({ blocks: checkpointBlocks });
     }
-    for (const effect of blocks.flatMap(b => b.body.txEffects)) {
-      expect(effect.revertCode.isOK()).toBe(true);
-    }
-    checkMessages(fixture.checkpoints as RecordedCheckpoint[], {
-      startCount: BigInt(startState.l1ToL2MessageTree.nextAvailableLeafIndex),
+    checkMessages(recorded, {
+      startCount,
       sendsMessages,
       consumer: consumer?.hash,
       lateMessage: SCHEDULE.length - 1 >= (childCalledAt ?? Infinity) + 2 && SCHEDULE[SCHEDULE.length - 1] > 0,
     });
+    const previousCheckpoint = (await aztecNode.getCheckpoint(CheckpointNumber(onL1[0].checkpointNumber - 1)))!;
     expect(previousCheckpoint.header.inboxRollingHash.isZero()).toBe(false);
-    await writeFile(join(out!, 'fixture.json'), JSON.stringify(fixture, null, 2));
-    logger.info(`Wrote the epoch fixture to ${out}`, { blocks: blockNumbers, checkpoints: checkpointNumbers });
+
+    // The builder reads the start block's state from the node's world state database, over its socket,
+    // and contracts deployed before the epoch from a contract database over the node's archiver.
+    const wsdbSocket = node['worldStateSynchronizer'].getCommitted().getIpcPath();
+    const cdbForkId = 1 << 30;
+    const cdb = new CdbIpcServer();
+    cdb.registerFork(
+      cdbForkId,
+      new PublicContractsDB(node['contractDataSource']),
+      BigInt(onL1[onL1.length - 1].header.timestamp),
+    );
+    const scratch = await mkdtemp(join(tmpdir(), 'epoch-builder-'));
+    const service = await EpochBuilderService.start(builderBinary!, join(scratch, 'b.sock'), m => logger.info(m));
+    const outPath = join(out!, 'input.bin');
+    let result: Awaited<ReturnType<typeof buildEpoch>>;
+    try {
+      result = await buildEpoch(
+        service.api,
+        { node: aztecNode, messages: messageSource, knownTxs: txs.map(({ tx }) => tx) },
+        {
+          epochId: 1,
+          epoch,
+          wsdbSocket,
+          cdbSocket: cdb.ipcPath,
+          cdbForkId,
+          workDir: scratch,
+          requestLogPath: join(out!, 'run.bin'),
+          recordSeedPath: join(out!, 'seed.bin'),
+          outPath,
+          preflight: true,
+          log: m => logger.info(m),
+        },
+      );
+    } finally {
+      await service.stop();
+      await cdb.close();
+      await rm(scratch, { recursive: true, force: true });
+    }
+    expect(result.finish.txs).toBe(txs.length);
+    expect(result.checkpoints.length).toBe(SCHEDULE.length);
+    expect((await stat(outPath)).size).toBe(result.finish.inputBytes);
+    await writeFile(join(out!, 'input.out'), result.finish.digest);
+
+    const sum = (key: 'reduceMicros' | 'deriveMicros' | 'transitionMicros' | 'checksMicros' | 'appendMicros') =>
+      result.blocks.reduce((total, b) => total + b[key], 0);
+    await writeFile(
+      join(out!, 'manifest.json'),
+      JSON.stringify(
+        {
+          schedule: SCHEDULE,
+          epoch,
+          firstSlot,
+          firstBlock: result.firstBlock,
+          blocks: blockNumbers,
+          checkpoints: onL1.map(c => c.checkpointNumber),
+          checkpointHeadersMatchedL1: result.checkpoints.length,
+          txs: txs.length,
+          publicTxs: txs.filter(({ kind }) => kind === 'public').length,
+          input: {
+            bytes: result.finish.inputBytes,
+            sha256: Buffer.from(result.finish.sha256).toString('hex'),
+            digest: Buffer.from(result.finish.digest).toString('hex'),
+          },
+          builder: {
+            wallMillis: result.millis,
+            blockMicros: {
+              reduce: sum('reduceMicros'),
+              derive: sum('deriveMicros'),
+              transition: sum('transitionMicros'),
+              checks: sum('checksMicros'),
+              append: sum('appendMicros'),
+            },
+            finishPhases: result.finish.phases,
+            wsdb: { calls: result.status.wsdbCalls, micros: result.status.wsdbMicros },
+            cdb: { calls: result.status.cdbCalls, micros: result.status.cdbMicros },
+          },
+        },
+        null,
+        2,
+      ),
+    );
+    logger.info(`Wrote the epoch fixture to ${out}`, { blocks: blockNumbers, checkpoints: result.checkpoints.length });
   });
 });
