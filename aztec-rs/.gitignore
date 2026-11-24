@@ -4,3 +4,4 @@
 /zisk/*/target
 /crates/aztec-ipa/srs
 /runpod-logs
+/crates/aztec-epoch-sources/generated
