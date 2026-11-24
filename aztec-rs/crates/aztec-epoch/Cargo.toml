@@ -13,16 +13,13 @@ aztec-crypto.workspace = true
 avm-guest.workspace = true
 avm-simulator.workspace = true
 serde.workspace = true
-aztec-wire = { workspace = true, optional = true }
-serde_json = { workspace = true, optional = true }
 
 [features]
 # The zkVMs' precompiles (see aztec-crypto).
 sp1 = ["avm-guest/sp1", "aztec-chonk/sp1"]
 zisk = ["avm-guest/zisk", "aztec-chonk/zisk"]
-# Loading what the routes share of a fixture directory (`fixture`), for the host: tests, the CLI
-# and the zkVM host tools.
-host = ["dep:aztec-wire", "dep:serde_json"]
+# What only a host uses (`snapshot`): tests, the CLI, the builder and the zkVM host tools.
+host = []
 
 [lints]
 workspace = true

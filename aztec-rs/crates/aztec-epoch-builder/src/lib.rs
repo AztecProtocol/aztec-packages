@@ -11,12 +11,10 @@
 //! - [`file`]: an input file read back as the program's frames;
 //! - [`derive`]: what the builder derives of a public transaction from its kernel output;
 //! - [`builder`]: [`builder::EpochBuilder`], which drives the stepper block by block and writes
-//!   the input;
-//! - [`convert`]: the converter from the fixture directories the previous loader reads.
+//!   the input.
 
 pub mod builder;
 pub mod contracts;
-pub mod convert;
 pub mod derive;
 pub mod env;
 pub mod file;

@@ -13,8 +13,7 @@ use aztec_crypto::advice::BatchedSlopeRecorder;
 use aztec_crypto::advice::InPlace;
 use aztec_epoch::Route;
 use aztec_epoch_builder::builder::{Applied, EpochBuilder, Options, Sources};
-use aztec_epoch_builder::convert::convert;
-use aztec_epoch_builder::inputs::Record;
+use aztec_epoch_builder::inputs::{Record, read_records};
 use aztec_epoch_builder::seed::Seed;
 use aztec_epoch_chonk::host::FoldSink;
 use aztec_epoch_chonk::host::HostChonkEpoch;
@@ -147,14 +146,15 @@ fn run(
 #[ignore = "a measurement: cargo test --release -p aztec-epoch-builder --test memory -- --ignored --nocapture"]
 fn memory_per_structure_and_per_snapshot() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/epoch-72-sha256");
-    if !dir.join("fixture.json").exists() {
+    if !dir.join("run.bin").exists() {
         eprintln!("{} is not there: skipping", dir.display());
         return;
     }
-    let converted = convert(&dir).expect("converts");
+    let records = read_records(&dir.join("run.bin")).expect("reads the request log");
+    let seed = Seed::read(&dir.join("seed.bin")).expect("reads the seed");
     let route = HostChonkEpoch::compiled_in().expect("route");
     let scratch = scratch("memory");
-    let records = &converted.records;
+    let records = &records;
 
     let before = live();
     let copy = records.clone();
@@ -201,7 +201,7 @@ fn memory_per_structure_and_per_snapshot() {
     );
 
     let before = live();
-    let held_sources = sources(&converted.seed);
+    let held_sources = sources(&seed);
     eprintln!("the seeded sources: {}", mb(live() - before));
     drop(held_sources);
     let inputs_by_tx: Vec<_> = txs.iter().map(|t| (*t).clone()).collect();
@@ -209,9 +209,8 @@ fn memory_per_structure_and_per_snapshot() {
         let Record::Start(start) = &records[0] else { panic!("no start") };
         let mut options = Options::new(scratch.join("cache-frames"));
         options.snapshots = 0;
-        let mut builder =
-            EpochBuilder::start(&route, (**start).clone(), sources(&converted.seed), options)
-                .expect("starts");
+        let mut builder = EpochBuilder::start(&route, (**start).clone(), sources(&seed), options)
+            .expect("starts");
         let before = live();
         builder.add_txs(&inputs_by_tx).expect("prepares");
         live() - before
@@ -226,11 +225,10 @@ fn memory_per_structure_and_per_snapshot() {
 
     let rss_before = rss_kb("VmHWM:");
     eprintln!("warm-up run (loads the statics: trusted setup, SRS tables)");
-    run(&route, records, &converted.seed, &scratch, 0, &[checkpoints - 1]);
-    let none = run(&route, records, &converted.seed, &scratch, 0, &[]);
-    let all = run(&route, records, &converted.seed, &scratch, usize::MAX, &[]);
-    let four =
-        run(&route, records, &converted.seed, &scratch, 4, &[1, 5, 9, 13, 17, 21, 25, 29, 31]);
+    run(&route, records, &seed, &scratch, 0, &[checkpoints - 1]);
+    let none = run(&route, records, &seed, &scratch, 0, &[]);
+    let all = run(&route, records, &seed, &scratch, usize::MAX, &[]);
+    let four = run(&route, records, &seed, &scratch, 4, &[1, 5, 9, 13, 17, 21, 25, 29, 31]);
     eprintln!(
         "process peak RSS {} MB (before the runs {} MB)",
         rss_kb("VmHWM:") / 1024,
@@ -294,9 +292,8 @@ fn memory_per_structure_and_per_snapshot() {
         let Record::Start(start) = &records[0] else { panic!("no start") };
         let mut options = Options::new(scratch.join("rollback-frames"));
         options.snapshots = 4;
-        let mut builder =
-            EpochBuilder::start(&route, (**start).clone(), sources(&converted.seed), options)
-                .expect("starts");
+        let mut builder = EpochBuilder::start(&route, (**start).clone(), sources(&seed), options)
+            .expect("starts");
         for record in by_checkpoint.iter().flatten() {
             builder.apply((*record).clone()).expect("applies");
         }
@@ -323,14 +320,13 @@ fn memory_per_structure_and_per_snapshot() {
 #[ignore = "a measurement: cargo test --release -p aztec-epoch-builder --test memory -- --ignored --nocapture"]
 fn the_route_finish_peak_at_thousands_of_transactions() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/epoch-72-sha256");
-    if !dir.join("fixture.json").exists() {
+    if !dir.join("run.bin").exists() {
         eprintln!("{} is not there: skipping", dir.display());
         return;
     }
-    let converted = convert(&dir).expect("converts");
+    let records = read_records(&dir.join("run.bin")).expect("reads the request log");
     let route = HostChonkEpoch::compiled_in().expect("route");
-    let prepared: Vec<_> = converted
-        .records
+    let prepared: Vec<_> = records
         .iter()
         .filter_map(|r| match r {
             Record::Block(b) => Some(b.txs.iter()),

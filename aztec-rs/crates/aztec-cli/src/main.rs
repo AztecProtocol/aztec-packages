@@ -38,13 +38,11 @@ enum Command {
 
 #[derive(Subcommand)]
 enum EpochCommand {
-    /// Runs the chonk-epoch program natively on a fixture directory (scripts/gen_epoch_fixture.sh),
-    /// and prints its output, the digest, the transactions, each checkpoint's blobs, the operations
-    /// it took, and whether L1's point-evaluation check accepts the blobs' opening.
+    /// Runs the chonk-epoch program natively on an input file (a fixture's `input.bin`, see
+    /// scripts/gen_epoch_fixture.sh), and prints its output, the digest, the transactions, each
+    /// checkpoint's blobs, the operations it took, and whether L1's point-evaluation check accepts
+    /// the blobs' opening.
     Run(EpochRunArgs),
-    /// Makes each checkpoint's blob commitments and KZG proof for a fixture directory, from the
-    /// node's blob fields and the program's challenges, and writes them to its blobs.json.
-    Blobs(EpochFixtureArgs),
     /// Writes what a transaction's tx base circuit outputs (aztec_epoch_chonk::tx_base_output):
     /// its hiding kernel's public inputs, then the tx hash and the anchor block header's hash, 32
     /// big-endian bytes per field.
@@ -56,7 +54,7 @@ struct TxBaseOutputArgs {
     /// The transaction's kind, `private` or `public`.
     #[arg(long)]
     kind: String,
-    /// The hiding kernel's public inputs (gen_epoch_fixture.sh's txs/<tx hash>/kernel_public_inputs).
+    /// The hiding kernel's public inputs, 32 big-endian bytes per field.
     #[arg(long)]
     kernel: PathBuf,
     /// Where to write the output.
@@ -65,15 +63,9 @@ struct TxBaseOutputArgs {
 }
 
 #[derive(Args)]
-struct EpochFixtureArgs {
-    /// The fixture directory, such as corpus/epoch-32-sha256.
-    fixture: PathBuf,
-}
-
-#[derive(Args)]
 struct EpochRunArgs {
-    /// The fixture directory, such as corpus/epoch-32-sha256.
-    fixture: PathBuf,
+    /// The input file, such as corpus/epoch-32-sha256/input.bin.
+    input: PathBuf,
     /// The Chonk proofs' transcript, as for `chonk verify`.
     #[arg(long)]
     transcript: Option<String>,
@@ -386,30 +378,18 @@ fn honk_verify(args: &HonkVerifyArgs) -> Result<bool> {
 }
 
 fn epoch_run(args: &EpochRunArgs) -> Result<bool> {
-    let loaded =
-        aztec_epoch::fixture::load_with_report(&args.fixture).map_err(anyhow::Error::msg)?;
+    let frames =
+        aztec_epoch_builder::file::FileFrames::read(&args.input).map_err(anyhow::Error::msg)?;
     let oracle = oracle(args.transcript.as_deref())?;
     println!("transcript: {oracle:?}");
     let route = aztec_epoch_chonk::ChonkEpoch::with_oracle(oracle)
         .map_err(|e| anyhow::anyhow!("bad VK: {e:?}"))?;
-    let frames = aztec_epoch_chonk::fixture::frames(&loaded, &route).map_err(anyhow::Error::msg)?;
-    epoch_run_route(&loaded, &frames, &route)
-}
-
-fn epoch_run_route<R: aztec_epoch::Route>(
-    loaded: &aztec_epoch::fixture::Loaded,
-    frames: &[aztec_epoch::input::Frame],
-    route: &R,
-) -> Result<bool> {
-    use aztec_epoch::input::{FrameReader, Input};
-    let input = Input::from_frames(frames, R::TX_FRAMES)
-        .map_err(|e| anyhow::anyhow!("bad input: {e:?}"))?;
     aztec_honk::stats::take();
     let advisor = CountingAdvisor::default();
     let start = std::time::Instant::now();
     let verdict = aztec_epoch::run_frames_outcome(
-        &mut FrameReader::new(frames),
-        route,
+        &mut frames.reader(),
+        &route,
         &aztec_chonk::host::ArkworksPairing::new(),
         &advisor,
     );
@@ -489,30 +469,6 @@ fn epoch_run_route<R: aztec_epoch::Route>(
     }
     let total: u64 = transition.permutations.iter().map(|p| p.total()).sum();
     println!("  total: {total}; nodes held: {}", transition.nodes);
-    for (kind, name) in [
-        (aztec_epoch::kernel::TxKind::Private, "private-only"),
-        (aztec_epoch::kernel::TxKind::Public, "public"),
-    ] {
-        let touches: Vec<u64> = loaded
-            .kinds()
-            .iter()
-            .zip(&transition.tx_first_touch)
-            .filter(|(k, _)| **k == kind)
-            .map(|(_, p)| *p)
-            .collect();
-        if !touches.is_empty() {
-            println!(
-                "  first touch per {name} transaction: {:.0} on average ({:?})",
-                touches.iter().sum::<u64>() as f64 / touches.len() as f64,
-                touches
-            );
-        }
-    }
-    println!(
-        "  witness: {} words; items the public transactions' hints lacked: {}",
-        input.start_witness.len() + input.blocks().map(|b| b.witness.len()).sum::<usize>(),
-        loaded.fallbacks
-    );
     Ok(true)
 }
 
@@ -535,16 +491,6 @@ fn epoch_tx_base_output(args: &TxBaseOutputArgs) -> Result<bool> {
     Ok(true)
 }
 
-fn epoch_blobs(args: &EpochFixtureArgs) -> Result<bool> {
-    let openings = aztec_kzg::fixture_openings(&args.fixture).map_err(anyhow::Error::msg)?;
-    for (i, o) in openings.iter().enumerate() {
-        println!("checkpoint {i}: {} blobs", o.commitments.len());
-    }
-    aztec_kzg::write_fixture_openings(&args.fixture, &openings).map_err(anyhow::Error::msg)?;
-    println!("wrote {}", args.fixture.join(aztec_epoch::fixture::BLOBS_FILE).display());
-    Ok(true)
-}
-
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let outcome = match &cli.command {
@@ -553,7 +499,6 @@ fn main() -> ExitCode {
         Command::Chonk(ChonkCommand::Verify(args)) => chonk_verify(args),
         Command::Honk(HonkCommand::Verify(args)) => honk_verify(args),
         Command::Epoch(EpochCommand::Run(args)) => epoch_run(args),
-        Command::Epoch(EpochCommand::Blobs(args)) => epoch_blobs(args),
         Command::Epoch(EpochCommand::TxBaseOutput(args)) => epoch_tx_base_output(args),
     };
     match outcome {

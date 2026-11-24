@@ -32,8 +32,6 @@ extern crate alloc;
 extern crate std;
 
 #[cfg(feature = "host")]
-pub mod fixture;
-#[cfg(feature = "host")]
 pub mod host;
 
 use alloc::vec::Vec;

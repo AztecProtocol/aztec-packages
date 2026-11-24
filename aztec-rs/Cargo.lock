@@ -284,6 +284,7 @@ dependencies = [
  "aztec-core",
  "aztec-crypto",
  "aztec-epoch",
+ "aztec-epoch-builder",
  "aztec-epoch-chonk",
  "aztec-honk",
  "aztec-kzg",
@@ -322,16 +323,13 @@ dependencies = [
  "aztec-chonk",
  "aztec-core",
  "aztec-crypto",
- "aztec-wire",
  "serde",
- "serde_json",
 ]
 
 [[package]]
 name = "aztec-epoch-builder"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "avm-guest",
  "avm-simulator",
  "aztec-chonk",
@@ -341,10 +339,7 @@ dependencies = [
  "aztec-epoch-chonk",
  "aztec-ipa",
  "aztec-kzg",
- "aztec-wire",
- "clap",
  "serde",
- "serde_json",
 ]
 
 [[package]]
@@ -435,7 +430,6 @@ dependencies = [
  "aztec-crypto",
  "aztec-epoch",
  "c-kzg",
- "serde_json",
 ]
 
 [[package]]

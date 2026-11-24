@@ -65,8 +65,6 @@ extern crate std;
 pub mod blob_data;
 pub mod blobs;
 pub mod checkpoint;
-#[cfg(feature = "host")]
-pub mod fixture;
 pub mod header;
 pub mod inbox;
 pub mod input;

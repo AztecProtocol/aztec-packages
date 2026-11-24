@@ -17,7 +17,7 @@ use aztec_crypto::advice::{BatchedSlopeRecorder, InPlace};
 use aztec_crypto::{Fr, sha256};
 use aztec_epoch::blobs::CheckpointData;
 use aztec_epoch::checkpoint::CheckpointHeader;
-use aztec_epoch::fixture::header_diff;
+use aztec_epoch::header::{BLOCK_HEADER_LENGTH, BlockHeader};
 use aztec_epoch::input::{
     BlockFrame, BlsPoint, CheckpointEnd, EpochFrame, FORMAT_VERSION, Frame, Step,
 };
@@ -937,6 +937,43 @@ impl From<&str> for Fallible {
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// The fields in which the computed block header differs from the node's, with both values.
+fn header_diff(computed: &BlockHeader, node: &BlockHeader) -> String {
+    const NAMES: [&str; BLOCK_HEADER_LENGTH] = [
+        "last archive root",
+        "last archive next index",
+        "L1-to-L2 root",
+        "L1-to-L2 next index",
+        "note hash root",
+        "note hash next index",
+        "nullifier root",
+        "nullifier next index",
+        "public data root",
+        "public data next index",
+        "sponge blob hash",
+        "tx effects tree root",
+        "chain id",
+        "version",
+        "block number",
+        "slot number",
+        "timestamp",
+        "coinbase",
+        "fee recipient",
+        "fee per DA gas",
+        "fee per L2 gas",
+        "total fees",
+        "total mana used",
+    ];
+    let (a, b) = (computed.fields(), node.fields());
+    NAMES
+        .iter()
+        .zip(a.iter().zip(&b))
+        .filter(|(_, (x, y))| x != y)
+        .map(|(name, (x, y))| format!("{name} {x:?} (node: {y:?})"))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// The fields in which the computed checkpoint header differs from the node's, with both values.

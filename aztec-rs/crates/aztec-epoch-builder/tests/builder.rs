@@ -1,6 +1,7 @@
 //! The epoch builder on the local chonk fixtures (`corpus/epoch-32-sha256`, and `epoch-72-sha256`
-//! for the class deployment), converted to requests and a seed: the input it makes is the previous
-//! loader's, the program accepts it, and what is wrong is reported where it is.
+//! for the class deployment) as `scripts/gen_epoch_fixture.sh` records them: replayed from the
+//! request log and the seed, the builder makes the recorded input, the program accepts it, and
+//! what is wrong is reported where it is.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -8,26 +9,39 @@ use std::path::{Path, PathBuf};
 use aztec_core::constants::CONTRACT_CLASS_LOG_SIZE_IN_FIELDS;
 use aztec_core::trees::LeafPreimage;
 use aztec_crypto::Fr;
-use aztec_epoch::input::Frame;
-use aztec_epoch_builder::builder::{BuildError, EpochBuilder, Options, Sources, frame_bytes};
-use aztec_epoch_builder::convert::convert;
+use aztec_epoch_builder::builder::{BuildError, EpochBuilder, Options, Sources};
 use aztec_epoch_builder::file::FileFrames;
-use aztec_epoch_builder::inputs::{Record, TxInput};
+use aztec_epoch_builder::inputs::{Record, TxInput, read_records};
 use aztec_epoch_builder::seed::Seed;
 use aztec_epoch_chonk::host::HostChonkEpoch;
 
-/// The digest of epoch-32-sha256's output, which the previous loader's input gives.
-const EPOCH_32_DIGEST: &str = "242d29d994c4e66f42ddb3fb57d95dba0fe8324c9fed6f18c861d8c56aeb8dcf";
+/// The digest of epoch-32-sha256's output.
+const EPOCH_32_DIGEST: &str = "b2ffd93df367abba7a65588d1928aa3ceee357cad51f2a6a791db0b9c7038fdb";
 /// The digest of epoch-72-sha256's output.
-const EPOCH_72_DIGEST: &str = "d21521d320baa064b1ef55a060a5977f4c9b1f2634e18dab90c445348aa0fa47";
+const EPOCH_72_DIGEST: &str = "ee5ad00bac1e647e9420d151a7e05f8c582442c5803c6e342a689df33033d7ab";
 
 fn fixture(name: &str) -> Option<PathBuf> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus").join(name);
-    if dir.join("fixture.json").exists() {
+    if dir.join("run.bin").exists() {
         return Some(dir);
     }
     eprintln!("{} is not there: skipping (see scripts/gen_epoch_fixture.sh)", dir.display());
     None
+}
+
+/// A fixture directory's request log, seed and recorded input.
+struct Recorded {
+    records: Vec<Record>,
+    seed: Seed,
+    input: Vec<u8>,
+}
+
+fn load(dir: &Path) -> Recorded {
+    Recorded {
+        records: read_records(&dir.join("run.bin")).expect("reads the request log"),
+        seed: Seed::read(&dir.join("seed.bin")).expect("reads the seed"),
+        input: fs::read(dir.join("input.bin")).expect("reads the recorded input"),
+    }
 }
 
 fn scratch(name: &str) -> PathBuf {
@@ -68,49 +82,45 @@ fn first_checkpoint(records: &[Record]) -> Vec<Record> {
     records[..=end].to_vec()
 }
 
-fn previous_input(dir: &Path) -> Vec<u8> {
-    let frames: Vec<Frame> = aztec_epoch_chonk::fixture::load(dir).expect("the previous loader");
-    frames.iter().flat_map(frame_bytes).collect()
-}
-
-fn same_input_as_the_previous_loader(name: &str, digest: &str) {
+fn the_recorded_input(name: &str, digest: &str) {
     let Some(dir) = fixture(name) else { return };
-    let converted = convert(&dir).expect("converts");
+    let recorded = load(&dir);
     let route = HostChonkEpoch::compiled_in().expect("route");
     let scratch = scratch(name);
     let mut options = Options::new(scratch.join("frames"));
     options.preflight = true;
-    let builder = drive(&route, &converted.records, &converted.seed, options).expect("builds");
+    let builder = drive(&route, &recorded.records, &recorded.seed, options).expect("builds");
     let out = scratch.join("input.bin");
     let report = builder.finish(&out).expect("finishes, and the program accepts the input");
     assert_eq!(hex(&report.digest), digest);
+    assert_eq!(hex(&report.digest), hex(&fs::read(dir.join("input.out")).expect("reads")));
     let built = fs::read(&out).expect("reads");
-    assert_eq!(built, previous_input(&dir), "the input differs from the previous loader's");
+    assert_eq!(built, recorded.input, "the input differs from the recorded one");
     fs::remove_dir_all(&scratch).expect("removes");
 }
 
 #[test]
-fn epoch_32_is_the_previous_loaders_input() {
-    same_input_as_the_previous_loader("epoch-32-sha256", EPOCH_32_DIGEST);
+fn epoch_32_replays_to_its_recorded_input() {
+    the_recorded_input("epoch-32-sha256", EPOCH_32_DIGEST);
 }
 
 #[test]
-fn epoch_72_is_the_previous_loaders_input() {
-    same_input_as_the_previous_loader("epoch-72-sha256", EPOCH_72_DIGEST);
+fn epoch_72_replays_to_its_recorded_input() {
+    the_recorded_input("epoch-72-sha256", EPOCH_72_DIGEST);
 }
 
 #[test]
 fn finishing_does_not_consume_the_builder_and_proofs_ahead_of_a_block_are_kept() {
     let Some(dir) = fixture("epoch-32-sha256") else { return };
-    let converted = convert(&dir).expect("converts");
+    let recorded = load(&dir);
     let route = HostChonkEpoch::compiled_in().expect("route");
     let scratch = scratch("prefix");
     let mut options = Options::new(scratch.join("frames"));
     options.preflight = true;
-    let mut records = converted.records.iter().cloned();
+    let mut records = recorded.records.iter().cloned();
     let Some(Record::Start(start)) = records.next() else { panic!("no start") };
     let mut builder =
-        EpochBuilder::start(&route, *start, sources(&converted.seed), options).expect("starts");
+        EpochBuilder::start(&route, *start, sources(&recorded.seed), options).expect("starts");
     let rest: Vec<Record> = records.collect();
     let first =
         rest.iter().position(|r| matches!(r, Record::EndCheckpoint(_))).expect("a checkpoint");
@@ -151,20 +161,20 @@ fn finishing_does_not_consume_the_builder_and_proofs_ahead_of_a_block_are_kept()
 #[test]
 fn a_changed_seed_answer_is_rejected_as_the_program_rejects_it() {
     let Some(dir) = fixture("epoch-32-sha256") else { return };
-    let converted = convert(&dir).expect("converts");
+    let recorded = load(&dir);
     let route = HostChonkEpoch::compiled_in().expect("route");
     let scratch = scratch("seed");
-    let records = first_checkpoint(&converted.records);
+    let records = first_checkpoint(&recorded.records);
     let run = |seed: &Seed| {
         drive(&route, &records, seed, Options::new(scratch.join("frames"))).map(|_| ())
     };
-    run(&converted.seed).expect("the seed's own answers are accepted");
+    run(&recorded.seed).expect("the seed's own answers are accepted");
 
-    let mut sibling = converted.seed.clone();
+    let mut sibling = recorded.seed.clone();
     sibling.start.paths[0].2[0] += Fr::ONE;
-    let mut index = converted.seed.clone();
+    let mut index = recorded.seed.clone();
     index.start.low_leaves[0].2 += 1;
-    let mut leaf = converted.seed.clone();
+    let mut leaf = recorded.seed.clone();
     match &mut leaf.start.leaves[0].2 {
         LeafPreimage::Nullifier(l) => l.leaf.nullifier += Fr::ONE,
         LeafPreimage::PublicData(l) => l.leaf.value += Fr::ONE,
@@ -184,13 +194,13 @@ fn a_changed_seed_answer_is_rejected_as_the_program_rejects_it() {
 #[test]
 fn a_changed_witness_in_the_input_is_rejected_by_the_program() {
     let Some(dir) = fixture("epoch-32-sha256") else { return };
-    let converted = convert(&dir).expect("converts");
+    let recorded = load(&dir);
     let route = HostChonkEpoch::compiled_in().expect("route");
     let scratch = scratch("witness");
     let builder = drive(
         &route,
-        &first_checkpoint(&converted.records),
-        &converted.seed,
+        &first_checkpoint(&recorded.records),
+        &recorded.seed,
         Options::new(scratch.join("frames")),
     )
     .expect("builds");
@@ -217,7 +227,7 @@ fn a_changed_witness_in_the_input_is_rejected_by_the_program() {
 #[test]
 fn a_wrong_blob_proof_fails_the_kzg_check_in_finish() {
     let Some(dir) = fixture("epoch-32-sha256") else { return };
-    let converted = convert(&dir).expect("converts");
+    let recorded = load(&dir);
     let route = HostChonkEpoch::compiled_in().expect("route");
     let scratch = scratch("kzg");
     let mut options = Options::new(scratch.join("frames"));
@@ -226,7 +236,7 @@ fn a_wrong_blob_proof_fails_the_kzg_check_in_finish() {
         opening.proof = opening.commitments[0];
         Ok(opening)
     }));
-    let builder = drive(&route, &first_checkpoint(&converted.records), &converted.seed, options)
+    let builder = drive(&route, &first_checkpoint(&recorded.records), &recorded.seed, options)
         .expect("the checkpoint ends: the proof is only checked at the finish");
     let error = builder.finish(&scratch.join("input.bin")).expect_err("a wrong Q");
     eprintln!("{error}");
@@ -237,10 +247,10 @@ fn a_wrong_blob_proof_fails_the_kzg_check_in_finish() {
 #[test]
 fn a_block_header_that_differs_is_reported_at_its_block() {
     let Some(dir) = fixture("epoch-32-sha256") else { return };
-    let converted = convert(&dir).expect("converts");
+    let recorded = load(&dir);
     let route = HostChonkEpoch::compiled_in().expect("route");
     let scratch = scratch("block-header");
-    let mut records = converted.records.clone();
+    let mut records = recorded.records.clone();
     let blocks: Vec<usize> = records
         .iter()
         .enumerate()
@@ -252,7 +262,7 @@ fn a_block_header_that_differs_is_reported_at_its_block() {
     let number = block.header.global_variables.block_number;
     block.header.total_fees += Fr::ONE;
     let upto = records[..=second].to_vec();
-    let error = drive(&route, &upto, &converted.seed, Options::new(scratch.join("frames")))
+    let error = drive(&route, &upto, &recorded.seed, Options::new(scratch.join("frames")))
         .err()
         .expect("the header is not the node's");
     match &error {
@@ -269,10 +279,10 @@ fn a_block_header_that_differs_is_reported_at_its_block() {
 #[test]
 fn a_checkpoint_header_that_differs_is_reported_at_its_checkpoint() {
     let Some(dir) = fixture("epoch-32-sha256") else { return };
-    let converted = convert(&dir).expect("converts");
+    let recorded = load(&dir);
     let route = HostChonkEpoch::compiled_in().expect("route");
     let scratch = scratch("checkpoint-header");
-    let ends: Vec<usize> = converted
+    let ends: Vec<usize> = recorded
         .records
         .iter()
         .enumerate()
@@ -280,11 +290,11 @@ fn a_checkpoint_header_that_differs_is_reported_at_its_checkpoint() {
         .map(|(i, _)| i)
         .collect();
     let run = |change: &dyn Fn(&mut aztec_epoch::checkpoint::CheckpointHeader)| {
-        let mut records = converted.records.clone();
+        let mut records = recorded.records.clone();
         let Record::EndCheckpoint(end) = &mut records[ends[1]] else { unreachable!() };
         change(&mut end.header);
         let upto = records[..=ends[1]].to_vec();
-        drive(&route, &upto, &converted.seed, Options::new(scratch.join("frames")))
+        drive(&route, &upto, &recorded.seed, Options::new(scratch.join("frames")))
             .err()
             .expect("the header is not the node's")
     };
@@ -312,15 +322,15 @@ fn a_checkpoint_header_that_differs_is_reported_at_its_checkpoint() {
 #[test]
 fn a_failed_request_poisons_the_builder() {
     let Some(dir) = fixture("epoch-32-sha256") else { return };
-    let converted = convert(&dir).expect("converts");
+    let recorded = load(&dir);
     let route = HostChonkEpoch::compiled_in().expect("route");
     let scratch = scratch("poison");
-    let mut records = converted.records.iter().cloned();
+    let mut records = recorded.records.iter().cloned();
     let Some(Record::Start(start)) = records.next() else { panic!("no start") };
     let mut builder = EpochBuilder::start(
         &route,
         *start,
-        sources(&converted.seed),
+        sources(&recorded.seed),
         Options::new(scratch.join("frames")),
     )
     .expect("starts");
@@ -382,14 +392,14 @@ fn input_of(builder: &EpochBuilder, out: &Path) -> Vec<u8> {
 #[test]
 fn a_prefix_finish_equals_the_input_of_a_builder_fed_only_those_checkpoints() {
     let Some(dir) = fixture("epoch-32-sha256") else { return };
-    let converted = convert(&dir).expect("converts");
+    let recorded = load(&dir);
     let route = HostChonkEpoch::compiled_in().expect("route");
     let scratch = scratch("prefixes");
-    let (start, checkpoints) = by_checkpoint(&converted.records);
+    let (start, checkpoints) = by_checkpoint(&recorded.records);
     assert_eq!(checkpoints.len(), 4);
 
     let mut continuous =
-        builder_at(&route, &start, &converted.seed, Options::new(scratch.join("continuous")));
+        builder_at(&route, &start, &recorded.seed, Options::new(scratch.join("continuous")));
     for k in 1..=3 {
         feed(&mut continuous, &checkpoints[k - 1..k]);
         let prefix = input_of(&continuous, &scratch.join(format!("prefix-{k}.bin")));
@@ -397,7 +407,7 @@ fn a_prefix_finish_equals_the_input_of_a_builder_fed_only_those_checkpoints() {
         let mut fresh = builder_at(
             &route,
             &start,
-            &converted.seed,
+            &recorded.seed,
             Options::new(scratch.join(format!("fresh-{k}"))),
         );
         feed(&mut fresh, &checkpoints[..k]);
@@ -410,26 +420,26 @@ fn a_prefix_finish_equals_the_input_of_a_builder_fed_only_those_checkpoints() {
 #[test]
 fn rolling_back_and_feeding_again_gives_the_input_of_a_builder_fed_only_what_is_kept() {
     let Some(dir) = fixture("epoch-32-sha256") else { return };
-    let converted = convert(&dir).expect("converts");
+    let recorded = load(&dir);
     let route = HostChonkEpoch::compiled_in().expect("route");
     let scratch = scratch("rollback");
-    let (start, checkpoints) = by_checkpoint(&converted.records);
+    let (start, checkpoints) = by_checkpoint(&recorded.records);
     let mut options = Options::new(scratch.join("rolled"));
     options.snapshots = 2;
-    let mut rolled = builder_at(&route, &start, &converted.seed, options);
+    let mut rolled = builder_at(&route, &start, &recorded.seed, options);
     feed(&mut rolled, &checkpoints);
     assert_eq!(rolled.snapshot_blocks(), vec![3, 4]);
     let whole = input_of(&rolled, &scratch.join("whole.bin"));
 
     let mut straight =
-        builder_at(&route, &start, &converted.seed, Options::new(scratch.join("straight")));
+        builder_at(&route, &start, &recorded.seed, Options::new(scratch.join("straight")));
     let mut straight_inputs = Vec::new();
     for (k, checkpoint) in checkpoints.iter().enumerate() {
         feed(&mut straight, std::slice::from_ref(checkpoint));
         straight_inputs.push(input_of(&straight, &scratch.join(format!("straight-{k}.bin"))));
     }
     assert_eq!(whole, straight_inputs[3], "the builder with snapshots differs from a straight one");
-    assert_eq!(whole, previous_input(&dir));
+    assert_eq!(whole, recorded.input);
 
     // Two checkpoints back is older than the retained snapshots: the epoch's start is restored.
     let to = last_block_number(&checkpoints[1]);
@@ -478,12 +488,12 @@ fn rolling_back_and_feeding_again_gives_the_input_of_a_builder_fed_only_what_is_
 #[test]
 fn a_rollback_clears_a_failure_and_replays_the_open_checkpoint() {
     let Some(dir) = fixture("epoch-32-sha256") else { return };
-    let converted = convert(&dir).expect("converts");
+    let recorded = load(&dir);
     let route = HostChonkEpoch::compiled_in().expect("route");
     let scratch = scratch("rollback-failure");
-    let (start, checkpoints) = by_checkpoint(&converted.records);
+    let (start, checkpoints) = by_checkpoint(&recorded.records);
     let mut builder =
-        builder_at(&route, &start, &converted.seed, Options::new(scratch.join("frames")));
+        builder_at(&route, &start, &recorded.seed, Options::new(scratch.join("frames")));
     feed(&mut builder, &checkpoints[..3]);
 
     let last = &checkpoints[3];
@@ -509,7 +519,7 @@ fn a_rollback_clears_a_failure_and_replays_the_open_checkpoint() {
     );
     builder.end_checkpoint((**end).clone()).expect("the right end");
     let out = scratch.join("input.bin");
-    assert_eq!(input_of(&builder, &out), previous_input(&dir));
+    assert_eq!(input_of(&builder, &out), recorded.input);
     fs::remove_dir_all(&scratch).expect("removes");
 }
 
@@ -520,10 +530,10 @@ fn block_tx(block: &aztec_epoch_builder::inputs::BlockInput) -> TxInput {
 #[test]
 fn a_rollback_across_a_class_deployment_restores_the_contract_overlay() {
     let Some(dir) = fixture("epoch-72-sha256") else { return };
-    let converted = convert(&dir).expect("converts");
+    let recorded = load(&dir);
     let route = HostChonkEpoch::compiled_in().expect("route");
     let scratch = scratch("deployment");
-    let (start, checkpoints) = by_checkpoint(&converted.records);
+    let (start, checkpoints) = by_checkpoint(&recorded.records);
     let deployed = checkpoints
         .iter()
         .position(|c| {
@@ -540,17 +550,17 @@ fn a_rollback_across_a_class_deployment_restores_the_contract_overlay() {
     assert!(target > deployed);
 
     let mut builder =
-        builder_at(&route, &start, &converted.seed, Options::new(scratch.join("frames")));
+        builder_at(&route, &start, &recorded.seed, Options::new(scratch.join("frames")));
     feed(&mut builder, &checkpoints);
     let whole = input_of(&builder, &scratch.join("whole.bin"));
-    assert_eq!(whole, previous_input(&dir));
+    assert_eq!(whole, recorded.input);
 
     let report = builder.rollback(last_block_number(&checkpoints[target])).expect("rolls back");
     assert!(report.from_start, "the newest snapshots are not that old");
     assert_eq!(report.replayed_checkpoints, target + 1);
     let replayed = input_of(&builder, &scratch.join("replayed.bin"));
     let mut prefix =
-        builder_at(&route, &start, &converted.seed, Options::new(scratch.join("prefix-frames")));
+        builder_at(&route, &start, &recorded.seed, Options::new(scratch.join("prefix-frames")));
     feed(&mut prefix, &checkpoints[..=target]);
     assert_eq!(replayed, input_of(&prefix, &scratch.join("prefix.bin")));
 
@@ -566,20 +576,20 @@ fn a_rollback_across_a_class_deployment_restores_the_contract_overlay() {
 #[test]
 fn a_class_log_carried_in_full_gives_the_input_of_the_log_cut_at_its_emitted_length() {
     let Some(dir) = fixture("epoch-32-sha256") else { return };
-    let converted = convert(&dir).expect("converts");
+    let recorded = load(&dir);
     let route = HostChonkEpoch::compiled_in().expect("route");
     let scratch = scratch("padded-class-log");
     let build = |records: &[Record], name: &str| {
         let builder = drive(
             &route,
             records,
-            &converted.seed,
+            &recorded.seed,
             Options::new(scratch.join(format!("{name}-frames"))),
         )
         .expect("builds");
         input_of(&builder, &scratch.join(format!("{name}.bin")))
     };
-    let mut padded = converted.records.clone();
+    let mut padded = recorded.records.clone();
     let mut logs = 0;
     for record in &mut padded {
         let Record::Block(block) = record else { continue };
@@ -591,6 +601,6 @@ fn a_class_log_carried_in_full_gives_the_input_of_the_log_cut_at_its_emitted_len
         }
     }
     assert!(logs > 0, "the fixture has a class log");
-    assert_eq!(build(&padded, "padded"), build(&converted.records, "cut"));
+    assert_eq!(build(&padded, "padded"), build(&recorded.records, "cut"));
     fs::remove_dir_all(&scratch).expect("removes");
 }

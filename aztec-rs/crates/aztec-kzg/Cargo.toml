@@ -14,7 +14,6 @@ ark-ec.workspace = true
 ark-ff.workspace = true
 ark-serialize = { version = "0.6.0", default-features = false }
 c-kzg = "2.1.8"
-serde_json.workspace = true
 
 [lints]
 workspace = true

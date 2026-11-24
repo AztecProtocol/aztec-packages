@@ -1,6 +1,6 @@
 //! The builder's scenarios through the service: the `aztec-epoch-builder` binary on a socket in a
 //! temporary directory, driven by the client generated from the same schema. The epochs are the
-//! local corpus's converted fixtures (see `scripts/gen_epoch_fixture.sh`); a test skips with a note
+//! local corpus's recorded fixtures (see `scripts/gen_epoch_fixture.sh`); a test skips with a note
 //! when its fixture is absent. The server is killed when its test ends.
 
 use std::fs;
@@ -14,7 +14,6 @@ use aztec_crypto::sha256::sha256;
 use aztec_epoch::checkpoint::CheckpointHeader;
 use aztec_epoch::header::BlockHeader;
 use aztec_epoch::kernel::TxKind;
-use aztec_epoch_builder::convert::convert;
 use aztec_epoch_builder::inputs::{
     BlockInput, CheckpointInput, EpochStart, Record, TxInput, read_records,
 };
@@ -23,8 +22,8 @@ use aztec_epoch_service::wire::{self, EpochBuilderApi};
 use ipc_runtime::IpcClient;
 
 /// The digest the epoch program commits for epoch-32-sha256 and epoch-72-sha256.
-const EPOCH_32_DIGEST: &str = "242d29d994c4e66f42ddb3fb57d95dba0fe8324c9fed6f18c861d8c56aeb8dcf";
-const EPOCH_72_DIGEST: &str = "d21521d320baa064b1ef55a060a5977f4c9b1f2634e18dab90c445348aa0fa47";
+const EPOCH_32_DIGEST: &str = "b2ffd93df367abba7a65588d1928aa3ceee357cad51f2a6a791db0b9c7038fdb";
+const EPOCH_72_DIGEST: &str = "ee5ad00bac1e647e9420d151a7e05f8c582442c5803c6e342a689df33033d7ab";
 
 fn corpus() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus")
@@ -32,7 +31,7 @@ fn corpus() -> PathBuf {
 
 fn fixture(name: &str) -> Option<PathBuf> {
     let dir = corpus().join(name);
-    if dir.join("fixture.json").exists() {
+    if dir.join("run.bin").exists() {
         return Some(dir);
     }
     eprintln!("{} is not there: skipping (see scripts/gen_epoch_fixture.sh)", dir.display());
@@ -330,17 +329,15 @@ fn last_block(checkpoint: &[Record]) -> u32 {
         .expect("a block")
 }
 
-struct Converted {
+struct Recorded {
     records: Vec<Record>,
     seed_path: PathBuf,
 }
 
-fn converted(name: &str, server: &Server) -> Option<Converted> {
+fn recorded(name: &str) -> Option<Recorded> {
     let dir = fixture(name)?;
-    let converted = convert(&dir).expect("converts");
-    let seed_path = server.path("seed.bin");
-    converted.seed.write(&seed_path).expect("writes the seed");
-    Some(Converted { records: converted.records, seed_path })
+    let records = read_records(&dir.join("run.bin")).expect("reads the request log");
+    Some(Recorded { records, seed_path: dir.join("seed.bin") })
 }
 
 fn finish(
@@ -352,21 +349,15 @@ fn finish(
     api.finish(id, out.to_string_lossy().into_owned(), Some(true), Some(close))
 }
 
-/// M1's input of `name`, which the builder's input must equal byte for byte.
-fn m1_input(name: &str) -> Option<Vec<u8>> {
-    let path = corpus().join("live-m1").join(format!("{name}.bin"));
-    match fs::read(&path) {
-        Ok(bytes) => Some(bytes),
-        Err(_) => {
-            eprintln!("{} is not there: the input is not compared with M1's", path.display());
-            None
-        }
-    }
+/// The input recorded with the fixture `name`, which the builder's input must equal byte for byte.
+fn recorded_input(name: &str) -> Option<Vec<u8>> {
+    let path = fixture(name)?.join("input.bin");
+    Some(fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display())))
 }
 
 fn full_epoch(name: &str, digest: &str) {
     let mut server = Server::spawn(name);
-    let Some(c) = converted(name, &server) else { return };
+    let Some(c) = recorded(name) else { return };
     let mut api = server.api();
     let (start, rest) = parts(&c.records);
     let log = server.path("requests.bin");
@@ -381,8 +372,8 @@ fn full_epoch(name: &str, digest: &str) {
     let bytes = fs::read(&out).expect("reads the input");
     assert_eq!(finished.input_bytes, bytes.len() as u64);
     assert_eq!(finished.sha256, sha256(&bytes));
-    if let Some(m1) = m1_input(name) {
-        assert!(bytes == m1, "the input differs from M1's");
+    if let Some(want) = recorded_input(name) {
+        assert!(bytes == want, "the input differs from the recorded one");
     }
     let txs: usize =
         rest.iter().map(|r| if let Record::Block(b) = r { b.txs.len() } else { 0 }).sum();
@@ -411,12 +402,12 @@ fn full_epoch(name: &str, digest: &str) {
 }
 
 #[test]
-fn epoch_72_through_the_service_is_m1s_input_and_its_log_replays() {
+fn epoch_72_through_the_service_is_the_recorded_input_and_its_log_replays() {
     full_epoch("epoch-72-sha256", EPOCH_72_DIGEST);
 }
 
 #[test]
-fn epoch_32_through_the_service_is_m1s_input_and_its_log_replays() {
+fn epoch_32_through_the_service_is_the_recorded_input_and_its_log_replays() {
     full_epoch("epoch-32-sha256", EPOCH_32_DIGEST);
 }
 
@@ -424,7 +415,7 @@ fn epoch_32_through_the_service_is_m1s_input_and_its_log_replays() {
 fn a_prefix_finish_equals_a_second_epoch_fed_only_those_checkpoints_and_the_epoch_goes_on() {
     let name = "epoch-32-sha256";
     let server = Server::spawn("prefix");
-    let Some(c) = converted(name, &server) else { return };
+    let Some(c) = recorded(name) else { return };
     let mut api = server.api();
     let (start, rest) = parts(&c.records);
     let by_checkpoint = checkpoints(rest);
@@ -482,8 +473,8 @@ fn a_prefix_finish_equals_a_second_epoch_fed_only_those_checkpoints_and_the_epoc
     let out = server.path("input.bin");
     let full = finish(&mut api, 1, &out, true).expect("finishes the epoch");
     assert_eq!(hex(&full.digest), EPOCH_32_DIGEST);
-    if let Some(m1) = m1_input(name) {
-        assert!(fs::read(&out).expect("reads") == m1);
+    if let Some(want) = recorded_input(name) {
+        assert!(fs::read(&out).expect("reads") == want);
     }
 }
 
@@ -491,11 +482,11 @@ fn a_prefix_finish_equals_a_second_epoch_fed_only_those_checkpoints_and_the_epoc
 fn rollbacks_through_the_service_give_the_input_of_what_is_kept_and_cut_the_log() {
     let name = "epoch-32-sha256";
     let server = Server::spawn("rollback");
-    let Some(c) = converted(name, &server) else { return };
+    let Some(c) = recorded(name) else { return };
     let mut api = server.api();
     let (start, rest) = parts(&c.records);
     let by_checkpoint = checkpoints(rest);
-    let m1 = m1_input(name);
+    let want = recorded_input(name);
     let log = server.path("requests.bin");
 
     // K = 1 keeps one snapshot, so the rollback below reaches past it to the epoch's start.
@@ -524,8 +515,8 @@ fn rollbacks_through_the_service_give_the_input_of_what_is_kept_and_cut_the_log(
         let out = server.path("input.bin");
         let finished = finish(&mut api, id, &out, true).expect("finishes");
         assert_eq!(hex(&finished.digest), EPOCH_32_DIGEST, "K = {snapshots:?}");
-        if let Some(m1) = &m1 {
-            assert!(fs::read(&out).expect("reads") == *m1, "K = {snapshots:?}");
+        if let Some(want) = &want {
+            assert!(fs::read(&out).expect("reads") == *want, "K = {snapshots:?}");
         }
         let logged = read_records(&log).expect("reads the log");
         assert!(
@@ -550,7 +541,7 @@ fn rollbacks_through_the_service_give_the_input_of_what_is_kept_and_cut_the_log(
 fn a_failure_poisons_the_epoch_until_a_rollback() {
     let name = "epoch-32-sha256";
     let server = Server::spawn("poison");
-    let Some(c) = converted(name, &server) else { return };
+    let Some(c) = recorded(name) else { return };
     let mut api = server.api();
     let (start, rest) = parts(&c.records);
     let by_checkpoint = checkpoints(rest);
@@ -610,7 +601,7 @@ fn a_failure_poisons_the_epoch_until_a_rollback() {
 #[test]
 fn epochs_are_limited_named_and_released() {
     let server = Server::spawn("limits");
-    let Some(c) = converted("epoch-32-sha256", &server) else { return };
+    let Some(c) = recorded("epoch-32-sha256") else { return };
     let mut api = server.api();
     let (start, rest) = parts(&c.records);
     let by_checkpoint = checkpoints(rest);
@@ -652,7 +643,7 @@ fn epochs_are_limited_named_and_released() {
 #[test]
 fn sources_and_requests_are_checked_with_errors_that_name_the_field() {
     let server = Server::spawn("errors");
-    let Some(c) = converted("epoch-32-sha256", &server) else { return };
+    let Some(c) = recorded("epoch-32-sha256") else { return };
     let mut api = server.api();
     let (start, rest) = parts(&c.records);
     let setup = Setup::default();
@@ -717,13 +708,13 @@ fn sources_and_requests_are_checked_with_errors_that_name_the_field() {
     );
 }
 
-/// The conversion back from the messages is lossless: every record of the converted epochs gives
+/// The conversion back from the messages is lossless: every record of the recorded epochs gives
 /// the library input it was made from.
 #[test]
 fn the_messages_convert_back_to_the_same_library_inputs() {
     for name in ["epoch-32-sha256", "epoch-72-sha256"] {
         let Some(dir) = fixture(name) else { continue };
-        let records = convert(&dir).expect("converts").records;
+        let records = read_records(&dir.join("run.bin")).expect("reads the request log");
         let (start, rest) = parts(&records);
         let request =
             start_request(1, &start, seeded(Path::new("seed")), Path::new("w"), &Setup::default());

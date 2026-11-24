@@ -16,11 +16,7 @@ aztec-epoch-chonk = { workspace = true, features = ["host"] }
 aztec-ipa = { workspace = true, features = ["host"] }
 aztec-kzg.workspace = true
 avm-simulator.workspace = true
-aztec-wire.workspace = true
 serde.workspace = true
-serde_json.workspace = true
-anyhow.workspace = true
-clap.workspace = true
 
 # The workspace forbids unsafe code; here it is denied instead, so that the memory test alone can
 # count allocations with a global allocator.
