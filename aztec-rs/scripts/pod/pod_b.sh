@@ -46,8 +46,9 @@
 #
 # stop stops the agent, then runs `$EPOCH_PROVE_BIN_PATH abort` (the script runs in a process group of its own, so it
 # outlives the agent), and stops the tunnel. status shows both processes, the mode (real or fake) and the script's
-# path, whether the broker answers at BROKER_URL, and the lines of the agent's log about jobs. logs tails the agent's
-# log (100 lines by default; -f follows), or the tunnel's with `logs tunnel`.
+# path, whether the broker answers at the agent's BROKER_URL (the one start recorded while the agent runs, else the
+# environment's or the default), and the lines of the agent's log about jobs. logs tails the agent's log (100 lines
+# by default; -f follows), or the tunnel's with `logs tunnel`.
 set -euo pipefail
 here=$(dirname "$(realpath "${BASH_SOURCE[0]}")")
 source "$here/pod_lib.sh"
@@ -57,6 +58,7 @@ agent_ready_timeout=180
 agent_stop_timeout=30
 POD_A_BROKER_PORT=${POD_A_BROKER_PORT:-8081}
 POD_B_BROKER_PORT=${POD_B_BROKER_PORT:-18081}
+broker_url_file=$run_dir/agent.broker-url
 EPOCH_PROVE_BIN_PATH=${EPOCH_PROVE_BIN_PATH:-$HOME/zisk-runpod/epoch_prove.sh}
 CRS_PATH=${CRS_PATH:-$HOME/.bb-crs}
 
@@ -66,7 +68,11 @@ function usage {
 }
 
 function broker_url {
-  echo "${BROKER_URL:-http://127.0.0.1:$POD_B_BROKER_PORT}"
+  if proc_running agent && [ -s "$broker_url_file" ]; then
+    cat "$broker_url_file"
+  else
+    echo "${BROKER_URL:-http://127.0.0.1:$POD_B_BROKER_PORT}"
+  fi
 }
 
 function agent_port {
@@ -226,6 +232,8 @@ function cmd_start {
 
   export PROVER_BROKER_HOST
   PROVER_BROKER_HOST=$(broker_url)
+  mkdir -p "$run_dir"
+  echo "$PROVER_BROKER_HOST" >"$broker_url_file"
   export PROVER_AGENT_COUNT=1
   export PROVER_AGENT_PROOF_TYPES=EPOCH_ZKVM_PROOF
   export PROVER_REAL_PROOFS=false
@@ -250,6 +258,7 @@ function cmd_start {
 function cmd_stop {
   [ $# -eq 0 ] || usage
   proc_stop agent "$agent_stop_timeout"
+  rm -f "$broker_url_file"
   if [ -x "$EPOCH_PROVE_BIN_PATH" ]; then
     "$EPOCH_PROVE_BIN_PATH" abort || say "warning: $EPOCH_PROVE_BIN_PATH abort failed"
   fi
