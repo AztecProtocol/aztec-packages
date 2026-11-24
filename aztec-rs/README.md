@@ -18,10 +18,11 @@ work.
 
 ## Crates
 
-`crates/` holds the guest crates (the `no_std` code that runs inside a zkVM, with the host-side code
-that checks or supports it), the simulator, and the shared tools. `input-builders/` holds everything
+`crates/` holds the guest crates (the `no_std` code that runs inside a zkVM; a crate may have a `host`
+feature for host-side helpers), the simulator and the shared types. `input-builders/` holds everything
 that builds a guest program's input on the host: one thin CLI per program, the epoch builder with its
-sources and service, and `aztec-kzg`.
+sources and service, and `aztec-kzg`. `tools/` holds the `aztec-rs` CLI, the integration tests and the
+host utilities they use. Dependencies point `tools/` -> `input-builders/` -> `crates/`.
 
 | Crate | `std` | Contents |
 |---|---|---|
@@ -32,16 +33,16 @@ sources and service, and `aztec-kzg`.
 | `aztec-chonk` | no | A verifier of Chonk proofs (Aztec's client IVC proofs) |
 | `aztec-honk` | no | A verifier of Keccak UltraHonk rollup proofs |
 | `aztec-ipa` | no | The IPA check of Grumpkin opening claims over bb's 2^15-point SRS, whose points it compiles in: one claim (bb `reduce_verify`) or a batch (`batch_verify_accumulators`), a Chonk proof's TripleIPA opening (bb `TripleIPA::reduce_verify`), the fold of either kind into one claim (a TripleIPA claim's commitments computed, or given and checked against their terms), and the SRS's fixed-base MSM |
-| `aztec-ipa-srs` | yes | Writes `aztec-ipa`'s SRS data from bb's SRS file (`scripts/gen_ipa_srs.sh`; the data is not committed) |
+| `aztec-ipa-srs` (`tools/`) | yes | Writes `aztec-ipa`'s SRS data from bb's SRS file (`scripts/gen_ipa_srs.sh`; the data is not committed) |
 | `aztec-epoch` | no | The epoch programs' shared code: everything above the transactions' proofs, which each route verifies |
 | `aztec-epoch-chonk` | no | The chonk-epoch program's route: the transactions' Chonk proofs, verified without a tx base, and their TripleIPA openings through their fold |
-| `aztec-wire` | yes | barretenberg-compatible msgpack decoding and encoding of the AVM simulator's inputs and outputs |
+| `aztec-wire` (`tools/`) | yes | barretenberg-compatible msgpack decoding and encoding of the AVM simulator's inputs and outputs |
 | `aztec-epoch-builder` (`input-builders/`) | yes | The host's epoch input builder: drives the epoch program's stepper with recording readers, from the epoch's blocks, to make the chonk-epoch program's input |
 | `aztec-epoch-sources` (`input-builders/`) | yes | The epoch builder's real sources of what lives outside the epoch: the start state from the world state database (wsdb) and the contract base from the contract database (cdb) over IPC |
 | `aztec-epoch-service` (`input-builders/`) | yes | The epoch builder as a service: the `aztec-epoch-builder` binary and the generated server and client of its IPC schema |
 | `aztec-kzg` (`input-builders/`) | yes | The host's side of the epoch program's blob opening: KZG commitments and proofs with c-kzg, and the check L1's point-evaluation precompile makes |
-| `aztec-cli` | yes | The `aztec-rs` binary |
-| `aztec-tests` | yes | Fixture and corpus parity tests |
+| `aztec-cli` (`tools/`) | yes | The `aztec-rs` binary |
+| `aztec-tests` (`tools/`) | yes | Fixture and corpus parity tests |
 | `aztec-zisk` (`zisk/script`) | yes | The driver: executes, proves and profiles a guest ELF on an input file in ZisK through ZisK's command-line tools (see [zisk/README.md](zisk/README.md)) |
 | `<program>-input-builder` (`input-builders/`) | yes | One per guest program: makes the program's input file from its raw inputs (proofs, keys, transactions), and optionally the public output the guest must commit; `input-builder-common` is what they share |
 

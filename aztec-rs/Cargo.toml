@@ -12,12 +12,12 @@ members = [
   "crates/aztec-core",
   "crates/avm-guest",
   "crates/avm-simulator",
-  "crates/aztec-wire",
-  "crates/aztec-cli",
-  "crates/aztec-tests",
+  "tools/aztec-wire",
+  "tools/aztec-cli",
+  "tools/aztec-tests",
   "input-builders/aztec-kzg",
   "crates/aztec-ipa",
-  "crates/aztec-ipa-srs",
+  "tools/aztec-ipa-srs",
   "crates/zisk-stark-verifier",
   "crates/zisk-pilfflonk-verifier",
   "zisk/script",
@@ -44,12 +44,12 @@ default-members = [
   "crates/aztec-core",
   "crates/avm-guest",
   "crates/avm-simulator",
-  "crates/aztec-wire",
-  "crates/aztec-cli",
-  "crates/aztec-tests",
+  "tools/aztec-wire",
+  "tools/aztec-cli",
+  "tools/aztec-tests",
   "input-builders/aztec-kzg",
   "crates/aztec-ipa",
-  "crates/aztec-ipa-srs",
+  "tools/aztec-ipa-srs",
   "crates/zisk-stark-verifier",
   "crates/zisk-pilfflonk-verifier",
   "zisk/script",
@@ -80,7 +80,7 @@ aztec-epoch-service = { path = "input-builders/aztec-epoch-service" }
 aztec-core = { path = "crates/aztec-core" }
 avm-guest = { path = "crates/avm-guest" }
 avm-simulator = { path = "crates/avm-simulator" }
-aztec-wire = { path = "crates/aztec-wire" }
+aztec-wire = { path = "tools/aztec-wire" }
 sha2 = "0.10"
 aztec-kzg = { path = "input-builders/aztec-kzg" }
 aztec-ipa = { path = "crates/aztec-ipa" }
