@@ -40,23 +40,6 @@ enum EpochCommand {
     /// checkpoint's blobs, the operations it took, and whether L1's point-evaluation check accepts
     /// the blobs' opening.
     Run(EpochRunArgs),
-    /// Writes what a transaction's tx base circuit outputs (aztec_epoch_chonk::tx_base_output):
-    /// its hiding kernel's public inputs, then the tx hash and the anchor block header's hash, 32
-    /// big-endian bytes per field.
-    TxBaseOutput(TxBaseOutputArgs),
-}
-
-#[derive(Args)]
-struct TxBaseOutputArgs {
-    /// The transaction's kind, `private` or `public`.
-    #[arg(long)]
-    kind: String,
-    /// The hiding kernel's public inputs, 32 big-endian bytes per field.
-    #[arg(long)]
-    kernel: PathBuf,
-    /// Where to write the output.
-    #[arg(short = 'o', long = "output")]
-    output: PathBuf,
 }
 
 #[derive(Args)]
@@ -410,25 +393,6 @@ fn epoch_run(args: &EpochRunArgs) -> Result<bool> {
     Ok(true)
 }
 
-fn epoch_tx_base_output(args: &TxBaseOutputArgs) -> Result<bool> {
-    use aztec_epoch::kernel::TxKind;
-    let kind = match args.kind.as_str() {
-        "private" => TxKind::Private,
-        "public" => TxKind::Public,
-        other => bail!("unknown kind {other}: private or public"),
-    };
-    let bytes = std::fs::read(&args.kernel)
-        .with_context(|| format!("cannot read {}", args.kernel.display()))?;
-    let kernel = aztec_chonk::proof::fields_from_bytes(&bytes)
-        .map_err(|e| anyhow::anyhow!("bad kernel public inputs: {e:?}"))?;
-    let output = aztec_epoch_chonk::tx_base_output(kind, kernel)
-        .map_err(|e| anyhow::anyhow!("bad kernel public inputs: {e:?}"))?;
-    let bytes: Vec<u8> = output.iter().flat_map(|f| f.to_be_bytes()).collect();
-    std::fs::write(&args.output, bytes)
-        .with_context(|| format!("cannot write {}", args.output.display()))?;
-    Ok(true)
-}
-
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let outcome = match &cli.command {
@@ -436,7 +400,6 @@ fn main() -> ExitCode {
         Command::Chonk(ChonkCommand::ExtractVk(args)) => extract_vk(args),
         Command::Chonk(ChonkCommand::Verify(args)) => chonk_verify(args),
         Command::Epoch(EpochCommand::Run(args)) => epoch_run(args),
-        Command::Epoch(EpochCommand::TxBaseOutput(args)) => epoch_tx_base_output(args),
     };
     match outcome {
         Ok(true) => ExitCode::SUCCESS,
