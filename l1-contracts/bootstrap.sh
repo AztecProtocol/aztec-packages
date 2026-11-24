@@ -64,12 +64,9 @@ function build_src {
     # names a revision that a shallow clone does not have.
     git submodule update --init --recursive ./lib
 
-    # Compile contracts
-    forge build $(find src test -name '*.sol') script/deploy/*.s.sol
-
-    # Leave the artifact set fully built so `forge test` has nothing left to compile. When forge
-    # incrementally compiles a handful of leftover files on top of an explicit-path build, the
-    # resulting artifacts are inconsistent and the Rollup-deploying suites revert in setUp.
+    # Compile contracts, tests and scripts in one build, so `forge test` has nothing left to compile:
+    # artifacts compiled incrementally on top of an explicit-path build are inconsistent, and the
+    # Rollup-deploying suites revert in setUp.
     forge build
 
     # Output storage information for the rollup contract.
