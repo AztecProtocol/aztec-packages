@@ -57,10 +57,6 @@ pub global NOTE_HASH_SUBTREE_HEIGHT: u32 = 6;
 pub global NULLIFIER_SUBTREE_HEIGHT: u32 = 6;
 pub global PUBLIC_DATA_SUBTREE_HEIGHT: u32 = 6;
 pub global L1_TO_L2_MSG_SUBTREE_HEIGHT: u32 = 10;
-pub global NOTE_HASH_SUBTREE_ROOT_SIBLING_PATH_LENGTH: u32 =
-    NOTE_HASH_TREE_HEIGHT - NOTE_HASH_SUBTREE_HEIGHT;
-pub global NULLIFIER_SUBTREE_ROOT_SIBLING_PATH_LENGTH: u32 =
-    NULLIFIER_TREE_HEIGHT - NULLIFIER_SUBTREE_HEIGHT;
 // Cap on L1-to-L2 messages bundled into a single L2 block. One quarter of the per-checkpoint
 // cap, so four blocks at full bundles are the fewest that can drain a checkpoint's whole Inbox
 // allowance. It is a floor, not a ceiling: blocks end at arbitrary message prefixes, so a
@@ -68,8 +64,6 @@ pub global NULLIFIER_SUBTREE_ROOT_SIBLING_PATH_LENGTH: u32 =
 pub global MAX_L1_TO_L2_MSGS_PER_BLOCK: u32 = 256;
 // Cap on L1-to-L2 messages consumed by a single checkpoint.
 pub global MAX_L1_TO_L2_MSGS_PER_CHECKPOINT: u32 = 1024;
-// Maximum number of subtrees a L2ToL1Msg unbalanced tree can have. Used when calculating the out hash of a tx.
-pub global MAX_L2_TO_L1_MSG_SUBTREES_PER_TX: u32 = 3; // ceil(log2(MAX_L2_TO_L1_MSGS_PER_TX))
 
 // "PER TRANSACTION" CONSTANTS
 pub global MAX_NOTE_HASHES_PER_TX: u32 = 1 << NOTE_HASH_SUBTREE_HEIGHT;
@@ -346,8 +340,6 @@ pub global ETH_ADDRESS_LENGTH: u32 = 1;
 pub global FUNCTION_DATA_LENGTH: u32 = 2;
 pub global GLOBAL_VARIABLES_LENGTH: u32 = 7 + GAS_FEES_LENGTH;
 pub global APPEND_ONLY_TREE_SNAPSHOT_LENGTH: u32 = 2;
-pub global SPONGE_BLOB_LENGTH: u32 = 10;
-pub global L1_TO_L2_MESSAGE_SPONGE_LENGTH: u32 = 10;
 pub global BLS12_FR_LIMBS: u32 = 3; // TODO(#14646): get this from bignum
 pub global BLS12_FQ_LIMBS: u32 = 4; // TODO(#14646): get this from bignum
 pub global BLS12_POINT_LENGTH: u32 = 2 * BLS12_FQ_LIMBS + 1; // TODO(#14646): reduce num fields needed here?
@@ -355,12 +347,6 @@ pub global BLS12_POINT_COMPRESSED_BYTES: u32 = 48; // TODO(#14646): get this fro
 pub global BLOB_ACCUMULATOR_LENGTH: u32 = 3 /* v_acc, z_acc, and gamma_acc */
     + 2 * BLS12_FR_LIMBS /* y_acc and gamma^i */
     + BLS12_POINT_LENGTH /* c_acc */;
-pub global FINAL_BLOB_BATCHING_CHALLENGES_LENGTH: u32 = 1 /* z */
-    + BLS12_FR_LIMBS /* gamma */;
-pub global FINAL_BLOB_ACCUMULATOR_LENGTH: u32 = 1 /* blob_commitments_hash */
-    + 1 /* z */
-    + BLS12_FR_LIMBS /* y */
-    + 2 /* c */;
 pub global L2_TO_L1_MESSAGE_LENGTH: u32 = 1 /* recipient */ + 1 /* content */;
 pub global COUNTED_L2_TO_L1_MESSAGE_LENGTH: u32 = L2_TO_L1_MESSAGE_LENGTH + 1;
 pub global SCOPED_L2_TO_L1_MESSAGE_LENGTH: u32 = L2_TO_L1_MESSAGE_LENGTH + 1;
@@ -553,78 +539,6 @@ pub global AVM_CIRCUIT_PUBLIC_INPUTS_LENGTH: u32 = GLOBAL_VARIABLES_LENGTH
     + NUM_AVM_ACCUMULATED_DATA_ARRAYS /* accumulated_data_array_lengths */
     + 1 /* reverted */;
 
-pub global BLOCK_CONSTANT_DATA_LENGTH: u32 = APPEND_ONLY_TREE_SNAPSHOT_LENGTH /* last_archive */
-    + APPEND_ONLY_TREE_SNAPSHOT_LENGTH /* new_l1_to_l2_message_tree */
-    + 1 /* vk_tree_root */
-    + 1 /* protocol_contracts_hash */
-    + 1 /* prover_id */
-    + GLOBAL_VARIABLES_LENGTH;
-pub global CHECKPOINT_CONSTANT_DATA_LENGTH: u32 = 1 /* chain_id */
-    + 1 /* version */
-    + 1 /* vk_tree_root */
-    + 1 /* protocol_contracts_hash */
-    + 1 /* prover_id */
-    + 1 /* slot_number */
-    + ETH_ADDRESS_LENGTH /* coinbase */
-    + AZTEC_ADDRESS_LENGTH /* fee_recipient */
-    + GAS_FEES_LENGTH /* gas_fees */;
-pub global EPOCH_CONSTANT_DATA_LENGTH: u32 = 1 /* chain_id */
-    + 1 /* version */
-    + 1 /* vk_tree_root */
-    + 1 /* protocol_contracts_hash */
-    + 1 /* prover_id */;
-
-pub global TX_ROLLUP_PUBLIC_INPUTS_LENGTH: u32 = BLOCK_CONSTANT_DATA_LENGTH
-    + PARTIAL_STATE_REFERENCE_LENGTH /* start_state_reference */
-    + PARTIAL_STATE_REFERENCE_LENGTH /* end_state_reference */
-    + SPONGE_BLOB_LENGTH /* start_sponge_blob */
-    + SPONGE_BLOB_LENGTH /* end_sponge_blob */
-    + 1 /* num_txs */
-    + 1 /* out_hash */
-    + 1 /* tx_effects_tree_root */
-    + 1 /* accumulated_fees */
-    + 1 /* accumulated_mana_used */;
-pub global BLOCK_ROLLUP_PUBLIC_INPUTS_LENGTH: u32 = CHECKPOINT_CONSTANT_DATA_LENGTH
-    + 2 * APPEND_ONLY_TREE_SNAPSHOT_LENGTH /* previous_archive and new_archive */
-    + 2 * STATE_REFERENCE_LENGTH /* start_state and end_state */
-    + 2 * SPONGE_BLOB_LENGTH /* start_sponge_blob and end_sponge_blob */
-    + 1 /* timestamp */
-    + 1 /* block_headers_hash */
-    + 2 * L1_TO_L2_MESSAGE_SPONGE_LENGTH /* start_msg_sponge and end_msg_sponge */
-    + 1 /* out_hash */
-    + 1 /* accumulated_fees */
-    + 1 /* accumulated_mana_used */;
-pub global CHECKPOINT_ROLLUP_PUBLIC_INPUTS_LENGTH: u32 = EPOCH_CONSTANT_DATA_LENGTH
-    + 2 * APPEND_ONLY_TREE_SNAPSHOT_LENGTH /* previous_archive and new_archive */
-    + 2 * APPEND_ONLY_TREE_SNAPSHOT_LENGTH /* start_out_hash and end_out_hash */
-    + 1 /* start_inbox_rolling_hash */
-    + 1 /* end_inbox_rolling_hash */
-    + MAX_CHECKPOINTS_PER_EPOCH /* checkpoint_header_hashes */
-    + MAX_CHECKPOINTS_PER_EPOCH * FEE_RECIPIENT_LENGTH /* fees */
-    + 2 * BLOB_ACCUMULATOR_LENGTH /* start and end blob accumulators */
-    + FINAL_BLOB_BATCHING_CHALLENGES_LENGTH;
-pub global ROOT_ROLLUP_PUBLIC_INPUTS_LENGTH: u32 = 1 /* previous_archive_root */
-    + 1 /* end_archive_root */
-    + 1 /* out_hash */
-    + 1 /* previous_inbox_rolling_hash */
-    + 1 /* end_inbox_rolling_hash */
-    + 1 /* chain_id */
-    + 1 /* version */
-    + 1 /* vk_tree_root */
-    + 1 /* protocol_contracts_hash */
-    + 1 /* prover_id */
-    + MAX_CHECKPOINTS_PER_EPOCH /* checkpoint_header_hashes */
-    + MAX_CHECKPOINTS_PER_EPOCH * FEE_RECIPIENT_LENGTH /* fees */
-    + FINAL_BLOB_ACCUMULATOR_LENGTH /* blob_public_inputs */;
-
-// The InboxParity size ladder: one variable-size parity proof is produced per checkpoint, and the prover picks the
-// smallest size >= the checkpoint's real message count. The largest rung equals the per-checkpoint message cap.
-pub global INBOX_PARITY_SIZE_XXSMALL: u32 = 4;
-pub global INBOX_PARITY_SIZE_XSMALL: u32 = 16;
-pub global INBOX_PARITY_SIZE_SMALL: u32 = 64;
-pub global INBOX_PARITY_SIZE_MEDIUM: u32 = 256;
-pub global INBOX_PARITY_SIZE_LARGE: u32 = 1024;
-
 // Lengths of the different types of proofs in fields
 pub global RECURSIVE_PROOF_LENGTH: u32 = 410;
 pub global NESTED_RECURSIVE_PROOF_LENGTH: u32 = RECURSIVE_PROOF_LENGTH;
@@ -776,11 +690,6 @@ pub global DOM_SEP__BLOCK_HEADER_HASH: u32 = 4195546849;
 pub global DOM_SEP__PROTOCOL_NULLIFIER: u32 = 4023616154;
 pub global DOM_SEP__PUBLIC_TX_HASH: u32 = 1630108851;
 pub global DOM_SEP__PRIVATE_TX_HASH: u32 = 1971680439;
-
-/// The number of variable-length effect categories committed by a tx effects tree leaf.
-pub global NUM_TX_EFFECT_CATEGORIES: u32 = 7;
-/// The tx start marker, transaction fee, and one hash per effect category.
-pub global TX_EFFECT_CATEGORIES_HASH_PREIMAGE_LENGTH: u32 = 2 + NUM_TX_EFFECT_CATEGORIES;
 
 /// Domain separator shared by the effect category hashes, which occupy fixed positions in the categories hash.
 pub global DOM_SEP__TX_EFFECT_CATEGORY_HASH: u32 = 1030022731;
@@ -1337,8 +1246,7 @@ mod test {
     use crate::merkle_tree::root::compute_empty_sha_tree_root;
     use crate::traits::ToField;
     use super::{
-        GLOBAL_INDEX_CONTRACT_MIN_REVERTIBLE_SIDE_EFFECT_COUNTER_OFFSET, INBOX_PARITY_SIZE_LARGE,
-        MAX_ETH_ADDRESS_VALUE, MAX_L1_TO_L2_MSGS_PER_CHECKPOINT,
+        GLOBAL_INDEX_CONTRACT_MIN_REVERTIBLE_SIDE_EFFECT_COUNTER_OFFSET, MAX_ETH_ADDRESS_VALUE,
         TOTAL_COUNTED_SIDE_EFFECTS_PER_CALL,
     };
 
@@ -1380,12 +1288,6 @@ mod test {
             (MAX_PROTOCOL_CONTRACTS as Field).lt(SIDE_EFFECT_MASKING_ADDRESS.to_field()),
             "Side effect masking address cannot overlap with protocol contract addresses",
         );
-    }
-
-    #[test]
-    fn parity_covers_all_l1_to_l2_msgs() {
-        // The largest InboxParity rung must be able to hold a full checkpoint's worth of messages.
-        assert_eq(INBOX_PARITY_SIZE_LARGE, MAX_L1_TO_L2_MSGS_PER_CHECKPOINT);
     }
 
     #[test]

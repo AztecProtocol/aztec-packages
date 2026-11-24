@@ -30,11 +30,9 @@ pub mod accumulated_data;
 pub mod protocol_contracts;
 pub mod avm_circuit_public_inputs;
 
-pub mod fee_recipient;
 pub mod partial_state_reference;
 pub mod state_reference;
 pub mod block_header;
-pub mod checkpoint_header;
 
 pub mod contract_class_function_leaf_preimage;
 
@@ -43,9 +41,6 @@ pub mod nullifier_leaf_preimage;
 
 pub mod private_tx_constant_data;
 pub mod tx_constant_data;
-pub mod block_constant_data;
-pub mod checkpoint_constant_data;
-pub mod epoch_constant_data;
 
 pub mod contract_class_log;
 

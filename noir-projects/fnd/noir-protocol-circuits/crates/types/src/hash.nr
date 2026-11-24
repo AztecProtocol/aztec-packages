@@ -21,7 +21,6 @@ use crate::{
     utils::field::{field_from_bytes, field_from_bytes_32_trunc},
 };
 
-pub use poseidon2_chunks::poseidon2_absorb_in_chunks_existing_sponge;
 use poseidon2_chunks::poseidon2_absorb_in_chunks;
 use std::embedded_curve_ops::EmbeddedCurveScalar;
 

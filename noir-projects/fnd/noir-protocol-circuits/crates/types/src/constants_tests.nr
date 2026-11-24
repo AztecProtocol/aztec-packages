@@ -85,8 +85,8 @@ impl<let NUM_VALUES: u32, let NUM_U32_VALUES: u32> HashedValueTester<NUM_VALUES,
         expected_value: Field,
         name: str<N>,
     ) {
-        // Blob prefixes are defined as Fields. But they only occupy part of a field (see create_tx_start_marker,
-        // create_block_end_marker, create_checkpoint_end_marker), so we limit the actual values to be u32.
+        // Blob prefixes are defined as Fields. But they only occupy part of a field (the tx start, block end and
+        // checkpoint end markers), so we limit the actual values to be u32.
         let derived = self.hash_to_u32(PROTOCOL_CIRCUIT_PREFIX, name) as Field;
         assert_eq(expected_value, derived, f"Unexpected blob prefix: {name} (derived: {derived})");
     }
