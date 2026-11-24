@@ -436,7 +436,6 @@ dependencies = [
 name = "aztec-tests"
 version = "0.1.0"
 dependencies = [
- "avm-guest",
  "avm-simulator",
  "aztec-chonk",
  "aztec-core",

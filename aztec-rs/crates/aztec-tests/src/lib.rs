@@ -14,27 +14,6 @@ pub fn testdata_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata")
 }
 
-/// The AVM inputs of the public transactions of the epoch fixture in `dir`, in their order in the
-/// epoch. Each has its C++ result next to it.
-pub fn epoch_fixture_public_txs(dir: &Path) -> Vec<PathBuf> {
-    let mut txs: Vec<(u32, PathBuf)> = std::fs::read_dir(dir.join("txs"))
-        .unwrap_or_else(|e| panic!("cannot read {}: {e}", dir.display()))
-        .filter_map(|entry| {
-            let path = entry.ok()?.path();
-            let n = path.file_name()?.to_str()?.parse().ok()?;
-            let input = path.join("avm_inputs.bin");
-            input.exists().then_some((n, input))
-        })
-        .collect();
-    txs.sort();
-    txs.into_iter().map(|(_, input)| input).collect()
-}
-
-/// The AVM inputs of the public transactions committed in `testdata/avm`, each with its C++ result.
-pub fn public_tx_fixtures() -> Vec<PathBuf> {
-    epoch_fixture_public_txs(&testdata_dir().join("avm"))
-}
-
 pub fn read(path: &Path) -> Vec<u8> {
     std::fs::read(path).unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()))
 }

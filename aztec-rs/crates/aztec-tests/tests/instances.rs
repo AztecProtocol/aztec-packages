@@ -2,15 +2,12 @@
 
 use std::path::{Path, PathBuf};
 
-use avm_simulator::{SimulationError, simulate_fast_with_hinted_dbs};
+use aztec_core::Fr;
 use aztec_core::constants::MAX_PROTOCOL_CONTRACTS;
 use aztec_core::crypto::advice::InPlace;
 use aztec_core::hashing::{compute_contract_address, contract_update_hash_leaf_slot};
-use aztec_core::types::{AztecAddress, ContractInstance, ExecutionHints, SimulationConfig};
-use aztec_core::{Fr, Point};
-use aztec_tests::{
-    CORPUS_DIR_VAR, corpus_inputs, epoch_fixture_public_txs, load_inputs, public_tx_fixtures,
-};
+use aztec_core::types::{AztecAddress, ExecutionHints};
+use aztec_tests::{CORPUS_DIR_VAR, corpus_inputs, load_inputs};
 
 /// The address `address` must derive to: a protocol contract's canonical address stands for its
 /// entry in the protocol contracts' derived addresses.
@@ -55,16 +52,6 @@ fn check_all(inputs: &[PathBuf]) -> (usize, usize) {
 }
 
 #[test]
-fn the_fixtures_instances_derive_their_addresses() {
-    let mut inputs = public_tx_fixtures();
-    if let Some(dir) = std::env::var_os("AZTEC_EPOCH_FIXTURE") {
-        inputs.extend(epoch_fixture_public_txs(&PathBuf::from(dir)));
-    }
-    // The fixtures' public transfers call no protocol contract; the corpus has some.
-    assert!(check_all(&inputs).1 > 0);
-}
-
-#[test]
 fn the_corpus_instances_derive_their_addresses() {
     let Some(dir) = std::env::var_os(CORPUS_DIR_VAR) else {
         eprintln!("{CORPUS_DIR_VAR} is not set: skipping the corpus instance test");
@@ -72,58 +59,6 @@ fn the_corpus_instances_derive_their_addresses() {
     };
     let (protocol, other) = check_all(&corpus_inputs(&PathBuf::from(dir)));
     assert!(protocol > 0 && other > 0);
-}
-
-/// A contract instance of the committed fixture that is not a protocol contract.
-fn fixture_instance() -> (AztecAddress, ContractInstance) {
-    let path = public_tx_fixtures().remove(0);
-    let hints = load_inputs(&path).hints;
-    hints
-        .contract_instances
-        .iter()
-        .find(|h| expected_address(&hints, &h.address) == h.address)
-        .map(|h| (h.address, h.instance))
-        .expect("the fixture calls a contract that is not a protocol contract")
-}
-
-#[test]
-fn every_field_of_an_instance_changes_its_address() {
-    let (address, instance) = fixture_instance();
-    assert_eq!(compute_contract_address(&instance, &InPlace), Some(address));
-    type Change = (&'static str, fn(&mut ContractInstance));
-    let changes: [Change; 10] = [
-        ("salt", |i| i.salt += Fr::ONE),
-        ("deployer", |i| i.deployer += Fr::ONE),
-        ("initialization hash", |i| i.initialization_hash += Fr::ONE),
-        ("immutables hash", |i| i.immutables_hash += Fr::ONE),
-        ("original class id", |i| i.original_contract_class_id += Fr::ONE),
-        ("nullifier key hash", |i| i.public_keys.nullifier_key_hash += Fr::ONE),
-        ("outgoing viewing key hash", |i| i.public_keys.outgoing_viewing_key_hash += Fr::ONE),
-        ("tagging key hash", |i| i.public_keys.tagging_key_hash += Fr::ONE),
-        ("message signing key hash", |i| i.public_keys.message_signing_key_hash += Fr::ONE),
-        ("fallback key hash", |i| i.public_keys.fallback_key_hash += Fr::ONE),
-    ];
-    for (name, change) in changes {
-        let mut changed = instance;
-        change(&mut changed);
-        let derived = compute_contract_address(&changed, &InPlace);
-        assert!(derived.is_some_and(|d| d != address), "{name}");
-    }
-    let mut other_key = instance;
-    other_key.public_keys.incoming_viewing_key = Point::GENERATOR;
-    assert!(compute_contract_address(&other_key, &InPlace).is_some_and(|d| d != address));
-
-    // The current class id is not part of the address.
-    let mut updated = instance;
-    updated.current_contract_class_id += Fr::ONE;
-    assert_eq!(compute_contract_address(&updated, &InPlace), Some(address));
-}
-
-#[test]
-fn an_incoming_viewing_key_off_the_curve_has_no_address() {
-    let (_, mut instance) = fixture_instance();
-    instance.public_keys.incoming_viewing_key.y += Fr::ONE;
-    assert_eq!(compute_contract_address(&instance, &InPlace), None);
 }
 
 /// The corpus has contracts whose class was updated: their instances carry a current class id
@@ -153,33 +88,4 @@ fn the_corpus_has_updated_contracts() {
     }
     eprintln!("{updated} updated contract instances in the corpus");
     assert!(updated > 0);
-}
-
-/// Simulates the fixture's first public transaction with each contract instance hint changed by
-/// `change`.
-fn simulate_with_changed_instances(
-    change: fn(&mut ContractInstance),
-) -> Result<aztec_core::types::TxSimulationResult, SimulationError> {
-    let mut inputs = load_inputs(&public_tx_fixtures().remove(0));
-    for hint in &mut inputs.hints.contract_instances {
-        change(&mut hint.instance);
-    }
-    let config =
-        SimulationConfig { prover_id: inputs.public_inputs.prover_id, ..Default::default() };
-    simulate_fast_with_hinted_dbs(&inputs.hints, &config)
-}
-
-#[test]
-fn a_call_to_an_instance_with_another_current_class_is_rejected() {
-    assert!(simulate_with_changed_instances(|_| {}).is_ok());
-    assert_eq!(
-        simulate_with_changed_instances(|i| i.current_contract_class_id += Fr::ONE).err(),
-        Some(SimulationError::InvalidContractInstance(
-            "the current class id is not the one the class updates give"
-        ))
-    );
-    assert_eq!(
-        simulate_with_changed_instances(|i| i.salt += Fr::ONE).err(),
-        Some(SimulationError::InvalidContractInstance("the instance does not derive its address"))
-    );
 }

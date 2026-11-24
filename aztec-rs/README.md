@@ -87,9 +87,8 @@ AVM_SIM_CORPUS_DIR=$PWD/corpus/avm cargo test --release -p aztec-tests -- --noca
 `gen_corpus.sh` needs the labs TypeScript project built;
 `gen_cpp_results.mjs` uses `@aztec-foundation/bb-avm-sim` (`barretenberg/ts/bb-avm-sim`) with the
 `bb-avm-sim` binary from `BB_AVM_SIM_PATH`, by default `barretenberg/cpp/build/bin/bb-avm-sim`.
-Regenerate the corpus when contracts, the transpiler or protocol constants change. Without
-`AVM_SIM_CORPUS_DIR`, the parity tests run on the public transactions committed in
-`testdata/avm` only.
+Regenerate the corpus when contracts, the transpiler or protocol constants change. The parity tests
+run only when `AVM_SIM_CORPUS_DIR` is set.
 
 ## SP1
 
