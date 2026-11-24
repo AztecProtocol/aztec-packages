@@ -33,7 +33,7 @@ tests and the host utilities they use. Dependencies point `tools/` -> `input-bui
 | `avm-guest` | no | One public transaction's simulation input inside an epoch (`PublicSimulationInput`), the `codec` of the epoch's frames (every value in whole 64-bit words, field elements as their four limbs), and the DBs that record and replay the answers of a native simulation (`db_answers`) |
 | `aztec-chonk` | no | A verifier of Chonk proofs (Aztec's client IVC proofs) |
 | `aztec-honk` | no | A verifier of Keccak UltraHonk rollup proofs |
-| `aztec-ipa` | no | The IPA check of Grumpkin opening claims over bb's 2^15-point SRS, whose points it compiles in: one claim (bb `reduce_verify`) or a batch (`batch_verify_accumulators`), a Chonk proof's TripleIPA opening (bb `TripleIPA::reduce_verify`), the fold of either kind into one claim (a TripleIPA claim's commitments computed, or given and checked against their terms), and the SRS's fixed-base MSM |
+| `aztec-ipa` | no | The IPA check of Grumpkin opening claims over bb's 2^15-point SRS, whose points it compiles in: one claim (bb `reduce_verify`), a Chonk proof's TripleIPA opening (bb `TripleIPA::reduce_verify`), the fold of either kind into one claim (a TripleIPA claim's commitments computed, or given and checked against their terms), and the SRS's fixed-base MSM |
 | `aztec-ipa-srs` (`tools/`) | yes | Writes `aztec-ipa`'s SRS data from bb's SRS file (`scripts/gen_ipa_srs.sh`; the data is not committed) |
 | `aztec-epoch` | no | The epoch programs' shared code: everything above the transactions' proofs, which each route verifies |
 | `aztec-epoch-chonk` | no | The chonk-epoch program's route: the transactions' Chonk proofs, verified without a tx base, and their TripleIPA openings through their fold |
@@ -103,14 +103,14 @@ run only when `AVM_SIM_CORPUS_DIR` is set.
 
 ## SP1
 
-`sp1/` holds the proof verifiers' and the IPA program's guests as [SP1](https://github.com/succinctlabs/sp1)
+`sp1/` holds the proof verifiers' guests as [SP1](https://github.com/succinctlabs/sp1)
 6.10.0 programs, and measures them: cycle counts and CPU proving. It is outside the
 main workspace and needs SP1's toolchain; `scripts/sp1.sh` wraps its commands.
 See [sp1/README.md](sp1/README.md).
 
 ## ZisK
 
-`zisk/` holds the proof verifiers', the IPA and the chonk-epoch programs' guests as
+`zisk/` holds the proof verifiers' and the chonk-epoch program's guests as
 [ZisK](https://github.com/0xPolygonHermez/zisk) 1.4.0-alpha programs, with ZisK's precompile for
 256-bit modular multiplication and advice (field inverses computed outside the proof), and measures
 them in ZisK's emulator and GPU and CPU provers. The guests need ZisK's toolchain and are

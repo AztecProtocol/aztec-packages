@@ -2,14 +2,12 @@
 
 Guest programs for [SP1](https://github.com/succinctlabs/sp1), and a driver that executes them in
 SP1, measures their cost and proves them. The programs' inputs come from the input builders
-(`../input-builders/`), which also make ZisK's. The programs are the proof verifiers and the IPA
-check.
+(`../input-builders/`), which also make ZisK's. The programs are the proof verifiers.
 
 | Program (`--program`) | What it does | Input builder options |
 |---|---|---|
 | `chonk` | verifies Chonk proofs, with SHA-256 transcripts | `--chonk` |
 | `honk` | verifies UltraHonk rollup proofs, with Keccak transcripts | `--honk` |
-| `ipa` | checks IPA claims and proofs, optionally through their fold | `--ipa`, `--ipa-fold`, `--ipa-slopes` |
 
 A guest reads its input as a list of byte frames, the same ones as ZisK's guest of the same name:
 `scripts/input_builder.sh <program> --help` describes a program's input, and the file it writes

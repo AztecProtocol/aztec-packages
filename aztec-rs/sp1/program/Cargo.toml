@@ -1,6 +1,6 @@
 [package]
 name = "aztec-sp1-program"
-description = "The aztec-rs guest programs (the proof verifiers and the IPA program) as SP1 programs."
+description = "The aztec-rs guest programs (the proof verifiers) as SP1 programs."
 version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
@@ -13,7 +13,6 @@ sp1-zkvm = "=6.10.0"
 aztec-crypto = { path = "../../crates/aztec-crypto", features = ["sp1"] }
 aztec-chonk = { path = "../../crates/aztec-chonk", features = ["sp1"] }
 aztec-honk = { path = "../../crates/aztec-honk", features = ["sp1"] }
-aztec-ipa = { path = "../../crates/aztec-ipa", features = ["sp1"] }
 # The BN254 pairing on SP1's precompiles, for the proof verifiers' programs.
 substrate-bn = { package = "substrate-bn-succinct-rs", version = "=0.6.1" }
 

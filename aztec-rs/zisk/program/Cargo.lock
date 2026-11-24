@@ -446,7 +446,6 @@ dependencies = [
  "aztec-epoch",
  "aztec-epoch-chonk",
  "aztec-honk",
- "aztec-ipa",
  "zisk-pilfflonk-verifier",
  "zisk-stark-verifier",
  "ziskos",

@@ -28,7 +28,6 @@ members = [
   "input-builders/chonk-input-builder",
   "input-builders/honk-input-builder",
   "input-builders/chonk-epoch-input-builder",
-  "input-builders/ipa-input-builder",
 ]
 # The SP1 program and host tool are standalone workspaces with their own toolchain (sp1/README.md),
 # and so is the ZisK program (zisk/README.md).
@@ -61,7 +60,6 @@ default-members = [
   "input-builders/chonk-input-builder",
   "input-builders/honk-input-builder",
   "input-builders/chonk-epoch-input-builder",
-  "input-builders/ipa-input-builder",
 ]
 
 [workspace.package]

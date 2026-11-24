@@ -931,18 +931,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ipa-input-builder"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "aztec-crypto",
- "aztec-ipa",
- "aztec-ipa-prover",
- "clap",
- "input-builder-common",
-]
-
-[[package]]
 name = "ipc-runtime"
 version = "0.1.0"
 dependencies = [

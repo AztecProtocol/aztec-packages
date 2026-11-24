@@ -24,7 +24,6 @@ program natively on the same input.
 | `chonk` | verifies Chonk proofs, with SHA-256 transcripts | `--chonk` |
 | `honk` | verifies UltraHonk rollup proofs, with Keccak transcripts | `--honk` |
 | `chonk-epoch` | verifies an epoch's Chonk proofs itself | `--chonk-epoch` |
-| `ipa` | checks IPA claims and proofs, optionally through their fold | `--ipa`, `--ipa-fold`, `--ipa-slopes` |
 | `pilfflonk` | verifies ZisK's blake3 pilfflonk SNARK | `--pilfflonk-proof` |
 | `zisk-final` | verifies the final STARK (`vadcop_final`) of ZisK's blake3 proof | `--zisk-proof` |
 | `zisk-final-compressed` | verifies the compressed final STARK | `--zisk-proof` |
