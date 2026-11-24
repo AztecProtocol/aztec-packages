@@ -24,16 +24,8 @@ check private_kernel_reset kernel
 check private_kernel_reset_4_4_4_4_4_4_0_0_0 kernel
 check private_kernel_reset_tail_to_public kernel
 check app_creator app
-check chonk_verifier_public rollup_honk
-check rollup_tx_base_private rollup_honk
-check rollup_block_root rollup_honk
-check rollup_checkpoint_merge rollup_honk
-check rollup_root rollup_root
-check inbox_parity_4 ultra_honk
 # The mock circuits share this script and must land on the same flavors as the circuits they mock.
 check mock_hiding hiding
 check mock_private_kernel_init kernel
-check mock_rollup_tx_merge rollup_honk
-check mock_rollup_root rollup_root
 
 exit $failed

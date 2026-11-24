@@ -235,7 +235,7 @@ impl ResetOutputComposer {
             // Elaboration:
             //
             // If this tx makes public function calls, then all notes and nullifiers will be inserted
-            // within the AVM circuit instead of the rollup-tx-base-private circuit. Unlike private
+            // within the AVM circuit instead of the tx base rollup circuit. Unlike private
             // function execution, public function execution can revert because those functions are
             // executed in a VM. If a public function reverts, then all revertible side-effects of
             // the tx (from both private and public functions) are reverted and are never inserted

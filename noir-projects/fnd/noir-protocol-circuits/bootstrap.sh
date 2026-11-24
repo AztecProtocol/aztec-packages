@@ -35,15 +35,13 @@ export circuits_hash=$(hash_str "$NOIR_HASH" $(cache_content_hash "^noir-project
 readarray -t ivc_kernel_patterns < <(jq -r '.[] | select(.kind == "kernel") | .pattern' "../chonk_circuits.json")
 readarray -t ivc_app_patterns < <(jq -r '.[] | select(.kind == "app") | .pattern' "../chonk_circuits.json")
 ivc_hiding_pattern=("hiding")
-readarray -t rollup_honk_patterns < <(jq -r '.[]' "../rollup_honk_circuits.json")
 # Convert to regex strings here and export for use in exported functions.
 export ivc_kernel_regex=$(IFS="|"; echo "${ivc_kernel_patterns[*]}")
 export ivc_app_regex=$(IFS="|"; echo "${ivc_app_patterns[*]}")
 export hiding_kernel_regex=$(IFS="|"; echo "${ivc_hiding_pattern[*]}")
-export rollup_honk_regex=$(IFS="|"; echo "${rollup_honk_patterns[*]}")
 
-# Classifies a circuit artifact by name: the three chonk circuit kinds, the two ultra-honk rollup
-# configurations, and plain ultra_honk for everything else. Every place that picks bb flags for a
+# Classifies a circuit artifact by name: the three chonk circuit kinds, and plain ultra_honk for
+# everything else. Every place that picks bb flags for a
 # circuit derives them from this, so the VKs the build writes and the bench that measures the same
 # circuits cannot disagree on its scheme.
 function circuit_kind {
@@ -54,10 +52,6 @@ function circuit_kind {
     echo kernel
   elif echo "$name" | grep -qE "${ivc_app_regex}"; then
     echo app
-  elif echo "$name" | grep -qE "${rollup_honk_regex}"; then
-    echo rollup_honk
-  elif echo "$name" | grep -qE "rollup_root"; then
-    echo rollup_root
   else
     echo ultra_honk
   fi
@@ -139,10 +133,6 @@ function generate_vk {
       case $kind in
         hiding|kernel|app)
           $BB write_vk --scheme chonk --circuit_kind $kind -b - -o $outdir ;;
-        rollup_honk)
-          $BB write_vk --scheme ultra_honk --ipa_accumulation -b - -o $outdir ;;
-        rollup_root)
-          $BB write_vk --scheme ultra_honk --oracle_hash keccak -b - -o $outdir ;;
         *)
           $BB write_vk --scheme ultra_honk -b - -o $outdir ;;
       esac
@@ -164,16 +154,6 @@ function generate_vk {
       '{verificationKey: {bytes: $vk, fields: $vk_fields, hash: $vk_hash}}' > $key_path
     echo_stderr "Key output at: $key_path (${SECONDS}s)"
     cache_upload vk-$hash.tar.gz $key_path &> /dev/null
-  fi
-  if [ "$kind" == "rollup_root" ]; then
-    # The root rollup circuit is verified on L1, so it also gets a solidity verifier. It is written on
-    # every build and never cached: it is the contract l1-contracts deploys, so it must always be what
-    # the flags below produce from the current VK.
-    local verifier_path="$key_dir/${name}_verifier.sol"
-    SECONDS=0
-    jq -r '.verificationKey.bytes' $key_path | xxd -r -p | \
-      $BB write_solidity_verifier --scheme ultra_honk --disable_zk -k - -o $verifier_path --optimized
-    echo_stderr "Root rollup verifier at: $verifier_path (${SECONDS}s)"
   fi
   # VK was downloaded from cache, update the JSON artifact with VK information
   jq -s '.[0] * .[1]' "$json_path" "$key_path" > "${json_path}.tmp"
@@ -292,9 +272,6 @@ function generate_reset_config {
 function test_cmds {
   $NARGO test --list-tests --silence-warnings | sort | while read -r package test; do
     local prefix="$circuits_hash"
-    if [[ "$test" =~ checkpoint || "$package" =~ "blob" ]]; then
-      prefix+=":TIMEOUT=20m"
-    fi
     echo "$prefix noir-projects/fnd/scripts/run_test.sh noir-protocol-circuits $package $test"
   done
   # Unit tests of the reset config generator, keyed on the scripts they cover rather than the circuits.
@@ -307,8 +284,7 @@ function test_cmds {
     local classifier_hash=$(hash_str $(cache_content_hash \
       "^noir-projects/fnd/noir-protocol-circuits/bootstrap.sh" \
       "^noir-projects/fnd/noir-protocol-circuits/scripts/circuit_kind.test.sh" \
-      "^noir-projects/fnd/chonk_circuits.json" \
-      "^noir-projects/fnd/rollup_honk_circuits.json"))
+      "^noir-projects/fnd/chonk_circuits.json"))
     echo "$classifier_hash noir-projects/fnd/noir-protocol-circuits/scripts/circuit_kind.test.sh"
   fi
   # We don't blindly execute all circuits as some will have no `Prover.toml`.
@@ -318,17 +294,6 @@ function test_cmds {
     private-kernel-reset
     private-kernel-reset-tail-to-public
     private-kernel-reset-tail
-    rollup-tx-base-private
-    rollup-tx-base-public
-    rollup-tx-merge
-    rollup-block-root
-    rollup-block-root-single-tx
-    rollup-block-root-no-txs
-    rollup-block-merge
-    rollup-checkpoint-root
-    rollup-checkpoint-root-single-block
-    rollup-checkpoint-merge
-    rollup-root
   "
   nargo_root_rel=$(realpath --relative-to=$root $NARGO)
   for circuit in $circuits_to_execute; do
@@ -351,7 +316,6 @@ function bench_cmds {
     [[ "$artifact" =~ _simulated ]] && continue
     case $(circuit_kind "$(basename "$artifact" .json)") in
       hiding|kernel|app) echo "$prefix $artifact --scheme chonk" ;;
-      rollup_honk) echo "$prefix $artifact --scheme ultra_honk --ipa_accumulation" ;;
       *) echo "$prefix $artifact --scheme ultra_honk" ;;
     esac
   done

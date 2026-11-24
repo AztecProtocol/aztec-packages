@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -eu
 
-EXAMPLE_CMD="$0 private_kernel_init rollup_merge"
+EXAMPLE_CMD="$0 private_kernel_init private_kernel_inner"
 
 # Parse global options.
 CIRCUIT_NAMES=()
@@ -124,7 +124,6 @@ DEST="$SCRIPT_DIR/../dest"
 mkdir -p $DEST
 
 MEGA_HONK_CIRCUIT_PATTERNS=$(jq -r '.[]' "$SCRIPT_DIR/../../chonk_circuits.json")
-ROLLUP_HONK_CIRCUIT_PATTERNS=$(jq -r '.[]' "$SCRIPT_DIR/../../rollup_honk_circuits.json")
 
 # Process each CIRCUIT_NAME.
 for CIRCUIT_NAME in "${CIRCUIT_NAMES[@]}"; do
@@ -149,19 +148,9 @@ for CIRCUIT_NAME in "${CIRCUIT_NAMES[@]}"; do
             fi
         done
 
-        IS_ROLLUP_HONK_CIRCUIT="false"
-        for pattern in $ROLLUP_HONK_CIRCUIT_PATTERNS; do
-            if echo "$ARTIFACT_FILE_NAME" | grep -qE "$pattern"; then
-                IS_ROLLUP_HONK_CIRCUIT="true"
-                break
-            fi
-        done
-
         # Generate the flamegraph.
         if [ "$IS_MEGA_HONK_CIRCUIT" = "true" ]; then
             $PROFILER gates --artifact-path "${ARTIFACT}" --backend-path "$SCRIPT_DIR/../../../../barretenberg/cpp/build/bin/bb" --output "$DEST" --output-filename "$CIRCUIT_NAME" --backend-gates-command "gates" --scheme chonk --include_gates_per_opcode
-        elif [ "$IS_ROLLUP_HONK_CIRCUIT" = "true" ]; then
-            $PROFILER gates --artifact-path "${ARTIFACT}" --backend-path "$SCRIPT_DIR/../../../../barretenberg/cpp/build/bin/bb" --output "$DEST" --output-filename "$CIRCUIT_NAME" --backend-gates-command "gates" --scheme ultra_honk --ipa_accumulation --include_gates_per_opcode
         else
             $PROFILER gates --artifact-path "${ARTIFACT}" --backend-path "$SCRIPT_DIR/../../../../barretenberg/cpp/build/bin/bb" --output "$DEST" --output-filename "$CIRCUIT_NAME" --backend-gates-command "gates" --scheme ultra_honk --include_gates_per_opcode
         fi

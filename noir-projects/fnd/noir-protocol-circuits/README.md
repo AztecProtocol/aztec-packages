@@ -42,13 +42,13 @@ Generate Nargo.toml from Nargo.template.toml:
 `yarn && node ./scripts/generate_variants.js`
 
 To run a test in a package with specific name:
-`nargo test --package rollup_lib root::tests::blob_tests::start_blob_accumulator_is_not_empty`
+`nargo test --package types constants::test`
 
 To compile a circuit:
-`nargo compile --skip-brillig-constraints-check --package rollup_root`
+`nargo compile --skip-brillig-constraints-check --package private_kernel_init`
 
 For most circuits, you will see its sample inputs Prover.toml in the folder. You can execute the circuits with these private inputs by running:
-`nargo execute --package rollup_root`
+`nargo execute --package private_kernel_init`
 
 ## Naming Conventions
 

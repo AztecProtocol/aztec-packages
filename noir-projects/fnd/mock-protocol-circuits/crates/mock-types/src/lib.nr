@@ -6,11 +6,10 @@ pub global MAX_COMMITMENT_READ_REQUESTS_PER_TX: u32 = 4;
 pub use protocol_types::{
     constants::{
         CHONK_PROOF_LENGTH, CHONK_VK_LENGTH_IN_FIELDS, MEGA_APP_VK_LENGTH_IN_FIELDS,
-        MEGA_KERNEL_VK_LENGTH_IN_FIELDS, NESTED_RECURSIVE_ROLLUP_HONK_PROOF_LENGTH,
-        PROOF_TYPE_CHONK, PROOF_TYPE_HN, PROOF_TYPE_HN_FINAL, PROOF_TYPE_OINK,
-        PROOF_TYPE_ROLLUP_HONK, PROOF_TYPE_ROOT_ROLLUP_HONK,
+        MEGA_KERNEL_VK_LENGTH_IN_FIELDS, PROOF_TYPE_CHONK, PROOF_TYPE_HN, PROOF_TYPE_HN_FINAL,
+        PROOF_TYPE_OINK,
     },
-    proof::verification_key::{RollupHonkVerificationKey, VerificationKey},
+    proof::verification_key::VerificationKey,
     traits::Serialize,
 };
 
@@ -115,49 +114,6 @@ pub struct KernelPublicInputs {
 impl Default for KernelPublicInputs {
     fn default() -> Self {
         Self { commitments: [0; MAX_COMMITMENTS_PER_TX] }
-    }
-}
-
-#[derive(Serialize)]
-pub struct RollupPublicInputs {
-    accumulated: u32,
-}
-
-impl RollupPublicInputs {
-    pub fn new(accumulated: u32) -> Self {
-        Self { accumulated }
-    }
-
-    pub fn merge(self, other: Self) -> Self {
-        Self { accumulated: self.accumulated + other.accumulated }
-    }
-}
-
-pub struct PreviousRollupData {
-    base_or_merge_public_inputs: RollupPublicInputs,
-    proof: [Field; NESTED_RECURSIVE_ROLLUP_HONK_PROOF_LENGTH],
-    vk: RollupHonkVerificationKey,
-}
-
-impl PreviousRollupData {
-    pub fn verify(self, is_root: bool) {
-        let inputs = self.base_or_merge_public_inputs.serialize();
-
-        std::verify_proof_with_type(
-            self.vk.key,
-            self.proof,
-            inputs,
-            self.vk.hash,
-            if is_root {
-                PROOF_TYPE_ROOT_ROLLUP_HONK
-            } else {
-                PROOF_TYPE_ROLLUP_HONK
-            },
-        );
-    }
-
-    pub fn public_inputs(self) -> RollupPublicInputs {
-        self.base_or_merge_public_inputs
     }
 }
 
