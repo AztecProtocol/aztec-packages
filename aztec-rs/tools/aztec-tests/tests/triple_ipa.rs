@@ -10,6 +10,8 @@ use aztec_chonk::proof::fields_from_bytes;
 use aztec_chonk::{DeferredTripleIpa, HidingVk, Oracle};
 use aztec_crypto::advice::{InPlace, SlopeTape};
 use aztec_crypto::{Fq, Fr, Point};
+use aztec_epoch::EpochError;
+use aztec_epoch_chonk::{TripleIpaTail, check_triple_ipa};
 use aztec_ipa::triple_ipa::{
     self, AdvisedOpening, PROOF_FIELDS as TRIPLE_IPA_PROOF_FIELDS, verify_folded,
     verify_folded_advised,
@@ -221,6 +223,29 @@ fn advised_openings_fold_and_reject_wrong_advice() {
             assert!(verdict.is_err(), "{dir}: a fold with {name} changed verifies");
         }
     }
+}
+
+/// The epoch program's check of the fold takes the proof's SRS MSM slopes exactly: without them,
+/// and with slopes beyond the MSM's, the input is refused, and with the MSM's own it passes.
+#[test]
+fn the_epoch_checks_the_folds_slopes_exactly() {
+    let oracle = Oracle::Sha256;
+    let openings: Vec<_> = [PRIVATE_ONLY, PUBLIC]
+        .iter()
+        .map(|flow| advised(&testdata_dir().join("chonk-sha256").join(flow), oracle))
+        .collect();
+    let proof = prove_folded_advised(&openings, oracle, 4).expect("the openings fold");
+    let bytes = aztec_ipa::encode_proof(&proof);
+    let slopes = folded_advised_slopes(&openings, oracle, &proof).expect("the fold verifies");
+    let check = |slopes: &[[u64; 4]]| {
+        check_triple_ipa(&openings, oracle, &TripleIpaTail { proof: &bytes, slopes }, &InPlace)
+    };
+
+    assert_eq!(check(&slopes), Ok(()));
+    assert_eq!(check(&[]), Err(EpochError::Input("an IPA proof without its SRS MSM's slopes")));
+    let mut more = slopes.clone();
+    more.push([1, 2, 3, 4]);
+    assert_eq!(check(&more), Err(EpochError::Input("slopes beyond the SRS MSM's")));
 }
 
 /// The environment variable naming a directory of vectors made by `scripts/gen_chonk_vectors.sh`.

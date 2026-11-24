@@ -23,8 +23,8 @@
 //!    which the host makes (`aztec-ipa-prover`), as bb writes fields (bytes); empty for an epoch
 //!    without transactions;
 //! 2. the slopes of the bucket additions of the folded claim's SRS MSM, which the host records
-//!    (`aztec_ipa_prover::folded_claim_slopes`), four limbs each (words); empty, the additions
-//!    take inverses instead.
+//!    (`aztec_ipa_prover::folded_claim_slopes`), four limbs each (words); empty only for an epoch
+//!    without transactions, and the check takes exactly these.
 #![no_std]
 
 extern crate alloc;
@@ -167,9 +167,9 @@ impl Route for ChonkEpoch {
 
 /// Checks the Chonk proofs' TripleIPA openings, each with its proof's binding challenge, through
 /// their fold ([`aztec_ipa::triple_ipa::verify_folded_advised`]), with `tail`'s folded claim's IPA
-/// proof ([`aztec_ipa::decode_proof`]) and its SRS MSM's slopes ([`SlopeTape`]), if any; without
-/// openings, the proof must be empty.
-fn check_triple_ipa<A: Advisor>(
+/// proof ([`aztec_ipa::decode_proof`]) and its SRS MSM's slopes ([`SlopeTape`]), which the check
+/// must take exactly; without openings, the proof must be empty.
+pub fn check_triple_ipa<A: Advisor>(
     openings: &[AdvisedOpening],
     oracle: Oracle,
     tail: &TripleIpaTail<'_>,
@@ -181,12 +181,14 @@ fn check_triple_ipa<A: Advisor>(
             _ => Err(EpochError::Input("an IPA proof without IPA claims")),
         };
     }
-    let proof = aztec_ipa::decode_proof(tail.proof)?;
     if tail.slopes.is_empty() {
-        aztec_ipa::triple_ipa::verify_folded_advised(openings, oracle, &proof, advisor)?;
-    } else {
-        let tape = SlopeTape::new(advisor, tail.slopes);
-        aztec_ipa::triple_ipa::verify_folded_advised(openings, oracle, &proof, &tape)?;
+        return Err(EpochError::Input("an IPA proof without its SRS MSM's slopes"));
+    }
+    let proof = aztec_ipa::decode_proof(tail.proof)?;
+    let tape = SlopeTape::new(advisor, tail.slopes);
+    aztec_ipa::triple_ipa::verify_folded_advised(openings, oracle, &proof, &tape)?;
+    if !tape.is_exhausted() {
+        return Err(EpochError::Input("slopes beyond the SRS MSM's"));
     }
     Ok(())
 }

@@ -284,6 +284,11 @@ impl<'s, A> SlopeTape<'s, A> {
     pub fn new(inner: A, slopes: &'s [[u64; 4]]) -> SlopeTape<'s, A> {
         SlopeTape { inner, slopes, next: Cell::new(0) }
     }
+
+    /// Whether every slope of the list has been given.
+    pub fn is_exhausted(&self) -> bool {
+        self.next.get() == self.slopes.len()
+    }
 }
 
 impl<A: Advisor> Advisor for SlopeTape<'_, A> {
