@@ -30,7 +30,9 @@
 # in under a minute). -C compresses the tunnel: the epoch input reaches the agent base64-encoded in the
 # broker's reply, which compresses well. The target is tried once first, without a password prompt (keys or an ssh agent), and a
 # failure ends the command. -p is the target's ssh port. The broker has no authentication, so it is reached only
-# through this tunnel and never exposed. Run it again to replace a running tunnel.
+# through this tunnel and never exposed. Run it again to replace a running tunnel. When pod B cannot reach pod A
+# (pod A on the dev host, which exposes no port), pod A opens the same forward the other way instead
+# (`pod_a.sh tunnel <pod B>`), and this command is not used.
 #
 # start first runs `$EPOCH_PROVE_BIN_PATH check` and refuses to start the agent when it fails (in real mode:
 # `zisk_runpod.sh serve` is not running or its workers are not ready). It then runs `aztec start --prover-agent`

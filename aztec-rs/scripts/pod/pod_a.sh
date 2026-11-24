@@ -9,7 +9,8 @@
 #   pod_a.sh start
 #   pod_a.sh stop [--keep-l1]
 #   pod_a.sh status
-#   pod_a.sh logs <anvil|deploy|sequencer|prover> [tail options]
+#   pod_a.sh tunnel <pod B ssh target> [-p <ssh port>]
+#   pod_a.sh logs <anvil|deploy|sequencer|prover|tunnel> [tail options]
 #   pod_a.sh reset [--yes]
 #
 # Environment: PROFILE=real|fast (real: mainnet timing, 72 s L2 slots and 32-slot epochs; fast: 12 s slots,
@@ -17,8 +18,8 @@
 # PORT_BASE (default 8000: anvil on 127.0.0.1:8545, the sequencer on 8080 and 8880, the prover node, which
 # serves the proving broker too, on 8081 and 8881), DATA_DIR (default $HOME/aztec-pod), BUNDLE_DIR (default:
 # the parent of this script's directory), TEST_ACCOUNTS=true (fund the test accounts in genesis, off by
-# default), POD_MNEMONIC. See pod_lib.sh for the rest (L1 key indices, the DATA_DIR layout, the process
-# helpers).
+# default), POD_MNEMONIC, POD_B_BROKER_PORT (tunnel's port on pod B, default 8081). See pod_lib.sh for the rest
+# (L1 key indices, the DATA_DIR layout, the process helpers).
 #
 # setup installs libatomic1, libudev1, libcap2, libtcmalloc-minimal4t64, curl, jq and rsync, as root or with
 # sudo (only the missing ones; --no-apt skips it and only checks), then checks glibc is 2.39 or later and
@@ -55,10 +56,18 @@
 # P2P_ENABLED=true to turn P2P on (then SEQ_MIN_PEERS_TO_PROPOSE=0, and the prover bootstraps to the
 # sequencer: set PROVER_BOOTSTRAP_NODES), NODE_READY_TIMEOUT (seconds, 600).
 #
-# stop stops the prover node, the sequencer and anvil (anvil keeps L1 in its state file); --keep-l1 leaves anvil
-# running. status prints each process, the L1 block, the sequencer's L2 tips (proposed, checkpointed, proven:
-# block and checkpoint numbers) and the last log line of each node that mentions a checkpoint or an epoch
-# proof. logs tails a process's log, 100 lines by default.
+# tunnel is for a pod A that pod B cannot reach, such as the dev host, which exposes no port: it keeps
+# `ssh -N -C -R 127.0.0.1:<POD_B_BROKER_PORT>:127.0.0.1:<PORT_BASE+81> <pod B ssh target>` running, as the process
+# "tunnel", restarting it five seconds after it exits (ServerAliveInterval 15). Pod B's sshd then listens on its
+# own loopback, POD_B_BROKER_PORT (default 8081, the BROKER_URL pod_b.sh's agent uses by default), and forwards to
+# this host's broker; nothing is exposed on either side. On pod B, start the agent without `pod_b.sh tunnel`. The
+# target is tried once first, without a password prompt (keys or an ssh agent), and a failure ends the command. -p
+# is the target's ssh port. Run it again to replace a running tunnel.
+#
+# stop stops the prover node, the sequencer, anvil (anvil keeps L1 in its state file) and the tunnel; --keep-l1
+# leaves anvil running. status prints each process, the L1 block, the sequencer's L2 tips (proposed,
+# checkpointed, proven: block and checkpoint numbers) and the last log line of each node that mentions a
+# checkpoint or an epoch proof. logs tails a process's log, 100 lines by default.
 #
 # reset stops every process of DATA_DIR and deletes DATA_DIR, after a confirmation prompt (--yes skips it).
 set -euo pipefail
@@ -69,6 +78,7 @@ packages=(libatomic1 libudev1 libcap2 libtcmalloc-minimal4t64 curl jq rsync)
 binaries=(node anvil forge cast bb noir-execute aztec-epoch-builder aztec)
 anvil_save_interval=60
 anvil_stop_timeout=120
+POD_B_BROKER_PORT=${POD_B_BROKER_PORT:-8081}
 
 function usage {
   sed -n '2,/^set -euo/p' "${BASH_SOURCE[0]}" | sed '$d' | sed 's/^# \{0,1\}//' >&2
@@ -336,6 +346,9 @@ function cmd_stop {
   if [ $keep_l1 -eq 0 ]; then
     proc_stop anvil "$anvil_stop_timeout"
   fi
+  if proc_running tunnel; then
+    proc_stop tunnel 5
+  fi
 }
 
 function last_progress_line {
@@ -352,6 +365,9 @@ function cmd_status {
   for name in anvil sequencer prover; do
     proc_status "$name"
   done
+  if [ -f "$log_dir/tunnel.log" ]; then
+    proc_status tunnel
+  fi
   if proc_running anvil; then
     echo "L1 block: $(cast block-number --rpc-url "$(rpc_url)" 2>/dev/null || echo unavailable)"
   fi
@@ -372,6 +388,63 @@ function cmd_status {
 function cmd_logs {
   [ $# -ge 1 ] || usage
   proc_logs "$@"
+}
+
+function tunnel_usage {
+  echo "usage: pod_a.sh tunnel <pod B ssh target> [-p <ssh port>]" >&2
+  exit 1
+}
+
+function cmd_tunnel {
+  local target= ssh_port=
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -h | --help) usage ;;
+      -p)
+        [ $# -ge 2 ] || tunnel_usage
+        ssh_port=$2
+        shift
+        ;;
+      -*) tunnel_usage ;;
+      *)
+        [ -z "$target" ] || tunnel_usage
+        target=$1
+        ;;
+    esac
+    shift
+  done
+  [ -n "$target" ] || tunnel_usage
+  if [ -n "$ssh_port" ] && ! [[ $ssh_port =~ ^[0-9]+$ ]]; then
+    die "-p takes a port number, got '$ssh_port'"
+  fi
+  command -v ssh >/dev/null || die "ssh is not installed (openssh-client)"
+
+  local ssh_args=(-C -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=3
+    -o ExitOnForwardFailure=yes -o StrictHostKeyChecking=accept-new)
+  if [ -n "$ssh_port" ]; then
+    ssh_args+=(-p "$ssh_port")
+  fi
+  local out
+  out=$(ssh "${ssh_args[@]}" "$target" true 2>&1) ||
+    die "cannot ssh to $target${ssh_port:+ (port $ssh_port)}: ${out##*$'\n'}"
+
+  local remote_port=$POD_B_BROKER_PORT forward
+  forward=127.0.0.1:$remote_port:127.0.0.1:$(port prover)
+  proc_stop tunnel 5
+  proc_start tunnel bash -c 'while true; do ssh -N -R "$0" "${@:2}" "$1"; echo "tunnel exited ($?), restarting in 5 s" >&2; sleep 5; done' \
+    "$forward" "$target" "${ssh_args[@]}"
+  # The remote end listens once pod B's sshd has accepted the forward; probe it from pod B's side.
+  local i listening=0
+  for i in $(seq 20); do
+    if ssh "${ssh_args[@]}" "$target" "bash -c 'exec 3<>/dev/tcp/127.0.0.1/$remote_port'" 2>/dev/null; then
+      listening=1
+      break
+    fi
+    sleep 1
+  done
+  [ "$listening" -eq 1 ] ||
+    { proc_logs tunnel -n 10 >&2 || true; die "the tunnel is not listening on $target's 127.0.0.1:$remote_port"; }
+  say "tunnel up: $target 127.0.0.1:$remote_port -> this host's broker 127.0.0.1:$(port prover); pod B's default BROKER_URL is http://127.0.0.1:$remote_port"
 }
 
 function cmd_reset {
@@ -410,6 +483,7 @@ case "$sub" in
   start) cmd_start "$@" ;;
   stop) cmd_stop "$@" ;;
   status) cmd_status "$@" ;;
+  tunnel) cmd_tunnel "$@" ;;
   logs) cmd_logs "$@" ;;
   reset) cmd_reset "$@" ;;
   *) usage ;;
