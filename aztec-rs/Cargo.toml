@@ -81,6 +81,7 @@ aztec-core = { path = "crates/aztec-core" }
 avm-guest = { path = "crates/avm-guest" }
 avm-simulator = { path = "crates/avm-simulator" }
 aztec-wire = { path = "crates/aztec-wire" }
+sha2 = "0.10"
 aztec-kzg = { path = "crates/aztec-kzg" }
 aztec-ipa = { path = "crates/aztec-ipa" }
 zisk-pilfflonk-verifier = { path = "crates/zisk-pilfflonk-verifier" }

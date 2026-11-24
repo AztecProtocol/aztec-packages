@@ -13,8 +13,8 @@ use std::time::{Duration, Instant};
 use avm_guest::{FORMAT_VERSION as SIMULATION_FORMAT_VERSION, PublicSimulationInput, codec};
 use aztec_chonk::host::ArkworksPairing;
 use aztec_core::types::{ProtocolContracts, SimulationConfig};
+use aztec_crypto::Fr;
 use aztec_crypto::advice::{BatchedSlopeRecorder, InPlace};
-use aztec_crypto::{Fr, sha256};
 use aztec_epoch::blobs::CheckpointData;
 use aztec_epoch::checkpoint::CheckpointHeader;
 use aztec_epoch::header::{BLOCK_HEADER_LENGTH, BlockHeader};
@@ -26,6 +26,7 @@ use aztec_epoch::output::EpochOutput;
 use aztec_epoch::{Epoch, TxStep};
 use aztec_epoch_chonk::host::{FoldSink, HostChonkEpoch, PreparedTx};
 use aztec_kzg::Opening;
+use sha2::{Digest, Sha256};
 
 use crate::contracts::EpochContracts;
 use crate::derive::public_tx;
@@ -271,7 +272,7 @@ fn words_frame<T: serde::Serialize>(value: &T) -> Result<Frame, String> {
 type ProofKey = ([u8; 32], usize);
 
 fn proof_key(tx: &TxInput) -> ProofKey {
-    (sha256(&tx.proof), tx.kind.vk_index())
+    (Sha256::digest(&tx.proof).into(), tx.kind.vk_index())
 }
 
 /// A request the builder took, kept so that a rollback can run it again.
@@ -407,13 +408,14 @@ impl<'r> EpochBuilder<'r> {
     }
 
     /// The proofs of `txs` not kept yet, reduced and pairing-checked in parallel, one thread for
-    /// each core. A rejected proof's error names its transaction's index in `txs` and its hash.
-    fn prepare(&mut self, txs: &[TxInput]) -> Result<usize, String> {
+    /// each core. Returns how many were reduced, and the cache key of each transaction's proof. A
+    /// rejected proof's error names its transaction's index in `txs` and its hash.
+    fn prepare(&mut self, txs: &[TxInput]) -> Result<(usize, Vec<ProofKey>), String> {
+        let keys = aztec_ipa::prover::parallel_map(txs.len(), |i| proof_key(&txs[i]));
         let mut missing: BTreeMap<ProofKey, (usize, &TxInput)> = BTreeMap::new();
-        for (index, tx) in txs.iter().enumerate() {
-            let key = proof_key(tx);
-            if !self.prepared.contains_key(&key) {
-                missing.entry(key).or_insert((index, tx));
+        for (index, (tx, key)) in txs.iter().zip(&keys).enumerate() {
+            if !self.prepared.contains_key(key) {
+                missing.entry(*key).or_insert((index, tx));
             }
         }
         let jobs: Vec<(&ProofKey, &(usize, &TxInput))> = missing.iter().collect();
@@ -428,7 +430,7 @@ impl<'r> EpochBuilder<'r> {
             })?;
             self.prepared.insert(**key, Arc::new(prepared));
         }
-        Ok(jobs.len())
+        Ok((jobs.len(), keys))
     }
 
     /// Runs the epoch's next block, as the program would: its transactions' proofs are reduced
@@ -458,7 +460,7 @@ impl<'r> EpochBuilder<'r> {
         let mut timings = BlockTimings::default();
 
         let started = Instant::now();
-        let reduced = self.prepare(&block.txs)?;
+        let (reduced, keys) = self.prepare(&block.txs)?;
         timings.reduce = started.elapsed();
 
         let started = Instant::now();
@@ -471,8 +473,8 @@ impl<'r> EpochBuilder<'r> {
         let mut steps = Vec::with_capacity(block.txs.len());
         let mut frame_simulations: Vec<PublicSimulationInput<'static>> = Vec::new();
         let mut route_frames = Vec::with_capacity(block.txs.len());
-        for tx in &block.txs {
-            let prepared = &self.prepared[&proof_key(tx)];
+        for (tx, key) in block.txs.iter().zip(&keys) {
+            let prepared = &self.prepared[key];
             let simulation = match tx.kind {
                 TxKind::Private => None,
                 TxKind::Public => {

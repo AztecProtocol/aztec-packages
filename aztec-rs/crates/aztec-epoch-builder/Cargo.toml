@@ -17,6 +17,7 @@ aztec-ipa = { workspace = true, features = ["host"] }
 aztec-kzg.workspace = true
 avm-simulator.workspace = true
 serde.workspace = true
+sha2.workspace = true
 
 # The workspace forbids unsafe code; here it is denied instead, so that the memory test alone can
 # count allocations with a global allocator.

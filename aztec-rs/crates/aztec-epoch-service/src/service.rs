@@ -6,10 +6,10 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use aztec_crypto::sha256::Sha256;
 use aztec_epoch_builder::builder::{BuildError, DEFAULT_SNAPSHOTS, EpochBuilder, Options};
 use aztec_epoch_builder::inputs::{RecordRef, encode};
 use aztec_epoch_chonk::host::HostChonkEpoch;
+use sha2::{Digest, Sha256};
 
 use crate::live::{self, Handles};
 use crate::server::{Handler, Responder};
@@ -402,7 +402,7 @@ fn sha256_file(path: &Path) -> Result<[u8; 32], String> {
     loop {
         let n = file.read(&mut buffer).map_err(fail)?;
         if n == 0 {
-            return Ok(hash.finalize());
+            return Ok(hash.finalize().into());
         }
         hash.update(&buffer[..n]);
     }
