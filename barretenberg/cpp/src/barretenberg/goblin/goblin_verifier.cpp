@@ -87,7 +87,8 @@ typename GoblinVerifier_<Curve>::ReductionResult GoblinVerifier_<
     ReductionResult result{ .merge_pairing_points = std::move(merge_result.pairing_points),
                             .translator_pairing_points = std::move(translator_result.pairing_points),
                             .triple_ipa_opening = { .claim = std::move(eccvm_result.triple_ipa_claim),
-                                                    .proof = proof.ipa_proof },
+                                                    .proof = proof.ipa_proof,
+                                                    .oracle = transcript->get_oracle() },
                             .all_checks_passed = all_checks_passed };
 
     return result;

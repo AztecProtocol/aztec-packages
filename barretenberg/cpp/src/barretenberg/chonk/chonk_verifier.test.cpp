@@ -34,6 +34,7 @@ class ChonkRecursionTests : public testing::Test {
         MockCircuitProducer circuit_producer{ num_app_circuits };
         const size_t NUM_CIRCUITS = circuit_producer.total_num_circuits;
         Chonk ivc{ circuit_producer.circuit_kinds() };
+        ivc.transcript_oracle = TranscriptOracle::HASH_FUNCTION;
 
         for (size_t idx = 0; idx < NUM_CIRCUITS; ++idx) {
             circuit_producer.construct_and_accumulate_next_circuit(ivc);
@@ -52,14 +53,14 @@ TEST_F(ChonkRecursionTests, NativeVerification)
     auto [proof, vk_and_hash] = construct_chonk_prover_output();
 
     // Confirm that the IVC proof can be natively verified
-    ChonkNativeVerifier verifier(vk_and_hash);
+    ChonkNativeVerifier verifier(vk_and_hash, TranscriptOracle::HASH_FUNCTION);
     EXPECT_TRUE(verifier.verify(proof));
 }
 
 TEST_F(ChonkRecursionTests, NativeVerifierCanBeReused)
 {
     auto [proof, vk_and_hash] = construct_chonk_prover_output();
-    ChonkNativeVerifier verifier(vk_and_hash);
+    ChonkNativeVerifier verifier(vk_and_hash, TranscriptOracle::HASH_FUNCTION);
 
     EXPECT_TRUE(verifier.verify(proof));
     EXPECT_TRUE(verifier.verify(proof));
@@ -77,7 +78,7 @@ TEST_F(ChonkRecursionTests, NativeVerificationRejectsTrailingProofData)
 
     proof.joint_proof.push_back(fr::random_element());
 
-    ChonkNativeVerifier verifier(vk_and_hash);
+    ChonkNativeVerifier verifier(vk_and_hash, TranscriptOracle::HASH_FUNCTION);
     EXPECT_FALSE(verifier.verify(proof));
 }
 
@@ -95,7 +96,7 @@ TEST_F(ChonkRecursionTests, NativeVerificationRejectsShiftedSegmentBoundary)
     proof.merge_proof.push_back(proof.eccvm_proof.front());
     proof.eccvm_proof.erase(proof.eccvm_proof.begin());
 
-    ChonkNativeVerifier verifier(vk_and_hash);
+    ChonkNativeVerifier verifier(vk_and_hash, TranscriptOracle::HASH_FUNCTION);
     EXPECT_FALSE(verifier.verify(proof));
 }
 
@@ -110,7 +111,7 @@ TEST_F(ChonkRecursionTests, NativeVerificationRejectsTrailingIpaProofData)
 
     proof.ipa_proof.push_back(fr::random_element());
 
-    ChonkNativeVerifier verifier(vk_and_hash);
+    ChonkNativeVerifier verifier(vk_and_hash, TranscriptOracle::HASH_FUNCTION);
     EXPECT_FALSE(verifier.verify(proof));
 }
 

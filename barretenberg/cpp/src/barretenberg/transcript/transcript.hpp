@@ -3,6 +3,7 @@
 #include "barretenberg/common/assert.hpp"
 #include "barretenberg/common/debug_log.hpp"
 #include "barretenberg/common/serialize.hpp"
+#include "barretenberg/common/throw_or_abort.hpp"
 #include "barretenberg/crypto/poseidon2/poseidon2.hpp"
 #include "barretenberg/crypto/sha256/sha256.hpp"
 #include "barretenberg/ecc/curves/bn254/fr.hpp"
@@ -17,6 +18,7 @@
 #include <atomic>
 #include <concepts>
 #include <cstdlib>
+#include <string>
 #include <string_view>
 
 namespace bb {
@@ -78,6 +80,9 @@ template <typename Codec_, typename HashFunction_> class BaseTranscript {
     {
         oracle = value;
     }
+
+    /** @brief The oracle this transcript derives its challenges with (see `set_oracle`). */
+    TranscriptOracle get_oracle() const { return oracle; }
 
   protected:
     Proof proof_data; // Contains the raw data sent by the prover.
@@ -639,20 +644,26 @@ using NativeTranscript = BaseTranscript<FrCodec, bb::crypto::Poseidon2<bb::crypt
 using KeccakTranscript = BaseTranscript<U256Codec, bb::crypto::Keccak>;
 
 /**
- * @brief The oracle of the final Chonk proof's native transcripts (the shared one and the TripleIPA's), for a verifier
- * outside any circuit: `BB_CHONK_TRANSCRIPT=keccak` or `sha256` in the environment, Poseidon2 otherwise.
+ * @brief The oracle of the final Chonk proof's native transcripts (the shared one and the TripleIPA's), for a prover
+ * or verifier outside any circuit.
+ * @details SHA-256 unless `BB_CHONK_TRANSCRIPT=keccak` selects Keccak-256 (`sha256` is accepted as well). Any other
+ * value aborts. A proof that a circuit verifies needs `TranscriptOracle::HASH_FUNCTION` (Poseidon2), which callers
+ * choose explicitly.
  */
 inline TranscriptOracle chonk_transcript_oracle()
 {
     const char* value = std::getenv("BB_CHONK_TRANSCRIPT");
-    const std::string_view name = value == nullptr ? std::string_view() : std::string_view(value);
-    if (name == "keccak") {
-        return TranscriptOracle::KECCAK;
+    if (value == nullptr) {
+        return TranscriptOracle::SHA256;
     }
+    const std::string_view name(value);
     if (name == "sha256") {
         return TranscriptOracle::SHA256;
     }
-    return TranscriptOracle::HASH_FUNCTION;
+    if (name == "keccak") {
+        return TranscriptOracle::KECCAK;
+    }
+    throw_or_abort("BB_CHONK_TRANSCRIPT must be `sha256` or `keccak`, got `" + std::string(name) + "`");
 }
 
 template <typename Builder>

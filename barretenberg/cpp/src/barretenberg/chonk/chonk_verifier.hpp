@@ -71,8 +71,15 @@ template <bool IsRecursive> class ChonkVerifier {
     using Commitment = typename HidingKernelFlavor::Commitment;
     using Proof = std::conditional_t<IsRecursive, ChonkStdlibProof, ChonkProof>;
 
-    ChonkVerifier(const std::shared_ptr<VKAndHash>& vk_and_hash)
+    /**
+     * @param oracle Native only: the oracle the proof's transcripts were derived with. A proof that a circuit
+     * verifies is Poseidon2 (`TranscriptOracle::HASH_FUNCTION`); the in-circuit verifier ignores this.
+     */
+    explicit ChonkVerifier(const std::shared_ptr<VKAndHash>& vk_and_hash,
+                           TranscriptOracle oracle = IsRecursive ? TranscriptOracle::HASH_FUNCTION
+                                                                 : chonk_transcript_oracle())
         : vk_and_hash(vk_and_hash)
+        , oracle(oracle)
     {}
 
     /**
@@ -125,6 +132,7 @@ template <bool IsRecursive> class ChonkVerifier {
   private:
     // VK and hash of the hiding kernel
     std::shared_ptr<VKAndHash> vk_and_hash;
+    TranscriptOracle oracle;
 };
 
 // Type aliases for ease of use

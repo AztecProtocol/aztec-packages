@@ -262,7 +262,7 @@ void ECCVMProver::prove_triple_ipa(const OpeningClaim& prover_opening, const Ver
     input.univariate_polynomial = prover_opening.polynomial.share();
 
     auto ipa_transcript = std::make_shared<Transcript>();
-    ipa_transcript->set_oracle(chonk_transcript_oracle());
+    ipa_transcript->set_oracle(transcript->get_oracle());
     TripleIPA::compute_opening_proof(key->commitment_key, input, ipa_transcript);
     ipa_proof = ipa_transcript->export_proof();
 }

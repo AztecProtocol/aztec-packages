@@ -20,7 +20,8 @@ const BB_PROCESS_LIFETIME = { unref: true };
 
 /**
  * The caller's environment variables that bb reads, for the wasm module's WASI environ (a spawned bb
- * inherits the whole environment): BB_CHONK_TRANSCRIPT selects the final Chonk proof's transcript.
+ * inherits the whole environment): BB_CHONK_TRANSCRIPT=keccak selects Keccak-256 for the final Chonk
+ * proof's transcript instead of bb's default, SHA-256.
  */
 function wasmEnv(): Record<string, string> | undefined {
   const transcript = process.env.BB_CHONK_TRANSCRIPT;

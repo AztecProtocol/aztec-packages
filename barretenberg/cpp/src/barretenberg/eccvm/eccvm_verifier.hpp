@@ -38,12 +38,14 @@ template <typename Flavor> class ECCVMVerifier_ {
 
         TripleIpaClaim claim;
         TripleIpaProof proof;
+        // Native only: the oracle the proof's transcript was derived with. In-circuit verification is Poseidon2.
+        TranscriptOracle oracle = TranscriptOracle::HASH_FUNCTION;
 
         TripleIpaAccumulator reduce_to_accumulator() const
             requires(!IsRecursive)
         {
             auto transcript = std::make_shared<NativeTranscript>();
-            transcript->set_oracle(chonk_transcript_oracle());
+            transcript->set_oracle(oracle);
             transcript->load_proof(proof);
             auto accumulator = TripleIPA::reduce_to_accumulator(claim, transcript);
             // The TripleIPA proof rides its own transcript, so the shared-transcript enforcement does not cover it.

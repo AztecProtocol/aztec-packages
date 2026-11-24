@@ -22,7 +22,7 @@ ChonkVerifier<false>::TripleIpaReductionResult ChonkVerifier<false>::reduce_to_t
 {
     BB_BENCH_NAME("ChonkVerifier::reduce_to_triple_ipa_opening");
     auto transcript = std::make_shared<Transcript>();
-    transcript->set_oracle(chonk_transcript_oracle());
+    transcript->set_oracle(oracle);
     if (!proof.has_valid_structure()) {
         info("ChonkVerifier: proof has invalid segment lengths");
         return { false };
@@ -102,7 +102,8 @@ ChonkVerifier<false>::TripleIpaReductionResult ChonkVerifier<false>::reduce_to_t
     transcript->enforce_proof_fully_consumed("ChonkVerifier");
 
     return { .all_checks_passed = true,
-             .triple_ipa_opening = { .claim = std::move(eccvm_result.triple_ipa_claim), .proof = proof.ipa_proof } };
+             .triple_ipa_opening = {
+                 .claim = std::move(eccvm_result.triple_ipa_claim), .proof = proof.ipa_proof, .oracle = oracle } };
 }
 
 /**

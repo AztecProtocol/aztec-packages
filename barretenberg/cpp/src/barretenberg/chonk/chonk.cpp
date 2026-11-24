@@ -383,7 +383,7 @@ ChonkProof Chonk::prove()
     BB_BENCH_NAME("Chonk::prove");
 
     // Share transcript between all provers.
-    transcript->set_oracle(chonk_transcript_oracle());
+    transcript->set_oracle(transcript_oracle);
     goblin.transcript = transcript;
 
     // Phase 1: MegaZK Oink on the shared transcript.

@@ -152,6 +152,10 @@ class Chonk {
 
     Chonk(std::vector<CircuitKind> circuit_kinds);
 
+    // The oracle of the final proof's transcripts. A proof that a circuit verifies needs
+    // `TranscriptOracle::HASH_FUNCTION` (Poseidon2).
+    TranscriptOracle transcript_oracle = chonk_transcript_oracle();
+
     /**
      * @brief The kernel-side stdlib for the arithmetization of `Circuit`.
      */
