@@ -37,9 +37,10 @@
 # start first runs `$EPOCH_PROVE_BIN_PATH check` and refuses to start the agent when it fails (in real mode:
 # `zisk_runpod.sh serve` is not running or its workers are not ready). It then runs `aztec start --prover-agent`
 # as the process "agent": one agent for EPOCH_ZKVM_PROOF jobs only, PROVER_REAL_PROOFS=false (so it needs neither
-# bb nor noir-execute and downloads no CRS), with EPOCH_PROVE_BIN_PATH exported. It waits until the agent's RPC
-# answers, which is after it connected to the broker, and then reports whether $CRS_PATH changed since before the
-# start.
+# bb nor noir-execute and downloads no CRS), with EPOCH_PROVE_BIN_PATH exported. The broker need not be up: start
+# warns when it does not answer, and the agent retries it every few seconds until it does (so pod B can start
+# before pod A). It waits until the agent's RPC answers, and then reports whether $CRS_PATH changed since before
+# the start.
 #
 # stop stops the agent, then runs `$EPOCH_PROVE_BIN_PATH abort` (the script runs in a process group of its own,
 # so it outlives the agent), and stops the tunnel. status shows both processes, the mode (real or fake) and the

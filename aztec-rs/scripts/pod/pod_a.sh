@@ -9,7 +9,7 @@
 #   pod_a.sh start
 #   pod_a.sh stop [--keep-l1]
 #   pod_a.sh status
-#   pod_a.sh tunnel <pod B ssh target> [-p <ssh port>]
+#   pod_a.sh tunnel <pod B ssh target> [-p <ssh port>] | stop
 #   pod_a.sh logs <anvil|deploy|sequencer|prover|tunnel> [tail options]
 #   pod_a.sh reset [--yes]
 #
@@ -62,10 +62,12 @@
 # own loopback, POD_B_BROKER_PORT (default 8081, the BROKER_URL pod_b.sh's agent uses by default), and forwards to
 # this host's broker; nothing is exposed on either side. On pod B, start the agent without `pod_b.sh tunnel`. The
 # target is tried once first, without a password prompt (keys or an ssh agent), and a failure ends the command. -p
-# is the target's ssh port. Run it again to replace a running tunnel.
+# is the target's ssh port. It does not need pod A's nodes: open it before start (connections through it fail
+# until the broker is up, and the agent retries). Run it again to replace a running tunnel. stop, start and their
+# restarts leave it up; `tunnel stop` stops it, and so does reset.
 #
-# stop stops the prover node, the sequencer, anvil (anvil keeps L1 in its state file) and the tunnel; --keep-l1
-# leaves anvil running. status prints each process, the L1 block, the sequencer's L2 tips (proposed,
+# stop stops the prover node, the sequencer and anvil (anvil keeps L1 in its state file); --keep-l1 leaves anvil
+# running. status prints each process, the L1 block, the sequencer's L2 tips (proposed,
 # checkpointed, proven: block and checkpoint numbers) and the last log line of each node that mentions a
 # checkpoint or an epoch proof. logs tails a process's log, 100 lines by default.
 #
@@ -346,9 +348,6 @@ function cmd_stop {
   if [ $keep_l1 -eq 0 ]; then
     proc_stop anvil "$anvil_stop_timeout"
   fi
-  if proc_running tunnel; then
-    proc_stop tunnel 5
-  fi
 }
 
 function last_progress_line {
@@ -391,11 +390,15 @@ function cmd_logs {
 }
 
 function tunnel_usage {
-  echo "usage: pod_a.sh tunnel <pod B ssh target> [-p <ssh port>]" >&2
+  echo "usage: pod_a.sh tunnel <pod B ssh target> [-p <ssh port>] | stop" >&2
   exit 1
 }
 
 function cmd_tunnel {
+  if [ "${1:-}" = stop ] && [ $# -eq 1 ]; then
+    proc_stop tunnel 5
+    return
+  fi
   local target= ssh_port=
   while [ $# -gt 0 ]; do
     case "$1" in
