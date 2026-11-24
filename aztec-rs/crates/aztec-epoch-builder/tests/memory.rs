@@ -359,3 +359,55 @@ fn the_route_finish_peak_at_thousands_of_transactions() {
         finish(n);
     }
 }
+
+/// The route's finish by phase on copies of the fixture's reduced proofs, for the transaction
+/// counts of a long epoch: the pairing points of the proofs grow with every proof, the fold and
+/// the polynomial too, and the IPA proof and the slopes are fixed by the SRS.
+#[test]
+#[ignore = "a measurement: cargo test --release -p aztec-epoch-builder --test memory -- --ignored --nocapture"]
+fn the_route_finish_phases_at_thousands_of_transactions() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/epoch-72-sha256");
+    if !dir.join("run.bin").exists() {
+        eprintln!("{} is not there: skipping", dir.display());
+        return;
+    }
+    let records = read_records(&dir.join("run.bin")).expect("reads the request log");
+    let route = HostChonkEpoch::compiled_in().expect("route");
+    let prepared: Vec<_> = records
+        .iter()
+        .filter_map(|r| match r {
+            Record::Block(b) => Some(b.txs.iter()),
+            _ => None,
+        })
+        .flatten()
+        .map(|tx| route.route.prepare(tx.kind, &tx.proof).expect("prepares"))
+        .collect();
+    let points: usize = prepared.iter().map(|p| p.reduced.pairing_msm_len()).sum();
+    eprintln!(
+        "{} proofs, {points} points of their own in the first pairing MSM ({:.1} per proof)",
+        prepared.len(),
+        points as f64 / prepared.len() as f64
+    );
+    let finish = |n: usize| {
+        let reduced: Vec<_> =
+            (0..n).map(|i| prepared[i % prepared.len()].reduced.clone()).collect();
+        let sink = FoldSink::default();
+        let recorder = BatchedSlopeRecorder::new(InPlace);
+        route
+            .finish(reduced, &sink, &aztec_chonk::host::ArkworksPairing::new(), &recorder)
+            .expect("finishes");
+        let phases: Vec<String> = sink
+            .take()
+            .timings
+            .iter()
+            .map(|(name, time)| format!("{name} {:.0} ms", time.as_secs_f64() * 1e3))
+            .collect();
+        eprintln!("{n:>5} proofs: {}", phases.join(", "));
+    };
+    finish(prepared.len());
+    for n in [79, 790, 2300, 3000] {
+        for _ in 0..3 {
+            finish(n);
+        }
+    }
+}

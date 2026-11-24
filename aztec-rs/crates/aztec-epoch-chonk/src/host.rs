@@ -148,6 +148,13 @@ impl Route for HostChonkEpoch {
     }
 }
 
+impl ChonkReduced {
+    /// How many points of its own the proof adds to the first MSM of the batched pairing check.
+    pub fn pairing_msm_len(&self) -> usize {
+        self.terms.points.len()
+    }
+}
+
 impl HostChonkEpoch {
     /// The route with the compiled-in hiding kernels' VKs and the program's oracle.
     pub fn compiled_in() -> Result<HostChonkEpoch, EpochError> {
