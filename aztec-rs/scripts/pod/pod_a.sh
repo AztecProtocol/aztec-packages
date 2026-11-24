@@ -12,8 +12,8 @@
 #   pod_a.sh logs <anvil|deploy|sequencer|prover> [tail options]
 #   pod_a.sh reset [--yes]
 #
-# Environment: PROFILE=real|fast (real: mainnet timing, 72 s L2 slots and 32-slot epochs; fast: spartan's
-# devnet timing, 36 s slots and 8-slot epochs; profiles/*.env, every value overridable by the environment),
+# Environment: PROFILE=real|fast (real: mainnet timing, 72 s L2 slots and 32-slot epochs; fast: 12 s slots,
+# 6-slot epochs; profiles/*.env, every value overridable by the environment),
 # PORT_BASE (default 8000: anvil on 127.0.0.1:8545, the sequencer on 8080 and 8880, the prover node, which
 # serves the proving broker too, on 8081 and 8881), DATA_DIR (default $HOME/aztec-pod), BUNDLE_DIR (default:
 # the parent of this script's directory), TEST_ACCOUNTS=true (fund the test accounts in genesis, off by
@@ -32,7 +32,7 @@
 # 60 s). The first l1 start records the profile in $DATA_DIR/profile. Never warp anvil's time while nodes
 # run: they follow the system clock. A restarted anvil continues from its head block's timestamp, so l1 start
 # moves its clock forward to the system clock when the head is older (before any node is started). deploy
-# jumps L1 to the start of L2 slot 1 and sets a block timestamp interval, which leaves anvil up to 36 s ahead
+# jumps L1 to the start of L2 slot 1 and sets a block timestamp interval, which leaves anvil up to one L2 slot ahead
 # of the system clock; deploy waits until the system clock has passed the head, then removes the interval
 # and sets anvil's time to the system clock, so that later blocks follow it. l1 stop sends SIGTERM and waits
 # for the state dump (up to 2 minutes). l1 status shows the process and anvil's block number.
