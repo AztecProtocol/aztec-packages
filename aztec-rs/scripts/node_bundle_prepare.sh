@@ -15,7 +15,7 @@
 #              node_modules directories above them. The relative symlinks between them are kept, so the layout
 #              resolves the same as the dev tree does.
 #   bin/       as real files: node, anvil, forge, cast, bb, noir-execute, aztec-epoch-builder, and the wrapper
-#              aztec, which runs the node CLI from tree/ with the environment the release image sets (bb and
+#              aztec (and aztec-wallet, the CLI wallet), which runs the node CLI from tree/ with the environment the release image sets (bb and
 #              noir-execute paths, UV_THREADPOOL_SIZE, tcmalloc when installed) and PROVER_NODE_EPOCH_BUILDER_BIN
 #              and ZISK_EPOCH_ELF pointing into the bundle, each only when not already set
 #   elf/       chonk-epoch.elf, the thin-LTO build of the epoch program
@@ -28,7 +28,7 @@
 # both incremental) while it stages the tree, every directory in a job of its own, with rsync -a --delete; copies
 # the binaries, the ELF and the pod scripts; writes MANIFEST; and checks the result: no broken or absolute symlink,
 # each portal link resolves to a real path inside the bundle, each portal target finds its dependencies inside the
-# bundle, and `bin/aztec --version` runs.
+# bundle, and `bin/aztec --version` and `bin/aztec-wallet --version` run.
 #
 # Rerunning it with nothing changed takes seconds (rsync finds nothing to transfer). After editing the pod scripts,
 # the bundle's copy is refreshed with
@@ -235,6 +235,14 @@ EOF
 chmod +x "$wrapper"
 rsync -a "$wrapper" "$out/bin/aztec"
 
+wallet_wrapper=$work/aztec-wallet
+sed -e '2,3c\
+# Runs the CLI wallet of this bundle: tree/labs/yarn-project/cli-wallet with the bundle'"'"'s node, and the same environment\
+# as bin/aztec (BB_BINARY_PATH for the native client prover).' \
+  -e 's#aztec/dest/bin/index.js#cli-wallet/dest/bin/index.js#' "$wrapper" >"$wallet_wrapper"
+chmod +x "$wallet_wrapper"
+rsync -a "$wallet_wrapper" "$out/bin/aztec-wallet"
+
 # 5. The ELF and the pod scripts.
 elf=$("$here/scripts/zisk.sh" elf --program chonk-epoch --thin-lto)
 [ -f "$elf" ] || fail "the chonk-epoch ELF was not built at $elf"
@@ -346,6 +354,8 @@ process.exit(bad ? 1 : 0);
 EOF2
 version=$("$out/bin/aztec" --version 2>&1 | tail -n 1) || fail "bin/aztec --version failed: $version"
 [ -n "$version" ] || fail "bin/aztec --version printed nothing"
+wallet_version=$("$out/bin/aztec-wallet" --version 2>&1 | tail -n 1) || fail "bin/aztec-wallet --version failed: $wallet_version"
+[ -n "$wallet_version" ] || fail "bin/aztec-wallet --version printed nothing"
 
 # 8. The tarball.
 if [ "$tar_it" -eq 1 ]; then
