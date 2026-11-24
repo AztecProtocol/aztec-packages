@@ -5,7 +5,7 @@
 ^barretenberg/cpp/src/barretenberg/vm2/testing/minimal_tx\.testdata\.bin$
 ^noir-projects/fnd/noir-protocol-circuits/crates/types/src/constants\.nr$
 ^protocol/constants-codegen/src/
-^aztec-rs/crates/aztec-epoch-builder/epoch_builder_schema\.jsonc$
+^aztec-rs/input-builders/aztec-epoch-builder/epoch_builder_schema\.jsonc$
 ^barretenberg/cpp/src/barretenberg/wsdb_ref/wsdb_schema\.jsonc$
 ^barretenberg/cpp/src/barretenberg/cdb/cdb_schema\.json$
 ^ipc-codegen/(src|templates)/

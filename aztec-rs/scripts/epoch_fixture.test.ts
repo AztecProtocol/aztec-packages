@@ -1,5 +1,5 @@
 // Records an epoch fixture for aztec-rs: an epoch of real Chonk proofs of token transfers, built into
-// the chonk-epoch program's input by the epoch builder service (crates/aztec-epoch-service) from the
+// the chonk-epoch program's input by the epoch builder service (input-builders/aztec-epoch-service) from the
 // network that produced it. scripts/gen_epoch_fixture.sh copies this file, the driver
 // (epoch_builder_driver.ts) and the service's generated TypeScript client into end-to-end/src/automine/
 // and runs it. The network runs as it does in any end-to-end test (the C++ AVM, real client proofs),

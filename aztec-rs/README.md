@@ -18,6 +18,11 @@ work.
 
 ## Crates
 
+`crates/` holds the guest crates (the `no_std` code that runs inside a zkVM, with the host-side code
+that checks or supports it), the simulator, and the shared tools. `input-builders/` holds everything
+that builds a guest program's input on the host: one thin CLI per program, the epoch builder with its
+sources and service, and `aztec-kzg`.
+
 | Crate | `std` | Contents |
 |---|---|---|
 | `aztec-crypto` | no | `Fr` (the canonical integer; multiplication through arkworks, or the zkVM's precompile with the `sp1` or `zisk` feature), Grumpkin, Poseidon2, Keccak-f[1600], SHA-256 (its compression, and the hash at once or streamed), advice (values computed outside a zkVM proof and checked inside it) |
@@ -30,8 +35,11 @@ work.
 | `aztec-ipa-srs` | yes | Writes `aztec-ipa`'s SRS data from bb's SRS file (`scripts/gen_ipa_srs.sh`; the data is not committed) |
 | `aztec-epoch` | no | The epoch programs' shared code: everything above the transactions' proofs, which each route verifies |
 | `aztec-epoch-chonk` | no | The chonk-epoch program's route: the transactions' Chonk proofs, verified without a tx base, and their TripleIPA openings through their fold |
-| `aztec-kzg` | yes | The host's side of the epoch program's blob opening: KZG commitments and proofs with c-kzg, and the check L1's point-evaluation precompile makes |
 | `aztec-wire` | yes | barretenberg-compatible msgpack decoding and encoding of the AVM simulator's inputs and outputs |
+| `aztec-epoch-builder` (`input-builders/`) | yes | The host's epoch input builder: drives the epoch program's stepper with recording readers, from the epoch's blocks, to make the chonk-epoch program's input |
+| `aztec-epoch-sources` (`input-builders/`) | yes | The epoch builder's real sources of what lives outside the epoch: the start state from the world state database (wsdb) and the contract base from the contract database (cdb) over IPC |
+| `aztec-epoch-service` (`input-builders/`) | yes | The epoch builder as a service: the `aztec-epoch-builder` binary and the generated server and client of its IPC schema |
+| `aztec-kzg` (`input-builders/`) | yes | The host's side of the epoch program's blob opening: KZG commitments and proofs with c-kzg, and the check L1's point-evaluation precompile makes |
 | `aztec-cli` | yes | The `aztec-rs` binary |
 | `aztec-tests` | yes | Fixture and corpus parity tests |
 | `aztec-zisk` (`zisk/script`) | yes | The driver: executes, proves and profiles a guest ELF on an input file in ZisK through ZisK's command-line tools (see [zisk/README.md](zisk/README.md)) |

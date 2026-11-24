@@ -1,4 +1,4 @@
-// Drives the epoch builder service (crates/aztec-epoch-service) over one epoch that is on L1: it
+// Drives the epoch builder service (input-builders/aztec-epoch-service) over one epoch that is on L1: it
 // reads the epoch's checkpoints, blocks, L1-to-L2 messages and transactions from a node and sends
 // them as `StartEpoch`, `AddBlock`, `EndCheckpoint` and `Finish` requests. It only copies fields
 // into the requests (the schema names the TS source of each); everything derived happens in Rust.

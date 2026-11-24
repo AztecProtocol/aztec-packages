@@ -6,16 +6,16 @@ members = [
   "crates/aztec-honk",
   "crates/aztec-epoch",
   "crates/aztec-epoch-chonk",
-  "crates/aztec-epoch-builder",
-  "crates/aztec-epoch-sources",
-  "crates/aztec-epoch-service",
+  "input-builders/aztec-epoch-builder",
+  "input-builders/aztec-epoch-sources",
+  "input-builders/aztec-epoch-service",
   "crates/aztec-core",
   "crates/avm-guest",
   "crates/avm-simulator",
   "crates/aztec-wire",
   "crates/aztec-cli",
   "crates/aztec-tests",
-  "crates/aztec-kzg",
+  "input-builders/aztec-kzg",
   "crates/aztec-ipa",
   "crates/aztec-ipa-srs",
   "crates/zisk-stark-verifier",
@@ -38,16 +38,16 @@ default-members = [
   "crates/aztec-honk",
   "crates/aztec-epoch",
   "crates/aztec-epoch-chonk",
-  "crates/aztec-epoch-builder",
-  "crates/aztec-epoch-sources",
-  "crates/aztec-epoch-service",
+  "input-builders/aztec-epoch-builder",
+  "input-builders/aztec-epoch-sources",
+  "input-builders/aztec-epoch-service",
   "crates/aztec-core",
   "crates/avm-guest",
   "crates/avm-simulator",
   "crates/aztec-wire",
   "crates/aztec-cli",
   "crates/aztec-tests",
-  "crates/aztec-kzg",
+  "input-builders/aztec-kzg",
   "crates/aztec-ipa",
   "crates/aztec-ipa-srs",
   "crates/zisk-stark-verifier",
@@ -74,15 +74,15 @@ aztec-chonk = { path = "crates/aztec-chonk" }
 aztec-honk = { path = "crates/aztec-honk" }
 aztec-epoch = { path = "crates/aztec-epoch" }
 aztec-epoch-chonk = { path = "crates/aztec-epoch-chonk" }
-aztec-epoch-builder = { path = "crates/aztec-epoch-builder" }
-aztec-epoch-sources = { path = "crates/aztec-epoch-sources" }
-aztec-epoch-service = { path = "crates/aztec-epoch-service" }
+aztec-epoch-builder = { path = "input-builders/aztec-epoch-builder" }
+aztec-epoch-sources = { path = "input-builders/aztec-epoch-sources" }
+aztec-epoch-service = { path = "input-builders/aztec-epoch-service" }
 aztec-core = { path = "crates/aztec-core" }
 avm-guest = { path = "crates/avm-guest" }
 avm-simulator = { path = "crates/avm-simulator" }
 aztec-wire = { path = "crates/aztec-wire" }
 sha2 = "0.10"
-aztec-kzg = { path = "crates/aztec-kzg" }
+aztec-kzg = { path = "input-builders/aztec-kzg" }
 aztec-ipa = { path = "crates/aztec-ipa" }
 zisk-pilfflonk-verifier = { path = "crates/zisk-pilfflonk-verifier" }
 input-builder-common = { path = "input-builders/common" }

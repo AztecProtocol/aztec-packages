@@ -6,7 +6,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
 
-const SCHEMA: &str = "aztec-rs/crates/aztec-epoch-builder/epoch_builder_schema.jsonc";
+const SCHEMA: &str = "aztec-rs/input-builders/aztec-epoch-builder/epoch_builder_schema.jsonc";
 
 fn main() {
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
