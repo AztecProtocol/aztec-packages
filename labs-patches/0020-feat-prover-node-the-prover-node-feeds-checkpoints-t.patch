@@ -1,0 +1,1266 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Facundo <facundo@aztec-labs.com>
+Date: Tue, 24 Nov 2026 15:19:36 +0000
+Subject: [PATCH] feat(prover-node): the prover node feeds checkpoints to the
+ epoch input builder instead of re-executing them
+
+PROVER_NODE_EPOCH_PROOF ('mock' by default, or 'zisk-execute') selects how epoch proofs are produced, and
+PROVER_NODE_EPOCH_BUILDER_BIN names the aztec-epoch-builder binary. In 'zisk-execute' mode the factory creates and
+starts the EpochInputFeeder, the node stops it, and each CheckpointProver hands its gathered transactions and its
+checkpoint to it; whenExecuted() resolves when the builder accepted the checkpoint. In 'mock' mode it resolves once
+the transactions are gathered.
+
+CheckpointProver no longer runs the public processor on world-state forks, so the node drops the public processor
+factory, the fork provider, the prover id and the processing deadline from it, and the AVM simulator from the node's
+dependencies. A prune rolls the feeder back to the prune target and an epoch's expiry aborts its builder run.
+sliceMessagesPerBlock moves to a shared helper that the checkpoint prover and the feeder both use.
+
+diff --git a/CHANGELOG-OPERATORS.md b/CHANGELOG-OPERATORS.md
+index eebf58cbca067cc5f6ca103f14ae12f83b1c802c..ba770db33c16a5b49b59c53019bc459dec1921ee 100644
+--- a/CHANGELOG-OPERATORS.md
++++ b/CHANGELOG-OPERATORS.md
+@@ -32,6 +32,14 @@ setting it starts with the default of 30s rather than the value it was given.
+ 
+ ## Unreleased
+ 
++### Prover nodes can run the epoch program in ZisK's emulator: `PROVER_NODE_EPOCH_PROOF`, `PROVER_NODE_EPOCH_BUILDER_BIN`
++
++`PROVER_NODE_EPOCH_PROOF` selects how a prover node produces an epoch proof: `mock` (the default) or `zisk-execute`. In `zisk-execute` mode the node feeds every checkpoint it gathers to the `aztec-epoch-builder` service, whose binary is set with `PROVER_NODE_EPOCH_BUILDER_BIN` (required in this mode), and the node fails to start without it. The default behaves as before.
++
++Prover nodes no longer re-execute each checkpoint's public calls. A checkpoint now counts as executed once its transactions are gathered (`mock`) or once the builder accepted it (`zisk-execute`), so a node no longer spends time and a world-state fork on that re-execution, and `Txs failed processing` failures from it no longer occur.
++
++**Migration**: none.
++
+ ### Prover nodes prove epochs that an early proof already covered ([#693](https://github.com/aztec-labs-eng/aztec-node/pull/693))
+ 
+ A proof that lands while its epoch is still open, such as an early-withdrawal partial proof requested through `startProof`, moves the proven tip past the epoch. L1 registers that proof as non-full and still rewards a full-epoch proof from every prover until the epoch's submission window closes. Prover nodes used to schedule from the proven tip alone, so they skipped such an epoch and lost its prover reward share and activity-score increase.
+diff --git a/yarn-project/aztec-node/src/factory.ts b/yarn-project/aztec-node/src/factory.ts
+index 93afe48fe9698c675141533d5f3a4c36c24ffbda..c4f3a8c3df772b9d1a66072518ab46fbd72d8062 100644
+--- a/yarn-project/aztec-node/src/factory.ts
++++ b/yarn-project/aztec-node/src/factory.ts
+@@ -673,7 +673,6 @@ export async function createAztecNodeService(
+         epochCache,
+         blobClient,
+         keyStoreManager,
+-        avmSimulator,
+       });
+ 
+       if (!options.dontStartProverNode) {
+diff --git a/yarn-project/foundation/src/config/env_var.ts b/yarn-project/foundation/src/config/env_var.ts
+index 22a8733109d90fcb9a02aa0b9008ceadfec14994..8cebdaff4d46f02476b1a2b86726b17dca00ec27 100644
+--- a/yarn-project/foundation/src/config/env_var.ts
++++ b/yarn-project/foundation/src/config/env_var.ts
+@@ -200,6 +200,8 @@ export type EnvVar =
+   | 'PROVER_NODE_FAILED_EPOCH_STORE'
+   | 'PROVER_NODE_DISABLE_FULL_EPOCH_PROVING'
+   | 'PROVER_NODE_DISABLE_PROOF_PUBLISH'
++  | 'PROVER_NODE_EPOCH_PROOF'
++  | 'PROVER_NODE_EPOCH_BUILDER_BIN'
+   | 'PROVER_NODE_PROOF_SUBMISSION_TARGET_ADDRESS'
+   | 'PROVER_ID'
+   | 'PROVER_NODE_POLLING_INTERVAL_MS'
+diff --git a/yarn-project/prover-node/src/actions/rerun-epoch-proving-job.ts b/yarn-project/prover-node/src/actions/rerun-epoch-proving-job.ts
+index 965418e8e4d7c733cbad7d50ac504249a5ab3d1e..52373e7eb2bd29f76d0b73a02ad1bf4a0875e6a5 100644
+--- a/yarn-project/prover-node/src/actions/rerun-epoch-proving-job.ts
++++ b/yarn-project/prover-node/src/actions/rerun-epoch-proving-job.ts
+@@ -1,4 +1,3 @@
+-import { createArchiverStore, createContractDataSource } from '@aztec-labs/archiver';
+ import type { L1ContractsConfig } from '@aztec-labs/ethereum/config';
+ import { BlockNumber } from '@aztec-labs/foundation/branded-types';
+ import type { Logger } from '@aztec-labs/foundation/log';
+@@ -6,7 +5,6 @@ import { DateProvider } from '@aztec-labs/foundation/timer';
+ import { type ProverClientConfig, createProverClient } from '@aztec-labs/prover-client';
+ import { ProverBrokerConfig, createAndStartProvingBroker } from '@aztec-labs/prover-client/broker';
+ import { getLastSiblingPath } from '@aztec-labs/prover-client/helpers';
+-import { AvmSimulatorPool, PublicProcessorFactory } from '@aztec-labs/simulator/server';
+ import { CommitteeAttestationsAndSigners, type L2Block } from '@aztec-labs/stdlib/block';
+ import { getEpochAtSlot, getSlotRangeForEpoch } from '@aztec-labs/stdlib/epoch-helpers';
+ import type { ITxProvider } from '@aztec-labs/stdlib/interfaces/server';
+@@ -29,8 +27,8 @@ type RerunConfig = DataStoreConfig &
+   Pick<L1ContractsConfig, 'aztecEpochDuration'>;
+ 
+ /**
+- * Given a local folder where `downloadEpochProvingJob` was called, creates a new archiver and world state
+- * using the state snapshots, and creates a new epoch proving session to prove the downloaded proving job.
++ * Given a local folder where `downloadEpochProvingJob` was called, creates a new world state
++ * using the state snapshot, and creates a new epoch proving session to prove the downloaded proving job.
+  * Proving is done with a local proving broker and agents as specified by the config.
+  */
+ export async function rerunEpochProvingJob(localPath: string, log: Logger, config: RerunConfig, genesis?: GenesisData) {
+@@ -107,14 +105,13 @@ type RerunContext = {
+   jobData: EpochProvingJobData;
+   metrics: ProverNodeJobMetrics;
+   worldState: Awaited<ReturnType<typeof createWorldState>>;
+-  publicProcessorFactory: PublicProcessorFactory;
+   prover: Awaited<ReturnType<typeof createProverClient>>;
+   txProvider: ITxProvider;
+ } & AsyncDisposable;
+ 
+ /**
+- * Rebuilds the offline proving environment from a downloaded job: world state + archiver from the
+- * snapshots, a local proving broker + client, and a tx provider that replays the job's txs.
++ * Rebuilds the offline proving environment from a downloaded job: world state from the
++ * snapshot, a local proving broker + client, and a tx provider that replays the job's txs.
+  */
+ async function createRerunContext(
+   localPath: string,
+@@ -128,16 +125,6 @@ async function createRerunContext(
+   const telemetry = getTelemetryClient();
+   const metrics = new ProverNodeJobMetrics(telemetry.getMeter('prover-job'), telemetry.getTracer('prover-job'));
+   const worldState = await createWorldState(config, genesis);
+-  const initialBlockHash = await worldState.getInitialHeader().hash();
+-  const archiver = await createArchiverStore(config, initialBlockHash);
+-  const avmSimulator = await AvmSimulatorPool.spawn({ wsdbIpcPath: worldState.getIpcPath() });
+-  const publicProcessorFactory = new PublicProcessorFactory(
+-    createContractDataSource(archiver),
+-    avmSimulator,
+-    undefined,
+-    undefined,
+-    log.getBindings(),
+-  );
+   const broker = await createAndStartProvingBroker(config, telemetry);
+   const prover = await createProverClient(config, worldState, broker, telemetry);
+   const txProvider = makeReplayingTxProvider(jobData.txs);
+@@ -146,11 +133,9 @@ async function createRerunContext(
+     jobData,
+     metrics,
+     worldState,
+-    publicProcessorFactory,
+     prover,
+     txProvider,
+     async [Symbol.asyncDispose]() {
+-      await avmSimulator[Symbol.asyncDispose]();
+       await worldState[Symbol.asyncDispose]();
+     },
+   };
+@@ -158,7 +143,7 @@ async function createRerunContext(
+ 
+ /** Reconstructs the `CheckpointProver` for the checkpoint at `index` in the job, ready to prove. */
+ async function buildCheckpointProver(ctx: RerunContext, index: number, log: Logger): Promise<CheckpointProver> {
+-  const { jobData, worldState, prover, publicProcessorFactory, txProvider, metrics } = ctx;
++  const { jobData, worldState, prover, txProvider, metrics } = ctx;
+   const checkpoint = jobData.checkpoints[index];
+   const previousBlockHeader =
+     index === 0 ? jobData.previousBlockHeader : jobData.checkpoints[index - 1].blocks.at(-1)!.header;
+@@ -185,14 +170,10 @@ async function buildCheckpointProver(ctx: RerunContext, index: number, log: Logg
+     },
+     {
+       proverFactory: prover,
+-      publicProcessorFactory,
+-      dbProvider: worldState,
+       txProvider,
+       dateProvider: new DateProvider(),
+-      proverId: prover.getProverId(),
+       metrics,
+       txGatheringTimeoutMs: 120_000,
+-      deadline: undefined,
+       log,
+     },
+   );
+diff --git a/yarn-project/prover-node/src/checkpoint-store.ts b/yarn-project/prover-node/src/checkpoint-store.ts
+index e086cad8572f0da4697292b135729d9946c1f7db..45b923f9b30e5ec3b897ccf3d51c84c08f003d8e 100644
+--- a/yarn-project/prover-node/src/checkpoint-store.ts
++++ b/yarn-project/prover-node/src/checkpoint-store.ts
+@@ -27,9 +27,8 @@ export type CheckpointProverFactory = (args: CheckpointProverArgs, deps: Checkpo
+  *  - its epoch's proof-submission window has closed (`reapExpired`), so the proof could no
+  *    longer be accepted on L1 even if produced.
+  *
+- * A prover's execution forks world-state per block and does not survive a prune of a base
+- * block, so there is nothing to preserve across a reorg: a pruned prover is cancelled and
+- * dropped, and a re-add (even of identical content) constructs a fresh prover.
++ * A prover does not survive a prune of its checkpoint, so there is nothing to preserve across a reorg: a pruned
++ * prover is cancelled and dropped, and a re-add (even of identical content) constructs a fresh prover.
+  */
+ export class CheckpointStore {
+   private readonly provers = new Map<string, CheckpointProver>();
+@@ -131,9 +130,8 @@ export class CheckpointStore {
+    * re-checkpointed past the divergence: the prune event reports the highest surviving block, which by construction
+    * survives on the source, whereas the source's current checkpointed tip can sit above the prune target.
+    *
+-   * The prover's in-flight execution forks world-state per block and faults once its base block is pruned, so it
+-   * cannot be reused; it is cancelled (aborting the fork reads) and dropped. A subsequent re-add constructs a fresh
+-   * prover. Returns the removed provers.
++   * A pruned prover cannot be reused; it is cancelled and dropped. A subsequent re-add constructs a fresh prover.
++   * Returns the removed provers.
+    */
+   public cancelAndRemoveAboveBlock(targetBlockNumber: BlockNumber): CheckpointProver[] {
+     const affected: CheckpointProver[] = [];
+diff --git a/yarn-project/prover-node/src/config.ts b/yarn-project/prover-node/src/config.ts
+index d379b3b400b00c342853e657d1c747e0ae8ea373..9322a38c1392d22d4297536e78c8886b5caeddf2 100644
+--- a/yarn-project/prover-node/src/config.ts
++++ b/yarn-project/prover-node/src/config.ts
+@@ -38,6 +38,14 @@ export type ProverNodeConfig = ProverClientUserConfig &
+   SpecificProverNodeConfig &
+   Pick<SharedNodeConfig, 'web3SignerUrl'>;
+ 
++/**
++ * How the prover node produces an epoch proof: `mock` submits a placeholder proof, `zisk-execute` feeds each epoch to
++ * the epoch input builder and runs the epoch program in ZisK's emulator.
++ */
++export type ProverNodeEpochProofMode = 'mock' | 'zisk-execute';
++
++export const proverNodeEpochProofModes: readonly ProverNodeEpochProofMode[] = ['mock', 'zisk-execute'];
++
+ export type SpecificProverNodeConfig = {
+   proverNodeMaxPendingJobs: number;
+   proverNodePollingIntervalMs: number;
+@@ -51,6 +59,8 @@ export type SpecificProverNodeConfig = {
+   txGatheringBatchSize: number;
+   txGatheringMaxParallelRequestsPerNode: number;
+   proofSubmissionTargetAddress?: EthAddress;
++  proverNodeEpochProof?: ProverNodeEpochProofMode;
++  proverNodeEpochBuilderBin?: string;
+ };
+ 
+ export const specificProverNodeConfigMappings: ConfigMappingsType<SpecificProverNodeConfig> = {
+@@ -119,6 +129,26 @@ export const specificProverNodeConfigMappings: ConfigMappingsType<SpecificProver
+     parseEnv: (val: string) => EthAddress.fromString(val),
+     defaultValue: undefined,
+   },
++  proverNodeEpochProof: {
++    env: 'PROVER_NODE_EPOCH_PROOF',
++    description:
++      "How epoch proofs are produced: 'mock' submits a placeholder proof; 'zisk-execute' feeds each epoch to the " +
++      "epoch input builder and runs the epoch program in ZisK's emulator, without proving.",
++    parseEnv: (val: string) => {
++      if (!(proverNodeEpochProofModes as readonly string[]).includes(val)) {
++        throw new RangeError(
++          `PROVER_NODE_EPOCH_PROOF must be one of ${proverNodeEpochProofModes.join(', ')} (got ${val})`,
++        );
++      }
++      return val as ProverNodeEpochProofMode;
++    },
++    defaultValue: 'mock',
++  },
++  proverNodeEpochBuilderBin: {
++    env: 'PROVER_NODE_EPOCH_BUILDER_BIN',
++    description: "Path of the aztec-epoch-builder binary. Required when PROVER_NODE_EPOCH_PROOF is 'zisk-execute'.",
++    defaultValue: undefined,
++  },
+ };
+ 
+ export const proverNodeConfigMappings: ConfigMappingsType<ProverNodeConfig> = {
+diff --git a/yarn-project/prover-node/src/epoch-builder/feeder.ts b/yarn-project/prover-node/src/epoch-builder/feeder.ts
+index 6cb26cea6073e8f83f4c939b905c8dbbaa70c907..8e9af0e92489d60c592946bbb0483ce7a1b0d9ae 100644
+--- a/yarn-project/prover-node/src/epoch-builder/feeder.ts
++++ b/yarn-project/prover-node/src/epoch-builder/feeder.ts
+@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
+ import { join } from 'node:path';
+ 
+ import type { CheckpointProverArgs } from '../job/checkpoint-prover.js';
++import { sliceMessagesPerBlock } from '../job/slice-messages.js';
+ import type { AsyncApi } from './generated/async.js';
+ import { blockHeader, checkpointHeader, field, txMessage } from './messages.js';
+ import { EpochBuilderService } from './service.js';
+@@ -451,7 +452,7 @@ export class EpochInputFeeder {
+     if (feed.aborted) {
+       throw new EpochAbortedError(`Epoch ${feed.epoch} was aborted`);
+     }
+-    const messagesPerBlock = sliceMessagesPerBlock(input);
++    const messagesPerBlock = sliceMessagesPerBlock(checkpoint, input.previousBlockHeader, input.l1ToL2Messages);
+     for (const block of checkpoint.blocks) {
+       for (const effect of block.body.txEffects) {
+         if (!txs.has(effect.txHash.toString())) {
+@@ -629,30 +630,6 @@ export class EpochInputFeeder {
+   }
+ }
+ 
+-/** Splits a checkpoint's L1-to-L2 messages into each block's slice, by the blocks' leaf counts. */
+-function sliceMessagesPerBlock({ checkpoint, previousBlockHeader, l1ToL2Messages }: EpochFeederCheckpoint): Fr[][] {
+-  const leafCount = (header: { state: { l1ToL2MessageTree: { nextAvailableLeafIndex: number | bigint } } }) =>
+-    Number(header.state.l1ToL2MessageTree.nextAvailableLeafIndex);
+-  const start = leafCount(previousBlockHeader);
+-  const end = leafCount(checkpoint.blocks.at(-1)!.header);
+-  if (l1ToL2Messages.length !== end - start) {
+-    throw new Error(
+-      `Checkpoint ${checkpoint.number} consumed ${end - start} L1 to L2 messages (leaf counts ${start} to ${end}) ` +
+-        `but ${l1ToL2Messages.length} were supplied`,
+-    );
+-  }
+-  let previous = start;
+-  return checkpoint.blocks.map(block => {
+-    const blockEnd = leafCount(block.header);
+-    if (blockEnd < previous) {
+-      throw new Error(`Block ${block.number} L1 to L2 leaf count ${blockEnd} is below its parent's ${previous}`);
+-    }
+-    const slice = l1ToL2Messages.slice(previous - start, blockEnd - start);
+-    previous = blockEnd;
+-    return slice;
+-  });
+-}
+-
+ /** Names the two failures a retry cannot fix; any other error is returned as it is. */
+ function translateError(err: unknown): Error {
+   const message = err instanceof Error ? err.message : String(err);
+diff --git a/yarn-project/prover-node/src/factory.ts b/yarn-project/prover-node/src/factory.ts
+index 7e281490579694372205d26c35fd7e46e06c1f79..f523029bd92f5f7a9497eba43247e6dcb757786f 100644
+--- a/yarn-project/prover-node/src/factory.ts
++++ b/yarn-project/prover-node/src/factory.ts
+@@ -19,7 +19,7 @@ import {
+   PublisherManagerMetrics,
+   getPublisherConfigFromProverConfig,
+ } from '@aztec-labs/sequencer-client';
+-import type { AvmSimulator } from '@aztec-labs/simulator/server';
++import type { ContractDataSource } from '@aztec-labs/stdlib/contract';
+ import type {
+   ITxProvider,
+   ProverConfig,
+@@ -31,6 +31,7 @@ import { L1Metrics, type TelemetryClient, getTelemetryClient } from '@aztec-labs
+ import { createPublicClient } from 'viem';
+ 
+ import type { SpecificProverNodeConfig } from './config.js';
++import { EpochInputFeeder } from './epoch-builder/feeder.js';
+ import { SUBMIT_EPOCH_PROOF_REFERENCE_SEND } from './gas_constants.js';
+ import { ProverNode } from './prover-node.js';
+ import { ProverPublisherFactory } from './prover-publisher-factory.js';
+@@ -48,8 +49,6 @@ export type ProverNodeDeps = {
+   epochCache: EpochCacheInterface;
+   blobClient: BlobClientInterface;
+   keyStoreManager?: KeystoreManager;
+-  /** AVM execution backend (simulator pool + CDB server) for public simulation. */
+-  avmSimulator: AvmSimulator;
+ };
+ 
+ /** Creates a new prover node subsystem given a config and dependencies */
+@@ -89,6 +88,8 @@ export async function createProverNode(
+   // Now create the prover client configuration from this.
+   const proverClientConfig: ProverClientConfig = { ...config, proverId };
+ 
++  const epochInputFeeder = await createEpochInputFeeder(config, archiver, worldStateSynchronizer, log);
++
+   const broker = deps.broker ?? (await createAndStartProvingBroker(config, telemetry));
+ 
+   const prover = await createProverClient(proverClientConfig, worldStateSynchronizer, broker, telemetry);
+@@ -153,6 +154,8 @@ export async function createProverNode(
+       'proverNodeFailedEpochStore',
+       'proverNodeDisableProofPublish',
+       'proverNodeDisableFullEpochProving',
++      'proverNodeEpochProof',
++      'proverNodeEpochBuilderBin',
+       'dataDirectory',
+       'l1ChainId',
+       'rollupVersion',
+@@ -174,10 +177,31 @@ export async function createProverNode(
+     p2pClient,
+     rollupContract,
+     l1Metrics,
+-    deps.avmSimulator,
+     proverNodeConfig,
+     telemetry,
+     delayer,
+     dateProvider,
++    epochInputFeeder,
++  );
++}
++
++/** Creates and starts the epoch input feeder when the node's epoch proofs run through the epoch input builder. */
++async function createEpochInputFeeder(
++  config: Pick<SpecificProverNodeConfig, 'proverNodeEpochProof' | 'proverNodeEpochBuilderBin'>,
++  archiver: Pick<Archiver, 'getL1Constants'> & ContractDataSource,
++  worldState: Pick<WorldStateSynchronizer, 'getCommitted' | 'syncImmediate'>,
++  log: Logger,
++): Promise<EpochInputFeeder | undefined> {
++  if (config.proverNodeEpochProof !== 'zisk-execute') {
++    return undefined;
++  }
++  if (!config.proverNodeEpochBuilderBin) {
++    throw new Error("PROVER_NODE_EPOCH_BUILDER_BIN must be set when PROVER_NODE_EPOCH_PROOF is 'zisk-execute'");
++  }
++  const feeder = new EpochInputFeeder(
++    { binary: config.proverNodeEpochBuilderBin },
++    { worldState, contractDataSource: archiver, l1Constants: await archiver.getL1Constants(), log },
+   );
++  await feeder.start();
++  return feeder;
+ }
+diff --git a/yarn-project/prover-node/src/job/checkpoint-prover.test.ts b/yarn-project/prover-node/src/job/checkpoint-prover.test.ts
+index d9dd318c7946b583e8eb7a5a282c88ec28b8fd61..833a921a5e8613b1289d1173c5ae39a26631e6ca 100644
+--- a/yarn-project/prover-node/src/job/checkpoint-prover.test.ts
++++ b/yarn-project/prover-node/src/job/checkpoint-prover.test.ts
+@@ -3,17 +3,15 @@ import { makeTuple } from '@aztec-labs/foundation/array';
+ import { CheckpointNumber, EpochNumber, TreeLeafIndex } from '@aztec-labs/foundation/branded-types';
+ import { times } from '@aztec-labs/foundation/collection';
+ import { Fr } from '@aztec-labs/foundation/curves/bn254';
+-import { EthAddress } from '@aztec-labs/foundation/eth-address';
+ import { type Logger, createLogger } from '@aztec-labs/foundation/log';
+ import { promiseWithResolvers } from '@aztec-labs/foundation/promise';
+ import { sleep } from '@aztec-labs/foundation/sleep';
+ import { DateProvider } from '@aztec-labs/foundation/timer';
+ import type { EpochProverFactory } from '@aztec-labs/prover-client';
+-import type { PublicProcessor, PublicProcessorFactory } from '@aztec-labs/simulator/server';
+-import { CommitteeAttestationsAndSigners, type L2Block } from '@aztec-labs/stdlib/block';
++import { CommitteeAttestationsAndSigners } from '@aztec-labs/stdlib/block';
+ import { Checkpoint } from '@aztec-labs/stdlib/checkpoint';
+-import type { ForkMerkleTreeOperations, ITxProvider } from '@aztec-labs/stdlib/interfaces/server';
+-import { BlockHeader, type Tx } from '@aztec-labs/stdlib/tx';
++import type { ITxProvider } from '@aztec-labs/stdlib/interfaces/server';
++import { BlockHeader, Tx } from '@aztec-labs/stdlib/tx';
+ import { jest } from '@jest/globals';
+ import { mock } from 'jest-mock-extended';
+ 
+@@ -26,8 +24,7 @@ describe('CheckpointProver', () => {
+   let deps: CheckpointProverDeps;
+   let txProvider: ReturnType<typeof mock<ITxProvider>>;
+   let proverFactory: ReturnType<typeof mock<EpochProverFactory>>;
+-  let publicProcessorFactory: ReturnType<typeof mock<PublicProcessorFactory>>;
+-  let dbProvider: ReturnType<typeof mock<Pick<ForkMerkleTreeOperations, 'fork'>>>;
++  let feeder: FakeFeeder;
+   let onFailed: jest.Mock<(prover: CheckpointProver) => void>;
+   let log: Logger;
+ 
+@@ -36,8 +33,7 @@ describe('CheckpointProver', () => {
+ 
+     txProvider = mock<ITxProvider>();
+     proverFactory = mock<EpochProverFactory>();
+-    publicProcessorFactory = mock<PublicProcessorFactory>();
+-    dbProvider = mock<Pick<ForkMerkleTreeOperations, 'fork'>>();
++    feeder = new FakeFeeder();
+     onFailed = jest.fn<(prover: CheckpointProver) => void>();
+     log = createLogger('test:checkpoint-prover');
+ 
+@@ -49,11 +45,8 @@ describe('CheckpointProver', () => {
+ 
+     deps = {
+       proverFactory,
+-      publicProcessorFactory,
+-      dbProvider,
+       txProvider,
+       dateProvider: new DateProvider(),
+-      proverId: EthAddress.ZERO,
+       metrics: new ProverNodeJobMetrics(
+         {
+           createHistogram: noopMetric,
+@@ -64,7 +57,6 @@ describe('CheckpointProver', () => {
+         { startActiveSpan: (_n: string, fn: any) => fn({ end: () => {} }) } as any,
+       ),
+       txGatheringTimeoutMs: 30_000,
+-      deadline: undefined,
+       onFailed,
+       log,
+     };
+@@ -193,41 +185,84 @@ describe('CheckpointProver', () => {
+     });
+   });
+ 
+-  // ---------------- cancellation short-circuits execution ----------------
++  // ---------------- epoch input builder ----------------
+ 
+-  describe('cancellation short-circuits execution', () => {
+-    it('threads its abort signal into public execution so a cancel stops the current block', async () => {
+-      // Drive execution into the block loop: gather resolves, the forks are stubbed,
+-      // and public processing parks until its signal aborts. The captured signal must be the
+-      // prover's own abort signal, so cancelling the prover interrupts the in-flight block rather
+-      // than letting it run to completion before the next `signal.aborted` check.
++  describe('epoch input builder', () => {
++    function useFeeder() {
++      deps = { ...deps, epochInputFeeder: feeder };
+       txProvider.getTxsForBlock.mockReset();
+       txProvider.getTxsForBlock.mockResolvedValue({ txs: [], missingTxs: [] });
++    }
+ 
+-      dbProvider.fork.mockResolvedValue({
+-        appendLeaves: () => Promise.resolve(),
+-        close: () => Promise.resolve(),
+-      } as any);
+-
+-      const processReached = promiseWithResolvers<AbortSignal>();
+-      const publicProcessor = {
+-        process: (_txs: unknown, limits: { signal?: AbortSignal }) => {
+-          processReached.resolve(limits.signal!);
+-          // Park until the signal aborts, mirroring PublicProcessor's per-tx abort check.
+-          return new Promise(resolve => {
+-            limits.signal?.addEventListener('abort', () => resolve([[], [], [], [], []]));
+-          });
+-        },
+-      };
+-      publicProcessorFactory.create.mockReturnValue(publicProcessor as any);
++    it('without a feeder, resolves whenExecuted once the txs are gathered', async () => {
++      txProvider.getTxsForBlock.mockReset();
++      txProvider.getTxsForBlock.mockResolvedValue({ txs: [], missingTxs: [] });
+ 
+       const prover = makeProver();
+-      const signal = await processReached.promise;
+-      expect(signal.aborted).toBe(false);
++      await expect(prover.whenExecuted()).resolves.toBeUndefined();
++      expect(feeder.fed).toEqual([]);
++      expect(prover.isFailed()).toBe(false);
++
++      await cleanup(prover);
++    });
++
++    it('hands the gathered txs and the checkpoint to the feeder and resolves when it accepted the checkpoint', async () => {
++      useFeeder();
++      const txs = [Tx.random(), Tx.random()];
++      txProvider.getTxsForBlock.mockImplementation(block =>
++        Promise.resolve({ txs: block === checkpoint.blocks[0] ? txs : [], missingTxs: [] }),
++      );
++      const accepted = promiseWithResolvers<void>();
++      feeder.addCheckpointResult = accepted.promise;
++
++      const prover = makeProver();
++      let resolved = false;
++      void prover.whenExecuted().then(() => (resolved = true));
++      await sleep(10);
++      expect(resolved).toBe(false);
++      expect(feeder.fed).toHaveLength(1);
++      expect(feeder.fed[0].checkpoint).toBe(checkpoint);
++      expect(feeder.fed[0].epochNumber).toEqual(EpochNumber(5));
++      expect(feeder.fed[0].txHashes).toEqual(txs.map(tx => tx.getTxHash().toString()));
++
++      accepted.resolve();
++      await expect(prover.whenExecuted()).resolves.toBeUndefined();
++      expect(prover.isFailed()).toBe(false);
++
++      await cleanup(prover);
++    });
++
++    it('fails the prover when the feeder rejects the checkpoint', async () => {
++      useFeeder();
++      const rejected = Promise.reject(new Error('header mismatch'));
++      rejected.catch(() => {});
++      feeder.addCheckpointResult = rejected;
++      const causes = recordLoggedCauses();
+ 
++      const prover = makeProver();
++      await expect(prover.whenExecuted()).rejects.toThrow();
++      expect(causes()).toContainEqual(expect.stringMatching(/header mismatch/));
++      expect(prover.isFailed()).toBe(true);
++      expect(onFailed).toHaveBeenCalledTimes(1);
++      expect(onFailed).toHaveBeenCalledWith(prover);
++
++      await cleanup(prover);
++    });
++
++    it('a cancel while the feeder holds the checkpoint rejects whenExecuted without failing the prover', async () => {
++      useFeeder();
++      const held = promiseWithResolvers<void>();
++      feeder.addCheckpointResult = held.promise;
++
++      const prover = makeProver();
++      await sleep(10);
+       prover.cancel();
+-      expect(signal.aborted).toBe(true);
+-      await expect(prover.whenDone()).resolves.toBeUndefined();
++      await expect(prover.whenExecuted()).rejects.toThrow(/cancelled/);
++
++      held.reject(new Error('epoch aborted'));
++      await prover.whenDone();
++      expect(prover.isFailed()).toBe(false);
++      expect(onFailed).not.toHaveBeenCalled();
+     });
+   });
+ 
+@@ -295,53 +330,19 @@ describe('CheckpointProver', () => {
+     });
+   });
+ 
+-  // ---------------- streaming message slicing ----------------
++  // ---------------- message span validation ----------------
+ 
+-  describe('streaming message slicing', () => {
+-    /** Stubs the forks and public processor so the execute loop runs with empty-tx blocks, recording per-block messages. */
+-    function stubExecution() {
++  describe('message span validation', () => {
++    function useFeeder() {
++      deps = { ...deps, epochInputFeeder: feeder };
+       txProvider.getTxsForBlock.mockReset();
+       txProvider.getTxsForBlock.mockResolvedValue({ txs: [], missingTxs: [] });
+-      const appendLeaves = jest.fn((..._args: unknown[]) => Promise.resolve());
+-      dbProvider.fork.mockResolvedValue({ appendLeaves, close: () => Promise.resolve() } as any);
+-      publicProcessorFactory.create.mockReturnValue({ process: () => Promise.resolve([[], []]) } as any);
+-      return { fork: dbProvider.fork, appendLeaves };
+     }
+ 
+-    it('slices the checkpoint messages per block by the headers leaf counts', async () => {
+-      checkpoint = await Checkpoint.random(CheckpointNumber(1), { numBlocks: 3, txsPerBlock: 0 });
+-      // The parent consumed 10 messages; the blocks consume 2, 0 and 1 more.
+-      pinConsumedMessageCounts(checkpoint, [12, 12, 13]);
+-      const messages = [Fr.random(), Fr.random(), Fr.random()];
+-      const { appendLeaves } = stubExecution();
+-
+-      const prover = makeProver({ previousBlockHeader: makePreviousBlockHeader(10), l1ToL2Messages: messages });
+-      await (prover as any).runPromise;
+-
+-      expect(appendLeaves.mock.calls.map(call => call[1])).toEqual([messages.slice(0, 2), [], messages.slice(2)]);
+-      expect(prover.isFailed()).toBe(false);
+-
+-      await cleanup(prover);
+-    });
+-
+-    it('resolves whenExecuted once every block was executed', async () => {
+-      checkpoint = await Checkpoint.random(CheckpointNumber(1), { numBlocks: 2, txsPerBlock: 0 });
+-      pinConsumedMessageCounts(checkpoint);
+-      const { fork } = stubExecution();
+-
+-      const prover = makeProver({ previousBlockHeader: makePreviousBlockHeader(0) });
+-      await expect(prover.whenExecuted()).resolves.toBeUndefined();
+-      expect(fork).toHaveBeenCalledTimes(checkpoint.blocks.length);
+-      expect(prover.isFailed()).toBe(false);
+-      expect(onFailed).not.toHaveBeenCalled();
+-
+-      await cleanup(prover);
+-    });
+-
+     it('fails the prover when the message list does not cover the blocks leaf count range', async () => {
++      useFeeder();
+       checkpoint = await Checkpoint.random(CheckpointNumber(1), { numBlocks: 2, txsPerBlock: 0 });
+       pinConsumedMessageCounts(checkpoint, [12, 13]);
+-      const { fork } = stubExecution();
+       const causes = recordLoggedCauses();
+ 
+       // The parent consumed 10, the blocks reach 13, but only two messages are supplied.
+@@ -351,8 +352,7 @@ describe('CheckpointProver', () => {
+       });
+ 
+       await expect(prover.whenExecuted()).rejects.toThrow();
+-      // The span is checked before any block is enqueued, so nothing was re-executed against a wrong slice.
+-      expect(fork).not.toHaveBeenCalled();
++      expect(feeder.fed).toEqual([]);
+       expect(causes()).toContainEqual(expect.stringMatching(/consumed 3 L1 to L2 messages .* but 2 were supplied/));
+       expect(prover.isFailed()).toBe(true);
+       expect(onFailed).toHaveBeenCalledWith(prover);
+@@ -361,9 +361,9 @@ describe('CheckpointProver', () => {
+     });
+ 
+     it('fails the prover when a block leaf count falls below its parent', async () => {
++      useFeeder();
+       checkpoint = await Checkpoint.random(CheckpointNumber(1), { numBlocks: 2, txsPerBlock: 0 });
+       pinConsumedMessageCounts(checkpoint, [13, 12]);
+-      const { fork } = stubExecution();
+       const causes = recordLoggedCauses();
+ 
+       const prover = makeProver({
+@@ -372,9 +372,7 @@ describe('CheckpointProver', () => {
+       });
+ 
+       await expect(prover.whenExecuted()).rejects.toThrow();
+-      // Every block's count is checked before any block is enqueued, so a rewind later in the checkpoint still
+-      // leaves no block re-executing against a slice derived from it.
+-      expect(fork).not.toHaveBeenCalled();
++      expect(feeder.fed).toEqual([]);
+       expect(causes()).toContainEqual(expect.stringMatching(/leaf count 12 is below its parent's 13/));
+       expect(prover.isFailed()).toBe(true);
+ 
+@@ -382,10 +380,10 @@ describe('CheckpointProver', () => {
+     });
+ 
+     it('fails the prover when a block consumes more than the per-block message cap', async () => {
++      useFeeder();
+       checkpoint = await Checkpoint.random(CheckpointNumber(1), { numBlocks: 2, txsPerBlock: 0 });
+       // First block consumes one over the per-block cap; the Ethereum-ingest path must reject it here.
+       pinConsumedMessageCounts(checkpoint, [MAX_L1_TO_L2_MSGS_PER_BLOCK + 1, MAX_L1_TO_L2_MSGS_PER_BLOCK + 2]);
+-      const { fork } = stubExecution();
+ 
+       const prover = makeProver({
+         previousBlockHeader: makePreviousBlockHeader(0),
+@@ -393,39 +391,8 @@ describe('CheckpointProver', () => {
+       });
+ 
+       await expect(prover.whenExecuted()).rejects.toThrow();
+-      // Rejected before any block is enqueued; the span matches, so the per-block cap is the only failure path.
+-      expect(fork).not.toHaveBeenCalled();
+-      expect(prover.isFailed()).toBe(true);
+-
+-      await cleanup(prover);
+-    });
+-  });
+-
+-  // ---------------- data-plane reorg fork fault ----------------
+-
+-  describe('data-plane reorg fault', () => {
+-    it('rejects whenExecuted when a world-state fork faults mid-proof', async () => {
+-      // Models the data-plane prune race: gather succeeds, but the
+-      // world-state synchronizer has already unwound the base block, so forking it faults inside
+-      // executeCheckpoint. The fault must reject whenExecuted() AND mark the prover failed, so
+-      // the SessionManager won't build (or rebuild) an EpochSession over it until a re-add replaces it.
+-      txProvider.getTxsForBlock.mockReset();
+-      txProvider.getTxsForBlock.mockResolvedValue({ txs: [], missingTxs: [] });
+-
+-      // The prune-induced fault: the base block was unwound, so forking it rejects. This is the
+-      // production signal — `Unable to get meta data for block N` out of world-state.
+-      dbProvider.fork.mockRejectedValue(new Error('Unable to get meta data for block 0'));
+-
+-      const prover = makeProver();
+-
+-      // The fork error aborts the block loop before completion. (The raw fork error is logged; the promise settles
+-      // as not-completed.)
+-      await expect(prover.whenExecuted()).rejects.toThrow(/did not complete block processing/);
+-      expect(dbProvider.fork).toHaveBeenCalled();
++      expect(feeder.fed).toEqual([]);
+       expect(prover.isFailed()).toBe(true);
+-      // The owner is notified exactly once, with this prover, so it can upload a checkpoint post-mortem.
+-      expect(onFailed).toHaveBeenCalledTimes(1);
+-      expect(onFailed).toHaveBeenCalledWith(prover);
+ 
+       await cleanup(prover);
+     });
+@@ -555,6 +522,25 @@ describe('CheckpointProver', () => {
+   }
+ });
+ 
++/** Records what the prover feeds; each checkpoint is accepted with `addCheckpointResult`. */
++class FakeFeeder {
++  fed: { checkpoint: Checkpoint; epochNumber: EpochNumber; txHashes: string[] }[] = [];
++  addCheckpointResult: Promise<void> = Promise.resolve();
++
++  addTxs() {
++    return Promise.resolve();
++  }
++
++  addCheckpoint(input: { checkpoint: Checkpoint; epochNumber: EpochNumber }, txs: Iterable<Tx>) {
++    this.fed.push({
++      checkpoint: input.checkpoint,
++      epochNumber: input.epochNumber,
++      txHashes: [...txs].map(tx => tx.getTxHash().toString()),
++    });
++    return this.addCheckpointResult;
++  }
++}
++
+ /** Minimal Histogram/Gauge/Counter stub: only the methods ProverNodeJobMetrics records into. */
+ function noopMetric() {
+   return { record: () => {}, add: () => {} };
+diff --git a/yarn-project/prover-node/src/job/checkpoint-prover.ts b/yarn-project/prover-node/src/job/checkpoint-prover.ts
+index 1634b5a341b39313aa0981b1900ae07f23881fc9..7f5710c93bd0c9b0b49c34dc356f41708e5f64b5 100644
+--- a/yarn-project/prover-node/src/job/checkpoint-prover.ts
++++ b/yarn-project/prover-node/src/job/checkpoint-prover.ts
+@@ -1,41 +1,37 @@
+ import type { ARCHIVE_HEIGHT } from '@aztec-labs/constants';
+-import { MAX_L1_TO_L2_MSGS_PER_BLOCK } from '@aztec-labs/constants';
+ import type { ViemCommitteeAttestations } from '@aztec-labs/ethereum/contracts';
+-import { BlockNumber, type EpochNumber, type SlotNumber } from '@aztec-labs/foundation/branded-types';
+-import { Fr } from '@aztec-labs/foundation/curves/bn254';
+-import type { EthAddress } from '@aztec-labs/foundation/eth-address';
++import type { EpochNumber, SlotNumber } from '@aztec-labs/foundation/branded-types';
++import type { Fr } from '@aztec-labs/foundation/curves/bn254';
+ import type { Logger } from '@aztec-labs/foundation/log';
+ import { type PromiseWithResolvers, promiseWithResolvers } from '@aztec-labs/foundation/promise';
+ import type { Tuple } from '@aztec-labs/foundation/serialize';
+ import { type DateProvider, Timer } from '@aztec-labs/foundation/timer';
+ import type { EpochProverFactory } from '@aztec-labs/prover-client';
+-import type { PublicProcessor, PublicProcessorFactory } from '@aztec-labs/simulator/server';
+-import { PublicSimulatorConfig } from '@aztec-labs/stdlib/avm';
+-import type { L2Block } from '@aztec-labs/stdlib/block';
+ import type { Checkpoint } from '@aztec-labs/stdlib/checkpoint';
+-import type { ForkMerkleTreeOperations, ITxProvider } from '@aztec-labs/stdlib/interfaces/server';
+-import { MerkleTreeId } from '@aztec-labs/stdlib/trees';
+-import type { BlockHeader, ProcessedTx, Tx, TxHash } from '@aztec-labs/stdlib/tx';
++import type { ITxProvider } from '@aztec-labs/stdlib/interfaces/server';
++import type { BlockHeader, Tx, TxHash } from '@aztec-labs/stdlib/tx';
+ 
++import type { EpochInputFeeder } from '../epoch-builder/feeder.js';
+ import type { ProverNodeJobMetrics } from '../metrics.js';
++import { sliceMessagesPerBlock } from './slice-messages.js';
+ 
+ /** Dependencies a `CheckpointProver` needs at construction. */
+ export type CheckpointProverDeps = {
+   proverFactory: EpochProverFactory;
+-  publicProcessorFactory: PublicProcessorFactory;
+-  dbProvider: Pick<ForkMerkleTreeOperations, 'fork'>;
+   txProvider: ITxProvider;
+   /** Clock the prover-node operates against — e2e fixtures inject a cheat-controlled one. */
+   dateProvider: DateProvider;
+-  proverId: EthAddress;
+   metrics: ProverNodeJobMetrics;
+   /** Tx gathering deadline. */
+   txGatheringTimeoutMs: number;
+-  /** Public processor deadline. */
+-  deadline: Date | undefined;
+   /**
+-   * Fired once when the prover's execution rejects for a genuine (non-cancel) reason — an execution
+-   * fault or a prune-induced fork fault. Useful for performing post mortem on failures.
++   * Hands each gathered checkpoint to the epoch input builder. Without it, a checkpoint counts as executed once its
++   * transactions are gathered.
++   */
++  epochInputFeeder?: Pick<EpochInputFeeder, 'addTxs' | 'addCheckpoint'>;
++  /**
++   * Fired once when the prover's execution rejects for a genuine (non-cancel) reason — a gather or
++   * epoch input builder fault. Useful for performing post mortem on failures.
+    */
+   onFailed?: (prover: CheckpointProver) => void;
+   /**
+@@ -75,13 +71,13 @@ export type CheckpointProverArgs = {
+  * produce the same archive — so a reorg branch, or a replacement built on the same
+  * predecessor but with different content, keys to a distinct prover.
+  *
+- * The prover eagerly starts its own tx gather and execution in the constructor, so
+- * callers only need to call `whenExecuted()` to learn that the checkpoint was executed.
++ * The prover eagerly starts its own tx gather and feed in the constructor, so callers only need to call
++ * `whenExecuted()`. With an epoch input feeder it resolves once the builder accepted the checkpoint; without one, once
++ * the checkpoint's transactions are gathered.
+  *
+- * A CheckpointProver does not survive a prune: its execution forks world-state per
+- * block, and an L1 prune of a base block faults those reads. The store therefore cancels and
+- * discards a prover when its checkpoint is pruned, and a re-add (even of identical content)
+- * constructs a fresh prover.
++ * A CheckpointProver does not survive a prune: the builder's epoch is rolled back past the pruned checkpoint. The
++ * store therefore cancels and discards a prover when its checkpoint is pruned, and a re-add (even of identical
++ * content) constructs a fresh prover.
+  *
+  * `cancel()` is idempotent. It aborts the gather + execution, rejects the execution
+  * promise, and exposes a `whenDone()` that resolves once teardown has unwound.
+@@ -97,16 +93,16 @@ export class CheckpointProver {
+   readonly previousInboxRollingHash: Fr;
+   readonly previousArchiveSiblingPath: Tuple<Fr, typeof ARCHIVE_HEIGHT>;
+ 
+-  /** Resolved once every block of the checkpoint was executed, rejected on cancel/failure. */
++  /** Resolved once the checkpoint was executed, rejected on cancel/failure. */
+   private readonly executed: PromiseWithResolvers<void> = promiseWithResolvers();
+ 
+   // Three independent lifecycle facts — deliberately not collapsed into one status enum, because several
+   // combinations are legal and relied on: a prover can be `completed` and then `cancelled` (routine
+   // teardown of an already-executed checkpoint), or `completed` and then `failed`. Only `failed` + `cancelled`
+   // is excluded — a cancel is not a failure (enforced in `failExecution`).
+-  /** Every block of the checkpoint was executed. */
++  /** The checkpoint was executed. */
+   private completed = false;
+-  /** Execution rejected for a genuine (non-cancel) reason — an execution or prune-induced fork fault. */
++  /** Execution rejected for a genuine (non-cancel) reason. */
+   private failed = false;
+   /** The prover was torn down (prune / reap / shutdown). */
+   private cancelled = false;
+@@ -159,8 +155,7 @@ export class CheckpointProver {
+   }
+ 
+   /**
+-   * True once this prover's execution has rejected for a genuine (non-cancel) reason — an execution
+-   * fault or a prune-induced world-state fork fault. A failed prover cannot be proven, so the reconciler must not build (or rebuild) an EpochSession over it; it is cleared only by
++   * True once this prover's execution has rejected for a genuine (non-cancel) reason. A failed prover cannot be proven, so the reconciler must not build (or rebuild) an EpochSession over it; it is cleared only by
+    * a prune/re-add replacing it with a fresh prover, or by expiry reaping it.
+    */
+   public isFailed(): boolean {
+@@ -283,9 +278,9 @@ export class CheckpointProver {
+         await this.deps.checkpointProveOverride();
+       }
+ 
+-      // The gathered txs are consumed locally below (public processing) and then dropped.
+-      // They are deliberately not retained on the instance: the tx pool is the durable source and
+-      // `getTxsForUpload` re-fetches them by hash if a post-mortem upload needs them.
++      // The gathered txs are handed to the feeder and then dropped. They are deliberately not retained on the
++      // instance: the tx pool is the durable source and `getTxsForUpload` re-fetches them by hash if a post-mortem
++      // upload needs them.
+ 
+       this.deps.log.info(`Starting processing checkpoint ${this.checkpoint.number}`, {
+         checkpointNumber: this.checkpoint.number,
+@@ -293,39 +288,19 @@ export class CheckpointProver {
+         blockCount: this.checkpoint.blocks.length,
+       });
+ 
+-      // Structural validation of the checkpoint's message span runs before any block is executed.
+-      const messagesPerBlock = this.sliceMessagesPerBlock();
+-
+-      for (let blockIndex = 0; blockIndex < this.checkpoint.blocks.length; blockIndex++) {
+-        const blockTimer = new Timer();
+-        const block = this.checkpoint.blocks[blockIndex];
+-        const globalVariables = block.header.globalVariables;
+-        const blockTxs = this.getTxsForBlock(block, txs);
+-        const blockMessages = messagesPerBlock[blockIndex];
++      // Structural validation of the checkpoint's message span runs before anything is fed.
++      sliceMessagesPerBlock(this.checkpoint, this.previousBlockHeader, this.l1ToL2Messages);
+ 
+-        const db = await this.createFork(BlockNumber(block.number - 1), blockMessages);
+-        try {
+-          if (signal.aborted) {
+-            return;
+-          }
+-          const config = PublicSimulatorConfig.from({
+-            proverId: this.deps.proverId.toField(),
+-            skipFeeEnforcement: false,
+-            collectDebugLogs: false,
+-            collectHints: true,
+-            collectPublicInputs: true,
+-            collectStatistics: false,
+-          });
+-          const publicProcessor = this.deps.publicProcessorFactory.create(db, globalVariables, config);
+-          await this.processTxs(publicProcessor, blockTxs);
+-        } finally {
+-          await db.close();
++      const feeder = this.deps.epochInputFeeder;
++      if (feeder) {
++        await feeder.addTxs(this.epochNumber, txs.values());
++        if (signal.aborted) {
++          return;
+         }
++        await feeder.addCheckpoint(this, txs.values());
+         if (signal.aborted) {
+           return;
+         }
+-
+-        this.deps.metrics.recordBlockProcessing(blockTimer.ms());
+       }
+ 
+       this.completed = true;
+@@ -344,51 +319,6 @@ export class CheckpointProver {
+     }
+   }
+ 
+-  /**
+-   * Splits the supplied L1-to-L2 messages into the slice each block of the checkpoint consumes, rejecting a span
+-   * that does not describe this checkpoint.
+-   *
+-   * The messages are consumed contiguously across the checkpoint's blocks, so each block's slice runs from its
+-   * parent block's L1-to-L2 leaf count to its own (compact indices make leaf count equal cumulative message count).
+-   * The supplied list must cover exactly the range from the previous block to the last one and the per-block counts
+-   * must not rewind, or the slices would be silently misassigned and only caught by the header mismatch after the
+-   * block was fully re-executed.
+-   */
+-  private sliceMessagesPerBlock(): Fr[][] {
+-    const l1ToL2LeafCount = (header: BlockHeader) => Number(header.state.l1ToL2MessageTree.nextAvailableLeafIndex);
+-    const checkpointStartLeafCount = l1ToL2LeafCount(this.previousBlockHeader);
+-    const checkpointEndLeafCount = l1ToL2LeafCount(this.checkpoint.blocks.at(-1)!.header);
+-    if (this.l1ToL2Messages.length !== checkpointEndLeafCount - checkpointStartLeafCount) {
+-      throw new Error(
+-        `Checkpoint ${this.checkpoint.number} consumed ${checkpointEndLeafCount - checkpointStartLeafCount} L1 to L2 messages ` +
+-          `(leaf counts ${checkpointStartLeafCount} to ${checkpointEndLeafCount}) but ${this.l1ToL2Messages.length} were supplied`,
+-      );
+-    }
+-
+-    let previousBlockLeafCount = checkpointStartLeafCount;
+-    return this.checkpoint.blocks.map(block => {
+-      const blockEndLeafCount = l1ToL2LeafCount(block.header);
+-      if (blockEndLeafCount < previousBlockLeafCount) {
+-        throw new Error(
+-          `Block ${block.number} L1 to L2 leaf count ${blockEndLeafCount} is below its parent's ${previousBlockLeafCount}`,
+-        );
+-      }
+-      // The live p2p path enforces this cap; the Ethereum-ingest path must too, or an over-cap block
+-      // is accepted here and only fails later in bundle construction.
+-      if (blockEndLeafCount - previousBlockLeafCount > MAX_L1_TO_L2_MSGS_PER_BLOCK) {
+-        throw new Error(
+-          `Block ${block.number} consumes ${blockEndLeafCount - previousBlockLeafCount} L1 to L2 messages, above the per-block cap of ${MAX_L1_TO_L2_MSGS_PER_BLOCK}`,
+-        );
+-      }
+-      const blockMessages = this.l1ToL2Messages.slice(
+-        previousBlockLeafCount - checkpointStartLeafCount,
+-        blockEndLeafCount - checkpointStartLeafCount,
+-      );
+-      previousBlockLeafCount = blockEndLeafCount;
+-      return blockMessages;
+-    });
+-  }
+-
+   /**
+    * Mark cancelled. Idempotent. Aborts in-flight work and rejects the execution promise. The teardown promise is
+    * exposed via `whenDone()`.
+@@ -419,41 +349,4 @@ export class CheckpointProver {
+     this.executed.reject(new Error(`Checkpoint ${this.id} cancelled`));
+     this.cancelPromise = this.runPromise.catch(() => {});
+   }
+-
+-  private getTxsForBlock(block: L2Block, txs: Map<string, Tx>): Tx[] {
+-    return block.body.txEffects.map(txEffect => txs.get(txEffect.txHash.toString())!);
+-  }
+-
+-  private async processTxs(publicProcessor: PublicProcessor, txs: Tx[]): Promise<ProcessedTx[]> {
+-    // Pass the abort signal so a prune-driven cancel stops the current block's public execution
+-    // immediately, rather than running it to completion before the next `signal.aborted` check.
+-    // On abort `process` returns a partial result, the length check below throws, and
+-    // `gatherAndExecute` swallows it via its `cancelled` guard.
+-    const [processedTxs, failedTxs] = await publicProcessor.process(txs, {
+-      deadline: this.deps.deadline,
+-      signal: this.abortController.signal,
+-    });
+-
+-    if (failedTxs.length) {
+-      const failedTxHashes = await Promise.all(failedTxs.map(({ tx }) => tx.getTxHash()));
+-      throw new Error(
+-        `Txs failed processing: ${failedTxs
+-          .map(({ error }, index) => `${failedTxHashes[index]} (${error})`)
+-          .join(', ')}`,
+-      );
+-    }
+-
+-    if (processedTxs.length !== txs.length) {
+-      throw new Error(`Failed to process all txs: processed ${processedTxs.length} out of ${txs.length}`);
+-    }
+-
+-    return processedTxs;
+-  }
+-
+-  private async createFork(blockNumber: BlockNumber, l1ToL2Messages: Fr[]) {
+-    const db = await this.deps.dbProvider.fork(blockNumber);
+-    // Append the block's real message leaves unpadded at compact indices.
+-    await db.appendLeaves(MerkleTreeId.L1_TO_L2_MESSAGE_TREE, l1ToL2Messages);
+-    return db;
+-  }
+ }
+diff --git a/yarn-project/prover-node/src/job/slice-messages.ts b/yarn-project/prover-node/src/job/slice-messages.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..6788908902af22c44f21d36a2d5a9d7f7b635481
+--- /dev/null
++++ b/yarn-project/prover-node/src/job/slice-messages.ts
+@@ -0,0 +1,52 @@
++import { MAX_L1_TO_L2_MSGS_PER_BLOCK } from '@aztec-labs/constants';
++import type { Fr } from '@aztec-labs/foundation/curves/bn254';
++import type { Checkpoint } from '@aztec-labs/stdlib/checkpoint';
++import type { BlockHeader } from '@aztec-labs/stdlib/tx';
++
++/**
++ * Splits a checkpoint's L1-to-L2 messages into the slice each of its blocks consumes, rejecting a span that does not
++ * describe the checkpoint.
++ *
++ * The messages are consumed contiguously across the checkpoint's blocks, so each block's slice runs from its
++ * parent block's L1-to-L2 leaf count to its own (compact indices make leaf count equal cumulative message count).
++ * The supplied list must cover exactly the range from the previous block to the last one and the per-block counts
++ * must not rewind, or the slices would be silently misassigned and only caught by a header mismatch later.
++ */
++export function sliceMessagesPerBlock(
++  checkpoint: Pick<Checkpoint, 'number' | 'blocks'>,
++  previousBlockHeader: BlockHeader,
++  l1ToL2Messages: Fr[],
++): Fr[][] {
++  const l1ToL2LeafCount = (header: BlockHeader) => Number(header.state.l1ToL2MessageTree.nextAvailableLeafIndex);
++  const checkpointStartLeafCount = l1ToL2LeafCount(previousBlockHeader);
++  const checkpointEndLeafCount = l1ToL2LeafCount(checkpoint.blocks.at(-1)!.header);
++  if (l1ToL2Messages.length !== checkpointEndLeafCount - checkpointStartLeafCount) {
++    throw new Error(
++      `Checkpoint ${checkpoint.number} consumed ${checkpointEndLeafCount - checkpointStartLeafCount} L1 to L2 messages ` +
++        `(leaf counts ${checkpointStartLeafCount} to ${checkpointEndLeafCount}) but ${l1ToL2Messages.length} were supplied`,
++    );
++  }
++
++  let previousBlockLeafCount = checkpointStartLeafCount;
++  return checkpoint.blocks.map(block => {
++    const blockEndLeafCount = l1ToL2LeafCount(block.header);
++    if (blockEndLeafCount < previousBlockLeafCount) {
++      throw new Error(
++        `Block ${block.number} L1 to L2 leaf count ${blockEndLeafCount} is below its parent's ${previousBlockLeafCount}`,
++      );
++    }
++    // The live p2p path enforces this cap; the Ethereum-ingest path must too, or an over-cap block
++    // is accepted here and only fails later in bundle construction.
++    if (blockEndLeafCount - previousBlockLeafCount > MAX_L1_TO_L2_MSGS_PER_BLOCK) {
++      throw new Error(
++        `Block ${block.number} consumes ${blockEndLeafCount - previousBlockLeafCount} L1 to L2 messages, above the per-block cap of ${MAX_L1_TO_L2_MSGS_PER_BLOCK}`,
++      );
++    }
++    const blockMessages = l1ToL2Messages.slice(
++      previousBlockLeafCount - checkpointStartLeafCount,
++      blockEndLeafCount - checkpointStartLeafCount,
++    );
++    previousBlockLeafCount = blockEndLeafCount;
++    return blockMessages;
++  });
++}
+diff --git a/yarn-project/prover-node/src/prover-node.test.ts b/yarn-project/prover-node/src/prover-node.test.ts
+index 9e8e464d4e34bf76a38c34d97960f2049780640a..1271f5796385e250c5c1f7ce26f2ba680dd87128 100644
+--- a/yarn-project/prover-node/src/prover-node.test.ts
++++ b/yarn-project/prover-node/src/prover-node.test.ts
+@@ -3,7 +3,6 @@ import { BlockNumber, CheckpointNumber, EpochNumber, SlotNumber } from '@aztec-l
+ import { Fr } from '@aztec-labs/foundation/curves/bn254';
+ import { EthAddress } from '@aztec-labs/foundation/eth-address';
+ import type { EpochProverFactory } from '@aztec-labs/prover-client';
+-import type { AvmSimulator } from '@aztec-labs/simulator/server';
+ import {
+   type BlockData,
+   L2Block,
+@@ -27,6 +26,7 @@ import { L1Metrics } from '@aztec-labs/telemetry-client';
+ import { jest } from '@jest/globals';
+ import { mock } from 'jest-mock-extended';
+ 
++import type { EpochInputFeeder } from './epoch-builder/feeder.js';
+ import type { ProofPublishingService } from './proof-publishing-service.js';
+ import type { ProverNodePublisher } from './prover-node-publisher.js';
+ import { ProverNode } from './prover-node.js';
+@@ -46,7 +46,6 @@ describe('ProverNode', () => {
+   let txProvider: ReturnType<typeof mock<ITxProvider>>;
+   let rollupContract: ReturnType<typeof mock<RollupContract>>;
+   let l1Metrics: ReturnType<typeof mock<L1Metrics>>;
+-  let avmSimulator: ReturnType<typeof mock<AvmSimulator>>;
+   let sessionManager: ReturnType<typeof mock<SessionManager>>;
+   let publishingService: ReturnType<typeof mock<ProofPublishingService>>;
+ 
+@@ -65,7 +64,6 @@ describe('ProverNode', () => {
+     txProvider = mock<ITxProvider>();
+     rollupContract = mock<RollupContract>();
+     l1Metrics = mock<L1Metrics>();
+-    avmSimulator = mock<AvmSimulator>();
+     sessionManager = mock<SessionManager>();
+     publishingService = mock<ProofPublishingService>();
+ 
+@@ -286,6 +284,47 @@ describe('ProverNode', () => {
+     expect(reapSpy.mock.calls.map(([e]) => Number(e))).toEqual([0, 1, 2, 3]);
+   });
+ 
++  describe('with an epoch input feeder', () => {
++    let fed: { pruned: number[]; expired: number[] };
++
++    beforeEach(() => {
++      fed = { pruned: [], expired: [] };
++      const feeder = {
++        addTxs: () => Promise.resolve(),
++        addCheckpoint: () => Promise.resolve(),
++        stop: () => Promise.resolve(),
++        prune: (block: number) => {
++          fed.pruned.push(Number(block));
++          return Promise.resolve();
++        },
++        expire: (epoch: number) => {
++          fed.expired.push(Number(epoch));
++          return Promise.resolve();
++        },
++      };
++      proverNode = createProverNode({}, feeder as unknown as EpochInputFeeder);
++    });
++
++    it('rolls the feeder back to the prune target', async () => {
++      l2BlockSource.getBlockData.mockResolvedValue({ checkpointNumber: CheckpointNumber(1) } as any);
++      await proverNode.handleBlockStreamEvent({
++        type: 'chain-pruned',
++        block: { number: BlockNumber(1), hash: '0x01' },
++        checkpointed: makeTipId(1),
++        proven: makeTipId(1),
++      });
++      expect(fed.pruned).toEqual([1]);
++    });
++
++    it('aborts the feeder runs of the epochs it expires', async () => {
++      setupNotFullyProven();
++      l2BlockSource.getBlocks.mockResolvedValue([]);
++      l2BlockSource.getSyncedL2SlotNumber.mockResolvedValue(SlotNumber(5));
++      await proverNode.callCheckEpochExpiry();
++      expect(fed.expired).toEqual([0, 1, 2, 3]);
++    });
++  });
++
+   it('propagates a checkpoint registration failure and leaves the tips store unadvanced (A-1041)', async () => {
+     setupNotFullyProven();
+     // Registration fails: worldState.syncImmediate (inside collectRegisterData) rejects. The
+@@ -954,7 +993,10 @@ describe('ProverNode', () => {
+ 
+   // ---------------- helpers ----------------
+ 
+-  function createProverNode(config: ConstructorParameters<typeof TestProverNode>[10]): TestProverNode {
++  function createProverNode(
++    config: ConstructorParameters<typeof TestProverNode>[9],
++    epochInputFeeder?: EpochInputFeeder,
++  ): TestProverNode {
+     const node = new TestProverNode(
+       prover,
+       publisherFactory,
+@@ -965,8 +1007,11 @@ describe('ProverNode', () => {
+       { getTxProvider: () => txProvider },
+       rollupContract,
+       l1Metrics,
+-      avmSimulator,
+       config,
++      undefined,
++      undefined,
++      undefined,
++      epochInputFeeder,
+     );
+     // Inject the session manager and publishing service without going through start() —
+     // start() wires the publisher + block stream + ticker, none of which these unit tests
+diff --git a/yarn-project/prover-node/src/prover-node.ts b/yarn-project/prover-node/src/prover-node.ts
+index 55788cca048a7d0ed11090175def945c700f50f8..7d131005b2ae7579803b1cde7c8ec3d7d1be3517 100644
+--- a/yarn-project/prover-node/src/prover-node.ts
++++ b/yarn-project/prover-node/src/prover-node.ts
+@@ -10,7 +10,6 @@ import { RunningPromise } from '@aztec-labs/foundation/running-promise';
+ import { DateProvider, executeTimeout } from '@aztec-labs/foundation/timer';
+ import type { EpochProverFactory } from '@aztec-labs/prover-client';
+ import { getLastSiblingPath } from '@aztec-labs/prover-client/helpers';
+-import { type AvmSimulator, PublicProcessorFactory } from '@aztec-labs/simulator/server';
+ import {
+   EventDrivenL2BlockStream,
+   type L2BlockId,
+@@ -52,6 +51,7 @@ import {
+ import { uploadEpochProofFailure } from './actions/upload-epoch-proof-failure.js';
+ import { CheckpointStore, type RegisterCheckpointData } from './checkpoint-store.js';
+ import type { SpecificProverNodeConfig } from './config.js';
++import type { EpochInputFeeder } from './epoch-builder/feeder.js';
+ import type { CheckpointProver, CheckpointProverTestHooks } from './job/checkpoint-prover.js';
+ import type { EpochSessionHooks } from './job/epoch-session.js';
+ import { ProverNodeJobMetrics, ProverNodeRewardsMetrics } from './metrics.js';
+@@ -127,11 +127,11 @@ export class ProverNode implements L2BlockStreamEventHandler, ProverNodeApi, Tra
+     protected readonly p2pClient: { getTxProvider(): ITxProvider } & Partial<Service>,
+     protected readonly rollupContract: RollupContract,
+     protected readonly l1Metrics: L1Metrics,
+-    private readonly avmSimulator: AvmSimulator,
+     config: Partial<ProverNodeOptions> = {},
+     protected readonly telemetryClient: TelemetryClient = getTelemetryClient(),
+     private delayer?: Delayer,
+     private readonly dateProvider: DateProvider = new DateProvider(),
++    private readonly epochInputFeeder?: EpochInputFeeder,
+   ) {
+     this.config = {
+       proverNodePollingIntervalMs: 1_000,
+@@ -160,21 +160,12 @@ export class ProverNode implements L2BlockStreamEventHandler, ProverNodeApi, Tra
+       this.l2BlockSource,
+       {
+         proverFactory: this.prover,
+-        publicProcessorFactory: new PublicProcessorFactory(
+-          this.contractDataSource,
+-          this.avmSimulator,
+-          this.dateProvider,
+-          this.telemetryClient,
+-          this.log.getBindings(),
+-        ),
+-        dbProvider: this.worldState,
+         txProvider: this.p2pClient.getTxProvider(),
+         dateProvider: this.dateProvider,
+-        proverId: this.prover.getProverId(),
+         metrics: this.jobMetrics,
+         txGatheringTimeoutMs: this.config.txGatheringTimeoutMs,
+-        deadline: undefined,
+-        // A checkpoint prover that fails (an execution fault or a prune-induced fork fault) uploads a
++        epochInputFeeder: this.epochInputFeeder,
++        // A checkpoint prover that fails (a gather or epoch input builder fault) uploads a
+         // post-mortem for its own checkpoint, independently of any session. Fire-and-forget.
+         onFailed: prover => void this.tryUploadCheckpointFailure(prover),
+       },
+@@ -186,6 +177,11 @@ export class ProverNode implements L2BlockStreamEventHandler, ProverNodeApi, Tra
+     return this.prover.getProverId();
+   }
+ 
++  /** The epoch input feeder, when the node runs with `proverNodeEpochProof` set to `zisk-execute`. */
++  public getEpochInputFeeder(): EpochInputFeeder | undefined {
++    return this.epochInputFeeder;
++  }
++
+   public getP2P() {
+     return this.p2pClient;
+   }
+@@ -428,6 +424,11 @@ export class ProverNode implements L2BlockStreamEventHandler, ProverNodeApi, Tra
+     }
+ 
+     const affected = this.checkpointStore.cancelAndRemoveAboveBlock(prunedToBlock.number);
++    await this.epochInputFeeder
++      ?.prune(prunedToBlock.number)
++      .catch(err =>
++        this.log.error(`Failed to roll the epoch input builder back to block ${prunedToBlock.number}`, err),
++      );
+ 
+     if (this.lastProcessedCheckpoint > cursorFloor) {
+       this.lastProcessedCheckpoint = cursorFloor;
+@@ -542,16 +543,20 @@ export class ProverNode implements L2BlockStreamEventHandler, ProverNodeApi, Tra
+       return;
+     }
+     for (let e = from; e <= newlyExpiredUpTo; e = EpochNumber(e + 1)) {
+-      this.expireEpoch(e);
++      await this.expireEpoch(e);
+     }
+     this.lastExpiredEpoch = newlyExpiredUpTo;
+   }
+ 
+   /**
+-   * Reaps every CheckpointProver in the store whose epoch is at or below the supplied one.
++   * Reaps every CheckpointProver in the store whose epoch is at or below the supplied one, and aborts the epoch input
++   * builder's runs of those epochs.
+    */
+-  private expireEpoch(epoch: EpochNumber): void {
++  private async expireEpoch(epoch: EpochNumber): Promise<void> {
+     this.checkpointStore.reapExpired(epoch);
++    await this.epochInputFeeder
++      ?.expire(epoch)
++      .catch(err => this.log.error(`Failed to abort the epoch input builder's runs up to epoch ${epoch}`, err));
+   }
+ 
+   // ---------------- public API ----------------
+@@ -634,6 +639,7 @@ export class ProverNode implements L2BlockStreamEventHandler, ProverNodeApi, Tra
+         'prover-node publishing-service stop',
+       ).catch(err => this.log.warn(`Timed out stopping proof publishing service`, err));
+     }
++    await this.epochInputFeeder?.stop();
+     await this.checkpointStore.stop();
+     await this.prover.stop();
+     await tryStop(this.publisherFactory);
