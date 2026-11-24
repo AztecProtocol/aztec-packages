@@ -246,6 +246,12 @@ fn the_epoch_checks_the_folds_slopes_exactly() {
     let mut more = slopes.clone();
     more.push([1, 2, 3, 4]);
     assert_eq!(check(&more), Err(EpochError::Input("slopes beyond the SRS MSM's")));
+
+    let empty = |slopes: &[[u64; 4]]| {
+        check_triple_ipa(&[], oracle, &TripleIpaTail { proof: &[], slopes }, &InPlace)
+    };
+    assert_eq!(empty(&[]), Ok(()));
+    assert_eq!(empty(&[[1, 2, 3, 4]]), Err(EpochError::Input("slopes beyond the SRS MSM's")));
 }
 
 /// The environment variable naming a directory of vectors made by `scripts/gen_chonk_vectors.sh`.

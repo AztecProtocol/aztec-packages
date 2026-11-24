@@ -176,8 +176,9 @@ pub fn check_triple_ipa<A: Advisor>(
     advisor: &A,
 ) -> Result<(), EpochError> {
     if openings.is_empty() {
-        return match tail.proof {
-            [] => Ok(()),
+        return match (tail.proof, tail.slopes) {
+            ([], []) => Ok(()),
+            ([], _) => Err(EpochError::Input("slopes beyond the SRS MSM's")),
             _ => Err(EpochError::Input("an IPA proof without IPA claims")),
         };
     }
