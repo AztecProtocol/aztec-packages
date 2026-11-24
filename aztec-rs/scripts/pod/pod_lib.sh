@@ -11,8 +11,8 @@
 #   POD_MNEMONIC  L1 keys' mnemonic; default anvil's
 #
 # Ports (offsets from PORT_BASE): anvil +545 (127.0.0.1), sequencer RPC +80, sequencer admin +880,
-# proving broker RPC +81 (what a prover agent connects to), broker admin +881, prover node RPC +82, prover
-# node admin +882.
+# prover node RPC +81 (it serves the in-process proving broker too: what a prover agent connects to), prover
+# node admin +881.
 #
 # L1 key indices of POD_MNEMONIC: 0 deployer, 1 validator, sequencer publisher and coinbase, 2 prover
 # publisher.
@@ -57,16 +57,14 @@ function require_bundle {
   [ -d "$BUNDLE_DIR/bin" ] || die "no bundle at $BUNDLE_DIR (no bin/): run this from a bundle's scripts/, or set BUNDLE_DIR"
 }
 
-# port <name> prints the port of anvil, seq, seq_admin, broker, broker_admin, prover or prover_admin.
+# port <name> prints the port of anvil, seq, seq_admin, prover or prover_admin.
 function port {
   case "$1" in
     anvil) echo $((PORT_BASE + 545)) ;;
     seq) echo $((PORT_BASE + 80)) ;;
     seq_admin) echo $((PORT_BASE + 880)) ;;
-    broker) echo $((PORT_BASE + 81)) ;;
-    broker_admin) echo $((PORT_BASE + 881)) ;;
-    prover) echo $((PORT_BASE + 82)) ;;
-    prover_admin) echo $((PORT_BASE + 882)) ;;
+    prover) echo $((PORT_BASE + 81)) ;;
+    prover_admin) echo $((PORT_BASE + 881)) ;;
     *) die "unknown port name: $1" ;;
   esac
 }

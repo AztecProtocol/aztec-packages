@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Pod A of the single-node network: anvil as L1, and (later subcommands) the sequencer node and the prover node
-# with its broker. It runs from the bundle node_bundle_prepare.sh writes, as <bundle>/scripts/pod_a.sh, on
+# with its in-process broker. It runs from the bundle node_bundle_prepare.sh writes, as <bundle>/scripts/pod_a.sh, on
 # Ubuntu 24.04 (a pod, or the dev host).
 #
 #   pod_a.sh setup [--no-apt]
@@ -9,13 +9,13 @@
 #   pod_a.sh start
 #   pod_a.sh stop [--keep-l1]
 #   pod_a.sh status
-#   pod_a.sh logs <anvil|deploy|sequencer|broker|prover> [tail options]
+#   pod_a.sh logs <anvil|deploy|sequencer|prover> [tail options]
 #   pod_a.sh reset [--yes]
 #
 # Environment: PROFILE=real|fast (real: mainnet timing, 72 s L2 slots and 32-slot epochs; fast: spartan's
 # devnet timing, 36 s slots and 8-slot epochs; profiles/*.env, every value overridable by the environment),
-# PORT_BASE (default 8000: anvil on 127.0.0.1:8545, the sequencer on 8080 and 8880, the proving broker on
-# 8081 and 8881, the prover node on 8082 and 8882), DATA_DIR (default $HOME/aztec-pod), BUNDLE_DIR (default:
+# PORT_BASE (default 8000: anvil on 127.0.0.1:8545, the sequencer on 8080 and 8880, the prover node, which
+# serves the proving broker too, on 8081 and 8881), DATA_DIR (default $HOME/aztec-pod), BUNDLE_DIR (default:
 # the parent of this script's directory), TEST_ACCOUNTS=true (fund the test accounts in genesis, off by
 # default), POD_MNEMONIC. See pod_lib.sh for the rest (L1 key indices, the DATA_DIR layout, the process
 # helpers).
@@ -31,10 +31,11 @@
 # every 60 s and when anvil stops, and loaded when it starts, so that a restart keeps L1 (a kill loses up to
 # 60 s). The first l1 start records the profile in $DATA_DIR/profile. Never warp anvil's time while nodes
 # run: they follow the system clock. A restarted anvil continues from its head block's timestamp, so l1 start
-# moves its clock forward to the system clock when the head is older (before any node is started), and
-# deploy restarts anvil once after the deploy, which jumps L1 to the start of L2 slot 1 and leaves it up to
-# 36 s ahead of the system clock; the restart waits until the system clock has passed the head. l1 stop sends SIGTERM and waits for the state dump (up to 2 minutes). l1 status
-# shows the process and anvil's block number.
+# moves its clock forward to the system clock when the head is older (before any node is started). deploy
+# jumps L1 to the start of L2 slot 1 and sets a block timestamp interval, which leaves anvil up to 36 s ahead
+# of the system clock; deploy waits until the system clock has passed the head, then removes the interval
+# and sets anvil's time to the system clock, so that later blocks follow it. l1 stop sends SIGTERM and waits
+# for the state dump (up to 2 minutes). l1 status shows the process and anvil's block number.
 #
 # deploy runs `aztec deploy-l1-contracts` with the mock verifier, the sponsored FPC in genesis and the
 # profile's settings (committee size 0: any address proposes, no attestations), from L1 key 0. It saves the
@@ -43,20 +44,19 @@
 # recorded one is refused.
 #
 # start starts, in order, whichever of these is not running: anvil, the L1 deploy, the sequencer node
-# (`aztec start --node --sequencer`, RPC on PORT_BASE+80), the proving broker (`aztec start --prover-broker`,
-# RPC on PORT_BASE+81: a prover agent connects to http://<this host>:<PORT_BASE+81>) and the prover node
-# (`aztec start --prover-node` using that broker, no local agent, RPC on PORT_BASE+82). The broker is a
-# process of its own because `--prover-node --prover-broker` together is rejected by the CLI. The prover
-# node gets its txs from the sequencer's RPC, builds each epoch with aztec-epoch-builder
-# (PROVER_NODE_EPOCH_PROOF=zisk-execute) and enqueues the epoch job on the broker.
+# (`aztec start --node --sequencer`, RPC on PORT_BASE+80) and the prover node with its in-process proving
+# broker (`aztec start --prover-node --prover-broker`, no local agent, RPC on PORT_BASE+81: a prover agent
+# connects to http://<this host>:<PORT_BASE+81>). The prover node gets its txs from the sequencer's RPC,
+# builds each epoch with aztec-epoch-builder (PROVER_NODE_EPOCH_PROOF=zisk-execute) and enqueues the epoch
+# job on its broker.
 # The nodes run with P2P off, committee size 0 (the sequencer proposes from the first slot after
-# the deploy), blobs in $DATA_DIR/blobs and their data in $DATA_DIR/{sequencer,broker,prover}. Keys
+# the deploy), blobs in $DATA_DIR/blobs and their data in $DATA_DIR/{sequencer,prover}. Keys
 # (POD_MNEMONIC): index 1 is the sequencer's validator, publisher and coinbase, index 2 the prover's
 # publisher. start can be run again and resumes from the data. Environment: TEST_ACCOUNTS as deployed,
 # P2P_ENABLED=true to turn P2P on (then SEQ_MIN_PEERS_TO_PROPOSE=0, and the prover bootstraps to the
 # sequencer: set PROVER_BOOTSTRAP_NODES), NODE_READY_TIMEOUT (seconds, 600).
 #
-# stop stops the prover node, the broker, the sequencer and anvil (anvil keeps L1 in its state file); --keep-l1 leaves anvil
+# stop stops the prover node, the sequencer and anvil (anvil keeps L1 in its state file); --keep-l1 leaves anvil
 # running. status prints each process, the L1 block, the sequencer's L2 tips (proposed, checkpointed, proven:
 # block and checkpoint numbers) and the last log line of each node that mentions a checkpoint or an epoch
 # proof. logs tails a process's log, 100 lines by default.
@@ -153,21 +153,22 @@ function sync_l1_clock {
   fi
 }
 
-# settle_l1_clock runs after a deploy. The deploy jumps anvil to the start of L2 slot 1, which leaves the head
-# block's timestamp ahead of the system clock by up to a slot, and the interval mining keeps it there: the
-# sequencer's simulations at slot starts then collide with the head (anvil requires strictly increasing
-# timestamps). Anvil is restarted once the system clock has passed the head, which drops the offset.
+# settle_l1_clock runs after a deploy. The deploy sets a block timestamp interval and jumps anvil to the start
+# of L2 slot 1, which leaves the head block's timestamp ahead of the system clock by up to a slot, and the
+# interval keeps it there: the sequencer's simulations at slot starts then collide with the head (anvil
+# requires strictly increasing timestamps). It waits until the system clock has passed the head, then drops
+# the interval and sets anvil's time to the system clock (forward only).
 function settle_l1_clock {
-  local head now
+  local head ahead rpc
+  rpc=$(rpc_url)
   head=$(l1_head_timestamp)
-  now=$(date +%s)
-  [ "$head" -gt "$now" ] || return 0
-  say "anvil is $((head - now)) s ahead of the system clock after the deploy; restarting it at $head"
-  proc_stop anvil "$anvil_stop_timeout"
+  ahead=$((head - $(date +%s)))
   while [ "$(date +%s)" -le "$head" ]; do
     sleep 1
   done
-  cmd_l1 start
+  cast rpc anvil_removeBlockTimestampInterval --rpc-url "$rpc" >/dev/null
+  cast rpc anvil_setTime "$(date +%s)" --rpc-url "$rpc" >/dev/null
+  say "anvil was $ahead s ahead of the system clock after the deploy; interval removed, clock set to the system time"
 }
 
 function cmd_l1 {
@@ -253,10 +254,6 @@ function node_up {
   rpc_call "http://127.0.0.1:$(port "$1")" node_getNodeVersion | jq -e .result >/dev/null
 }
 
-function broker_up {
-  curl -sf --max-time 5 "http://127.0.0.1:$(port broker)/status" >/dev/null
-}
-
 # node_env starts the environment shared by both nodes in the current shell (call it in a subshell).
 function node_env {
   local registry
@@ -283,22 +280,11 @@ function start_sequencer {
   )
 }
 
-function start_broker {
-  mkdir -p "$DATA_DIR/broker"
-  (
-    node_env
-    export AZTEC_PORT=$(port broker) AZTEC_ADMIN_PORT=$(port broker_admin) DATA_DIRECTORY=$DATA_DIR/broker
-    export RPC_MAX_BODY_SIZE=50mb
-    proc_start broker aztec start --prover-broker
-  )
-}
-
 function start_prover {
   mkdir -p "$DATA_DIR/blobs" "$DATA_DIR/prover"
   (
     node_env
     export AZTEC_PORT=$(port prover) AZTEC_ADMIN_PORT=$(port prover_admin) DATA_DIRECTORY=$DATA_DIR/prover
-    export PROVER_BROKER_HOST=http://127.0.0.1:$(port broker)
     export TX_COLLECTION_NODE_RPC_URLS=http://127.0.0.1:$(port seq)
     export PROVER_PUBLISHER_PRIVATE_KEY=$(key_of $PROVER_INDEX) PROVER_AGENT_COUNT=0
     export PROVER_NODE_EPOCH_PROOF=zisk-execute PROVER_NODE_EPOCH_BUILDER_BIN=$BUNDLE_DIR/bin/aztec-epoch-builder
@@ -306,7 +292,7 @@ function start_prover {
       export P2P_PORT=$((PORT_BASE + 401)) P2P_IP=127.0.0.1 SEQ_MIN_PEERS_TO_PROPOSE=0
       export BOOTSTRAP_NODES=${PROVER_BOOTSTRAP_NODES:-}
     fi
-    proc_start prover aztec start --prover-node
+    proc_start prover aztec start --prover-node --prover-broker
   )
 }
 
@@ -324,16 +310,11 @@ function cmd_start {
   fi
   wait_ready sequencer "$node_ready_timeout" node_up seq
   say "sequencer is up at http://127.0.0.1:$(port seq) after $((SECONDS - start)) s"
-  if ! proc_running broker; then
-    start_broker
-  fi
-  wait_ready broker "$node_ready_timeout" broker_up
-  say "proving broker is up at http://127.0.0.1:$(port broker) after $((SECONDS - start)) s"
   if ! proc_running prover; then
     start_prover
   fi
   wait_ready prover "$node_ready_timeout" node_up prover
-  say "prover node is up at http://127.0.0.1:$(port prover) after $((SECONDS - start)) s"
+  say "prover node and proving broker are up at http://127.0.0.1:$(port prover) after $((SECONDS - start)) s"
 }
 
 function cmd_stop {
@@ -346,7 +327,6 @@ function cmd_stop {
     shift
   done
   proc_stop prover
-  proc_stop broker
   proc_stop sequencer
   if [ $keep_l1 -eq 0 ]; then
     proc_stop anvil "$anvil_stop_timeout"
@@ -364,7 +344,7 @@ function cmd_status {
   [ $# -eq 0 ] || usage
   require_bundle
   local name
-  for name in anvil sequencer broker prover; do
+  for name in anvil sequencer prover; do
     proc_status "$name"
   done
   if proc_running anvil; then

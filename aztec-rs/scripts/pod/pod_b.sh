@@ -13,7 +13,7 @@
 # Environment: BROKER_URL (the broker the agent takes jobs from; default http://127.0.0.1:<PORT_BASE+81>, the
 # local end of the tunnel; set it for a pod on a private network with pod A), PORT_BASE (default 8000: the
 # tunnel's local end is PORT_BASE+81, the agent's own RPC port is PORT_BASE+83 and its admin port PORT_BASE+883,
-# both on the pod, clear of pod A's +80 to +82, +880, +882, +400 and +401), POD_A_BROKER_PORT (the broker's port on pod A, default 8081, which is pod A's PORT_BASE+81),
+# both on the pod, clear of pod A's +80, +81, +880, +882, +400 and +401), POD_A_BROKER_PORT (the broker's port on pod A, default 8081, which is pod A's PORT_BASE+81),
 # DATA_DIR (default $HOME/aztec-pod), BUNDLE_DIR (default: the parent of this script's directory), ZISKEMU
 # (default ~/.zisk/bin/ziskemu), CRS_PATH (default ~/.bb-crs). See pod_lib.sh for the rest.
 #
@@ -23,9 +23,10 @@
 # ~/.zisk/bin/ziskemu. It does not install ZisK: that is the zisk-runpod bundle's `zisk_runpod.sh setup`. It can
 # be run again.
 #
-# tunnel keeps `ssh -N -L 127.0.0.1:<PORT_BASE+81>:127.0.0.1:<POD_A_BROKER_PORT> <ssh target>` running, as the
+# tunnel keeps `ssh -N -C -L 127.0.0.1:<PORT_BASE+81>:127.0.0.1:<POD_A_BROKER_PORT> <ssh target>` running, as the
 # process "tunnel", restarting it five seconds after it exits (ServerAliveInterval 15, so a dead link is noticed
-# in under a minute). The target is tried once first, without a password prompt (keys or an ssh agent), and a
+# in under a minute). -C compresses the tunnel: the epoch input reaches the agent base64-encoded in the
+# broker's reply, which compresses well. The target is tried once first, without a password prompt (keys or an ssh agent), and a
 # failure ends the command. -p is the target's ssh port. The broker has no authentication, so it is reached only
 # through this tunnel and never exposed. Run it again to replace a running tunnel.
 #
@@ -161,7 +162,7 @@ function cmd_tunnel {
   fi
   command -v ssh >/dev/null || die "ssh is not installed (pod_b.sh setup installs openssh-client)"
 
-  local ssh_args=(-o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=3
+  local ssh_args=(-C -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=3
     -o ExitOnForwardFailure=yes -o StrictHostKeyChecking=accept-new)
   if [ -n "$ssh_port" ]; then
     ssh_args+=(-p "$ssh_port")
