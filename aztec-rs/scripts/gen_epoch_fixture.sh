@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Makes the chonk-epoch program's fixture: one complete epoch of real transactions with their Chonk
-# proofs (BB_CHONK_TRANSCRIPT=sha256), built into the program's input by the epoch builder service
+# proofs (bb's default SHA-256 transcript), built into the program's input by the epoch builder service
 # from the network that produced the epoch.
 #
 # Usage: gen_epoch_fixture.sh [-o <dir>] [-s <schedule>]
@@ -65,7 +65,7 @@ cp "$here/scripts/epoch_fixture.test.ts" "${staged[0]}"
 cp "$here/scripts/epoch_builder_driver.ts" "${staged[1]}"
 echo "Running the end-to-end test (log: $out/e2e.log)"
 (cd "$e2e" && limited env -u root -u ci3 EPOCH_FIXTURE_OUT="$out" EPOCH_BUILDER_BIN="$builder" \
-  BB_BINARY_PATH="$bb" BB_CHONK_TRANSCRIPT=sha256 EPOCH_FIXTURE_SCHEDULE="$schedule" \
+  BB_BINARY_PATH="$bb" EPOCH_FIXTURE_SCHEDULE="$schedule" \
   LOG_LEVEL=info ./scripts/test_simple.sh src/automine/aztec_epoch_fixture.test.ts) > "$out/e2e.log" 2>&1 \
   || { echo "the end-to-end test failed, see $out/e2e.log" >&2; exit 1; }
 rm -rf "${staged[@]}"

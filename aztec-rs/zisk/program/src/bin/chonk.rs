@@ -1,7 +1,7 @@
 //! The Chonk verifier as a ZisK program. It reads the number of proofs, then for each proof the
 //! hiding kernel's VK and the proof, both as bb writes them (`aztec_chonk::batch`), verifies
 //! them up to their TripleIPA claims with the SHA-256 transcript (`aztec_chonk::PROGRAM_ORACLE`:
-//! proofs bb made with `BB_CHONK_TRANSCRIPT=sha256`), and commits the batch's digest
+//! bb's default transcript), and commits the batch's digest
 //! (`aztec_chonk::batch::digest`) as its public output. A rejected proof panics, so no valid
 //! proof of the execution exists.
 //!

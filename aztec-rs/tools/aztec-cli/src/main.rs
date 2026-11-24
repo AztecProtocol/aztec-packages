@@ -46,9 +46,6 @@ enum EpochCommand {
 struct EpochRunArgs {
     /// The input file, such as corpus/epoch-32-sha256/input.bin.
     input: PathBuf,
-    /// The Chonk proofs' transcript, as for `chonk verify`.
-    #[arg(long)]
-    transcript: Option<String>,
 }
 
 #[derive(Subcommand)]
@@ -69,21 +66,6 @@ struct ChonkVerifyArgs {
     /// Path to the hiding kernel's VK.
     #[arg(short = 'k', long)]
     vk: PathBuf,
-    /// The transcript's hash, `poseidon2`, `keccak` or `sha256`; by default the one bb uses, from
-    /// BB_CHONK_TRANSCRIPT (Poseidon2 when it is unset).
-    #[arg(long)]
-    transcript: Option<String>,
-}
-
-/// The oracle of a `--transcript` option.
-fn oracle(transcript: Option<&str>) -> Result<aztec_chonk::Oracle> {
-    Ok(match transcript {
-        None => aztec_chonk::host::oracle_from_env(),
-        Some("poseidon2") => aztec_chonk::Oracle::Poseidon2,
-        Some("keccak") => aztec_chonk::Oracle::Keccak,
-        Some("sha256") => aztec_chonk::Oracle::Sha256,
-        Some(other) => bail!("unknown transcript {other}: poseidon2, keccak or sha256"),
-    })
 }
 
 #[derive(Args)]
@@ -251,7 +233,7 @@ fn chonk_verify(args: &ChonkVerifyArgs) -> Result<bool> {
         .map_err(|e| anyhow::anyhow!("bad VK: {e:?}"))?;
     let proof =
         fields_from_bytes(&read(&args.proof)?).map_err(|e| anyhow::anyhow!("bad proof: {e:?}"))?;
-    let oracle = oracle(args.transcript.as_deref())?;
+    let oracle = aztec_chonk::PROGRAM_ORACLE;
     aztec_chonk::stats::take();
     let advisor = CountingAdvisor::default();
     let start = std::time::Instant::now();
@@ -282,7 +264,6 @@ fn chonk_verify(args: &ChonkVerifyArgs) -> Result<bool> {
     println!("transcript: {oracle:?}");
     println!("operations:");
     println!("  Poseidon2 permutations: {}", stats.poseidon2_permutations);
-    println!("  Keccak-f permutations: {}", stats.keccak_permutations);
     println!("  SHA-256 compressions: {}", stats.sha256_compressions);
     println!("  G1 MSMs: {} with {} terms", stats.g1_msms, stats.g1_msm_terms);
     println!("  Grumpkin MSMs: {} with {} terms", stats.grumpkin_msms, stats.grumpkin_msm_terms);
@@ -301,7 +282,7 @@ fn chonk_verify(args: &ChonkVerifyArgs) -> Result<bool> {
 fn epoch_run(args: &EpochRunArgs) -> Result<bool> {
     let frames =
         aztec_epoch_builder::file::FileFrames::read(&args.input).map_err(anyhow::Error::msg)?;
-    let oracle = oracle(args.transcript.as_deref())?;
+    let oracle = aztec_chonk::PROGRAM_ORACLE;
     println!("transcript: {oracle:?}");
     let route = aztec_epoch_chonk::ChonkEpoch::with_oracle(oracle)
         .map_err(|e| anyhow::anyhow!("bad VK: {e:?}"))?;
@@ -375,7 +356,6 @@ fn epoch_run(args: &EpochRunArgs) -> Result<bool> {
         println!("  {field}: {how}");
     }
     println!("operations:");
-    println!("  Keccak-f permutations: {}", stats.keccak_permutations);
     println!("  G1 MSMs: {} with {} terms", stats.g1_msms, stats.g1_msm_terms);
     println!("  pairing checks: {}", stats.pairing_checks);
     println!(

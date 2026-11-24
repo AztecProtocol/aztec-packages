@@ -1,7 +1,6 @@
-//! The Chonk verifier against real proofs: the committed vectors always (`testdata/chonk` with
-//! Poseidon2 transcripts, `testdata/chonk-keccak` with Keccak ones, `testdata/chonk-sha256` with
-//! SHA-256 ones), and every flow of a directory made by `scripts/gen_chonk_vectors.sh` when
-//! `AZTEC_CHONK_VECTORS_DIR` names one, with the transcript `BB_CHONK_TRANSCRIPT` selects.
+//! The Chonk verifier against real proofs: the committed vectors always (`testdata/chonk-sha256`,
+//! made with bb's default SHA-256 transcript), and every flow of a directory made by
+//! `scripts/gen_chonk_vectors.sh` when `AZTEC_CHONK_VECTORS_DIR` names one.
 
 use std::path::Path;
 
@@ -12,8 +11,9 @@ use aztec_crypto::Fr;
 use aztec_crypto::advice::InPlace;
 use aztec_tests::{read, testdata_dir};
 
-/// The transcript of the committed vectors in `testdata/chonk`.
-const P2: Oracle = Oracle::Poseidon2;
+/// The directory of the committed vectors, and their transcript's oracle.
+const VECTORS: &str = "chonk-sha256";
+const SHA256: Oracle = Oracle::Sha256;
 
 fn load(dir: &Path) -> (HidingVk, Vec<Fr>) {
     let vk = HidingVk::from_bytes(&read(&dir.join("vk")))
@@ -26,10 +26,8 @@ fn load(dir: &Path) -> (HidingVk, Vec<Fr>) {
 const PRIVATE_ONLY: &str = "ecdsar1+transfer_0_recursions+sponsored_fpc";
 const PUBLIC: &str = "ecdsar1+transfer_0_recursions+private_fpc";
 
-/// The committed vectors' directories, each with its transcript's oracle: the same two flows
-/// proved with each `BB_CHONK_TRANSCRIPT`.
-const COMMITTED: [(&str, Oracle); 3] =
-    [("chonk", P2), ("chonk-keccak", Oracle::Keccak), ("chonk-sha256", Oracle::Sha256)];
+/// The committed vectors' directories, each with its transcript's oracle.
+const COMMITTED: [(&str, Oracle); 1] = [(VECTORS, SHA256)];
 
 /// The oracles but `oracle`.
 fn others(oracle: Oracle) -> impl Iterator<Item = Oracle> {
@@ -52,12 +50,12 @@ fn committed_vectors_verify_with_their_transcripts_only() {
     }
 }
 
-/// The two flows proved with the programs' transcript (`testdata/chonk-sha256`) verify as a batch,
+/// The two committed flows verify as a batch,
 /// as the programs verify them.
 #[test]
 fn the_programs_transcript_vectors_verify_as_a_batch() {
     assert_eq!(aztec_chonk::PROGRAM_ORACLE, Oracle::Sha256);
-    let dir = |flow: &str| testdata_dir().join("chonk-sha256").join(flow);
+    let dir = |flow: &str| testdata_dir().join(VECTORS).join(flow);
     let files: Vec<_> = [PRIVATE_ONLY, PUBLIC]
         .map(|flow| (read(&dir(flow).join("vk")), read(&dir(flow).join("proof"))))
         .into();
@@ -126,10 +124,10 @@ fn tampered(proof: &[Fr]) -> Vec<(&'static str, Vec<Fr>)> {
 #[test]
 fn tampered_proofs_are_rejected() {
     for flow in [PRIVATE_ONLY, PUBLIC] {
-        let (vk, proof) = load(&testdata_dir().join("chonk").join(flow));
+        let (vk, proof) = load(&testdata_dir().join(VECTORS).join(flow));
         for (name, bad) in tampered(&proof) {
             assert_ne!(bad, proof);
-            let verdict = verify(&vk, &bad, P2, &ArkworksPairing::new(), &InPlace);
+            let verdict = verify(&vk, &bad, SHA256, &ArkworksPairing::new(), &InPlace);
             assert!(verdict.is_err(), "{flow}: {name} was accepted");
             eprintln!("{flow}: {name}: {:?}", verdict.err());
         }
@@ -138,18 +136,20 @@ fn tampered_proofs_are_rejected() {
 
 #[test]
 fn another_kinds_vk_is_rejected() {
-    let (private_vk, private_proof) = load(&testdata_dir().join("chonk").join(PRIVATE_ONLY));
-    let (public_vk, public_proof) = load(&testdata_dir().join("chonk").join(PUBLIC));
-    assert!(verify(&public_vk, &private_proof, P2, &ArkworksPairing::new(), &InPlace).is_err());
-    assert!(verify(&private_vk, &public_proof, P2, &ArkworksPairing::new(), &InPlace).is_err());
+    let (private_vk, private_proof) = load(&testdata_dir().join(VECTORS).join(PRIVATE_ONLY));
+    let (public_vk, public_proof) = load(&testdata_dir().join(VECTORS).join(PUBLIC));
+    assert!(verify(&public_vk, &private_proof, SHA256, &ArkworksPairing::new(), &InPlace).is_err());
+    assert!(verify(&private_vk, &public_proof, SHA256, &ArkworksPairing::new(), &InPlace).is_err());
 }
 
 #[test]
 fn malformed_proofs_are_errors() {
-    let (vk, proof) = load(&testdata_dir().join("chonk").join(PRIVATE_ONLY));
-    assert!(verify(&vk, &proof[..proof.len() - 1], P2, &ArkworksPairing::new(), &InPlace).is_err());
-    assert!(verify(&vk, &proof[..100], P2, &ArkworksPairing::new(), &InPlace).is_err());
-    let mut bytes = read(&testdata_dir().join("chonk").join(PRIVATE_ONLY).join("proof"));
+    let (vk, proof) = load(&testdata_dir().join(VECTORS).join(PRIVATE_ONLY));
+    assert!(
+        verify(&vk, &proof[..proof.len() - 1], SHA256, &ArkworksPairing::new(), &InPlace).is_err()
+    );
+    assert!(verify(&vk, &proof[..100], SHA256, &ArkworksPairing::new(), &InPlace).is_err());
+    let mut bytes = read(&testdata_dir().join(VECTORS).join(PRIVATE_ONLY).join("proof"));
     bytes[32 * 1400] = 0xff;
     assert!(fields_from_bytes(&bytes).is_err());
 }
@@ -172,7 +172,7 @@ fn generated_vectors_verify() {
         .collect();
     flows.sort();
     assert!(!flows.is_empty(), "no vectors in {}", Path::new(&dir).display());
-    let oracle = aztec_chonk::host::oracle_from_env();
+    let oracle = SHA256;
     for flow in &flows {
         let (vk, proof) = load(flow);
         let verdict = verify(&vk, &proof, oracle, &ArkworksPairing::new(), &InPlace);
@@ -189,7 +189,7 @@ fn generated_vectors_verify() {
 fn the_embedded_vks_are_the_vectors() {
     use aztec_chonk::verifier::EMBEDDED_VKS;
     for ((embedded, _), flow) in EMBEDDED_VKS.iter().zip([PRIVATE_ONLY, PUBLIC]) {
-        let vk = read(&testdata_dir().join("chonk").join(flow).join("vk"));
+        let vk = read(&testdata_dir().join(VECTORS).join(flow).join("vk"));
         assert!(
             *embedded == vk.as_slice(),
             "{flow}: copy its vk to crates/aztec-chonk/vks and its hash to EMBEDDED_VKS"
@@ -201,7 +201,7 @@ fn the_embedded_vks_are_the_vectors() {
 fn a_batch_is_checked_with_one_aggregated_pairing() {
     use aztec_chonk::pairing_points;
     let files = |flow: &str| {
-        let dir = testdata_dir().join("chonk").join(flow);
+        let dir = testdata_dir().join(VECTORS).join(flow);
         (read(&dir.join("vk")), read(&dir.join("proof")))
     };
     let (a, b) = (files(PRIVATE_ONLY), files(PUBLIC));
@@ -210,16 +210,17 @@ fn a_batch_is_checked_with_one_aggregated_pairing() {
         (b.0.as_slice(), b.1.as_slice()),
         (a.0.as_slice(), a.1.as_slice()),
     ];
-    let digest = aztec_chonk::batch::verify_encoded(&batch, P2, &ArkworksPairing::new(), &InPlace);
+    let digest =
+        aztec_chonk::batch::verify_encoded(&batch, SHA256, &ArkworksPairing::new(), &InPlace);
     assert!(digest.is_ok(), "{:?}", digest.err());
 
     let vectors: Vec<(HidingVk, Vec<Fr>)> = [PRIVATE_ONLY, PUBLIC, PRIVATE_ONLY]
         .iter()
-        .map(|flow| load(&testdata_dir().join("chonk").join(flow)))
+        .map(|flow| load(&testdata_dir().join(VECTORS).join(flow)))
         .collect();
     let mut reduced: Vec<_> = vectors
         .iter()
-        .map(|(vk, proof)| aztec_chonk::reduce(vk, proof, P2, &InPlace).expect("reduces"))
+        .map(|(vk, proof)| aztec_chonk::reduce(vk, proof, SHA256, &InPlace).expect("reduces"))
         .collect();
     assert_eq!(aztec_chonk::batch::digest(&reduced), digest.unwrap_or_default());
 
@@ -227,7 +228,7 @@ fn a_batch_is_checked_with_one_aggregated_pairing() {
     let check = |reduced: &[aztec_chonk::Reduced]| {
         let terms: Vec<_> =
             vectors.iter().zip(reduced).map(|((vk, _), r)| (vk, &r.pairing_terms)).collect();
-        pairing_points(&terms, P2, &InPlace).check(&pairing)
+        pairing_points(&terms, SHA256, &InPlace).check(&pairing)
     };
     assert!(check(&reduced));
     // One proof's joint KZG quotient with the opposite sign in P1 only: no longer a valid opening.

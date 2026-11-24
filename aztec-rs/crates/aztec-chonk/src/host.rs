@@ -1,5 +1,4 @@
-//! The KZG pairing check on arkworks, and the transcript bb's environment selects, for the host
-//! (tests and the CLI).
+//! The KZG pairing check on arkworks, for the host (tests and the CLI).
 
 use ark_bn254::{Bn254, Fq, Fq2, G1Affine, G2Affine};
 use ark_ec::AffineRepr;
@@ -8,17 +7,6 @@ use ark_ff::{BigInt, One, PrimeField};
 use aztec_crypto::G1;
 
 use crate::group::{G2_ONE, G2_X, KzgPairingCheck};
-use crate::transcript::Oracle;
-
-/// The oracle bb proves and verifies Chonk proofs with, from the same environment variable:
-/// Keccak or SHA-256 when `BB_CHONK_TRANSCRIPT` is `keccak` or `sha256`, Poseidon2 otherwise.
-pub fn oracle_from_env() -> Oracle {
-    match std::env::var("BB_CHONK_TRANSCRIPT").as_deref() {
-        Ok("keccak") => Oracle::Keccak,
-        Ok("sha256") => Oracle::Sha256,
-        _ => Oracle::Poseidon2,
-    }
-}
 
 /// `e(p0, [1]₂) · e(p1, [x]₂) == 1` with arkworks' pairing.
 pub struct ArkworksPairing {

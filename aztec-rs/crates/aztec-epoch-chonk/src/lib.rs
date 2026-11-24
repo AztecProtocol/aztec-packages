@@ -11,8 +11,8 @@
 //! claim's commitments left as their terms ([`aztec_chonk::reduce_deferred`]), the input gives
 //! the commitments, and the fold's one MSM checks them for all the proofs. The input also carries
 //! the folded claim's IPA proof and the slopes of its SRS MSM. The transcripts' oracle is a
-//! parameter: the program's is [`PROGRAM_ORACLE`], SHA-256, which bb uses with
-//! `BB_CHONK_TRANSCRIPT=sha256`; a tx base verifies Poseidon2 ones in-circuit.
+//! parameter: the program's is [`PROGRAM_ORACLE`], SHA-256, which is bb's default transcript
+//! for the final Chonk proof.
 //!
 //! A transaction's proof frames are its Chonk proof, as bb writes it (bytes), which holds the
 //! kernel's public inputs, then its TripleIPA advice (`aztec_ipa::triple_ipa::advice`): its

@@ -1,9 +1,8 @@
 //! The TripleIPA check of Chonk proofs (`aztec_ipa::triple_ipa`: one opening, the fold of their
 //! claims, and the fold of claims left as their terms with the host's advice) against real proofs:
-//! the committed vectors always (`testdata/chonk` with Poseidon2 transcripts, `testdata/chonk-keccak`
-//! with Keccak ones, `testdata/chonk-sha256` with SHA-256 ones), and every flow of a directory made by
-//! `scripts/gen_chonk_vectors.sh` when `AZTEC_CHONK_VECTORS_DIR` names one, with the transcript
-//! `BB_CHONK_TRANSCRIPT` selects.
+//! the committed vectors always (`testdata/chonk-sha256`, made with bb's default SHA-256 transcript),
+//! and every flow of a directory made by `scripts/gen_chonk_vectors.sh` when
+//! `AZTEC_CHONK_VECTORS_DIR` names one.
 
 use std::path::Path;
 
@@ -24,11 +23,7 @@ const PRIVATE_ONLY: &str = "ecdsar1+transfer_0_recursions+sponsored_fpc";
 const PUBLIC: &str = "ecdsar1+transfer_0_recursions+private_fpc";
 
 /// The committed vectors' directories, each with its transcript's oracle.
-const COMMITTED: [(&str, Oracle); 3] = [
-    ("chonk", Oracle::Poseidon2),
-    ("chonk-keccak", Oracle::Keccak),
-    ("chonk-sha256", Oracle::Sha256),
-];
+const COMMITTED: [(&str, Oracle); 1] = [("chonk-sha256", Oracle::Sha256)];
 
 fn load(dir: &Path) -> (HidingVk, Vec<Fr>) {
     let vk = HidingVk::from_bytes(&read(&dir.join("vk")))
@@ -154,9 +149,6 @@ fn folded_openings_verify_and_reject_a_bad_member_or_proof() {
         let one = prove_folded_triple_ipa(&openings[..1], oracle, 4).expect("one opening folds");
         assert_eq!(verify_folded(&openings[..1], oracle, &one, &InPlace), Ok(()));
         assert!(verify_folded(&openings, oracle, &one, &InPlace).is_err(), "{dir}");
-        if oracle != aztec_chonk::PROGRAM_ORACLE {
-            continue;
-        }
         let slopes =
             folded_triple_ipa_slopes(&openings, oracle, &proof).expect("the fold verifies");
         let tape = SlopeTape::new(InPlace, &slopes);
@@ -220,9 +212,6 @@ fn advised_openings_fold_and_reject_wrong_advice() {
             let verdict = verify_folded_advised(&openings, other, &proof, &InPlace);
             assert!(verdict.is_err(), "{dir}: {other:?}");
         }
-        if oracle != aztec_chonk::PROGRAM_ORACLE {
-            continue;
-        }
         let slopes = folded_advised_slopes(&openings, oracle, &proof).expect("the fold verifies");
         let tape = SlopeTape::new(InPlace, &slopes);
         assert_eq!(verify_folded_advised(&openings, oracle, &proof, &tape), Ok(()), "{dir}");
@@ -252,7 +241,7 @@ fn generated_vectors_verify() {
         .collect();
     flows.sort();
     assert!(!flows.is_empty(), "no vectors in {}", Path::new(&dir).display());
-    let oracle = aztec_chonk::host::oracle_from_env();
+    let oracle = Oracle::Sha256;
     let openings: Vec<_> = flows.iter().map(|flow| opening(flow, oracle)).collect();
     for (flow, o) in flows.iter().zip(&openings) {
         assert_eq!(triple_ipa::verify(o, oracle, &InPlace), Ok(()), "{}", flow.display());
