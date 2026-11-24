@@ -262,6 +262,11 @@ impl<S> Hinting<S> {
     pub fn into_inner(self) -> S {
         self.inner
     }
+
+    /// The source it wraps, to read what it holds besides its answers.
+    pub fn inner_mut(&mut self) -> &mut S {
+        &mut self.inner
+    }
 }
 
 impl<S: WitnessSource> WitnessSource for Hinting<S> {
@@ -432,6 +437,11 @@ impl<B> HintingContracts<B> {
     /// The base it wraps.
     pub fn into_inner(self) -> B {
         self.inner
+    }
+
+    /// The base it wraps, to read what it holds besides its answers.
+    pub fn inner_mut(&mut self) -> &mut B {
+        &mut self.inner
     }
 }
 

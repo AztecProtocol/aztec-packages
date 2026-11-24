@@ -359,6 +359,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "aztec-epoch-service"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "aztec-core",
+ "aztec-crypto",
+ "aztec-epoch",
+ "aztec-epoch-builder",
+ "aztec-epoch-chonk",
+ "aztec-epoch-sources",
+ "aztec-kzg",
+ "clap",
+ "ipc-runtime",
+ "rmp-serde",
+ "serde",
+ "thiserror",
+]
+
+[[package]]
 name = "aztec-epoch-sources"
 version = "0.1.0"
 dependencies = [

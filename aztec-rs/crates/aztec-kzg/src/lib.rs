@@ -24,6 +24,12 @@ fn settings() -> &'static KzgSettings {
     c_kzg::ethereum_kzg_settings(0)
 }
 
+/// Loads Ethereum's trusted setup now (it takes seconds), so that the first blob operation does
+/// not pay for it.
+pub fn preload() {
+    settings();
+}
+
 /// What went wrong in the KZG library or with a point it returned.
 #[derive(Debug)]
 pub struct KzgError(pub String);

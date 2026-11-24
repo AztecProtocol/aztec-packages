@@ -5,3 +5,5 @@
 /crates/aztec-ipa/srs
 /runpod-logs
 /crates/aztec-epoch-sources/generated
+/crates/aztec-epoch-service/generated
+/scripts/generated

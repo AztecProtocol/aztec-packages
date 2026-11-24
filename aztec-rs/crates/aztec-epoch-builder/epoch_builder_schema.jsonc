@@ -1,0 +1,346 @@
+// The epoch input builder service: builds the chonk-epoch program's input for one epoch from the
+// epoch's start, blocks, transactions and checkpoints, as a long-running process on a socket
+// (`aztec-epoch-builder --socket <path>.sock`). Format: ipc-codegen/SCHEMA_SPEC.md.
+//
+// THE CALLER. Every message field is what the node's TypeScript objects already hold, copied
+// without derivation: the server derives the kernel, the transaction hash, the AVM transaction,
+// the deployment data and the program's input itself. A comment `TS: <expression>` names the source
+// of a field. Conventions:
+//   - `Fr` fields are 32-byte big-endian field elements: TS `fr.toBuffer()`; an `EthAddress` or
+//     `AztecAddress` is carried as its field (`address.toField().toBuffer()`), a `bigint` that is
+//     not a `u64` (a gas price) as `new Fr(value).toBuffer()`. A field element that is not canonical
+//     (at or above the modulus) is an error naming the field.
+//   - Block and slot numbers, timestamps and leaf indexes are plain numbers.
+//
+// EPOCHS. Every request names an epoch by a caller-chosen `epochId`. At most two epochs are open
+// at once, so the next epoch can start while the last one finishes. The server handles one request
+// at a time: a `Finish` (a few seconds) delays the other epoch's requests meanwhile.
+// An epoch is: StartEpoch, then AddBlock for each block and EndCheckpoint after each checkpoint's
+// last block, in chain order (optionally AddTx before the block), then Finish. `Finish` does not
+// end the epoch: it writes the input of the epoch up to the last EndCheckpoint (a prefix, if the
+// epoch is not complete) and the epoch stays able to continue, until `Finish` with `close` or
+// `AbortEpoch` releases it.
+//
+// ERRORS. A request that fails returns the error response, whose message names the block (by
+// number), checkpoint (by index) or phase that failed. A failed AddBlock, EndCheckpoint or
+// Rollback poisons the epoch: every later request but Rollback, Status, Finish with `close` and
+// AbortEpoch answers with the first failure, until a Rollback to a block the epoch holds restores
+// it. Rolling back to the start block or before (`to_block` below the epoch's first block) is an
+// error that says the epoch must restart: abort it and start a new one. A failure to read the start
+// state or a contract from a live source names what was asked and what failed (see below).
+//
+// LIVE SOURCES AND THE NODE'S WORLD STATE DATABASE. With `sources.wsdbSocket` and
+// `sources.cdbSocket` the server reads what lives outside the epoch from the node:
+//   - wsdb (the world state database) at the start block's revision, committed state only
+//     (`forkId` 0, `includeUncommitted` false), through its own connection. It only reads: it never
+//     creates a fork, writes, commits or unwinds, so it does not interfere with the node's own use
+//     of the database, whose scheduler runs committed reads concurrently with everything.
+//   - The caller keeps the start block's history in wsdb for as long as the epoch is open (the
+//     default `rolling:64` finalized checkpoints keeps it). Reads fail once the history is pruned;
+//     the error says that the start block's history is gone (it names the failing call and wsdb's
+//     own message), and the epoch must restart. Every answer is cached for the epoch's life, so
+//     a rollback's replay does not read the database again.
+//   - The caller aborts the epoch on an unwind of the chain past the start block (a rollback below
+//     `firstBlock` is refused anyway); a reorg after it is a Rollback.
+//   - cdb (the contract database) is asked for instances and classes deployed before the epoch,
+//     under `sources.cdbForkId`, a fork key the caller registered for the builder with a plain
+//     archiver-backed contracts database; the server never adds contracts or makes checkpoints
+//     there. The key must not collide with the wsdb fork ids the node's own simulations register.
+//     Contracts deployed inside the epoch are found by the server in the transactions' logs.
+//   - cdb answers run on the node's JavaScript event loop, so each first query of a contract is a
+//     round trip whose latency depends on the node's load. A negative answer ("not found") is cached
+//     for the epoch's life: the archiver lagging behind the chain makes it stick, and the retry is
+//     AbortEpoch and StartEpoch again. A contract the AVM needs and cdb does not have fails the block;
+//     the error lists the addresses cdb was asked for and did not have.
+// With `sources.seedPath` instead, the server replays a seed file (no live connection), which is
+// how a recorded epoch is rebuilt. `recordSeedPath` makes a live epoch write the seed of its
+// answers when it finishes.
+//
+// RECORDING. `requestLogPath` makes the server append each accepted request (the start, each
+// block, each checkpoint end) to that file in the builder library's `Record` encoding, independent
+// of this schema, and cut it on a rollback to what the epoch holds. The file replays through the
+// library's seeded mode (or this service with `sources.seedPath`), so a fixture does not depend on
+// this wire format.
+{
+  "service": "EpochBuilder",
+
+  "aliases": {
+    "Fr": "bin32"
+  },
+
+  "types": {
+    // TS: AppendOnlyTreeSnapshot { root, nextAvailableLeafIndex }
+    "TreeSnapshot": {
+      "root": "Fr",
+      "nextAvailableLeafIndex": "u64"
+    },
+
+    // TS: PartialStateReference (`header.state.partial`)
+    "PartialState": {
+      "noteHashTree": "TreeSnapshot",
+      "nullifierTree": "TreeSnapshot",
+      "publicDataTree": "TreeSnapshot"
+    },
+
+    // TS: StateReference (`header.state`)
+    "State": {
+      "l1ToL2MessageTree": "TreeSnapshot",
+      "partial": "PartialState"
+    },
+
+    // TS: GasFees, each bigint as `new Fr(value).toBuffer()`
+    "GasFees": {
+      "feePerDaGas": "Fr",
+      "feePerL2Gas": "Fr"
+    },
+
+    // TS: GlobalVariables (`header.globalVariables`); coinbase `.toField()`, feeRecipient `.toField()`
+    "GlobalVariables": {
+      "chainId": "Fr",
+      "version": "Fr",
+      "blockNumber": "u32",
+      "slotNumber": "u64",
+      "timestamp": "u64",
+      "coinbase": "Fr",
+      "feeRecipient": "Fr",
+      "gasFees": "GasFees"
+    },
+
+    // TS: BlockHeader, fields of the same name; `totalFees` and `totalManaUsed` are Fr
+    "BlockHeader": {
+      "lastArchive": "TreeSnapshot",
+      "state": "State",
+      "spongeBlobHash": "Fr",
+      "txEffectsTreeRoot": "Fr",
+      "globalVariables": "GlobalVariables",
+      "totalFees": "Fr",
+      "totalManaUsed": "Fr"
+    },
+
+    // TS: CheckpointHeader, fields of the same name; coinbase `.toField()`, feeRecipient `.toField()`
+    "CheckpointHeader": {
+      "lastArchiveRoot": "Fr",
+      "blockHeadersHash": "Fr",
+      "blobsHash": "Fr",
+      "inboxRollingHash": "Fr",
+      "epochOutHash": "Fr",
+      "slotNumber": "u64",
+      "timestamp": "u64",
+      "coinbase": "Fr",
+      "feeRecipient": "Fr",
+      "gasFees": "GasFees",
+      "totalManaUsed": "Fr",
+      "accumulatedFees": "Fr"
+    },
+
+    // The epoch's constants.
+    "Constants": {
+      // TS: blocks[0].header.globalVariables.chainId
+      "chainId": "Fr",
+      // TS: blocks[0].header.globalVariables.version
+      "version": "Fr",
+      // TS: getVKTreeRoot()
+      "vkTreeRoot": "Fr",
+      // TS: txs[0].data.constants.protocolContractsHash (the epoch's transactions all carry it)
+      "protocolContractsHash": "Fr",
+      // TS: checkpoints[0].header.coinbase.toField() (the prover's id, as the epoch's L1 submission names it)
+      "proverId": "Fr"
+    },
+
+    // TS: HashedValues { hash, values } of `tx.publicFunctionCalldata`
+    "Calldata": {
+      "hash": "Fr",
+      "values": "Fr[]"
+    },
+
+    // A transaction. The server concatenates `publicInputs` and `proof` into the Chonk proof file
+    // layout, derives everything else, and checks `publicInputs`' length against the kind's kernel.
+    "Tx": {
+      // TS: tx.data.forPublic !== undefined
+      "isPublic": "bool",
+      // TS: tx.data.publicInputs().toFields()
+      "publicInputs": "Fr[]",
+      // TS: tx.chonkProof.fields
+      "proof": "Fr[]",
+      // TS: tx.publicFunctionCalldata, each as { hash, values }
+      "calldata": "Calldata[]",
+      // TS: tx.contractClassLogFields.map(log => log.fields); at most one log per transaction
+      "contractClassLogFields": "Fr[][]"
+    },
+
+    // Where the epoch's world outside it comes from: wsdb and cdb, or a seed file. Exactly one of
+    // the two.
+    "Sources": {
+      // The world state database's socket (a `.sock` path), and the contract database's with the
+      // fork key registered for the builder. Both, together.
+      "wsdbSocket": "string?",
+      "cdbSocket": "string?",
+      "cdbForkId": "u64?",
+      // A seed file to replay.
+      "seedPath": "string?"
+    },
+
+    // One phase of a finish, in microseconds.
+    "PhaseTime": {
+      "name": "string",
+      "micros": "u64"
+    },
+
+    "EpochStatus": {
+      "epochId": "u64",
+      // The number of the epoch's first block.
+      "firstBlock": "u32",
+      // Blocks and checkpoints the epoch holds (after the last successful request).
+      "blocks": "u32",
+      "checkpoints": "u32",
+      // Checkpoint-start snapshots kept for rollbacks.
+      "snapshots": "u32",
+      // Chonk proofs reduced and cached.
+      "cachedProofs": "u32",
+      // Bytes of the frame file so far.
+      "frameBytes": "u64",
+      // The failure that poisons the epoch, if any.
+      "failure": "string?",
+      // Calls made to wsdb and cdb so far (live sources).
+      "wsdbCalls": "u64?",
+      "cdbCalls": "u64?"
+    }
+  },
+
+  "error": { "message": "string" },
+
+  "commands": {
+    // Opens an epoch. Fails if `epochId` is open or two epochs are, if the start block's state
+    // cannot be read, or if it is not the previous block's: the trees' roots and sizes at the start
+    // block must equal `previousBlock.state` and its archive root `previousArchiveRoot`.
+    "StartEpoch": {
+      "request": {
+        "epochId": "u64",
+        "constants": "Constants",
+        // TS: protocolContracts.derivedAddresses (ProtocolContracts, zero-padded to its length), each `.toField()`
+        "protocolContracts": "Fr[]",
+        // TS: the header of the block before the epoch's first: l2BlockSource.getBlockData({number: firstBlock - 1}).header
+        "previousBlock": "BlockHeader",
+        // TS: previousBlock's archive root after it (the world state's archive root at the start block)
+        "previousArchiveRoot": "Fr",
+        // TS: zero for checkpoint 1, else the previous checkpoint's header.inboxRollingHash
+        "previousInboxRollingHash": "Fr",
+        "sources": "Sources",
+        // How many checkpoint-start snapshots a rollback can restore from (default 4).
+        "snapshots": "u32?",
+        // A directory for the epoch's frame file (created if absent; the file is deleted when the
+        // epoch closes).
+        "workDir": "string",
+        // The request log to write (see RECORDING), and where a live epoch writes its seed at Finish.
+        "requestLogPath": "string?",
+        "recordSeedPath": "string?"
+      },
+      "response": {
+        "epochId": "u64",
+        "firstBlock": "u32",
+        "openEpochs": "u32"
+      }
+    },
+
+    // Reduces `tx`'s Chonk proof ahead of the block that holds it, so that AddBlock finds it done.
+    // Optional, and harmless to repeat.
+    "AddTx": {
+      "request": { "epochId": "u64", "tx": "Tx" },
+      "response": { "cachedProofs": "u32", "micros": "u64" }
+    },
+
+    // Adds the next block of the epoch.
+    "AddBlock": {
+      "request": {
+        "epochId": "u64",
+        // TS: block.header
+        "header": "BlockHeader",
+        // TS: the block's own slice of the checkpoint's L1-to-L2 messages: [its parent's
+        // `state.l1ToL2MessageTree.nextAvailableLeafIndex`, its own), in the order the Inbox received them
+        "l1ToL2Messages": "Fr[]",
+        // TS: block.body.txEffects' transactions, in block order, as `Tx` (from the node's tx pool or archive)
+        "txs": "Tx[]"
+      },
+      "response": {
+        "number": "u32",
+        "txs": "u32",
+        "publicTxs": "u32",
+        // Proofs reduced for this block (not served from AddTx's cache).
+        "reduced": "u32",
+        "witnessWords": "u64",
+        "reduceMicros": "u64",
+        "deriveMicros": "u64",
+        "transitionMicros": "u64",
+        "checksMicros": "u64",
+        "appendMicros": "u64"
+      }
+    },
+
+    // Ends the checkpoint of the blocks added since the last EndCheckpoint.
+    "EndCheckpoint": {
+      "request": {
+        "epochId": "u64",
+        // TS: checkpoint.header
+        "header": "CheckpointHeader"
+      },
+      "response": {
+        "index": "u32",
+        "blobs": "u32",
+        "openingMicros": "u64",
+        "endMicros": "u64",
+        "appendMicros": "u64",
+        "snapshotMicros": "u64"
+      }
+    },
+
+    // Keeps the epoch's blocks up to `toBlock` (and the end of the checkpoint whose last block it
+    // is) and forgets the rest, after a reorg. Clears a poisoned epoch. `toBlock` below
+    // `firstBlock` is an error: the epoch must restart.
+    "Rollback": {
+      "request": { "epochId": "u64", "toBlock": "u32" },
+      "response": {
+        "keptBlocks": "u32",
+        "restoredBlocks": "u32",
+        "fromStart": "bool",
+        "replayedBlocks": "u32",
+        "replayedCheckpoints": "u32",
+        "restoreMicros": "u64",
+        "replayMicros": "u64"
+      }
+    },
+
+    // Writes the input of the epoch up to its last EndCheckpoint to `outPath`. The epoch stays able
+    // to continue unless `close` is set, which also releases its memory and frame file.
+    "Finish": {
+      "request": {
+        "epochId": "u64",
+        "outPath": "string",
+        // Also runs the epoch program's own code over the written file and compares its digest.
+        "preflight": "bool?",
+        "close": "bool?"
+      },
+      "response": {
+        "inputBytes": "u64",
+        // SHA-256 of the written file (32 bytes).
+        "sha256": "bytes",
+        // The Keccak-256 digest the epoch program commits to (32 bytes).
+        "digest": "bytes",
+        "txs": "u32",
+        "slopes": "u64",
+        "phases": "PhaseTime[]"
+      }
+    },
+
+    // Releases an epoch and its frame file without writing anything.
+    "AbortEpoch": {
+      "request": { "epochId": "u64" },
+      "response": { "openEpochs": "u32" }
+    },
+
+    // The open epochs' state: one epoch if `epochId` is given (an error if it is not open), else all.
+    "Status": {
+      "request": { "epochId": "u64?" },
+      "response": { "epochs": "EpochStatus[]" }
+    }
+  }
+}

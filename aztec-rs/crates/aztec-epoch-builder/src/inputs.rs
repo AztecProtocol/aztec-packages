@@ -85,6 +85,16 @@ pub enum Record {
     EndCheckpoint(Box<CheckpointInput>),
 }
 
+/// A [`Record`] by reference, which encodes as the [`Record`] it borrows from, so that a request
+/// can be logged without a copy.
+#[derive(Serialize)]
+#[serde(rename = "Record")]
+pub enum RecordRef<'a> {
+    Start(&'a EpochStart),
+    Block(&'a BlockInput),
+    EndCheckpoint(&'a CheckpointInput),
+}
+
 /// `value` encoded in the guest's word encoding, as bytes.
 pub fn encode<T: Serialize>(value: &T) -> Result<Vec<u8>, String> {
     let words = codec::encode(value).map_err(|e| format!("encoding: {e}"))?;
@@ -169,6 +179,18 @@ mod tests {
         let read = read_records(&path).unwrap();
         fs::remove_file(&path).unwrap();
         assert_eq!(read, sample());
+    }
+
+    #[test]
+    fn a_record_by_reference_encodes_as_the_record() {
+        for record in sample() {
+            let by_reference = match &record {
+                Record::Start(start) => RecordRef::Start(start),
+                Record::Block(block) => RecordRef::Block(block),
+                Record::EndCheckpoint(end) => RecordRef::EndCheckpoint(end),
+            };
+            assert_eq!(encode(&by_reference).unwrap(), encode(&record).unwrap());
+        }
     }
 
     #[test]

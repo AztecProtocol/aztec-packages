@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Generates the epoch builder service's TypeScript client (ipc-codegen, `--lang ts --client`) from
+# crates/aztec-epoch-builder/epoch_builder_schema.jsonc into scripts/generated/epoch-builder/
+# (git-ignored): api_types.ts (the messages), async.ts (`AsyncApi` over an `IpcClientAsync`) and
+# sync.ts. The driver's run invokes this before it imports the client. The generator is TypeScript
+# run by node 22 or newer.
+#
+# Usage: gen_epoch_builder_client.sh [<out dir>]
+set -euo pipefail
+
+root=$(realpath "$(dirname "${BASH_SOURCE[0]}")/../..")
+out=${1:-$root/aztec-rs/scripts/generated/epoch-builder}
+
+if ! command -v node >/dev/null; then
+  echo "gen_epoch_builder_client.sh needs node (22 or newer) on the PATH" >&2
+  exit 1
+fi
+
+mkdir -p "$out"
+node --experimental-strip-types --no-warnings "$root/ipc-codegen/src/generate.ts" \
+  --schema "$root/aztec-rs/crates/aztec-epoch-builder/epoch_builder_schema.jsonc" \
+  --lang ts --client --out "$out" >/dev/null
+echo "epoch builder client: $out"

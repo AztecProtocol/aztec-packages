@@ -859,6 +859,33 @@ impl<'r> EpochBuilder<'r> {
         self.epoch.transition().headers.len()
     }
 
+    /// Whether [`EpochBuilder::finish`] runs the epoch program's code over the file it wrote.
+    pub fn set_preflight(&mut self, on: bool) {
+        self.preflight = on;
+    }
+
+    /// The number of requests (blocks and checkpoint ends) the builder holds, which a rollback cuts
+    /// and a log of the accepted requests follows.
+    pub fn requests(&self) -> usize {
+        self.log.len()
+    }
+
+    /// The bytes of the frame file so far.
+    pub fn frame_bytes(&self) -> u64 {
+        self.frames.len
+    }
+
+    /// The number of transactions in the blocks the builder holds.
+    pub fn tx_count(&self) -> usize {
+        self.log
+            .iter()
+            .map(|entry| match entry {
+                Logged::Block(block) => block.txs.len(),
+                Logged::EndCheckpoint(..) => 0,
+            })
+            .sum()
+    }
+
     /// The number of proofs kept by hash.
     pub fn cached_proofs(&self) -> usize {
         self.prepared.len()
