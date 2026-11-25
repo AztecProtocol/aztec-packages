@@ -45,7 +45,17 @@ const expect = (cond, message) => {
 };
 
 const step = (n) => `#try .try-step:nth-child(${n})`;
+// The "Try it yourself" dock is shown (and focusable) only while #live is on screen, and starts collapsed on phones.
+const showDock = async (page) => {
+  await page.locator("#live").scrollIntoViewIfNeeded();
+  await page.waitForSelector('#try[data-visible="true"]', { timeout: 30000 });
+  if ((await page.locator("#try").getAttribute("data-collapsed")) === "true") {
+    await page.locator("#try .try-dock__pill").click();
+  }
+  await page.waitForSelector("#try .try-step");
+};
 const shoot = async (page, locator, name, opts = {}) => {
+  if (locator === "#try") await showDock(page);
   const path = `${shots}/${prefix}-${name}.png`;
   const loc = page.locator(locator).first();
   await loc.scrollIntoViewIfNeeded().catch(() => {});
@@ -80,7 +90,7 @@ const fetchState = async () => (await fetch(`${telemetry}/state`)).json();
 
 try {
   await page.goto(url, { waitUntil: "load" });
-  await page.waitForSelector("#try .try-step");
+  await showDock(page);
   results.crossOriginIsolated = await page.evaluate(
     () => self.crossOriginIsolated,
   );
@@ -124,14 +134,15 @@ try {
     try {
       await page.waitForSelector(
         `${s}[data-state="done"], ${s}[data-state="error"]`,
-        { timeout: 20 * 60 * 1000 },
+        { state: "attached", timeout: 20 * 60 * 1000 },
       );
     } finally {
       clearInterval(watcher);
       clearTimeout(runShot);
     }
     const state = await page.locator(s).getAttribute("data-state");
-    const text = (await page.locator(s).innerText()).replace(/\s+/g, " ");
+    // A finished step hides itself, so read its text rather than its rendered text.
+    const text = (await page.locator(s).textContent()).replace(/\s+/g, " ");
     results.steps[names[i - 1]] = {
       state,
       wallMs: Date.now() - started,
@@ -271,7 +282,7 @@ try {
 
   // Step 6: reload; the wallet restores.
   await page.reload({ waitUntil: "load" });
-  await page.waitForSelector("#try .try-step");
+  await showDock(page);
   await page.waitForTimeout(1500);
   await shoot(page, "#try", "6a-after-reload");
   const initState = await page.locator(step(1)).getAttribute("data-state");
@@ -285,7 +296,7 @@ try {
     await page.locator(`${step(1)} button.btn`).click();
     await page.waitForSelector(
       `${step(1)}[data-state="done"], ${step(1)}[data-state="error"]`,
-      { timeout: 5 * 60 * 1000 },
+      { state: "attached", timeout: 5 * 60 * 1000 },
     );
     results.reloadInitMs = Date.now() - started;
     log(

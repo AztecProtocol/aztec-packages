@@ -1,4 +1,4 @@
-// One step of the guided sequence: marker, title, controls, progress, error and results.
+// One step of the guided sequence: step count, title, controls, progress, error and results.
 import { fmtDur, h } from '../shared/dom.js';
 
 const CHIPS = {
@@ -9,12 +9,9 @@ const CHIPS = {
   error: ['failed', 'Failed'],
 };
 
-const CHECK =
-  '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-
 /**
  * @param {{n: number, title: string, desc: string, button: string, stages: [string, string][],
- *   controls?: HTMLElement|null, onClick: () => void}} def
+ *   controls?: HTMLElement|null, onClick: () => void}} def `n` of `total` is shown as "Step n of total".
  */
 export function createStep(def) {
   const chip = h('span', { class: 'chip try-step__chip' });
@@ -31,21 +28,16 @@ export function createStep(def) {
   );
   const error = h('div', { class: 'try-error', role: 'alert', hidden: true });
   const results = h('div', { class: 'try-step__results' });
-  const marker = h('span', { class: 'try-step__marker', text: String(def.n) });
   const el = h(
     'li',
     { class: 'try-step', 'data-state': 'waiting' },
-    h('div', { class: 'try-step__rail' }, marker),
-    h(
-      'div',
-      { class: 'try-step__main' },
-      h('div', { class: 'try-step__head' }, h('h3', { class: 'try-step__title', text: def.title }), chip),
-      h('p', { class: 'try-step__desc small muted', text: def.desc }),
-      controls,
-      progress,
-      error,
-      results,
-    ),
+    h('p', { class: 'try-step__count label', text: `Step ${def.n} of ${def.total}` }),
+    h('div', { class: 'try-step__head' }, h('h3', { class: 'try-step__title', text: def.title }), chip),
+    def.desc ? h('p', { class: 'try-step__desc small muted', text: def.desc }) : null,
+    controls,
+    progress,
+    error,
+    results,
   );
 
   let current = -1;
@@ -67,6 +59,7 @@ export function createStep(def) {
   return {
     el,
     button,
+    title: def.title,
     /**
      * @param {'waiting'|'ready'|'running'|'done'|'error'} status
      * @param {{label?: string, chip?: string, hideControls?: boolean, disabled?: boolean}} [opts]
@@ -78,7 +71,6 @@ export function createStep(def) {
       const [kind, text] = CHIPS[status];
       chip.className = `chip chip--${kind} try-step__chip`;
       chip.textContent = chipText ?? text;
-      marker.innerHTML = status === 'done' ? CHECK : String(def.n);
       button.textContent = label;
       const off = disabled ?? (status === 'waiting' || status === 'running');
       button.disabled = off;

@@ -36,15 +36,16 @@ export function deriveJourney(state, meta, hash) {
 }
 
 /**
- * The journey as four stages in a row (a column on narrow screens), updated in place.
+ * The journey as four segments with the reached stage named beneath, updated in place.
  * @param {string} hash
  * @returns {{el: HTMLElement, update(state: object, meta: object): void}}
  */
 export function createJourneyView(hash) {
   const items = ORDER.map((status) => h('li', { class: 'try-journey__stage', 'data-stage': status }, h('span', { class: 'try-journey__dot' }), h('span', { class: 'try-journey__label' })));
+  const now = h('p', { class: 'try-journey__now', 'aria-hidden': 'true' });
   const note = h('p', { class: 'try-journey__note small muted', hidden: true });
   const list = h('ol', { class: 'try-journey__stages', 'aria-label': 'Transaction journey' }, items);
-  const el = h('div', { class: 'try-journey' }, list, note);
+  const el = h('div', { class: 'try-journey' }, list, now, note);
 
   function update(state, meta) {
     const { reached, labels, note: text } = deriveJourney(state, meta, hash);
@@ -57,6 +58,7 @@ export function createJourneyView(hash) {
       const label = item.querySelector('.try-journey__label');
       if (label.textContent !== labels[i]) label.textContent = labels[i];
     });
+    now.textContent = reached >= 0 ? labels[reached] : '';
     el.style.setProperty('--value', String(reached < 0 ? 0 : (reached + 1) / ORDER.length));
     note.hidden = !text;
     if (text && note.textContent !== text) note.textContent = text;

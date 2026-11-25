@@ -1,8 +1,10 @@
-// "Try it yourself": a guided sequence (wallet, account, token, mint) with the token balance as the payoff.
+// "Try it yourself": a floating panel with a guided sequence (wallet, account, token, mint) and the token balance as
+// the payoff. It is shown only while the live section is on screen, so the transactions can be watched as they land.
 import { createBalanceView } from './try/balance.js';
-import { fmtDur, fmtInt, h, reducedMotion, sectionHead } from './shared/dom.js';
+import { fmtDur, fmtInt, h, reducedMotion } from './shared/dom.js';
 import { getLocalStorage } from '../lib/mytxs.js';
-import { hashWithCopy, shorten } from './try/dom.js';
+import { createDock } from './try/dock.js';
+import { hashWithCopy } from './try/dom.js';
 import { createJourneyView } from './try/journey.js';
 import { createStep } from './try/step.js';
 
@@ -16,11 +18,12 @@ const INIT_STAGES = [
   ['download', 'Download'],
   ['init', 'Start prover'],
 ];
+const STEP_COUNT = 4;
 const POLL_MS = 2000;
 const DEFAULT_MINT = '1000';
 
 /**
- * @param {HTMLElement} el the <section id="try"> element.
+ * @param {HTMLElement} el the <aside id="try"> element.
  * @param {object} ctx { config, source, createWallet, myTxs, claims }
  */
 export function mount(el, ctx) {
@@ -36,6 +39,7 @@ export function mount(el, ctx) {
   const errors = {};
   const journeys = [];
   let last = { state: null, meta: null };
+  let dock = null;
 
   const steps = {};
 
@@ -57,15 +61,14 @@ export function mount(el, ctx) {
         'Proved in ',
         h('span', { class: 'try-result__num num-label', text: fmtDur(provingMs, { precise: true }) }),
         ' on this device',
-        h('span', { class: 'try-result__total small muted', text: `Total ${fmtDur(totalMs, { precise: true })}, including the network` }),
+        h('span', {
+          class: 'try-result__total small muted',
+          text: `Total ${fmtDur(totalMs, { precise: true })}, including the network`,
+        }),
       ),
       h('div', { class: 'try-result__tx' }, h('span', { class: 'label', text: 'Transaction' }), hashWithCopy(txHash)),
       journeyFor(txHash),
     );
-  }
-
-  function restoredNote(text, value) {
-    return h('p', { class: 'try-restored small muted' }, `${text} `, h('span', { class: 'mono', text: shorten(value) }));
   }
 
   function refresh() {
@@ -75,7 +78,13 @@ export function mount(el, ctx) {
       const restoringNow = restoring && status === 'running';
       steps[key].setStatus(status, {
         hideControls: done && !opts.repeat && status !== 'error',
-        label: restoringNow ? 'Restoring your wallet…' : status === 'error' ? 'Try again' : done && opts.repeat ? 'Mint again' : undefined,
+        label: restoringNow
+          ? 'Restoring your wallet…'
+          : status === 'error'
+            ? 'Try again'
+            : done && opts.repeat
+              ? 'Mint again'
+              : undefined,
         chip: restoringNow ? 'Restoring' : undefined,
         disabled: running != null || status === 'waiting' || (status === 'done' && !opts.repeat),
       });
@@ -85,7 +94,21 @@ export function mount(el, ctx) {
     view('token', token != null, account != null);
     view('mint', minted > 0, token != null, { repeat: true });
     steps.mint.el.classList.toggle('has-minted', minted > 0);
+    const current = !ready ? 'init' : account == null ? 'account' : token == null ? 'token' : 'mint';
+    for (const [key, step] of Object.entries(steps)) step.el.hidden = key !== current;
     balancePanel.sync();
+    dock?.setSummary(...summarise());
+  }
+
+  function summarise() {
+    const failed = Object.keys(errors)[0];
+    if (running) return [`${steps[running].title}…`, 'proving'];
+    if (failed) return [`${steps[failed].title} failed`, 'failed'];
+    if (!wallet) return ['Initialize wallet', 'pending'];
+    if (!account) return ['Create account', 'proposed'];
+    if (!token) return ['Deploy token', 'proposed'];
+    if (balance != null && balance > 0n) return [`${fmtInt(balance)} TRB`, 'proven'];
+    return ['Mint some TRB', 'proposed'];
   }
 
   function fail(key, err) {
@@ -149,23 +172,12 @@ export function mount(el, ctx) {
       const saved = wallet.state();
       account = saved.account ?? null;
       token = saved.token ?? null;
-      steps.init.setResults([
-        h(
-          'dl',
-          { class: 'try-facts kv' },
-          h('dt', { text: 'Node' }),
-          h('dd', { text: nodeLabel }),
-          h('dt', { text: 'Rollup' }),
-          h('dd', { class: 'mono', text: shorten(wallet.networkId) }),
-        ),
-      ]);
-      if (account) steps.account.setResults([restoredNote('Restored from this browser: account', account)]);
-      if (token) steps.token.setResults([restoredNote('Restored from this browser: token at', token)]);
       startPolling();
     });
 
   steps.init = createStep({
     n: 1,
+    total: STEP_COUNT,
     title: 'Initialize wallet',
     desc: mock
       ? 'Starts the mock wallet. Nothing is downloaded and nothing leaves this page.'
@@ -180,6 +192,7 @@ export function mount(el, ctx) {
 
   steps.account = createStep({
     n: 2,
+    total: STEP_COUNT,
     title: 'Create account',
     desc: 'Creates a Schnorr account in this browser and deploys it. A sponsored fee payer covers the fee, so you need no funds.',
     button: 'Create account',
@@ -194,6 +207,7 @@ export function mount(el, ctx) {
 
   steps.token = createStep({
     n: 3,
+    total: STEP_COUNT,
     title: 'Deploy token',
     desc: 'Deploys Turbo (TRB), a standard token with your account as its admin.',
     button: 'Deploy token',
@@ -216,12 +230,19 @@ export function mount(el, ctx) {
     maxlength: '12',
     'aria-label': 'Amount of TRB to mint',
   });
-  const amountField = h('label', { class: 'try-amount', for: 'try-amount' }, h('span', { class: 'label', text: 'Amount' }), amountInput, h('span', { class: 'try-amount__unit label', text: 'TRB' }));
+  const amountField = h(
+    'label',
+    { class: 'try-amount', for: 'try-amount' },
+    h('span', { class: 'label', text: 'Amount' }),
+    amountInput,
+    h('span', { class: 'try-amount__unit label', text: 'TRB' }),
+  );
 
   steps.mint = createStep({
     n: 4,
+    total: STEP_COUNT,
     title: 'Mint publicly',
-    desc: 'Mints tokens to your account’s public balance. You can mint as often as you like.',
+    desc: '',
     button: 'Mint publicly',
     stages: TX_STAGES,
     controls: amountField,
@@ -244,25 +265,28 @@ export function mount(el, ctx) {
     if (!errors.mint) steps.mint.clearError();
   });
 
-  const nodeLabel = mock ? 'Mock network (simulated in this page)' : config.nodeUrl;
-
   const balanceValue = h('span', { class: 'try-balance__num' });
   const balanceView = createBalanceView(balanceValue);
   const delta = h('span', { class: 'try-balance__delta label', 'aria-hidden': 'true' });
   const balanceSub = h('p', { class: 'try-balance__sub small' });
-  const kvAccount = h('dd', { class: 'mono' }, '-');
-  const kvToken = h('dd', { class: 'mono' }, '-');
-  const kvBlock = h('dd', { class: 'num-label' }, '-');
   const pollNote = h('p', { class: 'try-balance__warn small', hidden: true });
   const balanceEl = h(
-    'aside',
-    { class: 'try-balance panel panel--accent', 'aria-label': 'Token balance' },
-    h('span', { class: 'stat__label', text: 'Your balance' }),
-    h('div', { class: 'stat stat--tabular try-balance__stat' }, h('div', { class: 'stat__value' }, balanceValue, h('span', { class: 'stat__unit', text: ' TRB' })), delta),
+    'section',
+    { class: 'try-balance', 'aria-label': 'Token balance' },
+    h(
+      'div',
+      { class: 'try-balance__row' },
+      h('span', { class: 'stat__label', text: 'Your balance' }),
+      h(
+        'div',
+        { class: 'stat stat--tabular try-balance__stat' },
+        h('div', { class: 'stat__value' }, balanceValue, h('span', { class: 'stat__unit', text: ' TRB' })),
+        delta,
+      ),
+    ),
     h('span', { class: 'sr-only', 'aria-live': 'polite', role: 'status' }),
     balanceSub,
     pollNote,
-    h('dl', { class: 'kv try-balance__kv' }, h('dt', { text: 'Account' }), kvAccount, h('dt', { text: 'Token' }), kvToken, h('dt', { text: 'Block' }), kvBlock),
   );
   const balanceStat = balanceEl.querySelector('.stat');
   const balanceLive = balanceEl.querySelector('[role="status"]');
@@ -270,18 +294,17 @@ export function mount(el, ctx) {
   let balance = null;
   const balancePanel = {
     sync() {
-      kvAccount.textContent = account ? shorten(account) : '-';
-      kvToken.textContent = token ? shorten(token) : '-';
       balanceStat.classList.toggle('stat--placeholder', balance == null);
       balanceSub.textContent = !wallet
-        ? 'Initialize the wallet, create an account and deploy the token to start a balance.'
+        ? 'The four steps below start a balance.'
         : !account
           ? 'Create an account, then deploy the token.'
           : !token
             ? 'Deploy the token to start a balance.'
             : balance === 0n
-              ? 'Mint some TRB. The balance follows the chain by itself.'
-              : 'Read from the node; it updates by itself when a new block arrives.';
+              ? 'Mint some TRB. The balance follows the chain.'
+              : '';
+      balanceSub.hidden = !balanceSub.textContent;
     },
     set(next) {
       const changed = next !== balance;
@@ -295,6 +318,7 @@ export function mount(el, ctx) {
         if (changed) balanceLive.textContent = `Balance ${fmtInt(next)} TRB`;
       }
       balancePanel.sync();
+      dock?.setSummary(...summarise());
     },
   };
 
@@ -327,7 +351,6 @@ export function mount(el, ctx) {
     polling = true;
     try {
       const block = await wallet.blockNumber();
-      kvBlock.textContent = fmtInt(block);
       if (token && (force || block !== lastBlock || balance == null)) {
         const value = await wallet.balance();
         balancePanel.set(value);
@@ -359,30 +382,14 @@ export function mount(el, ctx) {
     for (const view of journeys) view.update(state, meta);
   });
 
-  el.innerHTML = '';
-  el.append(
-    h(
-      'div',
-      { class: 'container try' },
-      sectionHead({
-        index: '02',
-        eyebrow: 'Try it yourself',
-        title: 'Send a transaction <em>yourself.</em>',
-        lede: 'Four steps in your browser: a wallet, an account, a token and a mint. Each transaction is proven on this device. Then watch it land on the network below.',
-      }),
-      h(
-        'div',
-        { class: 'try-layout' },
-        h(
-          'div',
-          { class: 'try-main' },
-          h('p', { class: 'try-node small' }, h('span', { class: 'dot', 'data-status': 'pending' }), h('span', { class: 'label', text: mock ? 'Network' : 'Node' }), h('span', { class: 'mono', text: nodeLabel })),
-          h('ol', { class: 'try-steps' }, steps.init.el, steps.account.el, steps.token.el, steps.mint.el),
-        ),
-        balanceEl,
-      ),
-    ),
-  );
+  dock = createDock(el, {
+    title: 'Try it yourself',
+    watch: document.getElementById('live'),
+    body: [
+      balanceEl,
+      h('ol', { class: 'try-steps' }, steps.init.el, steps.account.el, steps.token.el, steps.mint.el),
+    ],
+  });
 
   refresh();
 
