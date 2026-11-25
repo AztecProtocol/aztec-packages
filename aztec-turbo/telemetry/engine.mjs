@@ -233,6 +233,12 @@ export function createEngine({ epochSlots, awaitProver = false }) {
       unmined = new Set();
     },
 
+    poolDrop(ev) {
+      for (const hash of ev.hashes) {
+        if (st.tx[hash]?.block == null) drop('tx', hash);
+      }
+    },
+
     tx(ev, at) {
       if (st.tx[ev.hash]) return;
       put('tx', ev.hash, { hash: ev.hash, receivedAt: at, block: null });

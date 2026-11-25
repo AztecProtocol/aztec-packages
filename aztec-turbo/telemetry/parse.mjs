@@ -45,6 +45,13 @@ const RULES = [
   ],
   [/ Handled prune to block \d+ with deleteAllTxs/, () => ({ type: 'poolPrune', all: true })],
   [
+    / (?:Evict(?:ed|ing) \d+ .*txs|Deleted \d+ failed txs)/,
+    (m, d) => {
+      const hashes = d?.txsToEvict ?? d?.txHashes;
+      return Array.isArray(hashes) && hashes.length ? { type: 'poolDrop', hashes: hashes.map(lower) } : null;
+    },
+  ],
+  [
     / Built block (\d+) at checkpoint (\d+) for slot (\d+) with (\d+) txs/,
     (m, d) => ({
       type: 'block',
@@ -158,7 +165,7 @@ const RULES = [
  * Turns a parsed line into an event, or null when the page does not care about it.
  * @param {{level: string, text: string, data: object|null}} entry
  * @returns {object|null} `{type, ...fields}`; the types are tx, block, prepare, mined, published, proven,
- *   poolPrune, epochClosed, inputs, jobQueued, steps, submitting, proofPublished, sessionExit, sessionDeadline, sessionError, prune, chain.
+ *   poolPrune, poolDrop, epochClosed, inputs, jobQueued, steps, submitting, proofPublished, sessionExit, sessionDeadline, sessionError, prune, chain.
  */
 export function classify(entry) {
   if (SKIPPED_LEVELS.has(entry.level)) return null;

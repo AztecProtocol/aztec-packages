@@ -125,6 +125,14 @@ check('engine: a tx the pool drops after a prune leaves the state; a restored on
   assert.deepEqual(Object.keys(e.state().tx), [H(2)]);
   assert.equal(e.state().tx[H(2)].block, null);
 });
+check('engine: a tx the pool evicts leaves the state', () => {
+  const e = createEngine({ epochSlots: 6 });
+  const run = (line, at) => e.handle(parseEvent(line).event, at);
+  run(`[10:00:00.000] INFO: node Received tx ${H(3)} in 3ms {"txHash":"${H(3)}"}`, 1);
+  run(`[10:00:01.000] INFO: p2p:tx_pool_v2:invalid_txs_after_reorg_rule Evicting 1 txs from pool referencing pruned blocks {"txsToEvict":["${H(3)}"]}`, 2);
+  e.flush();
+  assert.deepEqual(Object.keys(e.state().tx), []);
+});
 check('classify: unrelated lines give no event', () => {
   for (const l of [
     '[18:51:34.585] INFO: archiver Initial archiver sync to L1 block 5 complete {"l1BlockNumber":"5"}',
