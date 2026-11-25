@@ -1,0 +1,231 @@
+/* "But how?" section: the animated diagram and its stage captions. */
+
+.how-body {
+  display: grid;
+  gap: var(--s-6);
+}
+
+.how-diagram {
+  padding: var(--s-4);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.how-svg {
+  text-rendering: geometricPrecision;
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+/* Shapes: every one gets an explicit fill; state classes only change tokens. */
+.how-svg :where(rect, circle, path, text) { fill: none; }
+
+.how-shape,
+.how-part-shape,
+.how-pill-shape,
+.how-frame-shape,
+.how-svg :where(rect, circle, path, text) {
+  transition:
+    fill var(--dur) var(--ease-out),
+    stroke var(--dur) var(--ease-out);
+}
+
+.how-shape {
+  fill: var(--paper-2);
+  stroke: var(--line-strong);
+  stroke-width: 1;
+}
+.how-frame-shape {
+  fill: var(--paper);
+  stroke: var(--stone-strong);
+  stroke-width: 1.25;
+  stroke-dasharray: 5 5;
+}
+.how-frame .how-shape { fill: var(--surface); }
+.how-part-shape {
+  fill: var(--paper-2);
+  stroke: var(--line-strong);
+  stroke-width: 1;
+}
+.how-pill-shape {
+  fill: var(--paper-2);
+  stroke: var(--stone-strong);
+  stroke-width: 1;
+}
+
+.how-stage.is-done > .how-shape,
+.how-stage.is-done > .how-frame-shape,
+.how-part.is-done > .how-part-shape,
+.how-pill-shape.is-done {
+  fill: var(--tint-accent);
+  stroke: var(--accent);
+}
+.how-stage.is-active > .how-shape,
+.how-part.is-active > .how-part-shape {
+  fill: var(--green-light);
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+.how-frame.is-active > .how-frame-shape {
+  fill: var(--paper);
+  stroke: var(--ink);
+  stroke-dasharray: none;
+  stroke-width: 1.5;
+}
+.how-pill-shape.is-active {
+  fill: var(--green);
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+
+/* The epoch program sits inside the ZisK frame; it keeps its own state when the frame lights. */
+.how-frame.is-active > .how-stage > .how-shape { fill: var(--surface); }
+.how-frame.is-active > .how-stage.is-done > .how-shape { fill: var(--tint-accent); stroke: var(--accent); }
+
+.how-num {
+  fill: var(--fg-faint);
+  font: 11px var(--font-label);
+  letter-spacing: 0.08em;
+}
+.is-active > .how-num,
+.is-done > .how-num { fill: var(--accent); }
+
+.how-name {
+  fill: var(--ink);
+  font: 300 22px var(--font-serif);
+}
+.how-name--sm { font-size: 19px; }
+.how-sub {
+  fill: var(--ink-soft);
+  font: 13px var(--font-sans);
+}
+.how-part-name {
+  fill: var(--ink);
+  font: 14px var(--font-sans);
+}
+.how-part-sub {
+  fill: var(--ink-soft);
+  font: 11px var(--font-sans);
+}
+.how-pill-text {
+  fill: var(--ink-soft);
+  font: 11px var(--font-label);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.how-pill-text.is-active,
+.how-pill-text.is-done { fill: var(--ink); }
+
+.how-arrow {
+  stroke: var(--stone-strong);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+.how-arrow.is-done { stroke: var(--ink); }
+.how-head {
+  stroke: var(--stone-strong);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.how-head.is-on { stroke: var(--ink); }
+.how-track { stroke: none; }
+
+.how-tx-halo {
+  fill: var(--green);
+  opacity: 0.35;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: how-pulse 1.4s var(--ease-in-out) infinite;
+}
+.how-tx-dot {
+  fill: var(--green);
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+@keyframes how-pulse {
+  0%, 100% { transform: scale(0.7); opacity: 0.45; }
+  50% { transform: scale(1.15); opacity: 0.15; }
+}
+
+.how-steps {
+  display: grid;
+  gap: var(--s-5) var(--s-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: none;
+}
+.how-step {
+  position: relative;
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--hair-strong);
+  color: var(--fg-soft);
+  transition: color var(--dur) var(--ease-out);
+}
+.how-step::before {
+  content: "";
+  position: absolute;
+  top: -2px;
+  left: 0;
+  width: 0;
+  height: 3px;
+  background: var(--green);
+  transition: width var(--dur-slow) var(--ease-out);
+}
+.how-step.is-done::before { width: 28px; background: var(--accent); }
+.how-step.is-active::before { width: 100%; background: var(--green); }
+.how-step.is-active,
+.how-step.is-done { color: var(--fg); }
+.how-step__num {
+  font: var(--fs-2xs) var(--font-label);
+  letter-spacing: 0.08em;
+  color: var(--fg-faint);
+}
+.how-step.is-active .how-step__num,
+.how-step.is-done .how-step__num { color: var(--accent); }
+.how-step__name {
+  margin: var(--s-1) 0 var(--s-2);
+  font: 300 var(--fs-h3) / 1.1 var(--font-serif);
+  color: var(--fg);
+}
+.how-step__text {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+
+.how-foot {
+  max-width: 62ch;
+  margin: var(--s-6) 0 0;
+  font-size: var(--fs-base);
+  color: var(--fg-soft);
+}
+
+/* Tall diagram: capped width on phones; beside the captions on tablets. */
+.how[data-layout="tall"] .how-diagram {
+  max-width: 440px;
+  width: 100%;
+  margin-inline: auto;
+}
+@media (min-width: 600px) {
+  .how[data-layout="tall"] .how-steps { grid-template-columns: repeat(2, 1fr); }
+}
+@media (min-width: 760px) {
+  .how[data-layout="tall"] .how-body {
+    grid-template-columns: minmax(0, 420px) minmax(0, 1fr);
+    align-items: start;
+    gap: var(--s-7);
+  }
+  .how[data-layout="tall"] .how-diagram { margin-inline: 0; }
+  .how[data-layout="tall"] .how-steps { grid-template-columns: 1fr; }
+}
+.how[data-layout="wide"] .how-steps { grid-template-columns: repeat(6, 1fr); }
+.how[data-layout="wide"] .how-step__text { font-size: var(--fs-xs); }
+.how[data-layout="wide"] .how-diagram { padding: var(--s-5) var(--s-5) var(--s-4); }
+
+@media (prefers-reduced-motion: reduce) {
+  .how-tx-halo { animation: none; }
+}
