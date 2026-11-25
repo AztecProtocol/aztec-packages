@@ -19,7 +19,7 @@ export const CAPS = { tx: 500, block: 300, checkpoint: 120, epoch: 20, l1: 60 };
 export const KINDS = ['tx', 'block', 'checkpoint', 'epoch', 'l1'];
 
 /** Epoch statuses in lifecycle order; the last three are terminal. */
-export const EPOCH_STATUSES = ['collecting', 'inputs', 'proving', 'proved', 'verified', 'failed', 'pruned'];
+export const EPOCH_STATUSES = ['collecting', 'inputs', 'awaiting', 'proving', 'proved', 'verified', 'failed', 'pruned'];
 
 const zeroTip = () => ({ block: 0, checkpoint: 0, slot: 0 });
 

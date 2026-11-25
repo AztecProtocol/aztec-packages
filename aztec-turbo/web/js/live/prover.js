@@ -4,8 +4,8 @@ import { h, animate, fmtDur, fmtInt, fmtCompact } from '../shared/dom.js';
 
 const MAX_ROWS = 10;
 const FINAL = new Set(['verified', 'failed', 'pruned']);
-const CHIP_STATUS = { collecting: 'pending', inputs: 'proposed', proving: 'proving', proved: 'checkpointed', verified: 'verified', failed: 'failed', pruned: 'pruned' };
-const CHIP_TEXT = { collecting: 'sequencing', inputs: 'generating inputs', proving: 'proving', proved: 'proved', verified: 'verified', failed: 'failed', pruned: 'pruned' };
+const CHIP_STATUS = { collecting: 'pending', inputs: 'proposed', awaiting: 'awaiting', proving: 'proving', proved: 'checkpointed', verified: 'verified', failed: 'failed', pruned: 'pruned' };
+const CHIP_TEXT = { collecting: 'sequencing', inputs: 'generating inputs', awaiting: 'awaiting prover', proving: 'proving', proved: 'proved', verified: 'verified', failed: 'failed', pruned: 'pruned' };
 const PHASES = [
   { key: 'inputs', label: 'inputs' },
   { key: 'proving', label: 'proving' },
@@ -20,7 +20,7 @@ function createRow(number) {
   late.hidden = true;
   const segs = {};
   const track = h('div', { class: 'axis__track' });
-  for (const k of ['collect', 'inputs', 'proving', 'submitting']) {
+  for (const k of ['collect', 'inputs', 'awaiting', 'proving', 'submitting']) {
     segs[k] = h('span', { class: `seg seg--${k}` });
     track.append(segs[k]);
   }
@@ -67,6 +67,8 @@ function layout(row, e, timing, now) {
   const segs = [];
   const collectEnd = ph.inputs.start ?? (halted ? Math.min(now, closes) : now);
   segs.push({ k: 'collect', from: start, to: Math.max(start, collectEnd), open: ph.inputs.start == null && !halted });
+  const aw = ph.awaiting;
+  if (aw?.start != null) segs.push({ k: 'awaiting', from: aw.start, to: aw.end ?? Math.max(aw.start, clampOpen(aw.start)), open: aw.end == null && !halted, halted: aw.end == null && halted });
   for (const p of PHASES) {
     const s = ph[p.key].start;
     if (s == null) continue;

@@ -55,13 +55,47 @@ export function replayInstant(events, podConfig, prover) {
  * @param {{dataDir: string, pod: object, prover: object, hub: object, pollMs?: number, log?: (msg: string) => void}} o
  * @returns {{start(): void, stop(): void}}
  */
-export function createLive({ dataDir, pod: podConfig, prover, hub, pollMs = 250, log = () => {} }) {
+/**
+ * `broker` is the proving broker's JSON-RPC URL (the prover node's); with it an epoch waits in `awaiting` until the
+ * broker reports its job taken by an agent.
+ */
+export function createLive({ dataDir, pod: podConfig, prover, hub, pollMs = 250, broker = null, brokerPollMs = 2000, log = () => {} }) {
   let logs = [];
   let pod = podConfig;
   let meta;
   let engine;
   let configured = false;
   let timer = null;
+  let brokerTimer = null;
+  let asking = false;
+
+  async function jobStatus(jobId) {
+    const res = await fetch(broker, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'proverBroker_getProvingJobStatus', params: [jobId] }),
+      signal: AbortSignal.timeout(brokerPollMs),
+    });
+    return (await res.json())?.result?.status;
+  }
+
+  async function askBroker() {
+    if (asking) return;
+    asking = true;
+    try {
+      const waiting = Object.values(engine.state().epoch).filter((e) => e.status === 'awaiting' && e.jobId);
+      for (const e of waiting) {
+        const status = await jobStatus(e.jobId);
+        if (status && status !== 'in-queue' && status !== 'not-found') engine.handle({ type: 'jobTaken', epoch: e.number }, Date.now());
+      }
+      const ops = engine.flush();
+      if (ops && configured) hub.publish(ops, Date.now());
+    } catch (err) {
+      log(`asking the broker failed: ${err.message ?? err}`);
+    } finally {
+      asking = false;
+    }
+  }
 
   function tryConfigure() {
     if (configured) return;
@@ -77,7 +111,7 @@ export function createLive({ dataDir, pod: podConfig, prover, hub, pollMs = 250,
     logs = history.logs;
     pod = withLoggedEpochSlots(podConfig, history.events);
     meta = createMeta(pod, prover);
-    engine = createEngine({ epochSlots: pod.epochSlots ?? 6 });
+    engine = createEngine({ epochSlots: pod.epochSlots ?? 6, awaitProver: !!broker });
     let n = 0;
     for (const { event, abs } of history.events) {
       meta.observe(event);
@@ -124,9 +158,11 @@ export function createLive({ dataDir, pod: podConfig, prover, hub, pollMs = 250,
           log(`poll failed: ${err.stack ?? err}`);
         }
       }, pollMs);
+      if (broker) brokerTimer = setInterval(askBroker, brokerPollMs);
     },
     stop() {
       clearInterval(timer);
+      clearInterval(brokerTimer);
     },
   };
 }

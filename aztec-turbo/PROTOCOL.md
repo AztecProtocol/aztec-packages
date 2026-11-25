@@ -134,8 +134,8 @@ A prune drops the checkpoints it removes.
 ### `epoch`
 
 ```
-{number, firstCheckpoint, lastCheckpoint, txCount, status,
- phases: {inputs, proving, submitting}, steps, inputBytes, l1, error}
+{number, firstCheckpoint, lastCheckpoint, txCount, status, jobId,
+ phases: {inputs, awaiting, proving, submitting}, steps, inputBytes, l1, error}
 ```
 
 | Field | Type | Meaning |
@@ -163,19 +163,20 @@ belongs to is pruned.
 Epoch (`status`):
 
 ```
-collecting -> inputs -> proving -> proved -> verified
-     \____________\_________\_________\______> failed | pruned
+collecting -> inputs -> [awaiting ->] proving -> proved -> verified
+     \____________\____________\_____________\_________\______> failed | pruned
 ```
 
 | Status | Meaning | Set when |
 |---|---|---|
 | `collecting` | the epoch's slots are running or its last checkpoint has not landed | created |
 | `inputs` | epoch closed; building the program inputs | its last checkpoint landed on L1 (`phases.inputs.start`) |
-| `proving` | broker queue, GPU proof, pod B's own check | inputs built (`inputs.end`, `proving.start`, `inputBytes`) |
+| `awaiting` | the job is in the broker's queue; no prover agent has taken it (only when the provider runs with `--broker`) | inputs built (`inputs.end`, `awaiting.start`, `inputBytes`) |
+| `proving` | GPU proof and pod B's own check (and, without `--broker`, the broker queue) | an agent took the job (`awaiting.end`, `proving.start`); without `--broker`, inputs built |
 | `proved` | the proof is back and is being submitted to L1 | proof ready (`proving.end`, `submitting.start`) |
 | `verified` | the proof landed on L1 | `submitting.end`, `l1`; the proven tip moves to the epoch's last checkpoint in the same patch |
 | `failed` | the prover side gave up or missed the deadline | `error` set; the unproven chain is pruned |
-| `pruned` | the chain was pruned and the epoch's checkpoints no longer exist | `error` set |
+| `pruned` | the chain was pruned and the epoch's checkpoints no longer exist | `error` set; also an epoch still `collecting` that a prune left with no checkpoints |
 
 `verified`, `failed` and `pruned` are final. A status never moves backwards. After a prune, epochs that had not
 finished proving become `pruned`, and a `collecting` epoch resets to no checkpoints (`firstCheckpoint`,

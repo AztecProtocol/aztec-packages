@@ -358,7 +358,8 @@ function cmd_start {
 function start_telemetry {
   local server=$BUNDLE_DIR/turbo/telemetry/server.mjs args
   [ -f "$server" ] || die "the bundle has no $server: rerun node_bundle_prepare.sh"
-  args=(--data-dir "$DATA_DIR" --port "$(port telemetry)" --profiles-dir "$BUNDLE_DIR/scripts/profiles")
+  args=(--data-dir "$DATA_DIR" --port "$(port telemetry)" --profiles-dir "$BUNDLE_DIR/scripts/profiles"
+    --broker "http://127.0.0.1:$(port prover)")
   [ -z "${TELEMETRY_HARDWARE:-}" ] || args+=(--hardware "$TELEMETRY_HARDWARE")
   proc_start telemetry node "$server" "${args[@]}"
   say "telemetry provider started on http://127.0.0.1:$(port telemetry), log $log_dir/telemetry.log"

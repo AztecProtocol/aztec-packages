@@ -655,6 +655,16 @@ a:hover {
   --st-soft: var(--st-proving-soft);
   --st-ink: var(--st-proving-ink);
 }
+.chip--awaiting,
+[data-status='awaiting'] {
+  --st: var(--st-proving);
+  --st-soft: var(--st-proving-soft);
+  --st-ink: var(--st-proving-ink);
+}
+.chip--awaiting,
+[data-status='awaiting'].chip {
+  border-style: dashed;
+}
 .chip--proven,
 [data-status='proven'] {
   --st: var(--st-proven);

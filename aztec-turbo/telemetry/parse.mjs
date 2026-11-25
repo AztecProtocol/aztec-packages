@@ -95,6 +95,10 @@ const RULES = [
     },
   ],
   [
+    / New proving job id=(\S+:EPOCH_ZKVM_PROOF:\S+) epochNumber=(\d+)/,
+    (m) => ({ type: 'jobQueued', epoch: +m[2], jobId: m[1] }),
+  ],
+  [
     / Built the input of epoch (\d+): (\d+) bytes/,
     (m, d) => ({ type: 'inputs', epoch: +m[1], bytes: +m[2], durationMs: num(d?.durationMs) }),
   ],
@@ -149,7 +153,7 @@ const RULES = [
  * Turns a parsed line into an event, or null when the page does not care about it.
  * @param {{level: string, text: string, data: object|null}} entry
  * @returns {object|null} `{type, ...fields}`; the types are tx, block, prepare, mined, published, proven,
- *   epochClosed, inputs, steps, submitting, proofPublished, sessionExit, sessionDeadline, sessionError, prune, chain.
+ *   epochClosed, inputs, jobQueued, steps, submitting, proofPublished, sessionExit, sessionDeadline, sessionError, prune, chain.
  */
 export function classify(entry) {
   if (SKIPPED_LEVELS.has(entry.level)) return null;

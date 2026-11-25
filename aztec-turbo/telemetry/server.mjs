@@ -3,6 +3,7 @@
 // Server-Sent Events (`/stream`) and over long-polling (`/poll`); see aztec-turbo/PROTOCOL.md.
 //
 //   node telemetry/server.mjs --data-dir <DATA_DIR> [--port 8090] [--proof-mode real|fake] [--hardware "1× RTX 5090"]
+//                             [--broker <prover node URL>]   epochs wait in "awaiting prover" until an agent takes the job
 //   node telemetry/server.mjs --data-dir <DATA_DIR> --replay [--speed N]     plays the recorded logs with their timing
 //   node telemetry/server.mjs --mock [--proof-mode real|fake] [--scenario S] serves the in-browser mock network
 import { createServer } from 'node:http';
@@ -19,6 +20,7 @@ const OPTIONS = {
   host: { type: 'string', default: '0.0.0.0' },
   'proof-mode': { type: 'string' },
   hardware: { type: 'string' },
+  broker: { type: 'string' },
   'profiles-dir': { type: 'string', default: DEFAULT_PROFILES_DIR },
   replay: { type: 'boolean', default: false },
   speed: { type: 'string', default: '1' },
@@ -45,7 +47,7 @@ function main() {
   }
   if (args.help) {
     process.stdout.write(
-      'usage: server.mjs --data-dir DIR [--port N] [--proof-mode real|fake] [--hardware TEXT] [--replay [--speed N]] | --mock\n',
+      'usage: server.mjs --data-dir DIR [--port N] [--proof-mode real|fake] [--hardware TEXT] [--broker URL] [--replay [--speed N]] | --mock\n',
     );
     return;
   }
@@ -90,7 +92,7 @@ function main() {
       stop = () => replay.stop();
     } else {
       mode = 'live';
-      const live = createLive({ dataDir: args['data-dir'], pod, prover, hub, pollMs: Number(args['poll-ms']), log });
+      const live = createLive({ dataDir: args['data-dir'], pod, prover, hub, pollMs: Number(args['poll-ms']), broker: args.broker ?? null, log });
       live.start();
       stop = () => live.stop();
     }

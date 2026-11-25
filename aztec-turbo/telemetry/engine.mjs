@@ -11,8 +11,8 @@ export const ERRORS = {
   pruned: "The chain was pruned before this epoch's proof reached L1, so its checkpoints no longer exist.",
 };
 
-const OPEN_STATUSES = new Set(['collecting', 'inputs', 'proving', 'proved']);
-const IN_PROGRESS = new Set(['inputs', 'proving', 'proved']);
+const OPEN_STATUSES = new Set(['collecting', 'inputs', 'awaiting', 'proving', 'proved']);
+const IN_PROGRESS = new Set(['inputs', 'awaiting', 'proving', 'proved']);
 const zeroTip = () => ({ block: 0, checkpoint: 0, slot: 0 });
 const newPhase = () => ({ start: null, end: null });
 
@@ -23,7 +23,7 @@ function newEpoch(number) {
     lastCheckpoint: null,
     txCount: 0,
     status: 'collecting',
-    phases: { inputs: newPhase(), proving: newPhase(), submitting: newPhase() },
+    phases: { inputs: newPhase(), awaiting: newPhase(), proving: newPhase(), submitting: newPhase() },
     steps: null,
     inputBytes: null,
     l1: null,
@@ -43,7 +43,12 @@ function newEpoch(number) {
  *   flush (including drops of evicted entities), or null if nothing changed; `state` is the reducer's view as of the
  *   last flush.
  */
-export function createEngine({ epochSlots }) {
+/**
+ * @param {{ epochSlots: number, awaitProver?: boolean }} options `awaitProver`: an epoch whose input is built waits in
+ * `awaiting` until a `jobTaken` event says an agent took its job (live mode with a broker to ask); otherwise it
+ * goes straight to `proving`.
+ */
+export function createEngine({ epochSlots, awaitProver = false }) {
   let st; // working copy, mutated as events apply
   let reducer; // reducer's copy, advanced on flush
   let seq;
@@ -98,6 +103,18 @@ export function createEngine({ epochSlots }) {
   function remember(map, key, value) {
     map.set(key, value);
     if (map.size > MAX_INDEX) map.delete(map.keys().next().value);
+  }
+
+  /** Creates the epoch of a new checkpoint, or reopens one that a prune left empty before it closed. */
+  function openEpoch(number) {
+    const e = st.epoch[number];
+    if (!e) put('epoch', number, newEpoch(number));
+    else if (e.status === 'pruned' && e.phases.inputs.start == null) {
+      editEpoch(number, (x) => {
+        x.status = 'collecting';
+        x.error = null;
+      });
+    }
   }
 
   function recomputeRange(number) {
@@ -166,8 +183,14 @@ export function createEngine({ epochSlots }) {
     if (tips.checkpointed.block > targetBlock) tips.checkpointed = { ...target };
     if (tips.proven.block > targetBlock) tips.proven = { ...target };
     setTips(tips);
+    const kept = new Set([...ckpts.values()].map((c) => epochOfSlot(c.slot)));
     for (const e of Object.values(st.epoch)) {
-      if (e.status === 'collecting') recomputeRange(e.number);
+      if (e.status === 'collecting' && e.firstCheckpoint !== null && !kept.has(e.number)) {
+        editEpoch(e.number, (x) => {
+          x.status = 'pruned';
+          x.error = ERRORS.pruned;
+        });
+      } else if (e.status === 'collecting') recomputeRange(e.number);
       else if (IN_PROGRESS.has(e.status) && e.lastCheckpoint !== null && e.lastCheckpoint > target.checkpoint) {
         editEpoch(e.number, (x) => {
           x.status = 'pruned';
@@ -233,7 +256,7 @@ export function createEngine({ epochSlots }) {
       });
       setTips({ ...st.tips, proposed: { block: ev.number, checkpoint: ev.checkpoint, slot: ev.slot } });
       const epoch = epochOfSlot(ev.slot);
-      if (!st.epoch[epoch]) put('epoch', epoch, newEpoch(epoch));
+      openEpoch(epoch);
       recomputeRange(epoch);
     },
 
@@ -267,7 +290,7 @@ export function createEngine({ epochSlots }) {
       if (tips.proposed.block < tips.checkpointed.block) tips.proposed = { ...tips.checkpointed };
       setTips(tips);
       const epoch = epochOfSlot(c.slot);
-      if (!st.epoch[epoch]) put('epoch', epoch, newEpoch(epoch));
+      openEpoch(epoch);
       recomputeRange(epoch);
     },
 
@@ -300,11 +323,31 @@ export function createEngine({ epochSlots }) {
     inputs(ev, at) {
       editEpoch(ev.epoch, (e) => {
         if (e.status !== 'collecting' && e.status !== 'inputs') return;
-        e.status = 'proving';
         e.phases.inputs.start ??= at - Math.round(ev.durationMs ?? 0);
         e.phases.inputs.end = at;
-        e.phases.proving.start = at;
         e.inputBytes = ev.bytes;
+        if (awaitProver) {
+          e.status = 'awaiting';
+          e.phases.awaiting = { start: at, end: null };
+        } else {
+          e.status = 'proving';
+          e.phases.proving.start = at;
+        }
+      });
+    },
+
+    jobQueued(ev) {
+      editEpoch(ev.epoch, (e) => {
+        if (OPEN_STATUSES.has(e.status)) e.jobId = ev.jobId;
+      });
+    },
+
+    jobTaken(ev, at) {
+      editEpoch(ev.epoch, (e) => {
+        if (e.status !== 'awaiting') return;
+        e.status = 'proving';
+        e.phases.awaiting.end = at;
+        e.phases.proving.start = at;
       });
     },
 
@@ -315,14 +358,15 @@ export function createEngine({ epochSlots }) {
     },
 
     submitting(ev, at) {
-      const open = Object.values(st.epoch).filter((e) => e.status === 'proving' || e.status === 'inputs');
+      const open = Object.values(st.epoch).filter((e) => ['inputs', 'awaiting', 'proving'].includes(e.status));
       const e =
         open.find((x) => x.lastCheckpoint === ev.toCheckpoint) ??
         open.sort((a, b) => b.number - a.number)[0];
       if (!e) return;
       editEpoch(e.number, (x) => {
         x.status = 'proved';
-        x.phases.proving.start ??= x.phases.inputs.end ?? at;
+        if (x.phases.awaiting?.start != null) x.phases.awaiting.end ??= at;
+        x.phases.proving.start ??= x.phases.awaiting?.end ?? x.phases.inputs.end ?? at;
         x.phases.proving.end = at;
         x.phases.submitting.start = at;
       });

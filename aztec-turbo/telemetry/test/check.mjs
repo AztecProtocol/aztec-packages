@@ -182,7 +182,7 @@ check('fixture missed-deadline: epoch 1 fails and the unproven chain is pruned',
   assert.equal(e1.error, ERRORS.deadline);
   assert.deepEqual([e1.firstCheckpoint, e1.lastCheckpoint, e1.steps, e1.inputBytes, e1.l1], [3, 8, 53664855, 18963416, null]);
   assert.equal(e1.phases.proving.end, null);
-  assert.deepEqual([s.epoch[2].status, s.epoch[2].firstCheckpoint, s.epoch[2].lastCheckpoint, s.epoch[2].txCount], ['collecting', null, null, 0]);
+  assert.deepEqual([s.epoch[2].status, s.epoch[2].firstCheckpoint, s.epoch[2].lastCheckpoint, s.epoch[2].txCount], ['pruned', 9, 9, 0]);
   assert.deepEqual(Object.keys(s.block).sort(), ['1', '2']);
   assert.deepEqual(Object.keys(s.checkpoint).sort(), ['1', '2']);
   assert.deepEqual(s.tips, { proposed: TIP(2, 2, 5), checkpointed: TIP(2, 2, 5), proven: TIP(2, 2, 5) });
