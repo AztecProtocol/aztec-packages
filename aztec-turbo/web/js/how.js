@@ -47,6 +47,7 @@ const COPY = {
     { name: 'AVM', sub: 're-runs public calls' },
     { name: 'Blobs', sub: 'checks the L1 data' },
     { name: 'State trees', sub: 'applies the changes' },
+    { name: 'IPA claim', sub: 'fixed work, ~50M steps' },
   ],
   pill: 'One small proof',
   footnote: 'What remains is the Rust program, one proof and one verifier call.',
@@ -55,10 +56,10 @@ const COPY = {
 import { esc, reducedMotion, sectionHead } from './shared/dom.js';
 
 const NS = 'http://www.w3.org/2000/svg';
-const DWELL = [1400, 1400, 1600, 3600, 1800, 2400];
+const DWELL = [1400, 1400, 1600, 4200, 1800, 2400];
 const TRAVEL = [800, 800, 950, 700, 1300];
 const PART_START = 0.1;
-const PART_SLICE = 0.2;
+const PART_SLICE = 0.16;
 
 const pad2 = (n) => String(n).padStart(2, '0');
 
@@ -66,8 +67,8 @@ const pad2 = (n) => String(n).padStart(2, '0');
 function layout(kind) {
   const wide = kind === 'wide';
   const frame = wide ? { x: 585, y: 23, w: 430 } : { x: 2, y: 306, w: 356 };
-  frame.h = 342;
-  const box = { x: frame.x + 20, y: frame.y + 50, w: frame.w - 40, h: 210 };
+  frame.h = 418;
+  const box = { x: frame.x + 20, y: frame.y + 50, w: frame.w - 40, h: 286 };
   const gap = 14;
   const pw = (box.w - 40) / 2;
   const ph = 62;
@@ -78,6 +79,7 @@ function layout(kind) {
     { x: gx + pw + gap, y: gy },
     { x: gx, y: gy + ph + gap },
     { x: gx + pw + gap, y: gy + ph + gap },
+    { x: gx, y: gy + 2 * (ph + gap), w: 2 * pw + gap },
   ];
   const pill = { w: 200, h: 44 };
   pill.x = frame.x + frame.w / 2 - pill.w / 2;
@@ -94,19 +96,19 @@ function layout(kind) {
   let viewBox;
   if (wide) {
     const size = { w: 150, h: 110 };
-    const ay = 169;
+    const ay = 207;
     nodes = [
-      { stage: 0, x: 0, y: 145, ...size },
-      { stage: 1, x: 195, y: 145, ...size },
-      { stage: 2, x: 390, y: 145, ...size },
-      { stage: 5, x: 1060, y: 145, w: 140, h: 110 },
+      { stage: 0, x: 0, y: 183, ...size },
+      { stage: 1, x: 195, y: 183, ...size },
+      { stage: 2, x: 390, y: 183, ...size },
+      { stage: 5, x: 1060, y: 183, w: 140, h: 110 },
     ];
     const ax = (n) => n.x + n.w - 26;
     anchors = [
       [ax(nodes[0]), ay],
       [ax(nodes[1]), ay],
       [ax(nodes[2]), ay],
-      [grid.cx, 200],
+      [grid.cx, 238],
       [pillA.x, pillA.y],
       [ax(nodes[3]), ay],
     ];
@@ -121,11 +123,11 @@ function layout(kind) {
     tracks = [
       `M${anchors[0][0]} ${ay}H${anchors[1][0]}`,
       `M${anchors[1][0]} ${ay}H${anchors[2][0]}`,
-      `M${anchors[2][0]} ${ay}H${grid.cx}V200`,
-      `M${grid.cx} 200L${pillA.x} ${pillA.y}`,
+      `M${anchors[2][0]} ${ay}H${grid.cx}V238`,
+      `M${grid.cx} 238L${pillA.x} ${pillA.y}`,
       `M${pillA.x} ${pillA.y}H${exitX}V${ay}H${anchors[5][0]}`,
     ];
-    viewBox = '-2 0 1204 390';
+    viewBox = '-2 0 1204 466';
   } else {
     const size = { w: 240, h: 64 };
     const ax = pillA.x;
@@ -133,7 +135,7 @@ function layout(kind) {
       { stage: 0, x: 62, y: 0, ...size },
       { stage: 1, x: 62, y: 102, ...size },
       { stage: 2, x: 62, y: 204, ...size },
-      { stage: 5, x: 62, y: 686, ...size },
+      { stage: 5, x: 62, y: 762, ...size },
     ];
     anchors = [
       [ax, 32],
@@ -141,23 +143,23 @@ function layout(kind) {
       [ax, 236],
       [grid.cx, grid.cy],
       [pillA.x, pillA.y],
-      [ax, 718],
+      [ax, 794],
     ];
     arrows = [
       `M${ax} 66V100`,
       `M${ax} 168V202`,
       `M${ax} 270V304`,
       `M${grid.cx} ${box.y + box.h}V${pill.y - 2}`,
-      `M${ax} ${frame.y + frame.h + 2}V684`,
+      `M${ax} ${frame.y + frame.h + 2}V760`,
     ];
     tracks = [
       `M${ax} 32V134`,
       `M${ax} 134V236`,
       `M${ax} 236V${grid.cy}H${grid.cx}`,
       `M${grid.cx} ${grid.cy}L${pillA.x} ${pillA.y}`,
-      `M${pillA.x} ${pillA.y}V718`,
+      `M${pillA.x} ${pillA.y}V794`,
     ];
-    viewBox = '-2 -2 364 754';
+    viewBox = '-2 -2 364 830';
   }
   return {
     kind,
@@ -202,7 +204,7 @@ function diagramSvg(L) {
   const partsSvg = parts
     .map(
       (p, i) => `<g class="how-part" data-part="${i}">
-        <rect class="how-part-shape" x="${p.x}" y="${p.y}" width="${L.pw}" height="${L.ph}" rx="7" ry="7"/>
+        <rect class="how-part-shape" x="${p.x}" y="${p.y}" width="${p.w ?? L.pw}" height="${L.ph}" rx="7" ry="7"/>
         <text class="how-part-name" x="${p.x + 12}" y="${p.y + 26}">${esc(COPY.parts[i].name)}</text>
         <text class="how-part-sub" x="${p.x + 12}" y="${p.y + 46}">${esc(COPY.parts[i].sub)}</text>
       </g>`,
