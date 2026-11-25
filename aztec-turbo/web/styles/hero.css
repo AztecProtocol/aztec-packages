@@ -59,7 +59,7 @@
   gap: var(--s-3);
 }
 .claim .stat__sub {
-  max-width: 30ch;
+  max-width: none;
 }
 .claim__pending {
   font-style: italic;
