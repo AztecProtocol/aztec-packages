@@ -54,7 +54,7 @@ class TimedEmbeddedWallet extends EmbeddedWallet {
         return async (...args) => {
           this.emit('send', 'Sending the proven tx');
           const result = await value.apply(target, args);
-          this.emit('mine', 'Waiting for a block');
+          this.emit('mine', 'Waiting for a block', hex(await args[0].getTxHash()));
           return result;
         };
       },

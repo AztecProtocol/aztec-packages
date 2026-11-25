@@ -6,12 +6,13 @@ import { describeError, ensureNodeReachable } from './errors.js';
  * prover (bb.js wasm and CRS); none of it needs the node. The node is contacted by `connect()`, which every tx call runs
  * first, so an unreachable or missing node fails there, before the PXE starts.
  *
- * @param {{ nodeUrl?: string | null, onProgress?: (e: { step: string, detail?: string }) => void }} options
+ * @param {{ nodeUrl?: string | null, onProgress?: (e: { step: string, detail?: string, txHash?: string }) => void }} options
+ * `onProgress` gets `txHash` with the `mine` step, as soon as the tx is sent.
  */
 export async function createTurboWallet({ nodeUrl, onProgress } = {}) {
-  const emit = (step, detail) => {
+  const emit = (step, detail, txHash) => {
     try {
-      onProgress?.({ step, detail });
+      onProgress?.(txHash ? { step, detail, txHash } : { step, detail });
     } catch {
       // a broken listener must not break the wallet
     }

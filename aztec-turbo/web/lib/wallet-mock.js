@@ -30,9 +30,9 @@ export async function createTurboWallet({ nodeUrl, onProgress = () => {}, networ
   const networkId = MOCK_ROLLUP;
   const key = `turbo-wallet:${networkId}`;
   const wait = (ms) => sleep(ms / timeScale);
-  const progress = (step, detail) => {
+  const progress = (step, detail, txHash) => {
     try {
-      onProgress({ step, detail });
+      onProgress(txHash ? { step, detail, txHash } : { step, detail });
     } catch {}
   };
 
@@ -93,7 +93,7 @@ export async function createTurboWallet({ nodeUrl, onProgress = () => {}, networ
     const txHash = randomHex(32);
     await wait(500);
     network?.submitTx(txHash);
-    progress('mine', 'Waiting for the next block');
+    progress('mine', 'Waiting for the next block', txHash);
     await waitForInclusion(txHash);
     mutate();
     persist();

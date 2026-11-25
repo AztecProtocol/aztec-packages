@@ -126,7 +126,11 @@ export function mount(el, ctx) {
   }
 
   let active = null;
-  const onProgress = (p) => active?.progress(p);
+  let activeLabel = null;
+  const onProgress = (p) => {
+    if (p.txHash && activeLabel) myTxs.add(wallet.networkId, p.txHash, activeLabel);
+    active?.progress(p);
+  };
 
   async function run(key, work) {
     if (running) return;
@@ -149,7 +153,10 @@ export function mount(el, ctx) {
 
   async function txStep(key, label, title, call) {
     await run(key, async () => {
-      const result = await call();
+      activeLabel = label;
+      const result = await call().finally(() => {
+        activeLabel = null;
+      });
       if (!result) return null;
       myTxs.add(wallet.networkId, result.txHash, label);
       steps[key].addResult(resultBlock(result, title));
