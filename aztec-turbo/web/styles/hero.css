@@ -42,7 +42,7 @@
   fill: var(--green);
 }
 .hero__lede {
-  max-width: 40ch;
+  max-width: 60ch;
   margin: 0;
 }
 
@@ -100,8 +100,8 @@
   width: 100%;
   height: 100%;
   border-radius: 4px;
-  background: var(--green);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+  background: var(--sky);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sky) 55%, var(--ink));
   transform: scaleX(var(--w));
   transform-origin: left;
 }
