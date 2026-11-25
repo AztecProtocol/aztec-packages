@@ -57,8 +57,12 @@ export function createEngine({ epochSlots, awaitProver = false }) {
   let ckpts; // checkpoint number -> {slot, firstBlock, lastBlock, txCount}
   let receipts; // L1 tx hash -> {l1Block, gasUsed, at}
   let sessions; // session uuid -> epoch number
+  // After a prune to checkpoint P the chain restarts at P + 1. A publish of a higher checkpoint logged before that one
+  // is a checkpoint the prune removed whose receipt came in after it, so it is ignored.
+  let restartAt;
 
   function reset() {
+    restartAt = null;
     st = emptyState();
     reducer = emptyState();
     seq = 0;
@@ -178,6 +182,7 @@ export function createEngine({ epochSlots, awaitProver = false }) {
         if (st.checkpoint[n]) put('checkpoint', n, { ...st.checkpoint[n], lastBlock: targetBlock, txCount, l1: null });
       }
     }
+    restartAt = target.checkpoint + 1;
     const tips = structuredClone(st.tips);
     tips.proposed = target;
     if (tips.checkpointed.block > targetBlock) tips.checkpointed = { ...target };
@@ -265,6 +270,10 @@ export function createEngine({ epochSlots, awaitProver = false }) {
     },
 
     published(ev, at) {
+      if (restartAt !== null) {
+        if (ev.checkpoint > restartAt) return;
+        if (ev.checkpoint === restartAt) restartAt = null;
+      }
       const r = receipts.get(ev.txHash);
       const l1 = { txHash: ev.txHash, l1Block: r?.l1Block ?? null, gasUsed: r?.gasUsed ?? null, at: r?.at ?? at };
       let c = ckpts.get(ev.checkpoint);
