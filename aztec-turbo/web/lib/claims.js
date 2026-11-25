@@ -11,7 +11,7 @@ export const claims = [
     number: '72',
     unit: 's',
     comparison: { number: '≈ 40', unit: 'min', label: 'on v6' },
-    subtitle: 'The live demo uses 72 s epochs to exercise this.',
+    subtitle: 'The live demo uses 72 s epochs to exercise this.\n This can be pushed closer to real-time.',
     placeholder: false,
   },
   {

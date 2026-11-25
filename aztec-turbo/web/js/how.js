@@ -6,7 +6,7 @@ const COPY = {
   eyebrow: 'But how?',
   title: 'One program, <em>one proof.</em>',
   lede:
-    'Turbo drops the rollup circuits and the AVM constraints. The protocol, written in Rust, is ' +
+    'Turbo drops the rollup circuits and the AVM circuit. The protocol, written in Rust, is ' +
     'compiled to RISC-V and proven as an ordinary program. Everything is constrained. Follow a transaction through it.',
   stages: [
     {
