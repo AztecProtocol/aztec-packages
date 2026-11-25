@@ -88,6 +88,10 @@ function layout(kind) {
   const pillC = { x: pill.x + pill.w / 2, y: pill.y + pill.h / 2 };
 
   const pillA = { x: pill.x + pill.w - 18, y: pillC.y };
+  // The dot rests at the epoch program's top-right corner, as on the other boxes, and travels in the frame's
+  // margins (above the box, then right of it) so it never crosses the box's title or parts.
+  const boxA = { x: box.x + box.w - 26, y: box.y + 24 };
+  const lane = box.x + box.w + (frame.x + frame.w - box.x - box.w) / 2;
 
   let nodes;
   let anchors;
@@ -108,7 +112,7 @@ function layout(kind) {
       [ax(nodes[0]), ay],
       [ax(nodes[1]), ay],
       [ax(nodes[2]), ay],
-      [grid.cx, 238],
+      [boxA.x, boxA.y],
       [pillA.x, pillA.y],
       [ax(nodes[3]), ay],
     ];
@@ -123,8 +127,8 @@ function layout(kind) {
     tracks = [
       `M${anchors[0][0]} ${ay}H${anchors[1][0]}`,
       `M${anchors[1][0]} ${ay}H${anchors[2][0]}`,
-      `M${anchors[2][0]} ${ay}H${grid.cx}V238`,
-      `M${grid.cx} 238L${pillA.x} ${pillA.y}`,
+      `M${anchors[2][0]} ${ay}H${frame.x + 10}V${box.y - 10}H${boxA.x}V${boxA.y}`,
+      `M${boxA.x} ${boxA.y}H${lane}V${pillA.y}H${pillA.x}`,
       `M${pillA.x} ${pillA.y}H${exitX}V${ay}H${anchors[5][0]}`,
     ];
     viewBox = '-2 0 1204 466';
@@ -141,7 +145,7 @@ function layout(kind) {
       [ax, 32],
       [ax, 134],
       [ax, 236],
-      [grid.cx, grid.cy],
+      [boxA.x, boxA.y],
       [pillA.x, pillA.y],
       [ax, 794],
     ];
@@ -155,8 +159,8 @@ function layout(kind) {
     tracks = [
       `M${ax} 32V134`,
       `M${ax} 134V236`,
-      `M${ax} 236V${grid.cy}H${grid.cx}`,
-      `M${grid.cx} ${grid.cy}L${pillA.x} ${pillA.y}`,
+      `M${ax} 236V${box.y - 10}H${boxA.x}V${boxA.y}`,
+      `M${boxA.x} ${boxA.y}H${lane}V${pillA.y}H${pillA.x}`,
       `M${pillA.x} ${pillA.y}V794`,
     ];
     viewBox = '-2 -2 364 830';
