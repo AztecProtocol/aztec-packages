@@ -1,3 +1,4 @@
+import { Barretenberg } from '@aztec-foundation/bb.js';
 import { NO_FROM } from '@aztec-labs/aztec.js/account';
 import { AztecAddress } from '@aztec-labs/aztec.js/addresses';
 import { getContractInstanceFromInstantiationParams } from '@aztec-labs/aztec.js/contracts';
@@ -66,6 +67,13 @@ class TimedEmbeddedWallet extends EmbeddedWallet {
 }
 
 const hex = value => value.toString();
+
+/**
+ * Downloads bb.js's wasm and the CRS and starts the bb.js singleton that the PXE's prover later reuses. Needs no node.
+ */
+export async function preloadProver() {
+  await Barretenberg.initSingleton();
+}
 
 export async function createCore({ nodeUrl, emit }) {
   const node = createAztecNodeClient(nodeUrl);

@@ -2,10 +2,11 @@ import { describeError, ensureNodeReachable } from './errors.js';
 
 /**
  * Creates the Turbo wallet: a Schnorr account, a `Token` deployment and public mints, every tx paid by the sponsored
- * FPC and proven in this browser. The heavy code (PXE, bb.js, contract artifacts) loads from a separate chunk only
- * after the node answered, so an unreachable node fails fast and cheaply.
+ * FPC and proven in this browser. Creating it downloads the wallet code (PXE, bb.js, contract artifacts) and starts the
+ * prover (bb.js wasm and CRS); none of it needs the node. The node is contacted by `connect()`, which every tx call runs
+ * first, so an unreachable or missing node fails there, before the PXE starts.
  *
- * @param {{ nodeUrl: string, onProgress?: (e: { step: string, detail?: string }) => void }} options
+ * @param {{ nodeUrl?: string | null, onProgress?: (e: { step: string, detail?: string }) => void }} options
  */
 export async function createTurboWallet({ nodeUrl, onProgress } = {}) {
   const emit = (step, detail) => {
@@ -15,15 +16,58 @@ export async function createTurboWallet({ nodeUrl, onProgress } = {}) {
       // a broken listener must not break the wallet
     }
   };
-  if (!nodeUrl) {
-    throw new Error('No node URL given.');
-  }
-  await ensureNodeReachable(nodeUrl);
   emit('download', 'Loading the wallet code');
+  let createCore;
   try {
-    const { createCore } = await import('./core.js');
-    return await createCore({ nodeUrl, emit });
+    let preloadProver;
+    ({ createCore, preloadProver } = await import('./core.js'));
+    emit('download', 'Downloading the prover');
+    await preloadProver();
   } catch (err) {
-    throw describeError(err, `Could not start the wallet against ${nodeUrl}`);
+    throw describeError(err, 'Could not download the wallet');
   }
+
+  let core = null;
+  let connecting = null;
+
+  /** Checks the node, starts the PXE and restores the saved account. Idempotent; a failed attempt can be retried. */
+  const connect = () => {
+    connecting ??= (async () => {
+      if (!nodeUrl) {
+        throw new Error('No node URL given. Open the page with ?node=<node URL>.');
+      }
+      emit('init', 'Connecting to the node');
+      await ensureNodeReachable(nodeUrl);
+      try {
+        core = await createCore({ nodeUrl, emit });
+      } catch (err) {
+        throw describeError(err, `Could not start the wallet against ${nodeUrl}`);
+      }
+    })().catch(err => {
+      connecting = null;
+      throw err;
+    });
+    return connecting;
+  };
+
+  const connected = name => async (...args) => {
+    await connect();
+    return core[name](...args);
+  };
+
+  return {
+    get connected() {
+      return core != null;
+    },
+    get networkId() {
+      return core?.networkId ?? null;
+    },
+    connect,
+    state: () => core?.state() ?? { account: null, token: null },
+    createAccount: connected('createAccount'),
+    deployToken: connected('deployToken'),
+    mintPublic: connected('mintPublic'),
+    blockNumber: connected('blockNumber'),
+    balance: () => (core ? core.balance() : Promise.resolve(null)),
+  };
 }

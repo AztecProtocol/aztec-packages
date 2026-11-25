@@ -24,7 +24,10 @@
   try {
     const { createTurboWallet } = await import('/wallet/turbo-wallet.js');
     log(`imported turbo-wallet.js: ${typeof createTurboWallet}`);
-    await createTurboWallet({ nodeUrl: 'http://127.0.0.1:9', onProgress: e => result.progress.push(e) });
+    const wallet = await createTurboWallet({ nodeUrl: 'http://127.0.0.1:9', onProgress: e => result.progress.push(e) });
+    result.created = true;
+    result.connectedBefore = wallet.connected;
+    await wallet.connect();
     result.outcome = 'resolved';
   } catch (err) {
     result.outcome = 'rejected';

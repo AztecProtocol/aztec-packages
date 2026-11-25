@@ -16,20 +16,22 @@ node ../../labs/yarn-project/node_modules/vite/bin/vite.js build
 threaded at 19 MB each, acvm, noirc, sqlite, workers). It is about 94 MB, 34 MB gzipped. Build it against the same
 labs build the pods run, or the node rejects its proofs. It needs the labs packages already built (`dest/` present).
 
-The entry imports nothing heavy: `createTurboWallet` first checks that the node answers (`aztec_getNodeInfo`, one
-request, 8 s timeout), then reports `download` and loads `chunks/core-*.js`, so an offline node fails in milliseconds
-and without the 30+ MB download.
+The entry imports nothing heavy: `createTurboWallet` reports `download` and loads `chunks/core-*.js`, and needs no node.
+The node is contacted by `connect()` (called by every tx call): it checks that the node answers (`aztec_getNodeInfo`,
+one request, 8 s timeout), starts the PXE and restores the saved account, so an offline node fails in seconds at that
+point, before the PXE starts.
 
 ## Interface
 
-Resolves to `{ networkId, state(), createAccount(), deployToken(), mintPublic(amount), balance(), blockNumber() }`.
+Resolves to `{ connected, networkId, connect(), state(), createAccount(), deployToken(), mintPublic(amount), balance(), blockNumber() }`.
+- Before `connect()` resolves, `connected` is false, `networkId` is null, `state()` is `{ account: null, token: null }` and `balance()` is null.
 - `onProgress({ step, detail })`, `step` in `download`, `init`, `simulate`, `prove`, `send`, `mine`.
 - `state()` returns `{ account, token }`, hex address strings or `null`.
 - Tx calls resolve to `{ txHash, provingMs, totalMs }` (`provingMs` is the PXE's private execution and client proof
   for that tx, `totalMs` the whole call; `mine` ends when the tx is in a proposed block).
 - Errors are `Error`s of the form `"<what failed>: <reason>"`.
 - Persistence: `localStorage["aztec-turbo:wallet:<rollup address>"]` holds the account's secret, salt, signing key and
-  address and the token address. On creation the account is re-registered with the PXE and the token instance is
+  address and the token address. On `connect()` the account is re-registered with the PXE and the token instance is
   fetched from the node. The PXE and wallet databases live in OPFS (sqlite), also per rollup.
 
 ## COOP/COEP and the CRS

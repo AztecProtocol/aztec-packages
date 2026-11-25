@@ -9,6 +9,7 @@
     "smoke": "node test/smoke.mjs"
   },
   "dependencies": {
+    "@aztec-foundation/bb.js": "link:../../labs/yarn-project/node_modules/@aztec-foundation/bb.js",
     "@aztec-labs/accounts": "link:../../labs/yarn-project/accounts",
     "@aztec-labs/aztec.js": "link:../../labs/yarn-project/aztec.js",
     "@aztec-labs/constants": "link:../../labs/yarn-project/constants",

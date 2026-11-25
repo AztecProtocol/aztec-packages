@@ -1,5 +1,5 @@
 // Loads test/smoke.html in headless chromium: the wallet bundle must import under COOP/COEP and
-// createTurboWallet must reject with a readable message when no node answers.
+// createTurboWallet must resolve without a node and its connect() must reject with a readable message when no node answers.
 import { readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
@@ -25,7 +25,9 @@ try {
   const result = await page.evaluate(() => window.__result);
   console.log(JSON.stringify(result, null, 2));
   if (result.crossOriginIsolated !== true) throw new Error('crossOriginIsolated is not true');
-  if (result.outcome !== 'rejected') throw new Error('createTurboWallet did not reject');
+  if (result.created !== true) throw new Error('createTurboWallet needed a node');
+  if (result.connectedBefore !== false) throw new Error('the wallet claims to be connected without a node');
+  if (result.outcome !== 'rejected') throw new Error('connect() did not reject');
   if (result.ms > 30000) throw new Error('rejected too late');
   if (!/node/i.test(result.message ?? '')) throw new Error('the message does not name the node');
   const core = await page.evaluate(async name => {

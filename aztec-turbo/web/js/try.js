@@ -14,10 +14,9 @@ const TX_STAGES = [
   ['send', 'Send'],
   ['mine', 'Mine'],
 ];
-const INIT_STAGES = [
-  ['download', 'Download'],
-  ['init', 'Start prover'],
-];
+const DOWNLOAD_STAGES = [['download', 'Download']];
+const INIT_STAGES = [...DOWNLOAD_STAGES, ['init', 'Start prover']];
+const CONNECT_TX_STAGES = [['init', 'Connect'], ...TX_STAGES];
 const STEP_COUNT = 4;
 const POLL_MS = 2000;
 const DEFAULT_MINT = '1000';
@@ -31,6 +30,7 @@ export function mount(el, ctx) {
   const mock = config.mode === 'mock';
 
   let wallet = null;
+  let synced = false;
   let account = null;
   let token = null;
   let minted = 0;
@@ -145,6 +145,7 @@ export function mount(el, ctx) {
   async function txStep(key, label, title, call) {
     await run(key, async () => {
       const result = await call();
+      if (!result) return null;
       myTxs.add(wallet.networkId, result.txHash, label);
       steps[key].addResult(resultBlock(result, title));
       return result;
@@ -165,14 +166,24 @@ export function mount(el, ctx) {
     } catch {}
   };
 
+  /** Connects the wallet to the node (a no-op if it already is) and adopts its saved account and token. */
+  const connectWallet = async () => {
+    if (!wallet.connected) await wallet.connect();
+    if (synced) return;
+    synced = true;
+    rememberWallet();
+    const saved = wallet.state();
+    account = saved.account ?? null;
+    token = saved.token ?? null;
+    startPolling();
+  };
+
+  const restoreOnLoad = hasSavedWallet();
+
   const initWallet = () =>
     run('init', async () => {
       wallet = await createWallet({ nodeUrl: config.nodeUrl, onProgress });
-      rememberWallet();
-      const saved = wallet.state();
-      account = saved.account ?? null;
-      token = saved.token ?? null;
-      startPolling();
+      if (restoring || wallet.connected) await connectWallet();
     });
 
   steps.init = createStep({
@@ -181,9 +192,9 @@ export function mount(el, ctx) {
     title: 'Initialize wallet',
     desc: mock
       ? 'Starts the mock wallet. Nothing is downloaded and nothing leaves this page.'
-      : 'Downloads the wallet and its prover (tens of MB, cached after the first visit) and starts it in this browser.',
+      : 'Downloads the wallet and its prover (tens of MB, cached after the first visit) into this browser. The network is contacted when you create the account.',
     button: 'Initialize wallet',
-    stages: INIT_STAGES,
+    stages: mock || restoreOnLoad ? INIT_STAGES : DOWNLOAD_STAGES,
     onClick: () => {
       restoring = false;
       initWallet();
@@ -194,11 +205,13 @@ export function mount(el, ctx) {
     n: 2,
     total: STEP_COUNT,
     title: 'Create account',
-    desc: 'Creates a Schnorr account in this browser and deploys it. A sponsored fee payer covers the fee, so you need no funds.',
+    desc: 'Connects to the network, creates a Schnorr account in this browser and deploys it. A sponsored fee payer covers the fee, so you need no funds.',
     button: 'Create account',
-    stages: TX_STAGES,
+    stages: mock ? TX_STAGES : CONNECT_TX_STAGES,
     onClick: () =>
       txStep('account', 'account', null, async () => {
+        await connectWallet();
+        if (account) return null;
         const result = await wallet.createAccount();
         account = wallet.state().account;
         return result;
@@ -343,7 +356,7 @@ export function mount(el, ctx) {
   let lastBlock = null;
 
   async function poll(force = false) {
-    if (!wallet) return;
+    if (!synced) return;
     if (polling) {
       rerun = { force: force || rerun?.force };
       return;
@@ -393,7 +406,7 @@ export function mount(el, ctx) {
 
   refresh();
 
-  if (hasSavedWallet()) {
+  if (restoreOnLoad) {
     restoring = true;
     initWallet().finally(() => {
       restoring = false;
