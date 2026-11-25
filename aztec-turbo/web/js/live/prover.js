@@ -5,7 +5,7 @@ import { h, animate, fmtDur, fmtInt, fmtCompact } from '../shared/dom.js';
 const MAX_ROWS = 10;
 const FINAL = new Set(['verified', 'failed', 'pruned']);
 const CHIP_STATUS = { collecting: 'pending', inputs: 'proposed', proving: 'proving', proved: 'checkpointed', verified: 'verified', failed: 'failed', pruned: 'pruned' };
-const CHIP_TEXT = { collecting: 'collecting', inputs: 'generating inputs', proving: 'proving', proved: 'proved', verified: 'verified', failed: 'failed', pruned: 'pruned' };
+const CHIP_TEXT = { collecting: 'sequencing', inputs: 'generating inputs', proving: 'proving', proved: 'proved', verified: 'verified', failed: 'failed', pruned: 'pruned' };
 const PHASES = [
   { key: 'inputs', label: 'inputs' },
   { key: 'proving', label: 'proving' },
@@ -15,7 +15,7 @@ const PHASES = [
 const pct = (x) => `${(x * 100).toFixed(3)}%`;
 
 function createRow(number) {
-  const chip = h('span', { class: 'chip', data: { status: 'pending' }, text: 'collecting' });
+  const chip = h('span', { class: 'chip', data: { status: 'pending' }, text: 'sequencing' });
   const late = h('span', { class: 'badge badge--warn', text: 'late' });
   late.hidden = true;
   const segs = {};
