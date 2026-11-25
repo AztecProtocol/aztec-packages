@@ -17,6 +17,8 @@ import {RewardConfig, Bps} from "@aztec/core/libraries/rollup/RewardLib.sol";
 interface IRollupConfiguration {
   function loadConfig() external;
   function useRealVerifier() external view returns (bool);
+  function getZiskProgramVK() external view returns (bytes32);
+  function getZiskRootCVadcopFinal() external view returns (bytes32);
   function getFeeJuicePortalInitialBalance() external view returns (uint256);
   function getGenesisState() external view returns (GenesisState memory);
   function getRewardConfiguration(IRewardDistributor rewardDistributor) external view returns (RewardConfig memory);
@@ -57,9 +59,27 @@ contract RollupConfiguration is IRollupConfiguration, Test {
     require(_chainId != 1 || isMainnetName, "RollupConfiguration: chain id 1 requires NETWORK=mainnet");
   }
 
+  /// @notice The key of the final aggregation circuit of the ZisK release the vendored pilfflonk verifier belongs to.
+  bytes32 public constant ZISK_RELEASE_ROOT_C_VADCOP_FINAL =
+    0xedf3a1f810d95764e99c0db7affc52918f3bbc7444f222891d1675897a63cb2d;
+
   /// @dev A stub verifier accepts any proof, so it must be requested explicitly with REAL_VERIFIER=false.
-  function useRealVerifier() external view returns (bool) {
+  function useRealVerifier() external view virtual returns (bool) {
     return vm.envOr("REAL_VERIFIER", true);
+  }
+
+  /// @notice The ROM Merkle root of the epoch program's ELF, four 64-bit words big-endian (the `programVK` of the
+  ///         zisk-runpod bundle's `elf/chonk-epoch-default.vk.json`). It changes with every change of the ELF, so
+  ///         there is no default: a real verifier without it would reject every proof.
+  function getZiskProgramVK() external view virtual returns (bytes32) {
+    bytes32 programVK = vm.envOr("ZISK_PROGRAM_VK", bytes32(0));
+    require(programVK != bytes32(0), "RollupConfiguration: ZISK_PROGRAM_VK is unset");
+    return programVK;
+  }
+
+  /// @notice The release's final aggregation key, unless ZISK_ROOT_C_VADCOP_FINAL overrides it.
+  function getZiskRootCVadcopFinal() external view virtual returns (bytes32) {
+    return vm.envOr("ZISK_ROOT_C_VADCOP_FINAL", ZISK_RELEASE_ROOT_C_VADCOP_FINAL);
   }
 
   function getFeeJuicePortalInitialBalance() external view returns (uint256) {

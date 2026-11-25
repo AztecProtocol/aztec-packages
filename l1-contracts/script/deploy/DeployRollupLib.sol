@@ -17,6 +17,10 @@ import {GSE} from "@aztec/governance/GSE.sol";
 import {IRewardDistributor} from "@aztec/governance/interfaces/IRewardDistributor.sol";
 import {Registry} from "@aztec/governance/Registry.sol";
 
+import {IPilfflonkVerifier} from "@aztec/core/interfaces/IPilfflonkVerifier.sol";
+import {ZiskEpochVerifier} from "@aztec/core/verifiers/ZiskEpochVerifier.sol";
+import {PilfflonkVerifier} from "@aztec/vendor/zisk/blake3/PilfflonkVerifier.sol";
+
 import {MockVerifier} from "@aztec/mock/MockVerifier.sol";
 import {MultiAdder, CheatDepositArgs} from "@aztec/mock/MultiAdder.sol";
 import {TestERC20} from "@aztec/mock/TestERC20.sol";
@@ -54,7 +58,7 @@ library DeployRollupLib {
     internal
     returns (RollupAddressOutput memory output)
   {
-    output.verifier = _deployVerifier(config);
+    output.verifier = deployVerifier(config);
     output.rollup = _deployRollupContract(input, output.verifier, config);
     _maybeMintInitialFeeAsset(input, output.rollup, config);
     _maybeRegisterRollup(input, output.rollup);
@@ -74,12 +78,19 @@ library DeployRollupLib {
     return vm.serializeUint(jsonKey, "rollupVersion", output.rollup.getVersion());
   }
 
-  function _deployVerifier(IRollupConfiguration config) private returns (IVerifier) {
+  /// @notice Deploys the epoch verifier: ZisK's pilfflonk verifier behind `ZiskEpochVerifier` with the configured
+  ///         keys, or the mock verifier when the configuration asks for it. A real verifier never falls back to the
+  /// mock.
+  function deployVerifier(IRollupConfiguration config) internal returns (IVerifier) {
     if (!config.useRealVerifier()) {
       return new MockVerifier(); // aka MonkVerifier
-    } else {
-      revert("DeployRollupLib: no real epoch verifier is available; deploy with a mock verifier");
     }
+    bytes32 programVK = config.getZiskProgramVK();
+    bytes32 rootCVadcopFinal = config.getZiskRootCVadcopFinal();
+    require(programVK != bytes32(0), "DeployRollupLib: the ZisK program key is zero");
+    require(rootCVadcopFinal != bytes32(0), "DeployRollupLib: the ZisK aggregation key is zero");
+    PilfflonkVerifier pilfflonkVerifier = new PilfflonkVerifier();
+    return new ZiskEpochVerifier(IPilfflonkVerifier(address(pilfflonkVerifier)), programVK, rootCVadcopFinal);
   }
 
   function _deployRollupContract(RollupAddressInput memory input, IVerifier verifier, IRollupConfiguration config)
