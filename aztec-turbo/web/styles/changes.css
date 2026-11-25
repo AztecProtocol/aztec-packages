@@ -1,49 +1,160 @@
-.changes {
-  display: grid;
-}
-.changes__list {
-  display: grid;
-  gap: 0 var(--s-7);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.change {
-  position: relative;
-  display: grid;
-  gap: var(--s-3);
-  align-content: start;
-  padding-block: var(--s-5) var(--s-6);
-  border-top: 1px solid var(--hair-strong);
-}
-.change__title {
-  margin: 0;
-}
-.change__text {
-  margin: 0;
-  max-width: 52ch;
-  font-size: var(--fs-base);
-  line-height: 1.55;
-  color: var(--fg-soft);
-}
-.change__tag {
-  justify-self: start;
-}
-.change.is-placeholder {
-  border-top-style: dashed;
-}
-.change.is-placeholder .change__title {
-  color: var(--fg-faint);
-  font-style: italic;
+@font-face {
+  font-family: 'Mrs Saint Delafield';
+  src: url('../fonts/MrsSaintDelafield-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
 }
 
-@media (min-width: 760px) {
-  .changes__list {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+.changes {
+  display: grid;
+  --ink-blue: #1f3aa8;
+}
+.changes .section-head {
+  margin-bottom: var(--s-3);
+}
+.changes__body {
+  display: grid;
+  gap: var(--s-6);
+  min-width: 0;
+}
+
+/* The padding keeps the blur inside the fade mask's box (it would be cut sharply at the edges); the negative
+   margin keeps the text aligned with the lede. */
+.changes__paywalled {
+  display: grid;
+  gap: var(--s-4);
+  margin: calc(var(--s-5) * -1) calc(var(--s-5) * -1) 0;
+  padding: var(--s-5) var(--s-5) 0;
+  list-style: none;
+  font-size: var(--fs-lg);
+  line-height: 1.55;
+  color: var(--fg-soft);
+  filter: blur(5px);
+  -webkit-mask-image: linear-gradient(#000 55%, transparent);
+  mask-image: linear-gradient(#000 55%, transparent);
+  user-select: none;
+  pointer-events: none;
+}
+.changes__paywalled strong {
+  color: var(--fg);
+}
+
+.resolution {
+  display: grid;
+  gap: var(--s-5);
+  padding: clamp(var(--s-5), 3vw, var(--s-7));
+  border: 1px solid var(--hair-strong);
+  border-radius: var(--r-m);
+  background: var(--paper);
+  box-shadow: 0 1px 0 var(--hair), 0 18px 40px -28px rgb(20 25 0 / 0.35);
+}
+.resolution__ask {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-weight: 300;
+  font-size: var(--fs-h3);
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.resolution__ask em {
+  color: var(--em);
+}
+
+.resolution__doc {
+  display: grid;
+  gap: var(--s-4);
+  padding-top: var(--s-5);
+  border-top: 1px solid var(--hair);
+  font-family: var(--font-label);
+  font-size: var(--fs-sm);
+  line-height: 1.7;
+  color: var(--fg);
+}
+.resolution__doc p,
+.resolution__terms {
+  margin: 0;
+}
+.resolution__terms {
+  display: grid;
+  gap: 2px;
+  padding: 0;
+  list-style: none;
+  counter-reset: term;
+}
+.resolution__terms li {
+  display: grid;
+  grid-template-columns: 2.5em minmax(0, 1fr);
+  counter-increment: term;
+}
+.resolution__terms li::before {
+  content: '(' counter(term, lower-alpha) ')';
+  color: var(--fg-faint);
+}
+
+.resolution__sign {
+  display: grid;
+  grid-template-columns: minmax(0, 24rem) auto;
+  justify-content: space-between;
+  align-items: end;
+  gap: var(--s-5);
+  margin-top: var(--s-4);
+}
+.signature {
+  position: relative;
+  height: 5rem;
+  border-bottom: 1px solid var(--ink);
+}
+/* Masked from the left as the pen moves; the padding keeps the swashes inside the mask's box. */
+.signature__ink {
+  --ink: 0%;
+  position: absolute;
+  left: -0.25em;
+  bottom: -0.42em;
+  padding: 0.35em 0.4em 0.25em;
+  font-family: 'Mrs Saint Delafield', 'Snell Roundhand', 'Segoe Script', cursive;
+  font-size: 4.25rem;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--ink-blue);
+  transform: rotate(-4deg);
+  transform-origin: left bottom;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(var(--ink) - 8%), transparent var(--ink));
+  mask-image: linear-gradient(90deg, #000 calc(var(--ink) - 8%), transparent var(--ink));
+}
+
+.resolution__action {
+  display: grid;
+  place-items: center end;
+  min-width: 9rem;
+  min-height: 3rem;
+}
+.resolution__stamp {
+  margin: 0;
+  padding: 6px 14px;
+  border: 2px solid currentColor;
+  border-radius: var(--r-s);
+  box-shadow: inset 0 0 0 2px var(--paper), inset 0 0 0 3px currentColor;
+  font-family: var(--font-label);
+  font-size: var(--fs-sm);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--accent);
+  transform: rotate(-7deg);
+}
+
+@media (max-width: 599px) {
+  .resolution__sign {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .resolution__action {
+    justify-items: start;
   }
 }
+
 @media (min-width: 880px) {
-  .changes__list {
+  .changes__body {
     padding-left: calc((100% - var(--s-5)) / 4 + var(--s-5));
   }
 }

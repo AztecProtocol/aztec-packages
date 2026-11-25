@@ -12,3 +12,5 @@ for f in ArizonaSerif-Light.woff2 ArizonaSerif-LightItalic.woff2 Oracle-Medium.w
 done
 curl -fsSL "$base/icon.svg" -o img/icon.svg && echo img/icon.svg
 curl -fsSL "$base/logo_new.png" -o img/logo.png && echo img/logo.png
+# Signature font (SIL OFL, Google Fonts: Mrs Saint Delafield) for the "Sign" joke in the changes section.
+curl -fsSL "https://fonts.gstatic.com/s/mrssaintdelafield/v14/v6-IGZDIOVXH9xtmTZfRagunqBw5WC62cK4.ttf" -o fonts/MrsSaintDelafield-Regular.ttf && echo fonts/MrsSaintDelafield-Regular.ttf
