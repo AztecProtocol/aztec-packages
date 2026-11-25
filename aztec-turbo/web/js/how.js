@@ -2,7 +2,7 @@
 // the stages and lights each one. The copy below is a draft; edit it here.
 
 const COPY = {
-  index: "04",
+  index: "03",
   eyebrow: "But how?",
   title: "One program, <em>one proof.</em>",
   lede:
@@ -35,7 +35,7 @@ const COPY = {
         "checks the blobs and updates the state trees.",
     },
     {
-      name: "ZisK",
+      name: "ZisK zkVM",
       sub: "proves it on a GPU",
       caption:
         "Proves the whole program on a GPU and wraps it into one small proof.",
@@ -225,7 +225,7 @@ function diagramSvg(L) {
   const [zisk, program] = [COPY.stages[4], COPY.stages[3]];
   const [mx, my] = L.anchors[0];
   return `<svg class="how-svg" viewBox="${L.viewBox}" role="img" aria-labelledby="how-svg-title">
-    <title id="how-svg-title">A transaction goes from the wallet to the sequencer, to the prover node, through the epoch program proven by ZisK, and to one verifier call on L1.</title>
+    <title id="how-svg-title">A transaction goes from the wallet to the sequencer, to the prover node, through the epoch program proven by the ZisK zkVM, and to one verifier call on L1.</title>
     <defs>${markerDef("how-head", "how-head")}${markerDef("how-head-on", "how-head is-on")}</defs>
     <g class="how-stage how-frame" data-stage="4">
       <rect class="how-frame-shape" x="${frame.x}" y="${frame.y}" width="${frame.w}" height="${frame.h}" rx="14" ry="14"/>

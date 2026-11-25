@@ -34,7 +34,7 @@ export function mount(el, ctx) {
   const body = h('div', { class: 'live-body', data: { view: 'connecting' } }, loading, sign, liveView);
 
   const head = sectionHead({
-        index: '03',
+        index: '02',
         eyebrow: 'Live network',
         title: 'The network, <em>live.</em>',
         lede: 'Blocks, transactions and proofs on a running Aztec Turbo network, as they happen. A transaction lands in a block, its checkpoint reaches L1, and it is final when its epoch’s proof is verified.',
@@ -92,7 +92,7 @@ export function mount(el, ctx) {
     statusBadges.replaceChildren(
       fake.length
         ? h('span', { class: 'badge badge--warn', text: fake.join(' · ') })
-        : h('span', { class: 'badge badge--lime', text: `real proofs · ${p.verifier} verifier` }),
+        : h('span', { class: 'badge badge--lime', text: `real proofs · ${p.verifier === 'zisk' ? 'ZisK zkVM' : p.verifier} verifier` }),
       p.hardware ? h('span', { class: 'badge', text: `prover ${p.hardware}` }) : null,
       h('span', { class: 'badge', text: `${config.network.profile} profile · ${t.slotSec} s slots · ${t.epochSlots}-slot epochs` }));
   }

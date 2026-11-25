@@ -31,7 +31,7 @@ export function mount(el, ctx) {
 
   el.innerHTML = `
     <div class="container changes">
-      ${sectionHead({ index: '05', eyebrow: 'What had to change?', title: 'What had to <em>change.</em>', lede: INTRO }).outerHTML}
+      ${sectionHead({ index: '04', eyebrow: 'What had to change?', title: 'What had to <em>change.</em>', lede: INTRO }).outerHTML}
       <ul class="changes__list">${items}</ul>
     </div>`;
 }
