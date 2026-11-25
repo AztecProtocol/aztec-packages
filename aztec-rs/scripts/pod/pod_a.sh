@@ -10,15 +10,16 @@
 #   pod_a.sh stop [--keep-l1]
 #   pod_a.sh status
 #   pod_a.sh tunnel <pod B ssh target> [-p <ssh port>] | stop
-#   pod_a.sh logs <anvil|deploy|sequencer|prover|tunnel> [tail options]
+#   pod_a.sh logs <anvil|deploy|sequencer|prover|telemetry|tunnel> [tail options]
 #   pod_a.sh reset [--yes]
 #
 # Environment: PROFILE=real|fast (real: mainnet timing, 72 s L2 slots and 32-slot epochs; fast: 12 s slots,
 # 6-slot epochs; profiles/*.env, every value overridable by the environment),
 # PORT_BASE (default 8000: anvil on 127.0.0.1:8545, the sequencer on 8080 and 8880, the prover node, which
-# serves the proving broker too, on 8081 and 8881), DATA_DIR (default $HOME/aztec-pod), BUNDLE_DIR (default:
+# serves the proving broker too, on 8081 and 8881, the telemetry provider on 8090), DATA_DIR (default $HOME/aztec-pod), BUNDLE_DIR (default:
 # the parent of this script's directory), TEST_ACCOUNTS=true (fund the test accounts in genesis, off by
-# default), POD_MNEMONIC, POD_B_BROKER_PORT (tunnel's port on pod B, default 18081). See pod_lib.sh for the rest
+# default), POD_MNEMONIC, POD_B_BROKER_PORT (tunnel's port on pod B, default 18081), TELEMETRY_HARDWARE (the
+# prover hardware the demo page names; default: the telemetry provider's, 1× RTX 5090 for real proofs). See pod_lib.sh for the rest
 # (L1 key indices, the DATA_DIR layout, the process helpers).
 #
 # setup installs libatomic1, libudev1, libcap2, libtcmalloc-minimal4t64, curl, jq and rsync, as root or with
@@ -53,6 +54,8 @@
 # connects to http://<this host>:<PORT_BASE+81>). The prover node gets its txs from the sequencer's RPC,
 # builds each epoch with aztec-epoch-builder (PROVER_NODE_EPOCH_PROOF=zkvm) and enqueues the epoch job on its
 # broker, which resends no job (PROVER_BROKER_JOB_MAX_RETRIES=1: a job whose agent died is not given to another).
+# Last it starts the telemetry provider (the bundle's turbo/telemetry/server.mjs on PORT_BASE+90), which follows
+# the nodes' logs for the demo page's live view.
 # The nodes run with P2P off, committee size 0 (the sequencer proposes from the first slot after
 # the deploy), blobs in $DATA_DIR/blobs and their data in $DATA_DIR/{sequencer,prover}. Keys
 # (POD_MNEMONIC): index 1 is the sequencer's validator, publisher and coinbase, index 2 the prover's
@@ -347,6 +350,18 @@ function cmd_start {
   fi
   wait_ready prover "$node_ready_timeout" node_up prover
   say "prover node and proving broker are up at http://127.0.0.1:$(port prover) after $((SECONDS - start)) s"
+  if ! proc_running telemetry; then
+    start_telemetry
+  fi
+}
+
+function start_telemetry {
+  local server=$BUNDLE_DIR/turbo/telemetry/server.mjs args
+  [ -f "$server" ] || die "the bundle has no $server: rerun node_bundle_prepare.sh"
+  args=(--data-dir "$DATA_DIR" --port "$(port telemetry)" --profiles-dir "$BUNDLE_DIR/scripts/profiles")
+  [ -z "${TELEMETRY_HARDWARE:-}" ] || args+=(--hardware "$TELEMETRY_HARDWARE")
+  proc_start telemetry node "$server" "${args[@]}"
+  say "telemetry provider started on http://127.0.0.1:$(port telemetry), log $log_dir/telemetry.log"
 }
 
 function cmd_stop {
@@ -358,6 +373,7 @@ function cmd_stop {
     esac
     shift
   done
+  proc_stop telemetry
   proc_stop prover
   proc_stop sequencer
   if [ $keep_l1 -eq 0 ]; then

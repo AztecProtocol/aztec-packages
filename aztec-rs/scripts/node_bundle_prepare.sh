@@ -19,6 +19,8 @@
 #              noir-execute paths, UV_THREADPOOL_SIZE, tcmalloc when installed) and PROVER_NODE_EPOCH_BUILDER_BIN
 #              pointing into the bundle, when not already set
 #   scripts/   a copy of aztec-rs/scripts/pod/ (the pod scripts locate the bundle as the parent of their scripts/)
+#   turbo/     the demo page's telemetry provider, aztec-turbo/telemetry (without its tests) and the web/lib modules it
+#              imports, which pod_a.sh start runs
 #   vk/chonk-epoch-default.vk.json
 #              the VK file of the epoch program's ELF, which pod A's real L1 verifier is deployed with. It is the
 #              file zisk_runpod_prepare.sh ships as elf/chonk-epoch-default.vk.json: the same ELF (zisk.sh's default
@@ -271,6 +273,10 @@ if [ -d "$here/scripts/pod" ]; then
 else
   echo "node_bundle_prepare: $here/scripts/pod does not exist yet; scripts/ is empty" >&2
 fi
+
+mkdir -p "$out/turbo/web"
+rsync -a --delete --exclude /test/ "$root/aztec-turbo/telemetry/" "$out/turbo/telemetry/"
+rsync -a --delete "$root/aztec-turbo/web/lib/" "$out/turbo/web/lib/"
 
 # 6. MANIFEST.
 dirty() { # dirty <git dir> [pathspec...]: "dirty" when tracked files differ from HEAD
