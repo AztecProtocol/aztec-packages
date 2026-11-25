@@ -17,7 +17,7 @@ mkdir -p "l1-contracts/script" "l1-contracts/lib" "l1-contracts/broadcast"
 
 # Copy sources and config, then compile the bundle independently so its cache and artifacts contain
 # only files that can be reached from the published source tree.
-cp -rp "$src"/{src,generated} "l1-contracts/"
+cp -rp "$src/src" "l1-contracts/"
 cp -rp "$src/script/deploy" "l1-contracts/script/"  # only deploy/, other scripts depend on test files
 # EmptyPayload for the rollup-upgrade docs tutorial's quick-test path
 # (docs/docs-developers/docs/tutorials/testing_governance_rollup_upgrade.md); the tutorial's main
