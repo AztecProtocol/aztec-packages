@@ -3,19 +3,25 @@
   gap: clamp(40px, 6vw, 88px);
 }
 
+@media (min-width: 720px) {
+  #hero {
+    padding-top: clamp(32px, 3vw, 46px);
+  }
+}
+
 .hero__top {
   display: grid;
   gap: var(--s-5);
-  align-items: end;
 }
 .hero__h1 {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   column-gap: 0.22em;
   margin-top: var(--s-4);
-  font-size: clamp(3.5rem, 12vw + 0.5rem, 10.5rem);
+  font-size: clamp(2.5rem, 14vw, 9.5rem);
   line-height: 0.9;
+  white-space: nowrap;
 }
 .hero__word {
   display: inline-flex;
@@ -36,7 +42,7 @@
   fill: var(--green);
 }
 .hero__lede {
-  max-width: 34ch;
+  max-width: 40ch;
   margin: 0;
 }
 
@@ -109,38 +115,9 @@
   border: 1px dashed var(--stone-strong);
 }
 
-@media (min-width: 900px) {
-  .hero__top {
-    grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
-    column-gap: var(--s-6);
-  }
-  .hero__lede {
-    padding-bottom: 0.9em;
-  }
+@media (min-width: 720px) {
   .hero__claims {
-    grid-template-columns: repeat(12, minmax(0, 1fr));
-    row-gap: var(--s-8);
-  }
-  .claim--finality {
-    grid-column: 1 / 8;
-    grid-row: 1;
-  }
-  .claim--proving {
-    grid-column: 9 / 13;
-    grid-row: 1;
-    margin-top: var(--s-9);
-  }
-  .claim--gas {
-    grid-column: 1 / 6;
-    grid-row: 2;
-  }
-  .claim--rust {
-    grid-column: 6 / 9;
-    grid-row: 2;
-  }
-  .claim--client {
-    grid-column: 9 / 13;
-    grid-row: 2;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

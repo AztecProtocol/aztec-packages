@@ -1,5 +1,5 @@
 /**
- * The five headline claims. Every number on the page's claim cards comes from here; change them here.
+ * The four headline claims. Every number on the page's claim cards comes from here; change them here.
  * Each claim: { id, label, number, unit, comparison: { number, unit, label } | null, subtitle, placeholder }.
  * `number` is a string, already formatted. `placeholder: true` means the number is not measured yet.
  */
@@ -7,11 +7,11 @@ export const claims = [
   {
     // AZTEC_TURBO_PLAN.md, Where the numbers come from: "v6's gas to finalize" (32 slots x 72 s = 38.4 min).
     id: 'finality',
-    label: 'Checkpoint-level finality',
+    label: 'Checkpoint-level finality at 1TPS',
     number: '72',
     unit: 's',
     comparison: { number: '≈ 40', unit: 'min', label: 'on v6' },
-    subtitle: 'Emulated as 72 s epochs in the live demo.',
+    subtitle: 'The live demo uses 72 s epochs to exercise this.',
     placeholder: false,
   },
   {
@@ -35,17 +35,6 @@ export const claims = [
     unit: '/h',
     comparison: { number: '$35', unit: '/h', label: 'on v6' },
     subtitle: '1× RTX 5090 against 25 32-CPU machines. About 25× cheaper.',
-    placeholder: false,
-  },
-  {
-    // AZTEC_TURBO_PLAN.md, Headline claims, item 4: the protocol is written in Rust, so there are no rollup
-    // circuits and no AVM constraints. A statement, not a measurement.
-    id: 'rust',
-    label: 'The protocol',
-    number: 'Rust',
-    unit: '',
-    comparison: null,
-    subtitle: 'No more rollup circuits, no more AVM constraints.',
     placeholder: false,
   },
   {

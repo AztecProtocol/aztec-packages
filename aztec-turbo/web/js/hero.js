@@ -1,5 +1,5 @@
 /**
- * Hero: the headline and the five claims from `ctx.claims`.
+ * Hero: the headline and the four claims from `ctx.claims`.
  * Claim numbers and comparisons come from lib/claims.js; this module only lays them out.
  */
 
@@ -45,11 +45,11 @@ function bars(claim) {
     </div>`;
 }
 
-function claimHtml(claim, i, big) {
+function claimHtml(claim, i) {
   const split = claim.placeholder ? null : splitNumber(claim.number);
   const animated = split && split.value > 1;
   const finalText = esc(claim.number);
-  const size = claim.placeholder ? 'stat--sm' : big ? 'stat--xl' : '';
+  const size = claim.placeholder ? 'stat--sm' : '';
   const value = claim.placeholder
     ? `<span class="claim__pending">measured soon</span><span class="sr-only">${esc(claim.label)} is not measured yet</span>`
     : `<span ${animated ? 'class="claim__count" aria-hidden="true"' : ''}>${finalText}</span>${
@@ -97,9 +97,9 @@ export function mount(el, ctx) {
             <span class="hero__word hero__rise" style="--i:2"><em>Turbo</em><svg class="hero__bolt" viewBox="0 0 44 48" role="img" aria-label="Lightning bolt"><rect x="0" y="0" width="44" height="48" rx="11" class="hero__bolt-tile"/><path d="${BOLT_PATH}" class="hero__bolt-path"/></svg></span>
           </h1>
         </div>
-        <p class="lede hero__lede hero__rise" style="--i:3">The Aztec protocol written in Rust and proven on a GPU: one proof for a whole epoch. Here is what that changes against v6.</p>
+        <p class="lede hero__lede hero__rise" style="--i:3">The Aztec protocol written in Rust and proven on a GPU.</p>
       </div>
-      <div class="hero__claims">${claims.map((c, i) => claimHtml(c, i, i === 0)).join('')}</div>
+      <div class="hero__claims">${claims.map((c, i) => claimHtml(c, i)).join('')}</div>
     </div>`;
 
   if (reducedMotion()) return;
