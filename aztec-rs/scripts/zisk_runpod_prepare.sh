@@ -144,13 +144,7 @@ runpod_build_jobs "$root/scripts/zisk.sh" "$root" "${build_options[@]}"
 
 work_root=$root/target/zisk-work
 asm_cache=$work_root/asm-cache-by-elf
-vk_cache=$work_root/vk-cache-by-elf
-mkdir -p "$work_root" "$asm_cache" "$vk_cache"
-
-# The key of an ELF's emulator binaries: the ELF and ZisK's version.
-function asm_key {
-  { sha256sum <"$1"; cargo-zisk-dev --version; } | sha256sum | cut -c1-24
-}
+mkdir -p "$work_root" "$asm_cache"
 
 # Sets up the assembly emulator for the ELF $1, in a private HOME whose .zisk links to the real
 # one except its cache and a copy of zisk/ (4 MB), where the emulator's makefile builds in a
@@ -159,7 +153,7 @@ function asm_key {
 function asm_setup {
   local elf=$1 program key dir priv tmp file asm_log status=0
   program=$(basename "$elf" .elf)
-  key=$(asm_key "$elf")
+  key=$(runpod_elf_key "$elf")
   dir=$asm_cache/$key
   if [ "$use_cache" -eq 1 ] && [ -f "$dir/ok" ]; then
     echo "$program: the emulator's binaries are cached ($(find "$dir" -name '*.bin' | wc -l) files, $key)"
@@ -202,27 +196,6 @@ function asm_setup {
   echo "$program: the emulator's binaries: $(find "$dir" -name '*.bin' | wc -l) files"
 }
 
-# Writes the VK file of the ELF $1 to $2: its program key and the aggregation key, from ZisK's ROM setup of
-# the ELF, which runs in a directory of its own so that the setups of several ELFs can run at the same
-# time. Reuses the copy in $vk_cache/<key>.vk.json when there is one.
-function vk_setup {
-  local elf=$1 dest=$2 program key cached vk_log
-  program=$(basename "$elf" .elf)
-  key=$(asm_key "$elf")
-  cached=$vk_cache/$key.vk.json
-  if [ "$use_cache" -eq 1 ] && [ -f "$cached" ]; then
-    echo "$program: the VK file is cached ($key)"
-  else
-    echo "$program: deriving the VK file (aztec-zisk vkey)"
-    vk_log=$work_root/vk-$program.log
-    "$root/target/release/aztec-zisk" vkey --elf "$elf" --work-dir "$work_root/vk-work-$program" \
-      -o "$cached.tmp.$$" >"$vk_log" 2>&1 \
-      || { tail -n 12 "$vk_log" >&2; echo "$program: aztec-zisk vkey failed (full log: $vk_log)" >&2; return 1; }
-    mv "$cached.tmp.$$" "$cached"
-  fi
-  cp "$cached" "$dest"
-}
-
 asm_pids=()
 vk_pids=()
 function stop_children {
@@ -242,7 +215,8 @@ cp "$root/target/release/aztec-zisk" "$out/bin/"
 gcc -O2 -Wall -shared -fPIC -o "$out/lib/cuda_peer_shim.so" "$root/scripts/cuda_peer_shim.c" -ldl
 for i in "${distinct[@]}"; do
   cp "${elfs[$i]}" "$out/elf/"
-  vk_setup "${elfs[$i]}" "$out/elf/$(basename "${elfs[$i]}" .elf).vk.json" &
+  runpod_vk_file "$root/target/release/aztec-zisk" "${elfs[$i]}" \
+    "$out/elf/$(basename "${elfs[$i]}" .elf).vk.json" "$work_root" &
   vk_pids+=($!)
 done
 
@@ -287,7 +261,7 @@ fi
 if [ "$asm_check" -eq 1 ]; then
   mkdir -p "$out/asm-cache"
   for i in "${distinct[@]}"; do
-    dir=$asm_cache/$(asm_key "${elfs[$i]}")
+    dir=$asm_cache/$(runpod_elf_key "${elfs[$i]}")
     cp -l "$dir"/*.bin "$out/asm-cache/" 2>/dev/null || cp "$dir"/*.bin "$out/asm-cache/"
   done
   echo "the emulator's binaries: $(ls "$out/asm-cache" | wc -l) files, $(du -shL "$out/asm-cache" | cut -f1)"

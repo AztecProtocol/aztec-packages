@@ -37,10 +37,11 @@
 # and sets anvil's time to the system clock, so that later blocks follow it. l1 stop sends SIGTERM and waits
 # for the state dump (up to 2 minutes). l1 status shows the process and anvil's block number.
 #
-# deploy runs `aztec deploy-l1-contracts` with the mock verifier (REAL_VERIFIER=1 with ZISK_PROGRAM_VK_FILE, the
-# VK file of the epoch program's ELF, deploys ZisK's verifier instead, for real-proof runs; a fake proof is all
-# zeros and the real verifier rejects it; the first l1 start or deploy records the choice in $DATA_DIR/verifier
-# and a different one is refused, like the profile), the sponsored FPC in genesis and the
+# deploy runs `aztec deploy-l1-contracts` with ZisK's verifier for the epoch program's ELF, whose VK file is the
+# bundle's vk/chonk-epoch-default.vk.json unless ZISK_PROGRAM_VK_FILE names another (REAL_VERIFIER=0 deploys the
+# mock verifier instead, for fake-proof runs: a fake proof is all zeros and the real verifier rejects it; the first
+# l1 start or deploy records the choice in $DATA_DIR/verifier and a different one is refused, like the profile),
+# the sponsored FPC in genesis and the
 # profile's settings (committee size 0: any address proposes, no attestations), from L1 key 0. It saves the
 # JSON of the addresses to $DATA_DIR/l1-contracts.json and its log to $DATA_DIR/logs/deploy.log. It does
 # nothing when l1-contracts.json exists and its registry has code on anvil. A PROFILE that differs from the
@@ -378,7 +379,7 @@ function recorded_verifier_summary {
   [ -f "$DATA_DIR/verifier" ] && recorded=$(<"$DATA_DIR/verifier")
   read -r mode vk root_c <<<"$recorded"
   if [ -z "$mode" ]; then
-    echo "not chosen yet (the first l1 start or deploy records it; REAL_VERIFIER=1 with ZISK_PROGRAM_VK_FILE selects the real one)"
+    echo "not chosen yet (the first l1 start or deploy records it: the real one by default, REAL_VERIFIER=0 for the mock)"
     return 0
   fi
   if [ "$mode" = mock ]; then

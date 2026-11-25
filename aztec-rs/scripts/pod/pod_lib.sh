@@ -1,6 +1,6 @@
 # Shared by pod_a.sh and pod_b.sh; sourced, never run. It expects the caller to have set -euo pipefail.
 #
-# Layout. The scripts run from a bundle (node_bundle_prepare.sh): <bundle>/{tree,bin,elf,scripts,MANIFEST},
+# Layout. The scripts run from a bundle (node_bundle_prepare.sh): <bundle>/{tree,bin,vk,scripts,MANIFEST},
 # with the scripts, this file and profiles/ in <bundle>/scripts. BUNDLE_DIR overrides the bundle (the
 # parent of this file's directory by default). bin/ is put first on PATH.
 #
@@ -9,7 +9,8 @@
 #   DATA_DIR    everything a pod writes; default $HOME/aztec-pod
 #   PROFILE     real or fast, see load_profile; default: the recorded one, else real
 #   POD_MNEMONIC  L1 keys' mnemonic; default anvil's
-#   REAL_VERIFIER, ZISK_PROGRAM_VK_FILE  L1's epoch verifier, see load_verifier; default: the recorded one, else mock
+#   REAL_VERIFIER, ZISK_PROGRAM_VK_FILE  L1's epoch verifier, see load_verifier; default: the recorded one, else the
+#               real one with the bundle's vk/chonk-epoch-default.vk.json
 #
 # Ports (offsets from PORT_BASE): anvil +545 (127.0.0.1), sequencer RPC +80, sequencer admin +880,
 # prover node RPC +81 (it serves the in-process proving broker too: what a prover agent connects to), prover
@@ -99,12 +100,13 @@ function record_profile {
 
 # load_verifier sets VERIFIER_MODE (mock or real) and, for real, ZISK_PROGRAM_VK and ZISK_ROOT_C_VADCOP_FINAL (both
 # exported: the L1 deploy reads them). The mock verifier accepts any proof, so it suits fake-proof runs; the real one
-# (ZisK's pilfflonk verifier) needs real proofs of the ELF whose VK file ZISK_PROGRAM_VK_FILE names (the bundle's
-# elf/chonk-epoch-default.vk.json: programVK and rootCVadcopFinal, as 0x-prefixed 32-byte hex, the contract's
+# (ZisK's pilfflonk verifier) needs real proofs of the ELF whose VK file ZISK_PROGRAM_VK_FILE names, by default the
+# bundle's vk/chonk-epoch-default.vk.json (programVK and rootCVadcopFinal, as 0x-prefixed 32-byte hex, the contract's
 # convention). REAL_VERIFIER=1 asks for the real one, REAL_VERIFIER=0 for the mock; unset means the recorded one,
-# else the mock. A request that differs from the recorded verifier is refused: reset to change it.
+# else the real one. A request or a key that differs from the recorded one is refused: reset to change it.
 function load_verifier {
   local recorded= recorded_mode recorded_vk recorded_root_c request= vk_file=${ZISK_PROGRAM_VK_FILE:-}
+  local bundle_vk=$BUNDLE_DIR/vk/chonk-epoch-default.vk.json
   if [ -f "$DATA_DIR/verifier" ]; then
     recorded=$(<"$DATA_DIR/verifier")
   elif [ -f "$DATA_DIR/l1-contracts.json" ]; then
@@ -120,13 +122,16 @@ function load_verifier {
   if [ -n "$recorded_mode" ] && [ -n "$request" ] && [ "$request" != "$recorded_mode" ]; then
     die "$DATA_DIR was set up with the $recorded_mode verifier, not $request; run pod_a.sh reset to change it"
   fi
-  VERIFIER_MODE=${recorded_mode:-${request:-mock}}
+  VERIFIER_MODE=${recorded_mode:-${request:-real}}
   if [ "$VERIFIER_MODE" = mock ]; then
     [ -z "$vk_file" ] || die "ZISK_PROGRAM_VK_FILE is for the real verifier; set REAL_VERIFIER=1, or drop it for the mock"
     unset ZISK_PROGRAM_VK ZISK_ROOT_C_VADCOP_FINAL
     return 0
   fi
   local program_vk root_c
+  if [ -z "$vk_file" ] && [ -f "$bundle_vk" ]; then
+    vk_file=$bundle_vk
+  fi
   if [ -n "$vk_file" ]; then
     [ -f "$vk_file" ] || die "ZISK_PROGRAM_VK_FILE=$vk_file does not exist"
     program_vk=$(jq -r '.programVK // empty' "$vk_file") || die "$vk_file is not JSON"
@@ -140,7 +145,7 @@ function load_verifier {
     program_vk=$recorded_vk
     root_c=$recorded_root_c
   else
-    die "the real verifier needs the epoch program's key: set ZISK_PROGRAM_VK_FILE to the zisk-runpod bundle's elf/chonk-epoch-default.vk.json"
+    die "the real verifier needs the epoch program's key, and the bundle has no $bundle_vk (rerun node_bundle_prepare.sh): set ZISK_PROGRAM_VK_FILE to the zisk-runpod bundle's elf/chonk-epoch-default.vk.json, or REAL_VERIFIER=0 for the mock"
   fi
   export ZISK_PROGRAM_VK=$program_vk ZISK_ROOT_C_VADCOP_FINAL=$root_c
 }

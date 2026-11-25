@@ -19,11 +19,17 @@
 #              noir-execute paths, UV_THREADPOOL_SIZE, tcmalloc when installed) and PROVER_NODE_EPOCH_BUILDER_BIN
 #              pointing into the bundle, when not already set
 #   scripts/   a copy of aztec-rs/scripts/pod/ (the pod scripts locate the bundle as the parent of their scripts/)
-#   MANIFEST   the root and labs commits (and whether they are dirty), labs' fnd-hashes, the sha256 of each
-#              binary, the node and anvil versions, and the sizes
+#   vk/chonk-epoch-default.vk.json
+#              the VK file of the epoch program's ELF, which pod A's real L1 verifier is deployed with. It is the
+#              file zisk_runpod_prepare.sh ships as elf/chonk-epoch-default.vk.json: the same ELF (zisk.sh's default
+#              build of chonk-epoch with fat LTO, rebuilt when stale) and the same derivation and cache
+#              (runpod_vk_file, target/zisk-work/vk-cache-by-elf), so both bundles from one commit agree
+#   MANIFEST   the root and labs commits (and whether they are dirty), the epoch program's key and its ELF's sha256,
+#              labs' fnd-hashes, the sha256 of each binary, the node and anvil versions, and the sizes
 #
-# The bundle carries no epoch program: nothing on the node side runs it. The agent spawns the epoch prover script
-# of the zisk-runpod bundle (EPOCH_PROVE_BIN_PATH, see pod_b.sh).
+# The bundle carries no epoch program, only its VK file: nothing on the node side runs it. The agent spawns the epoch
+# prover script of the zisk-runpod bundle (EPOCH_PROVE_BIN_PATH, see pod_b.sh). Deriving the VK file needs ZisK on the
+# dev host (cargo-zisk-dev); a cached one costs nothing, a new ELF about 4 minutes to build and its ROM setup.
 #
 # What it does: checks that the tree is built (labs' yarn-project compiled in the use-local state, bb and
 # noir-execute built, anvil, forge and cast installed); builds the epoch builder (cargo, incremental) while it
@@ -67,7 +73,12 @@ start=$(date +%s)
 
 fail() { echo "node_bundle_prepare: $*" >&2; exit 1; }
 
+source "$here/scripts/runpod_lib.sh"
+export PATH=$HOME/.zisk/bin:$PATH
+
 # 1. Preconditions.
+command -v cargo-zisk-dev >/dev/null ||
+  fail "cargo-zisk-dev is not installed (ZisK, aztec-rs/scripts/ziskup.sh): the epoch program's VK file needs it"
 [ -L "$yp/node_modules/@aztec-foundation/bb.js" ] ||
   fail "labs is not in the use-local state: $yp/node_modules/@aztec-foundation/bb.js is not a symlink (make labs-use-local, then build yarn-project)"
 workspaces=$(cd "$yp" && node -e 'for (const w of require("./package.json").workspaces) console.log(w)')
@@ -120,6 +131,18 @@ wait_jobs() {
 # 2. What this script owns: the epoch builder.
 build_builder() { (cd "$here" && cargo build --quiet --release --locked -p aztec-epoch-service); }
 job build-builder build_builder
+
+# The epoch program's VK file.
+epoch_vk() {
+  local elf
+  "$here/scripts/zisk.sh" build --program chonk-epoch
+  elf=$("$here/scripts/zisk.sh" elf --program chonk-epoch)
+  [ "$(basename "$elf")" = chonk-epoch-default.elf ] || fail "zisk.sh names the epoch program's ELF $elf, not chonk-epoch-default.elf"
+  mkdir -p "$out/vk"
+  runpod_vk_file "$here/target/release/aztec-zisk" "$elf" "$out/vk/chonk-epoch-default.vk.json" "$here/target/zisk-work"
+  echo "$(sha256sum <"$elf" | cut -c1-64) $(jq -r .programVK "$out/vk/chonk-epoch-default.vk.json")" >"$work/epoch-vk"
+}
+job epoch-vk epoch_vk
 
 # 3. The tree.
 stage() { # stage <name> <src dir, with a trailing slash> <dest dir> [rsync options...]
@@ -272,6 +295,8 @@ sz_total=$(size "$out/tree" "$out/bin" "$out/scripts")
   echo "created: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
   echo "root commit: $(git -C "$root" rev-parse HEAD) $(dirty "$root" . ':!labs')"
   echo "labs commit: $(git -C "$labs" rev-parse HEAD) $(dirty "$labs")"
+  read -r elf_sha program_vk <"$work/epoch-vk"
+  echo "epoch program: vk/chonk-epoch-default.vk.json, programVK $program_vk, of the ELF with sha256 $elf_sha"
   echo "node: $("$out/bin/node" --version)"
   echo "anvil: $("$out/bin/anvil" --version | head -n 1)"
   echo "forge: $("$out/bin/forge" --version | head -n 1)"

@@ -119,6 +119,33 @@ function runpod_build_jobs {
   return "$status"
 }
 
+# The key of an ELF's emulator binaries and VK file: the ELF and ZisK's version (cargo-zisk-dev on PATH).
+function runpod_elf_key {
+  { sha256sum <"$1"; cargo-zisk-dev --version; } | sha256sum | cut -c1-24
+}
+
+# runpod_vk_file <aztec-zisk> <elf> <dest> <work dir>: writes the VK file of the ELF to <dest>, its program key and
+# the key of the release's final aggregation circuit (aztec-zisk vkey -o), from ZisK's ROM setup of the ELF, which runs
+# in a directory of its own under <work dir> so that the setups of several ELFs can run at the same time. Keeps it in
+# <work dir>/vk-cache-by-elf/<key>.vk.json and reuses that copy unless runpod_use_cache is 0.
+function runpod_vk_file {
+  local tool=$1 elf=$2 dest=$3 work_root=$4 program key cached vk_log
+  program=$(basename "$elf" .elf)
+  key=$(runpod_elf_key "$elf")
+  cached=$work_root/vk-cache-by-elf/$key.vk.json
+  mkdir -p "$work_root/vk-cache-by-elf"
+  if [ "${runpod_use_cache:-1}" -eq 1 ] && [ -f "$cached" ]; then
+    echo "$program: the VK file is cached ($key)"
+  else
+    echo "$program: deriving the VK file (aztec-zisk vkey)"
+    vk_log=$work_root/vk-$program.log
+    "$tool" vkey --elf "$elf" --work-dir "$work_root/vk-work-$program" -o "$cached.tmp.$$" >"$vk_log" 2>&1 \
+      || { tail -n 12 "$vk_log" >&2; echo "$program: aztec-zisk vkey failed (full log: $vk_log)" >&2; return 1; }
+    mv "$cached.tmp.$$" "$cached"
+  fi
+  cp "$cached" "$dest"
+}
+
 # Kills the process $1 and all its descendants.
 function runpod_kill_tree {
   local child
