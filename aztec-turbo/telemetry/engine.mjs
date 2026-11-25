@@ -168,8 +168,10 @@ export function createEngine({ epochSlots, awaitProver = false }) {
     for (const t of Object.values(st.tx)) {
       if (t.block !== null && t.block > targetBlock) putIfChanged('tx', t.hash, { ...t, block: null });
     }
+    const lostOnL1 = new Set();
     for (const [n, c] of [...ckpts]) {
       if (c.firstBlock > targetBlock) {
+        if (st.checkpoint[n]?.l1) lostOnL1.add(epochOfSlot(c.slot));
         ckpts.delete(n);
         drop('checkpoint', n);
       } else if (c.lastBlock > targetBlock) {
@@ -190,7 +192,7 @@ export function createEngine({ epochSlots, awaitProver = false }) {
     setTips(tips);
     const kept = new Set([...ckpts.values()].map((c) => epochOfSlot(c.slot)));
     for (const e of Object.values(st.epoch)) {
-      if (e.status === 'collecting' && e.firstCheckpoint !== null && !kept.has(e.number)) {
+      if (e.status === 'collecting' && lostOnL1.has(e.number) && !kept.has(e.number)) {
         editEpoch(e.number, (x) => {
           x.status = 'pruned';
           x.error = ERRORS.pruned;
