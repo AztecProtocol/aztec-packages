@@ -52,6 +52,69 @@ The site is static. Deploy the `web/` directory (Vercel project root `aztec-turb
 
 Everything the page loads (fonts, images, scripts, wasm) must be served from `web/` itself because of `require-corp`. The pod's endpoints send CORS headers, so `fetch` and `EventSource` work cross-origin.
 
+### Install the Vercel CLI
+
+Needs Node.js 20 or newer.
+
+```sh
+npm install -g vercel
+vercel --version
+```
+
+Without a global install, prefix every `vercel` command below with `npx`, for example `npx vercel --prod`.
+
+If `npm install -g` fails with `EACCES`, point npm's global prefix at a directory you own:
+
+```sh
+mkdir -p ~/.npm-global
+npm config set prefix ~/.npm-global
+export PATH="$HOME/.npm-global/bin:$PATH"   # add this line to ~/.zshrc or ~/.bashrc
+npm install -g vercel
+```
+
+Log in once (opens a browser; on a headless machine use `vercel login` and follow the printed URL, or pass `--token <token>` to every command with a token from the Vercel dashboard under Settings, Tokens):
+
+```sh
+vercel login
+vercel whoami
+```
+
+### Deploy
+
+```sh
+# 1. Build the wallet bundle into web/wallet/ (labs must be built first; see "Wallet bundle")
+cd aztec-turbo/wallet && npm run build
+
+# 2. Link the web/ directory to a Vercel project (first time only)
+cd ../web
+vercel link
+```
+
+`vercel link` asks for the scope (team), then whether to link to an existing project or create one, then the project name. Accept the defaults for any build settings: no framework, no build command, no output directory. It writes `web/.vercel/` (project and org ids; do not commit it).
+
+Run the CLI from `web/`, and leave the project's "Root Directory" setting in the Vercel dashboard empty. The CLI uploads the current directory, so setting it to `aztec-turbo/web` as well would look for `web/aztec-turbo/web`. Running from `web/` also means `aztec-turbo/.gitignore` (which ignores `web/wallet/`) is not applied, so the wallet bundle is uploaded.
+
+```sh
+# Preview deployment (prints a unique URL)
+vercel
+
+# Production deployment (updates the project's production domain)
+vercel --prod
+```
+
+Check the deployment (replace `<deployment>` with the printed URL):
+
+```sh
+curl -sI https://<deployment>/ | grep -i -E 'cross-origin-(opener|embedder)-policy'
+curl -sI https://<deployment>/wallet/turbo-wallet.js | head -n 1
+```
+
+The first prints `same-origin` and `require-corp`; the second prints `HTTP/2 200`. Then open `https://<deployment>/?node=<node tunnel URL>&telemetry=<telemetry tunnel URL>` (see "Pod A over HTTPS").
+
+To deploy from CI or a script without `vercel link`, set `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` (the values in `web/.vercel/project.json`) and run `vercel --prod --yes --token "$VERCEL_TOKEN"` from `web/`.
+
+Useful follow-ups: `vercel ls` lists deployments, `vercel inspect <deployment>` shows details, `vercel rollback` reverts production to the previous deployment, and `vercel logs <deployment>` shows runtime logs.
+
 ## Pod A over HTTPS (Cloudflare quick tunnels)
 
 The deployed page is HTTPS, so the node RPC and the telemetry provider must be HTTPS too: browsers block plain-HTTP endpoints from an HTTPS page (only `localhost` is exempt). Cloudflare quick tunnels give each one a public HTTPS URL with no Cloudflare account, no TLS on the pod and no inbound port: `cloudflared` runs on pod A and connects out to Cloudflare.
