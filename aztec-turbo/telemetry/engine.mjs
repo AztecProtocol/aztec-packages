@@ -60,9 +60,11 @@ export function createEngine({ epochSlots, awaitProver = false }) {
   // After a prune to checkpoint P the chain restarts at P + 1. A publish of a higher checkpoint logged before that one
   // is a checkpoint the prune removed whose receipt came in after it, so it is ignored.
   let restartAt;
+  let unmined; // hashes of txs whose block a prune removed, until the tx pool says what it did with them
 
   function reset() {
     restartAt = null;
+    unmined = new Set();
     st = emptyState();
     reducer = emptyState();
     seq = 0;
@@ -166,7 +168,10 @@ export function createEngine({ epochSlots, awaitProver = false }) {
       if (b.number > targetBlock) drop('block', key);
     }
     for (const t of Object.values(st.tx)) {
-      if (t.block !== null && t.block > targetBlock) putIfChanged('tx', t.hash, { ...t, block: null });
+      if (t.block !== null && t.block > targetBlock) {
+        putIfChanged('tx', t.hash, { ...t, block: null });
+        unmined.add(t.hash);
+      }
     }
     const lostOnL1 = new Set();
     for (const [n, c] of [...ckpts]) {
@@ -220,6 +225,11 @@ export function createEngine({ epochSlots, awaitProver = false }) {
   }
 
   const handlers = {
+    poolPrune(ev) {
+      for (const hash of ev.all ? unmined : ev.dropped) drop('tx', hash);
+      unmined = new Set();
+    },
+
     tx(ev, at) {
       if (st.tx[ev.hash]) return;
       put('tx', ev.hash, { hash: ev.hash, receivedAt: at, block: null });

@@ -8,7 +8,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { applyPatch, applySnapshot, emptyState, epochDeadlineMs } from '../../web/lib/state.js';
-import { ERRORS } from '../engine.mjs';
+import { createEngine, ERRORS } from '../engine.mjs';
 import { createHandler } from '../http.mjs';
 import { createHub } from '../hub.mjs';
 import { readHistory } from '../logs.mjs';
@@ -113,6 +113,18 @@ for (const [line, expected] of LINES) {
     assert.deepEqual(got.event, expected);
   });
 }
+check('engine: a tx the pool drops after a prune leaves the state; a restored one stays pending', () => {
+  const e = createEngine({ epochSlots: 6 });
+  const run = (line, at) => e.handle(parseEvent(line).event, at);
+  run(`[10:00:00.000] INFO: p2p Received tx ${H(1)} in 3ms {"txHash":"${H(1)}"}`, 1);
+  run(`[10:00:00.000] INFO: p2p Received tx ${H(2)} in 3ms {"txHash":"${H(2)}"}`, 1);
+  e.handle({ type: 'block', number: 1, checkpoint: 1, slot: 4, txHashes: [H(1), H(2)] }, 2);
+  e.handle({ type: 'prune', afterBlock: 0 }, 3);
+  run(`[10:00:01.000] INFO: p2p:tx_pool_v2 Handled prune to block 0: 1 txs restored to pending, 1 invalid, 0 evicted due to nullifier conflicts {"txHashesRestored":["${H(2)}"],"txHashesInvalid":["${H(1)}"],"txHashesEvicted":[]}`, 4);
+  e.flush();
+  assert.deepEqual(Object.keys(e.state().tx), [H(2)]);
+  assert.equal(e.state().tx[H(2)].block, null);
+});
 check('classify: unrelated lines give no event', () => {
   for (const l of [
     '[18:51:34.585] INFO: archiver Initial archiver sync to L1 block 5 complete {"l1BlockNumber":"5"}',

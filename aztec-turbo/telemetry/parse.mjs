@@ -40,6 +40,11 @@ const lower = (s) => (typeof s === 'string' ? s.toLowerCase() : s);
 const RULES = [
   [/ Received tx (0x[0-9a-fA-F]+) in /, (m, d) => ({ type: 'tx', hash: lower(d?.txHash ?? m[1]) })],
   [
+    / Handled prune to block \d+: \d+ txs restored to pending/,
+    (m, d) => ({ type: 'poolPrune', dropped: [...(d?.txHashesInvalid ?? []), ...(d?.txHashesEvicted ?? [])].map(lower) }),
+  ],
+  [/ Handled prune to block \d+ with deleteAllTxs/, () => ({ type: 'poolPrune', all: true })],
+  [
     / Built block (\d+) at checkpoint (\d+) for slot (\d+) with (\d+) txs/,
     (m, d) => ({
       type: 'block',
@@ -153,7 +158,7 @@ const RULES = [
  * Turns a parsed line into an event, or null when the page does not care about it.
  * @param {{level: string, text: string, data: object|null}} entry
  * @returns {object|null} `{type, ...fields}`; the types are tx, block, prepare, mined, published, proven,
- *   epochClosed, inputs, jobQueued, steps, submitting, proofPublished, sessionExit, sessionDeadline, sessionError, prune, chain.
+ *   poolPrune, epochClosed, inputs, jobQueued, steps, submitting, proofPublished, sessionExit, sessionDeadline, sessionError, prune, chain.
  */
 export function classify(entry) {
   if (SKIPPED_LEVELS.has(entry.level)) return null;
