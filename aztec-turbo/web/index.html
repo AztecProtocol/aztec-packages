@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Aztec Turbo</title>
+  <meta name="description" content="Aztec Turbo: the protocol in Rust, proven by ZisK on GPUs. Try the wallet and watch the live network.">
+  <meta name="theme-color" content="#f8f1e7">
+  <link rel="icon" type="image/svg+xml" href="img/icon.svg">
+  <link rel="preload" href="fonts/ArizonaSerif-Light.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/Oracle-Medium.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles/tokens.css">
+  <link rel="stylesheet" href="styles/hero.css">
+  <link rel="stylesheet" href="styles/try.css">
+  <link rel="stylesheet" href="styles/live.css">
+  <link rel="stylesheet" href="styles/how.css">
+  <link rel="stylesheet" href="styles/changes.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar__inner">
+      <a class="topbar__brand" href="#hero" aria-label="Aztec Turbo">
+        <img class="topbar__logo" src="img/logo.png" alt="Aztec" width="94" height="18">
+        <span class="topbar__sep" aria-hidden="true"></span>
+        <span class="topbar__name">Turbo</span>
+      </a>
+      <nav class="topbar__nav" aria-label="Sections">
+        <a href="#try">Try it</a>
+        <a href="#live">Live</a>
+        <a href="#how">How</a>
+        <a href="#changes">Changes</a>
+      </nav>
+      <span class="topbar__tag" id="topbar-tag"></span>
+    </div>
+  </header>
+  <main>
+    <section id="hero" class="band band--gradient-paper" aria-label="Aztec Turbo"></section>
+    <section id="try" class="band" aria-label="Try it yourself"></section>
+    <section id="live" class="band band--ink" aria-label="Live network"></section>
+    <section id="how" class="band" aria-label="How it works"></section>
+    <section id="changes" class="band band--tint" aria-label="What had to change"></section>
+  </main>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

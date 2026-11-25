@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Aztec Turbo styleguide</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" type="image/svg+xml" href="img/icon.svg">
+  <link rel="stylesheet" href="styles/tokens.css">
+  <style>
+    .sg-grid { display: grid; gap: var(--s-5); }
+    .sg-row { display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: center; }
+    .sg-cols { display: grid; gap: var(--s-5); grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }
+    .sg-block { display: grid; gap: var(--s-4); padding-block: var(--s-6); border-top: 1px solid var(--hair); }
+    .sg-block:first-child { border-top: 0; padding-top: 0; }
+    .sg-swatches { display: grid; gap: var(--s-3); grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+    .sg-swatch { display: grid; gap: var(--s-2); font-size: var(--fs-xs); }
+    .sg-swatch i { display: block; height: 56px; border-radius: var(--r-s); border: 1px solid var(--line); }
+    .sg-swatch b { font-weight: 500; font-size: var(--fs-sm); }
+    .sg-swatch span { font-family: var(--font-mono); color: var(--fg-soft); }
+    .sg-note { font-size: var(--fs-sm); color: var(--fg-soft); max-width: 70ch; }
+    .sg-ladder { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+    .sg-hash-box { width: 190px; padding: var(--s-2) var(--s-3); border: 1px dashed var(--hair-strong); border-radius: var(--r-s); }
+    .sg-nav { position: sticky; top: 0; z-index: 10; background: var(--paper-2); border-bottom: 1px solid var(--line); }
+    .sg-nav .container { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-5); align-items: center; padding-block: 14px; }
+    .sg-nav a { font-family: var(--font-label); font-size: var(--fs-xs); letter-spacing: 0.07em; text-transform: uppercase; color: var(--ink-soft); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <nav class="sg-nav"><div class="container">
+    <span class="label" style="color:var(--ink)">Styleguide</span>
+    <a href="#paper">Paper</a><a href="#ink">Ink band</a><a href="#gradient">Gradient</a><a href="index.html?source=mock">Page</a>
+  </div></nav>
+
+  <section class="band band--tight" id="paper">
+    <div class="container sg-grid">
+      <header class="section-head" style="margin-bottom:0">
+        <p class="eyebrow section-head__eyebrow"><span class="section-head__index">00</span>&nbsp; Design system</p>
+        <div class="section-head__body">
+          <h1 class="h1">A page <em>that moves.</em></h1>
+          <p class="section-lede">Every shared component on paper, then again on the ink band. Class reference: styles/README.md.</p>
+        </div>
+      </header>
+
+      <div class="sg-block">
+        <p class="eyebrow">Colour</p>
+        <div class="sg-swatches" id="sg-brand"></div>
+        <p class="eyebrow" style="margin-top:var(--s-4)">Status</p>
+        <div class="sg-swatches" id="sg-status"></div>
+      </div>
+
+      <div class="sg-block">
+        <p class="eyebrow">Type</p>
+        <div class="sg-cols">
+          <div class="stack">
+            <p class="display">Prove <em>an epoch</em></p>
+            <p class="sg-note">.display: Arizona Serif Light, italic accent.</p>
+          </div>
+          <div class="stack">
+            <h2 class="h2">One proof, <em>one call.</em></h2>
+            <p class="sg-note">.h2 / .section-title</p>
+            <h3 class="h3">Checkpoint <em>finality</em></h3>
+            <p class="sg-note">.h3</p>
+          </div>
+          <div class="stack">
+            <p class="lede">The lede is Oracle Medium at about 19 px, soft ink, 52 characters wide.</p>
+            <p class="body">Body copy in Oracle Medium at 16 px. Blocks drop in as proposed, fill in when their checkpoint lands on L1 and light up together when the epoch is verified.</p>
+            <p class="small">.small for notes and captions.</p>
+            <p class="label">.label in Oracle Triple</p>
+            <p class="mono">0x7ab3c91e04 .mono</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="sg-block" id="sg-components">
+        <div class="sg-grid" data-components>
+          <div class="stack">
+            <p class="eyebrow">Buttons</p>
+            <div class="sg-row">
+              <button class="btn btn--primary" type="button">Create account <span class="btn__arrow">&rarr;</span></button>
+              <button class="btn btn--secondary" type="button">Secondary</button>
+              <button class="btn btn--ink" type="button">Ink</button>
+              <button class="btn btn--primary is-busy" type="button" aria-busy="true">Proving</button>
+              <button class="btn btn--primary" type="button" disabled>Disabled</button>
+              <button class="btn btn--secondary" type="button" disabled>Disabled</button>
+              <button class="btn btn--secondary btn--sm" type="button">Small</button>
+            </div>
+          </div>
+
+          <div class="stack">
+            <p class="eyebrow">Chips: one per status</p>
+            <div class="sg-ladder">
+              <span class="chip chip--pending">pending</span>
+              <span class="chip chip--proposed">proposed</span>
+              <span class="chip chip--checkpointed">checkpointed</span>
+              <span class="chip chip--proving">proving</span>
+              <span class="chip chip--proven">proven</span>
+              <span class="chip chip--verified">verified</span>
+              <span class="chip chip--failed">failed</span>
+              <span class="chip chip--pruned">pruned</span>
+              <span class="chip chip--yours">yours</span>
+              <span class="chip chip--proven chip--lg">proven in epoch 14</span>
+            </div>
+            <p class="eyebrow" style="margin-top:var(--s-3)">Badges</p>
+            <div class="sg-row">
+              <span class="badge">fake proofs &middot; mock verifier</span>
+              <span class="badge badge--lime">live</span>
+              <span class="badge badge--warn">mock network</span>
+              <span class="you-tag">you</span>
+              <span class="dot" data-status="proposed"></span><span class="dot" data-status="proven"></span><span class="dot" data-status="yours"></span>
+            </div>
+          </div>
+
+          <div class="stack">
+            <p class="eyebrow">Numerals</p>
+            <div class="sg-cols">
+              <div class="stat stat--xl"><span class="stat__label">Checkpoint finality</span><div class="stat__value">72<span class="stat__unit">s</span></div><p class="stat__vs">against <b>&asymp; 40 min</b> on v6</p><p class="stat__sub">Emulated as 72 s epochs in the live demo.</p></div>
+              <div class="stat"><span class="stat__label">Proving at 1 TPS</span><div class="stat__value">$1.39<span class="stat__unit">/h</span></div><p class="stat__vs">against <b>$35/h</b> on v6</p></div>
+              <div class="stat stat--sm"><span class="stat__label">Block</span><div class="stat__value num">12,408</div></div>
+              <div class="stat stat--sm stat--placeholder"><span class="stat__label">Placeholder</span><div class="stat__value">TBD<span class="stat__unit">gas</span></div></div>
+              <div class="stat stat--sm stat--mono"><span class="stat__label">Slot clock (.stat--mono)</span><div class="stat__value">00:07.4</div></div>
+            </div>
+          </div>
+
+          <div class="stack">
+            <p class="eyebrow">Panels and key/value rows</p>
+            <div class="sg-cols">
+              <div class="panel">
+                <div class="panel__head"><h3 class="panel__title">Epoch <em>14</em></h3><span class="chip chip--proving">proving</span></div>
+                <dl class="kv">
+                  <dt>Checkpoints</dt><dd>6</dd>
+                  <dt>Transactions</dt><dd>5</dd>
+                  <dt>L1 gas</dt><dd>2,417,903</dd>
+                  <dt>Tx</dt><dd><span class="hash"><span class="hash__head">0x7ab3c91e04d2f6a8b1</span><span class="hash__tail">c91e04</span></span></dd>
+                </dl>
+              </div>
+              <div class="panel panel--quiet panel--yours">
+                <div class="panel__head"><h3 class="panel__title">Your <em>transaction</em></h3><span class="you-tag">you</span></div>
+                <p class="small">.panel--yours marks something the viewer sent.</p>
+                <div class="bar" style="--value:.62; --st:var(--green); margin-top:var(--s-4)"><div class="bar__fill"></div></div>
+              </div>
+              <div class="panel panel--accent"><p class="small" style="margin:0">.panel--accent, also --sky, --plum, --coral and --gradient.</p></div>
+              <div class="panel panel--sky"><p class="small" style="margin:0">.panel--sky</p></div>
+              <div class="panel panel--plum"><p class="small" style="margin:0">.panel--plum</p></div>
+              <div class="panel panel--coral"><p class="small" style="margin:0">.panel--coral</p></div>
+              <div class="panel panel--flat"><p class="small" style="margin:0">.panel--flat: a hairline and nothing else.</p></div>
+            </div>
+          </div>
+
+          <div class="stack">
+            <p class="eyebrow">Hashes: the head truncates, the tail stays</p>
+            <div class="sg-row">
+              <div class="sg-hash-box"><span class="hash"><span class="hash__head">0x7ab3c91e04d2f6a8b1c0ffee1234567890abcdef</span><span class="hash__tail">abcdef</span></span></div>
+              <div class="sg-hash-box" style="width:120px"><span class="hash"><span class="hash__head">0x7ab3c91e04d2f6a8b1c0ffee1234567890abcdef</span><span class="hash__tail">abcdef</span></span></div>
+              <span class="hash">0x7ab3&hellip;cdef</span>
+              <span class="hash hash--yours">0x7ab3&hellip;cdef</span>
+              <div class="sg-hash-box"><span class="hash hash--clip" style="max-width:100%">0x7ab3c91e04d2f6a8b1c0ffee1234567890abcdef</span></div>
+            </div>
+          </div>
+
+          <div class="stack">
+            <p class="eyebrow">Section header</p>
+            <header class="section-head" style="margin-bottom:0">
+              <p class="eyebrow section-head__eyebrow"><span class="section-head__index">02</span>&nbsp; Try it yourself</p>
+              <div class="section-head__body">
+                <h2 class="section-title">Send a transaction <em>yourself.</em></h2>
+                <p class="section-lede">Four buttons, one wallet in your browser, a real proof on your machine.</p>
+              </div>
+            </header>
+          </div>
+
+          <div class="stack">
+            <p class="eyebrow">Loading and errors</p>
+            <div class="sg-row"><span class="spinner"></span><span class="small">.spinner</span></div>
+            <p class="section-error">This section failed to load: the wallet bundle is not built.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band band--ink" id="ink">
+    <div class="container sg-grid">
+      <header class="section-head" style="margin-bottom:0">
+        <p class="eyebrow section-head__eyebrow"><span class="section-head__index">01</span>&nbsp; Ink band</p>
+        <div class="section-head__body">
+          <h2 class="section-title">The live view <em>sits here.</em></h2>
+          <p class="section-lede">The same components, re-scoped by .band--ink (or .on-ink on any element).</p>
+        </div>
+      </header>
+      <div class="sg-block" id="sg-ink-mount"></div>
+    </div>
+  </section>
+
+  <section class="band band--gradient" id="gradient">
+    <div class="container sg-grid">
+      <h2 class="h1">Brand <em>gradient</em></h2>
+      <p class="lede">.band--gradient, with --gradient-periwinkle and --gradient-paper variants.</p>
+      <div class="sg-row"><button class="btn btn--ink" type="button">Ink on gradient</button><span class="chip chip--proven">proven</span></div>
+    </div>
+  </section>
+
+  <script type="module">
+    const brand = [
+      ['paper-2', 'page'], ['paper', 'light paper'], ['surface', 'cards'], ['ink', 'text'], ['ink-soft', 'soft text'],
+      ['black', 'dark band'], ['green', 'lime'], ['green-light', 'soft lime'], ['accent', 'lime as text'],
+      ['periwinkle', 'yours'], ['sky', 'sky'], ['stone', 'rules'], ['stone-strong', 'muted'],
+      ['tint-coral', 'coral tint'], ['tint-plum', 'plum tint'], ['tint-sky', 'sky tint'], ['tint-accent', 'accent tint'],
+      ['amber', 'amber (addition)'], ['coral', 'coral (addition)'],
+    ];
+    const status = ['pending', 'proposed', 'checkpointed', 'proving', 'proven', 'verified', 'failed', 'pruned', 'yours'];
+    const root = getComputedStyle(document.documentElement);
+    const swatch = (name, note, color) => `<div class="sg-swatch"><i style="background:${color}"></i><b>${name}</b><span>${root.getPropertyValue(color.slice(4, -1)).trim()} &middot; ${note}</span></div>`;
+    document.getElementById('sg-brand').innerHTML = brand.map(([n, d]) => swatch('--' + n, d, `var(--${n})`)).join('');
+    document.getElementById('sg-status').innerHTML = status.map((n) => swatch('--st-' + n, 'status', `var(--st-${n})`)).join('');
+    const src = document.querySelector('[data-components]');
+    document.getElementById('sg-ink-mount').append(src.cloneNode(true));
+  </script>
+</body>
+</html>
