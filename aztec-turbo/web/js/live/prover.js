@@ -183,7 +183,8 @@ export function createProver() {
       const now = f.now();
       const cur = currentEpoch(timing, now);
       const byNum = new Map();
-      for (const e of Object.values(f.state.epoch)) byNum.set(e.number, e);
+      // The sequencer builds a slot's block a slot ahead, so an epoch can have blocks before it starts.
+      for (const e of Object.values(f.state.epoch)) if (e.number <= cur) byNum.set(e.number, e);
       if (!byNum.has(cur)) byNum.set(cur, rows.get(cur)?.synthetic ?? syntheticEpoch(cur));
       const nums = [...byNum.keys()].sort((a, b) => b - a).slice(0, MAX_ROWS);
       const wanted = new Set(nums);
