@@ -1,10 +1,11 @@
 // The prover part of the live view: one row per epoch with a phase bar on a time axis, newest on top.
 import { currentEpoch, epochStartMs, epochEndMs, epochDeadlineMs } from '../../lib/state.js';
 import { h, animate, fmtDur, fmtInt, fmtCompact } from '../shared/dom.js';
-import { createLimit } from './limit.js';
 
 const MAX_ROWS = 20;
-const PHONE_ROWS = 6;
+const VISIBLE_ROWS = 10;
+const PHONE_VISIBLE_ROWS = 3;
+const NARROW = '(max-width: 640px)';
 const FINAL = new Set(['verified', 'failed', 'pruned']);
 const CHIP_STATUS = { collecting: 'pending', inputs: 'proposed', proving: 'proving', proved: 'checkpointed', verified: 'verified', failed: 'failed', pruned: 'pruned' };
 const CHIP_TEXT = { collecting: 'collecting', inputs: 'generating inputs', proving: 'proving', proved: 'proved', verified: 'verified', failed: 'failed', pruned: 'pruned' };
@@ -114,7 +115,7 @@ function layout(row, e, timing, now) {
 
 function describeEpoch(e) {
   if (e.firstCheckpoint == null) return 'no checkpoints yet';
-  const range = e.firstCheckpoint === e.lastCheckpoint ? `checkpoint ${e.firstCheckpoint}` : `checkpoints ${e.firstCheckpoint}–${e.lastCheckpoint}`;
+  const range = e.firstCheckpoint === e.lastCheckpoint ? `CP ${e.firstCheckpoint}` : `CP ${e.firstCheckpoint}–${e.lastCheckpoint}`;
   return `${range} · ${e.txCount} tx${e.txCount === 1 ? '' : 's'}`;
 }
 
@@ -129,15 +130,25 @@ export function createProver() {
     h('span', { class: 'label', text: 'Phases on a time axis, from the epoch start' }),
     h('span', { class: 'label', text: 'Zk proof' }));
   const listEl = h('ol', { class: 'erows' });
-  const limit = createLimit({ count: PHONE_ROWS, noun: 'epochs' });
+  const narrow = matchMedia(NARROW);
   const el = h('div', { class: 'live-prover panel' },
     h('div', { class: 'panel__head' },
-      h('h3', { class: 'panel__title' }, 'The prover, ', h('em', { text: 'epoch by epoch' })),
-      h('p', { class: 'small muted live-prover__hint', text: 'One proof covers all of an epoch. The last 20 epochs are kept.' })),
-    head, listEl, limit.button);
+      h('h3', { class: 'panel__title' }, 'The prover, ', h('em', { text: 'epoch by epoch' }))),
+    head, listEl);
   const rows = new Map();
   let liveRows = [];
   let timing = null;
+
+  /** Sizes the list to its first rows (10, or 3 on a phone, where rows are tall) so the rest scrolls inside the panel. */
+  function fit() {
+    const visible = narrow.matches ? PHONE_VISIBLE_ROWS : VISIBLE_ROWS;
+    const kids = listEl.children;
+    const height = kids.length > visible ? `${kids[visible].offsetTop - kids[0].offsetTop}px` : '';
+    listEl.style.maxHeight = height && narrow.matches ? `min(${height}, 75svh)` : height;
+    el.style.setProperty('--erows-gutter', `${listEl.offsetWidth - listEl.clientWidth}px`);
+  }
+  narrow.addEventListener('change', fit);
+  window.addEventListener('resize', fit);
 
   function sweep(row) {
     animate(row.sweep, [{ transform: 'translateX(-105%)', opacity: 0.9 }, { transform: 'translateX(105%)', opacity: 0 }], { duration: 1500, easing: 'cubic-bezier(0.5, 0, 0.2, 1)', fill: 'none' });
@@ -214,13 +225,14 @@ export function createProver() {
           else row.el.style.overflow = '';
         }
       });
-      limit.apply(nums.map((n) => rows.get(n).el));
+      fit();
       liveRows = [...rows.values()].filter((r) => r.live);
     },
     tick(f) {
       if (!timing) return;
       const now = f.now();
       for (const row of liveRows) if (row.entity) layout(row, row.entity, timing, now);
+      fit();
     },
   };
 }

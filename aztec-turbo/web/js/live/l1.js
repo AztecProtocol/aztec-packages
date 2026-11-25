@@ -11,7 +11,7 @@ function createRow(tx) {
   const ago = h('span', { class: 'l1row__ago small faint' });
   const el = h('li', { class: `l1row l1row--${tx.kind}`, data: { tx: tx.txHash, status: proof ? 'verified' : 'checkpointed' } },
     h('span', { class: 'l1row__main' },
-      h('span', { class: 'chip' }, proof ? 'proof' : 'proposal'),
+      h('span', { class: proof ? 'chip chip--verified' : 'chip' }, proof ? 'proof' : 'proposal'),
       h('span', { class: 'l1row__what', text: proof ? `epoch ${tx.epoch}` : `checkpoint ${tx.checkpoint}` })),
     h('span', { class: 'l1row__gas num-label' }, h('span', { text: fmtInt(tx.gasUsed) }), h('span', { class: 'faint', text: ' gas' })),
     h('span', { class: 'l1row__block num-label', text: `L1 #${fmtInt(tx.l1Block)}` }),

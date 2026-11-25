@@ -7,6 +7,15 @@ import { createL1 } from './live/l1.js';
 const TICK_MS = 100;
 const BATCH_LIMIT = 5;
 const MAX_OPS = 400;
+const MOCK_ONLY_PARAMS = ['source', 'scenario', 'proofs', 'rate', 'seed'];
+
+function pageUrl(change) {
+  const url = new URL(location.href);
+  change(url.searchParams);
+  return url.toString();
+}
+const recordedRunUrl = () => pageUrl((q) => q.set('source', 'mock'));
+const liveNetworkUrl = () => pageUrl((q) => MOCK_ONLY_PARAMS.forEach((k) => q.delete(k)));
 
 /**
  * Mounts the live view.
@@ -24,14 +33,20 @@ export function mount(el, ctx) {
   const loading = h('div', { class: 'live-loading small muted', attrs: { role: 'status' } }, h('span', { class: 'spinner' }), ' Connecting to the network');
   const body = h('div', { class: 'live-body', data: { view: 'connecting' } }, loading, sign, liveView);
 
-  el.replaceChildren(
-    h('div', { class: 'container live' },
-      sectionHead({
+  const head = sectionHead({
         index: '03',
         eyebrow: 'Live network',
         title: 'The network, <em>live.</em>',
         lede: 'Blocks, transactions and proofs on a running Aztec Turbo network, as they happen. A transaction lands in a block, its checkpoint reaches L1, and it is final when its epoch’s proof is verified.',
-      }),
+  });
+  if (ctx.config?.mode === 'mock') {
+    head.querySelector('.section-head__body').append(
+      h('p', { class: 'live-recorded small muted' }, 'This is a recorded run. ', h('a', { class: 'link', href: liveNetworkUrl(), text: 'See the live network' }), '.'));
+  }
+
+  el.replaceChildren(
+    h('div', { class: 'container live' },
+      head,
       h('div', { class: 'live-status' }, statusBadges, notice),
       body));
 
@@ -91,7 +106,8 @@ export function mount(el, ctx) {
         h('span', { class: 'live-sign__hole', attrs: { 'aria-hidden': 'true' } }),
         h('h3', { class: 'live-sign__title' }, 'Sorry, we are ', h('em', { text: 'closed!' })),
         h('p', { class: 'live-sign__text', text: 'You are either too early or too late for the live demo.' })),
-      h('p', { class: 'live-sign__small small' }, h('span', { class: 'spinner' }), ` Tried ${meta.endpoint || 'the telemetry endpoint'}. Trying again every 20 seconds.`));
+      h('p', { class: 'live-sign__small small' }, h('span', { class: 'spinner' }), ` Tried ${meta.endpoint || 'the telemetry endpoint'}. Trying again every 20 seconds.`),
+      h('p', { class: 'live-sign__recorded' }, h('a', { class: 'btn btn--secondary btn--sm', href: recordedRunUrl(), text: 'See a recorded run' })));
   }
 
   function flush() {
