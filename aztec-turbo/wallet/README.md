@@ -33,6 +33,11 @@ Resolves to `{ connected, networkId, connect(), state(), createAccount(), deploy
 - Persistence: `localStorage["aztec-turbo:wallet:<rollup address>"]` holds the account's secret, salt, signing key and
   address and the token address. On `connect()` the account is re-registered with the PXE and the token instance is
   fetched from the node. The PXE and wallet databases live in OPFS (sqlite), also per rollup.
+- Pruning: `connect()` checks that the saved account's init nullifier and the token's contract instance are still on
+  the node. One that is missing was pruned (an epoch not proven in time): the wallet drops it from storage (the account
+  takes the token with it) and `state().pruned` is `'account'` or `'token'`. `verify()` repeats the check and resolves
+  to the state, with `pruned` set to what that call dropped; the panel calls it when a balance read, token deploy or mint
+  fails. A failed check never drops anything.
 
 ## COOP/COEP and the CRS
 

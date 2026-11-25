@@ -244,6 +244,11 @@
 .try-step[data-state='error'] .try-step__desc {
   display: block;
 }
+.try-step__note {
+  margin: 0;
+  color: var(--fg-soft);
+  font-size: var(--fs-xs);
+}
 .try-step__controls {
   display: flex;
   align-items: center;

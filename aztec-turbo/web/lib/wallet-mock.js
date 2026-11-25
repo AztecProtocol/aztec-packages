@@ -18,7 +18,9 @@ function randomHex(bytes) {
  * @param {{nodeUrl?: string, onProgress?: (p: {step: string, detail?: string}) => void,
  *   network?: ReturnType<import('./mock-network.js').createMockNetwork>, timeScale?: number}} [options]
  *   `network` is the mock network the transactions go to. `timeScale` divides the simulated delays (tests).
- * @returns {Promise<{networkId: string, connected: boolean, connect(): Promise<void>, state(): {account: string|null, token: string|null},
+ * @returns {Promise<{networkId: string, connected: boolean, connect(): Promise<void>,
+ *   state(): {account: string|null, token: string|null, pruned: 'account'|'token'|null},
+ *   verify(): Promise<{account: string|null, token: string|null, pruned: 'account'|'token'|null}>,
  *   createAccount(): Promise<{txHash: string, provingMs: number, totalMs: number}>,
  *   deployToken(): Promise<{txHash: string, provingMs: number, totalMs: number}>,
  *   mintPublic(amount: bigint): Promise<{txHash: string, provingMs: number, totalMs: number}>,
@@ -102,7 +104,8 @@ export async function createTurboWallet({ nodeUrl, onProgress = () => {}, networ
     networkId,
     connected: true,
     connect: async () => {},
-    state: () => ({ account: saved.account, token: saved.token }),
+    state: () => ({ account: saved.account, token: saved.token, pruned: null }),
+    verify: async () => ({ account: saved.account, token: saved.token, pruned: null }),
     async createAccount() {
       if (saved.account) throw new Error('This browser already has an account on this network.');
       const account = randomHex(32);

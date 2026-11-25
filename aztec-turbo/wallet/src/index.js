@@ -63,7 +63,8 @@ export async function createTurboWallet({ nodeUrl, onProgress } = {}) {
       return core?.networkId ?? null;
     },
     connect,
-    state: () => core?.state() ?? { account: null, token: null },
+    state: () => core?.state() ?? { account: null, token: null, pruned: null },
+    verify: () => (core ? core.verify() : Promise.resolve({ account: null, token: null, pruned: null })),
     createAccount: connected('createAccount'),
     deployToken: connected('deployToken'),
     mintPublic: connected('mintPublic'),

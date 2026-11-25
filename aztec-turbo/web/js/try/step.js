@@ -27,6 +27,7 @@ export function createStep(def) {
     h('p', { class: 'try-progress__line' }, detail, elapsed),
   );
   const error = h('div', { class: 'try-error', role: 'alert', hidden: true });
+  const note = h('p', { class: 'try-step__note small', role: 'status', hidden: true });
   const results = h('div', { class: 'try-step__results' });
   const el = h(
     'li',
@@ -34,6 +35,7 @@ export function createStep(def) {
     h('p', { class: 'try-step__count label', text: `Step ${def.n} of ${def.total}` }),
     h('div', { class: 'try-step__head' }, h('h3', { class: 'try-step__title', text: def.title }), chip),
     def.desc ? h('p', { class: 'try-step__desc small muted', text: def.desc }) : null,
+    note,
     controls,
     progress,
     error,
@@ -85,6 +87,7 @@ export function createStep(def) {
       elapsed.textContent = '0.0 s';
       progress.hidden = false;
       error.hidden = true;
+      note.hidden = true;
       t0 = Date.now();
       stopTimer();
       timer = setInterval(() => (elapsed.textContent = fmtDur(Date.now() - t0, { precise: true })), 100);
@@ -114,6 +117,11 @@ export function createStep(def) {
     },
     clearError() {
       error.hidden = true;
+    },
+    /** Shows a plain note above the controls, until the next run. */
+    showNote(message) {
+      note.textContent = message;
+      note.hidden = false;
     },
     /** Adds a result block, newest first. */
     addResult(node) {

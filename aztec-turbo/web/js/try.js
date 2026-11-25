@@ -20,6 +20,11 @@ const CONNECT_TX_STAGES = [['init', 'Connect'], ...TX_STAGES];
 const STEP_COUNT = 4;
 const POLL_MS = 2000;
 const DEFAULT_MINT = '1000';
+const PRUNE_NOTES = {
+  account: "The network was pruned before your account's deploy was proven; create it again.",
+  token: "The network was pruned before your token's deploy was proven; deploy it again.",
+};
+const PRUNE_RESETS = { account: ['account', 'token', 'mint'], token: ['token', 'mint'] };
 
 /**
  * @param {HTMLElement} el the <aside id="try"> element.
@@ -175,7 +180,42 @@ export function mount(el, ctx) {
     const saved = wallet.state();
     account = saved.account ?? null;
     token = saved.token ?? null;
+    applyPrune(saved.pruned);
     startPolling();
+  };
+
+  /** Resets the steps a prune undid (the wallet already dropped the saved addresses) and notes why on the step the panel returns to. */
+  function applyPrune(pruned) {
+    if (!pruned) return false;
+    const saved = wallet.state();
+    account = saved.account ?? null;
+    token = saved.token ?? null;
+    minted = 0;
+    lastBlock = null;
+    for (const key of PRUNE_RESETS[pruned]) {
+      delete errors[key];
+      steps[key].clearError();
+      steps[key].setResults([]);
+    }
+    pollNote.hidden = true;
+    balancePanel.set(null);
+    steps[pruned].showNote(PRUNE_NOTES[pruned]);
+    refresh();
+    return true;
+  }
+
+  /** Asks the wallet whether the node still has its account and token. True when it found a prune and reset the panel. */
+  async function checkPruned() {
+    try {
+      return applyPrune((await wallet.verify()).pruned);
+    } catch {
+      return false;
+    }
+  }
+
+  const afterPrune = async err => {
+    if (await checkPruned()) return null;
+    throw err;
   };
 
   const restoreOnLoad = hasSavedWallet();
@@ -227,7 +267,7 @@ export function mount(el, ctx) {
     stages: TX_STAGES,
     onClick: () =>
       txStep('token', 'token', null, async () => {
-        const result = await wallet.deployToken();
+        const result = await wallet.deployToken().catch(afterPrune);
         token = wallet.state().token;
         return result;
       }).then(() => token && poll(true)),
@@ -267,8 +307,8 @@ export function mount(el, ctx) {
       }
       const amount = BigInt(text);
       await txStep('mint', 'mint', `Mint ${fmtInt(amount)} TRB`, async () => {
-        const result = await wallet.mintPublic(amount);
-        minted += 1;
+        const result = await wallet.mintPublic(amount).catch(afterPrune);
+        if (result) minted += 1;
         return result;
       });
       if (!errors.mint) poll(true);
@@ -371,8 +411,10 @@ export function mount(el, ctx) {
       lastBlock = block;
       pollNote.hidden = true;
     } catch (err) {
-      pollNote.textContent = `Could not read the balance: ${err?.message ?? err}`;
-      pollNote.hidden = false;
+      if (!(await checkPruned())) {
+        pollNote.textContent = err?.message ?? String(err);
+        pollNote.hidden = false;
+      }
     } finally {
       polling = false;
       if (rerun) {

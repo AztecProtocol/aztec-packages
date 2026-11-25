@@ -5,6 +5,7 @@ import { getContractInstanceFromInstantiationParams } from '@aztec-labs/aztec.js
 import { SponsoredFeePaymentMethod } from '@aztec-labs/aztec.js/fee';
 import { Fq, Fr, GrumpkinScalar } from '@aztec-labs/aztec.js/fields';
 import { createAztecNodeClient } from '@aztec-labs/aztec.js/node';
+import { ContractInitializationStatus } from '@aztec-labs/aztec.js/wallet';
 import { SPONSORED_FPC_SALT } from '@aztec-labs/constants';
 import { SponsoredFPCContract } from '@aztec-labs/noir-contracts.js/SponsoredFPC';
 import { TokenContract } from '@aztec-labs/noir-contracts.js/Token';
@@ -90,6 +91,37 @@ export async function createCore({ nodeUrl, emit }) {
   const saved = loadSaved(networkId);
   let account = null;
   let token = null;
+  let pruned = null;
+
+  /** An account whose init nullifier is missing, or a token with no published instance, was pruned. A failed check is not proof. */
+  const accountGone = async () => {
+    try {
+      const { initializationStatus } = await wallet.getContractMetadata(account);
+      return initializationStatus === ContractInitializationStatus.UNINITIALIZED;
+    } catch {
+      return false;
+    }
+  };
+  const tokenGone = async () => {
+    try {
+      return !(await node.getContract(token));
+    } catch {
+      return false;
+    }
+  };
+
+  /** Forgets the pruned account (and with it the token deployed after it) or the pruned token, in memory and in storage. */
+  const forget = kind => {
+    pruned = kind;
+    if (kind === 'account') {
+      account = null;
+      token = null;
+      saveSaved(networkId, {});
+    } else {
+      token = null;
+      saveSaved(networkId, { account: loadSaved(networkId).account });
+    }
+  };
 
   if (saved.account) {
     emit('init', 'Restoring the account');
@@ -109,10 +141,18 @@ export async function createCore({ nodeUrl, emit }) {
       emit('init', `Dropped the stored account: ${err.message}`);
     }
   }
+  if (account && (await accountGone())) {
+    forget('account');
+    emit('init', 'The stored account is no longer deployed; the network was pruned');
+  }
   if (account && saved.token) {
     emit('init', 'Restoring the token');
     try {
       token = await registerToken(wallet, node, AztecAddress.fromStringUnsafe(saved.token));
+      if (!token) {
+        forget('token');
+        emit('init', 'The stored token is no longer published; the network was pruned');
+      }
     } catch (err) {
       emit('init', `Dropped the stored token: ${err.message}`);
     }
@@ -158,7 +198,21 @@ export async function createCore({ nodeUrl, emit }) {
   return {
     networkId,
 
-    state: () => ({ account: account ? hex(account) : null, token: token ? hex(token) : null }),
+    state: () => ({ account: account ? hex(account) : null, token: token ? hex(token) : null, pruned }),
+
+    /**
+     * Checks that the saved account and token are still on the node and forgets what a prune removed. Resolves to the
+     * state, whose `pruned` is `'account'`, `'token'` or null for what this call dropped.
+     */
+    async verify() {
+      pruned = null;
+      if (account && (await accountGone())) {
+        forget('account');
+      } else if (token && (await tokenGone())) {
+        forget('token');
+      }
+      return this.state();
+    },
 
     async createAccount() {
       if (account) {
@@ -260,7 +314,7 @@ async function registerSponsoredFpc(wallet, node) {
 async function registerToken(wallet, node, address) {
   const instance = await node.getContract(address);
   if (!instance) {
-    throw new Error(`the token ${address} is not on this network`);
+    return null;
   }
   await wallet.registerContract(instance, TokenContract.artifact);
   return address;
