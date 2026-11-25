@@ -1,0 +1,20 @@
+[18:52:22.600] INFO: prover-node:epoch-session session-full-0-x Created EpochSession 00000001-aaaa-4bbb-8ccc-000000000001 {"uuid":"00000001-aaaa-4bbb-8ccc-000000000001","kind":"full","epochNumber":0,"fromSlot":0,"toSlot":5,"checkpointCount":2,"checkpointIds":["1:4:0x6431000000000000000000000000000000000000000000000000000000000000","2:5:0x6432000000000000000000000000000000000000000000000000000000000000"]}
+[18:52:22.700] INFO: prover-client:tx-prover Built the input of epoch 0: 2736 bytes {"epochNumber":0,"inputBytes":2736,"durationMs":40.5}
+[18:52:22.720] INFO: prover-client:proving-broker New proving job id=0:EPOCH_ZKVM_PROOF:0x6530000000000000000000000000000000000000000000000000000000000000 epochNumber=0 {"provingJobId":"x"}
+[18:52:22.900] INFO: prover-client:tx-prover Ran the epoch program for epoch 0 in 1379589 steps {"epochNumber":0,"steps":1379589,"durationMs":2600.1}
+[18:52:23.000] INFO: prover-node:l1-tx-publisher Submitting epoch proof to L1 rollup contract {"proofSize":6752,"fromCheckpoint":1,"toCheckpoint":2}
+[18:52:23.500] INFO: prover-node:epoch-session session-full-0-x Starting top-tree prove for epoch 0 (checkpoints 1..2) {"epochNumber":0}
+[18:52:32.000] INFO: prover:l1-tx-utils L1 transaction 0x6631000000000000000000000000000000000000000000000000000000000000 with nonce 0 mined {"eventName":"l1_transaction_mined","receipt":{"transactionHash":"0x6631000000000000000000000000000000000000000000000000000000000000","blockNumber":"10","status":"success","gasUsed":"425806"},"nonce":0}
+[18:52:32.020] INFO: archiver:l1-sync Updated proven chain to checkpoint 2 {"provenCheckpointNumber":2}
+[18:52:32.100] INFO: prover-node:l1-tx-publisher Published epoch proof to L1 rollup contract {"gasPrice":"1000000000","gasUsed":"425806","transactionHash":"0x6631000000000000000000000000000000000000000000000000000000000000","eventName":"proof-published-to-l1","epochNumber":0,"fromCheckpoint":1,"toCheckpoint":2}
+[18:52:32.120] INFO: prover-node:session-manager Session 00000001-aaaa-4bbb-8ccc-000000000001 exited with state completed
+[18:53:34.600] INFO: prover-node:epoch-session session-full-1-x Created EpochSession 00000002-aaaa-4bbb-8ccc-000000000002 {"uuid":"00000002-aaaa-4bbb-8ccc-000000000002","kind":"full","epochNumber":1,"fromSlot":6,"toSlot":11,"checkpointCount":6,"checkpointIds":["3:6:0x6433000000000000000000000000000000000000000000000000000000000000","4:7:0x6434000000000000000000000000000000000000000000000000000000000000","5:8:0x6435000000000000000000000000000000000000000000000000000000000000","6:9:0x6436000000000000000000000000000000000000000000000000000000000000","7:10:0x6437000000000000000000000000000000000000000000000000000000000000","8:11:0x6438000000000000000000000000000000000000000000000000000000000000"]}
+[18:53:35.500] INFO: prover-node:epoch-session session-full-1-x Starting top-tree prove for epoch 1 (checkpoints 3..8) {"epochNumber":1}
+[18:53:35.900] INFO: prover-client:tx-prover Built the input of epoch 1: 18963416 bytes {"epochNumber":1,"inputBytes":18963416,"durationMs":40.5}
+[18:53:35.920] INFO: prover-client:proving-broker New proving job id=1:EPOCH_ZKVM_PROOF:0x6531000000000000000000000000000000000000000000000000000000000000 epochNumber=1 {"provingJobId":"x"}
+[18:53:43.000] INFO: prover-client:tx-prover Ran the epoch program for epoch 1 in 53664855 steps {"epochNumber":1,"steps":53664855,"durationMs":2600.1}
+[18:54:35.500] WARN: prover-node:epoch-session session-full-1-x EpochSession 00000002-aaaa-4bbb-8ccc-000000000002 hit deadline {"uuid":"00000002-aaaa-4bbb-8ccc-000000000002"}
+[18:54:35.520] INFO: prover-node:epoch-session session-full-1-x Cancelling EpochSession 00000002-aaaa-4bbb-8ccc-000000000002: deadline {"uuid":"00000002-aaaa-4bbb-8ccc-000000000002","reason":"deadline"}
+[18:54:35.600] INFO: prover-node:session-manager Session 00000002-aaaa-4bbb-8ccc-000000000002 exited with state timed-out
+[18:54:36.100] WARN: archiver:l1-sync Removed 7 checkpoints after checkpoint 2 due to predicted reorg at L1 block 48. Updated latest checkpoint is 2.
+[18:54:36.200] WARN: prover-node Chain pruned to block 2 {"prunedToBlock":{"number":2,"hash":"0x00"}}
