@@ -1,0 +1,36 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>turbo-wallet smoke</title>
+<pre id="log"></pre>
+<script type="module">
+  const log = line => {
+    document.getElementById('log').textContent += line + '\n';
+    console.log(line);
+  };
+  const result = { crossOriginIsolated: self.crossOriginIsolated, progress: [] };
+  window.__result = result;
+  log(`crossOriginIsolated=${self.crossOriginIsolated}`);
+
+  // Does the CRS host answer a ranged fetch under COEP require-corp? (bb.js fetches it this way)
+  try {
+    const res = await fetch('https://crs.aztec-cdn.foundation/g1.dat', { headers: { Range: 'bytes=0-63' } });
+    result.crs = { status: res.status, bytes: (await res.arrayBuffer()).byteLength };
+  } catch (err) {
+    result.crs = { error: String(err) };
+  }
+  log(`crs=${JSON.stringify(result.crs)}`);
+
+  const startedAt = performance.now();
+  try {
+    const { createTurboWallet } = await import('/wallet/turbo-wallet.js');
+    log(`imported turbo-wallet.js: ${typeof createTurboWallet}`);
+    await createTurboWallet({ nodeUrl: 'http://127.0.0.1:9', onProgress: e => result.progress.push(e) });
+    result.outcome = 'resolved';
+  } catch (err) {
+    result.outcome = 'rejected';
+    result.message = err.message;
+  }
+  result.ms = Math.round(performance.now() - startedAt);
+  log(`outcome=${result.outcome} after ${result.ms} ms: ${result.message ?? ''}`);
+  result.done = true;
+</script>

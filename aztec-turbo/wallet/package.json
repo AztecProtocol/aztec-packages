@@ -1,0 +1,19 @@
+{
+  "name": "@aztec-turbo/wallet",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "link": "node scripts/link.mjs",
+    "build": "node scripts/link.mjs && node ../../labs/yarn-project/node_modules/vite/bin/vite.js build",
+    "smoke": "node test/smoke.mjs"
+  },
+  "dependencies": {
+    "@aztec-labs/accounts": "link:../../labs/yarn-project/accounts",
+    "@aztec-labs/aztec.js": "link:../../labs/yarn-project/aztec.js",
+    "@aztec-labs/constants": "link:../../labs/yarn-project/constants",
+    "@aztec-labs/foundation": "link:../../labs/yarn-project/foundation",
+    "@aztec-labs/noir-contracts.js": "link:../../labs/yarn-project/noir-contracts.js",
+    "@aztec-labs/wallets": "link:../../labs/yarn-project/wallets"
+  }
+}
