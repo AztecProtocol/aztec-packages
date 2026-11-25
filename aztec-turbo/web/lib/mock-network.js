@@ -335,9 +335,9 @@ export function createMockNetwork(opts = {}) {
     const cp = cps.get(e.lastCheckpoint);
     e.status = 'verified';
     e.phases.submitting.end = t;
-    // 420K to 460K was measured per proof with the mock verifier; the range for the real verifier is an estimate
-    // until a real-verifier run measures it.
-    const gasUsed = Math.round(config.prover.verifier === 'mock' ? uniform(420000, 460000) : uniform(700000, 800000));
+    // 420K to 460K was measured per proof with the mock verifier; the real verifier adds about 357K (its
+    // execution plus the non-zero proof's calldata), so the real range is an estimate until a run measures it.
+    const gasUsed = Math.round(config.prover.verifier === 'mock' ? uniform(420000, 460000) : uniform(780000, 820000));
     const txHash = hex(32);
     e.l1 = { txHash, l1Block: l1BlockAt(t), gasUsed, at: t };
     emit('epoch', n, e);

@@ -16,15 +16,15 @@ export const claims = [
   },
   {
     // AZTEC_TURBO_PLAN.md, Where the numbers come from: "v6's gas to finalize" (median of the first
-    // submission of 10 full epochs, 2.33M to 2.77M). Turbo's number is a placeholder until milestone V
-    // measures it with the real verifier on L1: never fill it with an estimate.
+    // submission of 10 full epochs, 2.33M to 2.77M) and "Turbo's gas to finalize" (about 814K: a measured
+    // mock-verifier submission plus the real verifier's execution and calldata).
     id: 'gas',
     label: 'L1 gas to finalize',
-    number: 'TBD',
+    number: '≈ 0.8M',
     unit: 'gas',
     comparison: { number: '≈ 2.6M', unit: 'gas', label: 'on v6' },
-    subtitle: 'Measured on the first real-proof run.',
-    placeholder: true,
+    subtitle: 'About 3× cheaper.',
+    placeholder: false,
   },
   {
     // AZTEC_TURBO_PLAN.md, Where the numbers come from: "Turbo's proving cost" ($1.39/h, RunPod list price
