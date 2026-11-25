@@ -12,7 +12,7 @@ const CHIP_TEXT = { collecting: 'collecting', inputs: 'generating inputs', provi
 const PHASES = [
   { key: 'inputs', label: 'generating inputs' },
   { key: 'proving', label: 'proving' },
-  { key: 'submitting', label: 'proved' },
+  { key: 'submitting', label: 'L1 inclusion' },
 ];
 
 const pct = (x) => `${(x * 100).toFixed(3)}%`;
