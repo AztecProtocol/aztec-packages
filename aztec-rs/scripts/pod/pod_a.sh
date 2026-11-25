@@ -37,7 +37,10 @@
 # and sets anvil's time to the system clock, so that later blocks follow it. l1 stop sends SIGTERM and waits
 # for the state dump (up to 2 minutes). l1 status shows the process and anvil's block number.
 #
-# deploy runs `aztec deploy-l1-contracts` with the mock verifier, the sponsored FPC in genesis and the
+# deploy runs `aztec deploy-l1-contracts` with the mock verifier (REAL_VERIFIER=1 with ZISK_PROGRAM_VK_FILE, the
+# VK file of the epoch program's ELF, deploys ZisK's verifier instead, for real-proof runs; a fake proof is all
+# zeros and the real verifier rejects it; the first l1 start or deploy records the choice in $DATA_DIR/verifier
+# and a different one is refused, like the profile), the sponsored FPC in genesis and the
 # profile's settings (committee size 0: any address proposes, no attestations), from L1 key 0. It saves the
 # JSON of the addresses to $DATA_DIR/l1-contracts.json and its log to $DATA_DIR/logs/deploy.log. It does
 # nothing when l1-contracts.json exists and its registry has code on anvil. A PROFILE that differs from the
@@ -189,8 +192,12 @@ function cmd_l1 {
   case "$1" in
     start)
       load_profile
+      load_verifier
       if [ ! -f "$DATA_DIR/profile" ]; then
         record_profile
+      fi
+      if [ ! -f "$DATA_DIR/verifier" ]; then
+        record_verifier
       fi
       mkdir -p "$DATA_DIR/anvil"
       proc_start anvil anvil --host 127.0.0.1 --port "$(port anvil)" --chain-id 31337 --hardfork osaka --slots-in-an-epoch 1 \
@@ -217,6 +224,7 @@ function cmd_deploy {
   [ $# -eq 0 ] || usage
   require_bundle
   load_profile
+  load_verifier
   local out=$DATA_DIR/l1-contracts.json rpc registry
   rpc=$(rpc_url)
   cast chain-id --rpc-url "$rpc" >/dev/null 2>&1 || die "anvil is not answering at $rpc; run pod_a.sh l1 start"
@@ -231,6 +239,9 @@ function cmd_deploy {
 
   local args=(deploy-l1-contracts --json --sponsored-fpc --l1-rpc-urls "$rpc" --l1-chain-id 31337
     --private-key "$(key_of $DEPLOYER_INDEX)")
+  if [ "$VERIFIER_MODE" = real ]; then
+    args+=(--real-verifier)
+  fi
   if [ "${TEST_ACCOUNTS:-false}" = true ]; then
     args+=(--test-accounts)
   fi
@@ -239,7 +250,7 @@ function cmd_deploy {
   fi
   mkdir -p "$log_dir"
   local raw=$DATA_DIR/l1-contracts.raw start=$SECONDS
-  say "deploying the L1 contracts (profile $PROFILE), log $log_dir/deploy.log"
+  say "deploying the L1 contracts (profile $PROFILE, $(verifier_summary)), log $log_dir/deploy.log"
   aztec "${args[@]}" >"$raw" 2>>"$log_dir/deploy.log" || {
     tail -n 20 "$log_dir/deploy.log" >&2
     die "deploy-l1-contracts failed (stdout in $raw)"
@@ -250,6 +261,7 @@ function cmd_deploy {
   rm -f "$raw"
   has_code "$registry" || die "the registry $registry has no code on anvil after the deploy"
   record_profile
+  record_verifier
   settle_l1_clock
   say "deployed in $((SECONDS - start)) s: registry $registry, rollup $(jq -r .rollupAddress "$out"), saved to $out"
 }
@@ -359,6 +371,36 @@ function last_progress_line {
   [ -z "$line" ] || echo "  $name: $line"
 }
 
+# recorded_verifier_summary describes the verifier recorded in DATA_DIR and, once the rollup is deployed and anvil
+# answers, the program key its verifier holds on L1, which differs from the record only if the deploy was not ours.
+function recorded_verifier_summary {
+  local recorded= mode vk root_c rollup verifier onchain
+  [ -f "$DATA_DIR/verifier" ] && recorded=$(<"$DATA_DIR/verifier")
+  read -r mode vk root_c <<<"$recorded"
+  if [ -z "$mode" ]; then
+    echo "not chosen yet (the first l1 start or deploy records it; REAL_VERIFIER=1 with ZISK_PROGRAM_VK_FILE selects the real one)"
+    return 0
+  fi
+  if [ "$mode" = mock ]; then
+    echo "mock (accepts any proof)"
+    return 0
+  fi
+  echo "real ZisK verifier, program key $vk"
+  if proc_running anvil && [ -f "$DATA_DIR/l1-contracts.json" ]; then
+    rollup=$(jq -r .rollupAddress "$DATA_DIR/l1-contracts.json")
+    if verifier=$(cast call "$rollup" "getEpochProofVerifier()(address)" --rpc-url "$(rpc_url)" 2>/dev/null) &&
+      onchain=$(cast call "$verifier" "PROGRAM_VK()(bytes32)" --rpc-url "$(rpc_url)" 2>/dev/null); then
+      if [ "$onchain" = "$vk" ]; then
+        echo "  on L1: verifier $verifier holds that key"
+      else
+        echo "  on L1: verifier $verifier holds $onchain, NOT the recorded key"
+      fi
+    else
+      echo "  on L1: the deployed verifier is not a ZisK epoch verifier (or the call failed)"
+    fi
+  fi
+}
+
 function cmd_status {
   [ $# -eq 0 ] || usage
   require_bundle
@@ -372,6 +414,7 @@ function cmd_status {
   if proc_running anvil; then
     echo "L1 block: $(cast block-number --rpc-url "$(rpc_url)" 2>/dev/null || echo unavailable)"
   fi
+  echo "L1 verifier: $(recorded_verifier_summary)"
   local tips
   if proc_running sequencer && tips=$(rpc_call "http://127.0.0.1:$(port seq)" node_getChainTips) &&
     [ -n "$(jq -r '.result // empty' <<<"$tips")" ]; then

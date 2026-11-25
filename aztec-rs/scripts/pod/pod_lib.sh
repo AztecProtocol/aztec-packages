@@ -9,6 +9,7 @@
 #   DATA_DIR    everything a pod writes; default $HOME/aztec-pod
 #   PROFILE     real or fast, see load_profile; default: the recorded one, else real
 #   POD_MNEMONIC  L1 keys' mnemonic; default anvil's
+#   REAL_VERIFIER, ZISK_PROGRAM_VK_FILE  L1's epoch verifier, see load_verifier; default: the recorded one, else mock
 #
 # Ports (offsets from PORT_BASE): anvil +545 (127.0.0.1), sequencer RPC +80, sequencer admin +880,
 # prover node RPC +81 (it serves the in-process proving broker too: what a prover agent connects to), prover
@@ -17,10 +18,11 @@
 # L1 key indices of POD_MNEMONIC: 0 deployer, 1 validator, sequencer publisher and coinbase, 2 prover
 # publisher.
 #
-# DATA_DIR holds: profile (the recorded profile name), l1-contracts.json (deploy's output), anvil/ (state),
+# DATA_DIR holds: profile (the recorded profile name), verifier (the recorded L1 verifier), l1-contracts.json (deploy's output), anvil/ (state),
 # logs/<name>.log and run/<name>.pid of every process proc_start starts.
 #
-# Functions: say, die, as_root, port, rpc_url, load_profile, record_profile, key_of, address_of,
+# Functions: say, die, as_root, port, rpc_url, load_profile, record_profile, load_verifier, record_verifier,
+# verifier_summary, key_of, address_of,
 # has_code, proc_start, proc_running, proc_pid, proc_stop, proc_status, proc_names, proc_logs,
 # wait_ready, broker_reply_ok, broker_answers.
 
@@ -93,6 +95,72 @@ function load_profile {
 function record_profile {
   mkdir -p "$DATA_DIR"
   echo "$PROFILE" >"$DATA_DIR/profile"
+}
+
+# load_verifier sets VERIFIER_MODE (mock or real) and, for real, ZISK_PROGRAM_VK and ZISK_ROOT_C_VADCOP_FINAL (both
+# exported: the L1 deploy reads them). The mock verifier accepts any proof, so it suits fake-proof runs; the real one
+# (ZisK's pilfflonk verifier) needs real proofs of the ELF whose VK file ZISK_PROGRAM_VK_FILE names (the bundle's
+# elf/chonk-epoch-default.vk.json: programVK and rootCVadcopFinal, as 0x-prefixed 32-byte hex, the contract's
+# convention). REAL_VERIFIER=1 asks for the real one, REAL_VERIFIER=0 for the mock; unset means the recorded one,
+# else the mock. A request that differs from the recorded verifier is refused: reset to change it.
+function load_verifier {
+  local recorded= recorded_mode recorded_vk recorded_root_c request= vk_file=${ZISK_PROGRAM_VK_FILE:-}
+  if [ -f "$DATA_DIR/verifier" ]; then
+    recorded=$(<"$DATA_DIR/verifier")
+  elif [ -f "$DATA_DIR/l1-contracts.json" ]; then
+    recorded=mock
+  fi
+  case "${REAL_VERIFIER:-}" in
+    1 | true) request=real ;;
+    0 | false) request=mock ;;
+    "") ;;
+    *) die "REAL_VERIFIER must be 1 or 0, not $REAL_VERIFIER" ;;
+  esac
+  read -r recorded_mode recorded_vk recorded_root_c <<<"$recorded"
+  if [ -n "$recorded_mode" ] && [ -n "$request" ] && [ "$request" != "$recorded_mode" ]; then
+    die "$DATA_DIR was set up with the $recorded_mode verifier, not $request; run pod_a.sh reset to change it"
+  fi
+  VERIFIER_MODE=${recorded_mode:-${request:-mock}}
+  if [ "$VERIFIER_MODE" = mock ]; then
+    [ -z "$vk_file" ] || die "ZISK_PROGRAM_VK_FILE is for the real verifier; set REAL_VERIFIER=1, or drop it for the mock"
+    unset ZISK_PROGRAM_VK ZISK_ROOT_C_VADCOP_FINAL
+    return 0
+  fi
+  local program_vk root_c
+  if [ -n "$vk_file" ]; then
+    [ -f "$vk_file" ] || die "ZISK_PROGRAM_VK_FILE=$vk_file does not exist"
+    program_vk=$(jq -r '.programVK // empty' "$vk_file") || die "$vk_file is not JSON"
+    root_c=$(jq -r '.rootCVadcopFinal // empty' "$vk_file") || die "$vk_file is not JSON"
+    [[ $program_vk =~ ^0x[0-9a-f]{64}$ ]] || die "$vk_file has no programVK of the form 0x<64 hex digits>"
+    [[ $root_c =~ ^0x[0-9a-f]{64}$ ]] || die "$vk_file has no rootCVadcopFinal of the form 0x<64 hex digits>"
+    if [ -n "$recorded_vk" ] && [ "$program_vk $root_c" != "$recorded_vk $recorded_root_c" ]; then
+      die "$DATA_DIR was set up with the program key $recorded_vk, not $program_vk (from $vk_file); run pod_a.sh reset to change it"
+    fi
+  elif [ -n "$recorded_vk" ]; then
+    program_vk=$recorded_vk
+    root_c=$recorded_root_c
+  else
+    die "the real verifier needs the epoch program's key: set ZISK_PROGRAM_VK_FILE to the zisk-runpod bundle's elf/chonk-epoch-default.vk.json"
+  fi
+  export ZISK_PROGRAM_VK=$program_vk ZISK_ROOT_C_VADCOP_FINAL=$root_c
+}
+
+function record_verifier {
+  mkdir -p "$DATA_DIR"
+  if [ "$VERIFIER_MODE" = real ]; then
+    echo "real $ZISK_PROGRAM_VK $ZISK_ROOT_C_VADCOP_FINAL" >"$DATA_DIR/verifier"
+  else
+    echo mock >"$DATA_DIR/verifier"
+  fi
+}
+
+# verifier_summary prints the verifier load_verifier settled on.
+function verifier_summary {
+  if [ "$VERIFIER_MODE" = real ]; then
+    echo "real ZisK verifier, program key $ZISK_PROGRAM_VK"
+  else
+    echo "mock verifier"
+  fi
 }
 
 # key_of <index> prints the private key of POD_MNEMONIC's account <index>.
