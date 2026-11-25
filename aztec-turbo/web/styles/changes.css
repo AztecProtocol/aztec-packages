@@ -24,8 +24,8 @@
 .changes__paywalled {
   display: grid;
   gap: var(--s-4);
-  margin: calc(var(--s-5) * -1) calc(var(--s-5) * -1) 0;
-  padding: var(--s-5) var(--s-5) 0;
+  margin: calc(var(--s-4) * -1) calc(var(--s-4) * -1) 0;
+  padding: var(--s-4) var(--s-4) 0;
   list-style: none;
   font-size: var(--fs-lg);
   line-height: 1.55;
