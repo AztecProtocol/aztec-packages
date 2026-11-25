@@ -62,10 +62,11 @@ function layout(row, e, timing, now) {
   const final = FINAL.has(e.status);
   const ph = e.phases;
   const halted = e.status === 'failed' || e.status === 'pruned';
-  const clampOpen = (s) => (halted ? (e.status === 'failed' ? Math.min(now, Math.max(deadline, s)) : s) : now);
+  const haltedEnd = (s) => (e.haltedAt != null ? Math.max(s, e.haltedAt) : e.status === 'failed' ? Math.min(now, Math.max(deadline, s)) : s);
+  const clampOpen = (s) => (halted ? haltedEnd(s) : now);
 
   const segs = [];
-  const collectEnd = ph.inputs.start ?? (halted ? Math.min(now, closes) : now);
+  const collectEnd = ph.inputs.start ?? (halted ? Math.min(now, e.haltedAt ?? closes) : now);
   segs.push({ k: 'collect', from: start, to: Math.max(start, collectEnd), open: ph.inputs.start == null && !halted });
   const aw = ph.awaiting;
   if (aw?.start != null) segs.push({ k: 'awaiting', from: aw.start, to: aw.end ?? Math.max(aw.start, clampOpen(aw.start)), open: aw.end == null && !halted, halted: aw.end == null && halted });

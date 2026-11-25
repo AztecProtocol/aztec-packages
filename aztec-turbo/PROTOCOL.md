@@ -134,7 +134,7 @@ A prune drops the checkpoints it removes.
 ### `epoch`
 
 ```
-{number, firstCheckpoint, lastCheckpoint, txCount, status, jobId,
+{number, firstCheckpoint, lastCheckpoint, txCount, status, jobId, haltedAt,
  phases: {inputs, awaiting, proving, submitting}, steps, inputBytes, l1, error}
 ```
 
@@ -144,6 +144,7 @@ A prune drops the checkpoints it removes.
 | `txCount` | number | txs in those checkpoints |
 | `status` | string | see the status machine |
 | `phases.<name>` | `{start, end}` | times, each `null` until it happens; `inputs`: building the epoch program's inputs; `proving`: the broker queue, the GPU proof and pod B's check; `submitting`: from the proof being ready until it lands on L1 |
+| `haltedAt` | number \| null | when the epoch became `failed` or `pruned`; the phase that was running ends there |
 | `steps` | number \| null | zkVM steps of the epoch program; known once the program has run, which is during `proving` |
 | `inputBytes` | number \| null | size of the program's input; known when `inputs` ends |
 | `l1` | `{txHash, l1Block, gasUsed, at}` \| null | the proof's L1 landing; `gasUsed` is measured, never estimated |

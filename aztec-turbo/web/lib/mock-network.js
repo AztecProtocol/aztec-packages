@@ -279,6 +279,7 @@ export function createMockNetwork(opts = {}) {
     if (!e || e.status !== 'collecting') return;
     if (e.lastCheckpoint == null) {
       e.status = 'pruned';
+      e.haltedAt = t;
       e.error = 'Every checkpoint of the epoch was pruned.';
       emit('epoch', n, e);
       return;
@@ -306,7 +307,7 @@ export function createMockNetwork(opts = {}) {
       mode === 'real'
         ? Math.min(55, Math.max(22, 25 + 0.4 * e.txCount + gauss() * 2.5)) * 1000
         : Math.max(1000, (1.5 + 1.3 * e.txCount + gauss() * 0.3) * 1000);
-    if (sc === 'long-proof') dur = Math.max(dur, window - 17000);
+    if (sc === 'long-proof') dur = Math.max(dur, window - 15000);
     if (sc === 'missed-deadline') dur = window + 20000;
     const steps = Math.round((3.2e6 + 12.5e6 * e.txCount) * uniform(0.98, 1.02));
     schedule(t + Math.min(dur * 0.15, 5000), () => {
@@ -359,6 +360,7 @@ export function createMockNetwork(opts = {}) {
     const e = epochs.get(n);
     if (!e || ['verified', 'failed', 'pruned'].includes(e.status)) return;
     e.status = 'failed';
+    e.haltedAt = t;
     e.error = 'The proof did not land on L1 before the submission deadline.';
     emit('epoch', n, e);
     rollback();
@@ -368,6 +370,7 @@ export function createMockNetwork(opts = {}) {
     const e = epochs.get(n);
     if (!e || e.status !== 'proving') return;
     e.status = 'pruned';
+    e.haltedAt = t;
     e.error = 'The chain was pruned before the proof landed.';
     emit('epoch', n, e);
     rollback();
@@ -400,6 +403,7 @@ export function createMockNetwork(opts = {}) {
         emit('epoch', e.number, e);
       } else if (['inputs', 'proving', 'proved'].includes(e.status)) {
         e.status = 'pruned';
+        e.haltedAt = t;
         e.error = 'The chain was pruned before the proof landed.';
         emit('epoch', e.number, e);
       }

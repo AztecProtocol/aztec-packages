@@ -100,7 +100,7 @@ const hash = (n) => '0x' + n.toString(16).padStart(64, '0');
   assert.equal(currentSlot(timing, 1_024_001), 2);
   assert.equal(currentSlot(timing, 5), 0);
   assert.equal(epochOfSlot(timing, 11), 1);
-  assert.equal(epochDeadlineMs(timing, 0), 1_000_000 + 2 * 72_000);
+  assert.equal(epochDeadlineMs(timing, 0), 1_000_000 + 2 * 72_000 - 12_000);
   assert.equal(currentSlot({ timing }, 1_024_001), 2);
   summary.push('reducer: ok');
 }
@@ -230,7 +230,7 @@ const EPOCH_MS = 72_000;
   const pr = scenarios.prune;
   assert.ok([...pr.statuses.values()].includes('pruned') && pr.rollbacks >= 1, 'prune: a pruned epoch and a rollback');
   const lp = scenarios['long-proof'];
-  assert.ok(Math.max(...lp.proofMs) >= 50_000, `long-proof: a long proof (${Math.max(...lp.proofMs)})`);
+  assert.ok(Math.max(...lp.proofMs) >= 40_000, `long-proof: a long proof (${Math.max(...lp.proofMs)})`);
   assert.ok(![...lp.statuses.values()].includes('failed'), 'long-proof: still beats the deadline');
   assert.ok(scenarios.burst.maxPending >= 20 && scenarios.burst.maxPending > 3 * base.maxPending, `burst: pending peaks at ${scenarios.burst.maxPending}`);
   summary.push(
@@ -549,7 +549,7 @@ const EPOCH_MS = 72_000;
   const net = createMockNetwork({ timeScale: 50, seed: 11, txRate: 0.05 });
   const steps = [];
   const wallet = await createTurboWallet({ network: net, timeScale: 50, onProgress: (p) => steps.push(p.step) });
-  assert.deepEqual(wallet.state(), { account: null, token: null });
+  assert.deepEqual(wallet.state(), { account: null, token: null, pruned: null });
   assert.equal(await wallet.balance(), null);
   const acc = await wallet.createAccount();
   assert.match(acc.txHash, /^0x[0-9a-f]{64}$/);

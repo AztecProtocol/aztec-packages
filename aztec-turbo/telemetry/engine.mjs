@@ -153,16 +153,17 @@ export function createEngine({ epochSlots, awaitProver = false }) {
     return { block, checkpoint: 0, slot: 0 };
   }
 
-  function failEpoch(number, error) {
+  function failEpoch(number, error, at) {
     const e = st.epoch[number];
     if (!e || !OPEN_STATUSES.has(e.status)) return;
     editEpoch(number, (x) => {
       x.status = 'failed';
+      x.haltedAt = at;
       x.error = error;
     });
   }
 
-  function pruneTo(targetBlock) {
+  function pruneTo(targetBlock, at) {
     const target = tipAt(targetBlock);
     for (const [key, b] of Object.entries(st.block)) {
       if (b.number > targetBlock) drop('block', key);
@@ -200,12 +201,14 @@ export function createEngine({ epochSlots, awaitProver = false }) {
       if (e.status === 'collecting' && lostOnL1.has(e.number) && !kept.has(e.number)) {
         editEpoch(e.number, (x) => {
           x.status = 'pruned';
+          x.haltedAt = at;
           x.error = ERRORS.pruned;
         });
       } else if (e.status === 'collecting') recomputeRange(e.number);
       else if (IN_PROGRESS.has(e.status) && e.lastCheckpoint !== null && e.lastCheckpoint > target.checkpoint) {
         editEpoch(e.number, (x) => {
           x.status = 'pruned';
+          x.haltedAt = at;
           x.error = ERRORS.pruned;
         });
       }
@@ -238,7 +241,7 @@ export function createEngine({ epochSlots, awaitProver = false }) {
     block(ev, at) {
       const old = st.block[ev.number];
       if (old && old.checkpoint === ev.checkpoint && old.txHashes.join() === ev.txHashes.join()) return;
-      if (st.tips.proposed.block > 0 && ev.number <= st.tips.proposed.block) pruneTo(ev.number - 1);
+      if (st.tips.proposed.block > 0 && ev.number <= st.tips.proposed.block) pruneTo(ev.number - 1, at);
       put('block', ev.number, {
         number: ev.number,
         checkpoint: ev.checkpoint,
@@ -410,26 +413,26 @@ export function createEngine({ epochSlots, awaitProver = false }) {
       if (ev.toCheckpoint !== null) setProven(ev.toCheckpoint);
     },
 
-    sessionExit(ev) {
+    sessionExit(ev, at) {
       const epoch = sessions.get(ev.uuid);
       if (epoch === undefined) return;
-      if (ev.state === 'timed-out') failEpoch(epoch, ERRORS.deadline);
-      else if (ev.state === 'failed') failEpoch(epoch, ERRORS.failed);
+      if (ev.state === 'timed-out') failEpoch(epoch, ERRORS.deadline, at);
+      else if (ev.state === 'failed') failEpoch(epoch, ERRORS.failed, at);
     },
 
-    sessionDeadline(ev) {
+    sessionDeadline(ev, at) {
       const epoch = sessions.get(ev.uuid);
-      if (epoch !== undefined) failEpoch(epoch, ERRORS.deadline);
+      if (epoch !== undefined) failEpoch(epoch, ERRORS.deadline, at);
     },
 
-    prune(ev) {
+    prune(ev, at) {
       if (ev.afterBlock !== undefined) {
-        pruneTo(ev.proposedOnly ? Math.max(ev.afterBlock, st.tips.checkpointed.block) : ev.afterBlock);
+        pruneTo(ev.proposedOnly ? Math.max(ev.afterBlock, st.tips.checkpointed.block) : ev.afterBlock, at);
       } else {
         const c = ckpts.get(ev.afterCheckpoint);
-        if (c) pruneTo(c.lastBlock);
-        else if (ev.afterCheckpoint === 0) pruneTo(0);
-        else if (ev.afterCheckpoint <= st.tips.proven.checkpoint) pruneTo(st.tips.proven.block);
+        if (c) pruneTo(c.lastBlock, at);
+        else if (ev.afterCheckpoint === 0) pruneTo(0, at);
+        else if (ev.afterCheckpoint <= st.tips.proven.checkpoint) pruneTo(st.tips.proven.block, at);
       }
     },
   };

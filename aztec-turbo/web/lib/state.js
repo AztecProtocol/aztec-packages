@@ -171,14 +171,16 @@ export function epochEndMs(timing, epoch) {
 }
 
 /**
- * The time by which an epoch's proof must have landed on L1: the end of epoch `epoch + proofSubmissionEpochs`.
+ * The time by which an epoch's proof must have landed on L1. The rollup accepts it until the end of epoch
+ * `epoch + proofSubmissionEpochs`, but the nodes prune one L1 block earlier, as soon as the next block would cross
+ * that time, so a proof must be mined at least one L1 slot before it.
  * @param {object} timing
  * @param {number} epoch
  * @returns {number} Unix ms.
  */
 export function epochDeadlineMs(timing, epoch) {
   const t = timingOf(timing);
-  return epochEndMs(t, epoch + t.proofSubmissionEpochs);
+  return epochEndMs(t, epoch + t.proofSubmissionEpochs) - (t.l1SlotSec ?? 0) * 1000;
 }
 
 /**
