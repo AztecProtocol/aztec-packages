@@ -10,7 +10,7 @@ const FINAL = new Set(['verified', 'failed', 'pruned']);
 const CHIP_STATUS = { collecting: 'pending', inputs: 'proposed', proving: 'proving', proved: 'checkpointed', verified: 'verified', failed: 'failed', pruned: 'pruned' };
 const CHIP_TEXT = { collecting: 'collecting', inputs: 'generating inputs', proving: 'proving', proved: 'proved', verified: 'verified', failed: 'failed', pruned: 'pruned' };
 const PHASES = [
-  { key: 'inputs', label: 'generating inputs' },
+  { key: 'inputs', label: 'inputs' },
   { key: 'proving', label: 'proving' },
   { key: 'submitting', label: 'L1 inclusion' },
 ];
