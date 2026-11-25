@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Live view harness</title>
+  <link rel="stylesheet" href="../../styles/tokens.css">
+  <link rel="stylesheet" href="../../styles/live.css">
+</head>
+<body>
+  <!-- Dev page: mounts only the live section on a fast mock network.
+       Query: timeScale (default 1), scenario, every (scenarioEvery), rate (tx per second), mine (own txs, default 1). -->
+  <section id="live" class="band band--ink"></section>
+  <script type="module">
+    import { createMockNetwork } from '../../lib/mock-network.js';
+    import { createMockSource } from '../../lib/source-mock.js';
+    import { createMyTxs } from '../../lib/mytxs.js';
+    import { mount } from '../live.js';
+
+    const q = new URLSearchParams(location.search);
+    const network = createMockNetwork({
+      mode: 'fake',
+      timeScale: Number(q.get('timeScale') ?? 1),
+      scenario: q.get('scenario') || undefined,
+      scenarioEvery: Number(q.get('every') ?? 2),
+      txRate: Number(q.get('rate') ?? 0.15),
+      seed: Number(q.get('seed') ?? 1),
+    });
+    const myTxs = createMyTxs({ storage: null });
+    const source = createMockSource({ network });
+    if (q.get('mine') !== '0') {
+      const timer = setInterval(() => {
+        const hash = '0x' + [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, '0')).join('');
+        network.submitTx(hash);
+        myTxs.add('mock', hash, 'mint');
+      }, 9000 / Number(q.get('timeScale') ?? 1));
+    }
+    const forced = q.get('status');
+    const shown = forced ? { ...source, subscribe: (fn) => source.subscribe((st, m) => fn(st, { ...m, status: forced, endpoint: 'http://localhost:9' })) } : source;
+    window.live = mount(document.getElementById('live'), { source: shown, myTxs, now: () => network.now() });
+  </script>
+</body>
+</html>
