@@ -56,7 +56,7 @@
 /* Closed sign */
 .live-sign {
   display: none;
-  padding: var(--s-9) 0 var(--s-7);
+  padding: var(--s-1) 0 var(--s-7);
   text-align: center;
 }
 .live-body[data-view='closed'] > .live-sign {
