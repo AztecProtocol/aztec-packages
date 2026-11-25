@@ -225,22 +225,18 @@
 }
 
 /* Scrollbars on the dark band: thin, in the hairline colour */
-.ribbon,
-.erows {
+.ribbon {
   scrollbar-width: thin;
   scrollbar-color: var(--hair-strong) transparent;
 }
-.ribbon::-webkit-scrollbar,
-.erows::-webkit-scrollbar {
+.ribbon::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
-.ribbon::-webkit-scrollbar-track,
-.erows::-webkit-scrollbar-track {
+.ribbon::-webkit-scrollbar-track {
   background: transparent;
 }
-.ribbon::-webkit-scrollbar-thumb,
-.erows::-webkit-scrollbar-thumb {
+.ribbon::-webkit-scrollbar-thumb {
   border-radius: 999px;
   background: var(--hair-strong);
 }
@@ -518,11 +514,9 @@
 }
 .erows {
   position: relative;
-  overflow-y: auto;
-  scrollbar-gutter: stable;
 }
 .erow--head {
-  padding: 0 var(--erows-gutter, 0px) 8px 0;
+  padding: 0 0 8px 0;
   border-top: 0;
   color: var(--fg-faint);
 }

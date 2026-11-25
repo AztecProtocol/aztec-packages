@@ -2,10 +2,7 @@
 import { currentEpoch, epochStartMs, epochEndMs, epochDeadlineMs } from '../../lib/state.js';
 import { h, animate, fmtDur, fmtInt, fmtCompact } from '../shared/dom.js';
 
-const MAX_ROWS = 20;
-const VISIBLE_ROWS = 10;
-const PHONE_VISIBLE_ROWS = 3;
-const NARROW = '(max-width: 640px)';
+const MAX_ROWS = 10;
 const FINAL = new Set(['verified', 'failed', 'pruned']);
 const CHIP_STATUS = { collecting: 'pending', inputs: 'proposed', proving: 'proving', proved: 'checkpointed', verified: 'verified', failed: 'failed', pruned: 'pruned' };
 const CHIP_TEXT = { collecting: 'collecting', inputs: 'generating inputs', proving: 'proving', proved: 'proved', verified: 'verified', failed: 'failed', pruned: 'pruned' };
@@ -130,7 +127,6 @@ export function createProver() {
     h('span', { class: 'label', text: 'Phases on a time axis, from the epoch start' }),
     h('span', { class: 'label', text: 'Zk proof' }));
   const listEl = h('ol', { class: 'erows' });
-  const narrow = matchMedia(NARROW);
   const el = h('div', { class: 'live-prover panel' },
     h('div', { class: 'panel__head' },
       h('h3', { class: 'panel__title' }, 'The prover, ', h('em', { text: 'epoch by epoch' }))),
@@ -139,16 +135,6 @@ export function createProver() {
   let liveRows = [];
   let timing = null;
 
-  /** Sizes the list to its first rows (10, or 3 on a phone, where rows are tall) so the rest scrolls inside the panel. */
-  function fit() {
-    const visible = narrow.matches ? PHONE_VISIBLE_ROWS : VISIBLE_ROWS;
-    const kids = listEl.children;
-    const height = kids.length > visible ? `${kids[visible].offsetTop - kids[0].offsetTop}px` : '';
-    listEl.style.maxHeight = height && narrow.matches ? `min(${height}, 75svh)` : height;
-    el.style.setProperty('--erows-gutter', `${listEl.offsetWidth - listEl.clientWidth}px`);
-  }
-  narrow.addEventListener('change', fit);
-  window.addEventListener('resize', fit);
 
   function sweep(row) {
     animate(row.sweep, [{ transform: 'translateX(-105%)', opacity: 0.9 }, { transform: 'translateX(105%)', opacity: 0 }], { duration: 1500, easing: 'cubic-bezier(0.5, 0, 0.2, 1)', fill: 'none' });
@@ -225,14 +211,12 @@ export function createProver() {
           else row.el.style.overflow = '';
         }
       });
-      fit();
       liveRows = [...rows.values()].filter((r) => r.live);
     },
     tick(f) {
       if (!timing) return;
       const now = f.now();
       for (const row of liveRows) if (row.entity) layout(row, row.entity, timing, now);
-      fit();
     },
   };
 }
