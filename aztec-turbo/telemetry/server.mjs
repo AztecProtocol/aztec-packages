@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The Aztec Turbo telemetry provider: follows pod A's sequencer and prover logs and serves the live state as
-// Server-Sent Events (aztec-turbo/PROTOCOL.md).
+// Server-Sent Events (`/stream`) and over long-polling (`/poll`); see aztec-turbo/PROTOCOL.md.
 //
 //   node telemetry/server.mjs --data-dir <DATA_DIR> [--port 8090] [--proof-mode real|fake] [--hardware "1× RTX 5090"]
 //   node telemetry/server.mjs --data-dir <DATA_DIR> --replay [--speed N]     plays the recorded logs with their timing
@@ -8,6 +8,7 @@
 import { createServer } from 'node:http';
 import { parseArgs } from 'node:util';
 import { createMockNetwork } from '../web/lib/mock-network.js';
+import { createHandler } from './http.mjs';
 import { createHub } from './hub.mjs';
 import { createLive, createReplay } from './pipeline.mjs';
 import { DEFAULT_PROFILES_DIR, readPodConfig } from './profile.mjs';
@@ -26,12 +27,6 @@ const OPTIONS = {
   'tx-rate': { type: 'string' },
   'poll-ms': { type: 'string', default: '250' },
   help: { type: 'boolean', short: 'h', default: false },
-};
-
-const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, OPTIONS',
-  'Access-Control-Allow-Headers': 'Last-Event-ID, Content-Type',
 };
 
 const log = (msg) => process.stderr.write(`[telemetry] ${msg}\n`);
@@ -101,38 +96,7 @@ function main() {
     }
   }
 
-  const server = createServer((req, res) => {
-    const url = new URL(req.url ?? '/', 'http://localhost');
-    if (req.method === 'OPTIONS') {
-      res.writeHead(204, { ...CORS, 'Access-Control-Max-Age': '86400' });
-      res.end();
-      return;
-    }
-    if (req.method !== 'GET' && req.method !== 'HEAD') {
-      res.writeHead(405, CORS);
-      res.end();
-      return;
-    }
-    if (url.pathname === '/stream') {
-      const header = req.headers['last-event-id'] ?? url.searchParams.get('lastEventId');
-      const lastEventId = header === undefined || header === null || header === '' ? null : Number(header);
-      hub.connect(res, lastEventId);
-      return;
-    }
-    const json = (status, body) => {
-      res.writeHead(status, { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-      res.end(JSON.stringify(body));
-    };
-    if (url.pathname === '/state') {
-      const snapshot = hub.snapshot();
-      if (snapshot) json(200, snapshot);
-      else json(503, { error: 'waiting for the sequencer to start' });
-    } else if (url.pathname === '/' || url.pathname === '/health') {
-      json(200, { ok: true, mode, ready: hub.snapshot() !== null, clients: hub.clients() });
-    } else {
-      json(404, { error: 'not found' });
-    }
-  });
+  const server = createServer(createHandler({ hub, mode }));
   server.keepAliveTimeout = 0;
   server.listen(port, args.host, () => log(`${mode} mode: http://${args.host}:${port}/stream`));
 

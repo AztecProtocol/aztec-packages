@@ -3,6 +3,8 @@
 import { applyPatch, applySnapshot, emptyState } from '../web/lib/state.js';
 
 export const TICK_MS = 15_000;
+export const POLL_WAIT_DEFAULT_S = 25;
+export const POLL_WAIT_MAX_S = 25;
 const RING = 5000;
 const MAX_BUFFERED = 4 << 20;
 
@@ -24,11 +26,15 @@ const frame = (event, data, id) => `${id === undefined ? '' : `id: ${id}\n`}even
  *   publish(ops: object[], serverTime?: number): number|null,
  *   snapshot(): object|null,
  *   connect(res: import('node:http').ServerResponse, lastEventId?: number|null): void,
+ *   poll(since: number|null, waitSec?: number, signal?: AbortSignal): Promise<object|null>,
+ *   pollers(): number,
  *   clients(): number,
  *   state(): object,
  *   close(): void }}
  *   `reset` replaces config and state and sends a new snapshot to every client (they wait if `config` is null);
- *   `publish` applies ops as one patch; `connect` attaches a response to the stream.
+ *   `publish` applies ops as one patch; `connect` attaches a response to the stream. `poll` answers a long-polling
+ *   request: a snapshot body, a body with the patches after `since`, or, once nothing has changed for `waitSec`
+ *   seconds (default 25, clamped to 1..25), a body with no patches; it resolves with null if `signal` aborts first.
  */
 export function createHub(opts = {}) {
   const now = opts.now ?? Date.now;
@@ -39,6 +45,7 @@ export function createHub(opts = {}) {
   let ring = [];
   const clients = new Set();
   const waiting = new Set();
+  const pending = new Set();
 
   const write = (res, text) => {
     if (res.destroyed || res.writableEnded) return;
@@ -67,6 +74,22 @@ export function createHub(opts = {}) {
     });
   }
 
+  function pollBody(since) {
+    const first = ring.length ? ring[0].seq : seq + 1;
+    if (!(since > 0) || since > seq || since < first - 1) return { seq, serverTime: now(), snapshot: snapshot() };
+    const patches = ring.filter((p) => p.seq > since).map((p) => p.patch);
+    return patches.length ? { seq, serverTime: now(), patches } : null;
+  }
+
+  const emptyBody = () => ({ seq, serverTime: now(), patches: [] });
+
+  function releasePollers(bodyFor) {
+    for (const waiter of [...pending]) {
+      const body = bodyFor(waiter.since);
+      if (body) waiter.finish(body);
+    }
+  }
+
   const timer = setInterval(() => {
     const text = frame('tick', { serverTime: now() });
     for (const res of clients) write(res, text);
@@ -81,6 +104,7 @@ export function createHub(opts = {}) {
       state.seq = seq;
       ring = [];
       if (!config) return;
+      releasePollers(() => ({ seq, serverTime: now(), snapshot: snapshot() }));
       for (const res of waiting) clients.add(res);
       waiting.clear();
       for (const res of clients) sendSnapshot(res);
@@ -92,9 +116,12 @@ export function createHub(opts = {}) {
       const patch = { seq, serverTime, ops };
       state = applyPatch(state, patch);
       const text = frame('patch', patch, seq);
-      ring.push({ seq, text });
+      ring.push({ seq, text, patch });
       if (ring.length > RING) ring.splice(0, ring.length - RING);
-      if (config) for (const res of clients) write(res, text);
+      if (config) {
+        for (const res of clients) write(res, text);
+        releasePollers(pollBody);
+      }
       return seq;
     },
 
@@ -118,10 +145,33 @@ export function createHub(opts = {}) {
       attach(res);
     },
 
+    poll(since, waitSec = POLL_WAIT_DEFAULT_S, signal) {
+      if (signal?.aborted) return Promise.resolve(null);
+      const body = config ? pollBody(since) : null;
+      if (body) return Promise.resolve(body);
+      const wait = Math.min(POLL_WAIT_MAX_S, Math.max(1, Number.isFinite(waitSec) ? waitSec : POLL_WAIT_DEFAULT_S));
+      return new Promise((resolve) => {
+        const waiter = { since };
+        const settle = (value) => {
+          clearTimeout(waiter.timer);
+          signal?.removeEventListener('abort', onAbort);
+          pending.delete(waiter);
+          resolve(value);
+        };
+        const onAbort = () => settle(null);
+        waiter.finish = settle;
+        waiter.timer = setTimeout(() => settle(emptyBody()), wait * 1000);
+        signal?.addEventListener('abort', onAbort, { once: true });
+        pending.add(waiter);
+      });
+    },
+
+    pollers: () => pending.size,
     clients: () => clients.size + waiting.size,
     state: () => state,
     close() {
       clearInterval(timer);
+      for (const waiter of [...pending]) waiter.finish(emptyBody());
       for (const res of [...clients, ...waiting]) res.end();
     },
   };

@@ -9,7 +9,8 @@ const SECTIONS = ['hero', 'try', 'live', 'how', 'changes'];
  * `node` and `telemetry` (full URLs) override `runpod`, which overrides `host`.
  * @param {string} search a location.search string.
  * @param {string} protocol the page's protocol, e.g. 'http:'.
- * @returns {{ mode: 'mock' | 'live', nodeUrl: string, telemetryUrl: string, scenario: string | null,
+ * `transport` (`poll`, the default, or `sse`) picks how live mode reads the telemetry provider.
+ * @returns {{ mode: 'mock' | 'live', transport: 'poll' | 'sse', nodeUrl: string, telemetryUrl: string, scenario: string | null,
  *   proofs: 'real' | 'fake', txRate: number | undefined, seed: number | undefined }}
  */
 export function resolveConfig(search, protocol = 'http:') {
@@ -32,6 +33,7 @@ export function resolveConfig(search, protocol = 'http:') {
   const num = (name) => (q.get(name) !== null && q.get(name) !== '' && Number.isFinite(Number(q.get(name))) ? Number(q.get(name)) : undefined);
   return {
     mode: q.get('source') === 'mock' ? 'mock' : 'live',
+    transport: q.get('transport') === 'sse' ? 'sse' : 'poll',
     nodeUrl,
     telemetryUrl,
     scenario: q.get('scenario') || null,
@@ -64,13 +66,15 @@ async function buildContext(config) {
       claims,
     };
   }
-  const [{ createLiveSource }, { createTurboWallet }] = await Promise.all([
-    import('./lib/source-live.js'),
+  const sse = config.transport === 'sse';
+  const [sourceModule, { createTurboWallet }] = await Promise.all([
+    sse ? import('./lib/source-live.js') : import('./lib/source-poll.js'),
     import('./lib/wallet-real.js'),
   ]);
+  const createSource = sse ? sourceModule.createLiveSource : sourceModule.createPollSource;
   return {
     config,
-    source: createLiveSource({ url: config.telemetryUrl }),
+    source: createSource({ url: config.telemetryUrl }),
     createWallet: (opts) => createTurboWallet({ nodeUrl: config.nodeUrl, ...opts }),
     myTxs,
     claims,

@@ -1,7 +1,7 @@
 # Aztec Turbo stream protocol (v1)
 
 The contract between the telemetry provider (`telemetry/server.mjs`, `mock-network.js`) and the page
-(`web/lib/source-live.js`, `web/lib/state.js`). The reducer in `web/lib/state.js` is the reference implementation of
+(`web/lib/source-live.js`, `web/lib/source-poll.js`, `web/lib/state.js`). The reducer in `web/lib/state.js` is the reference implementation of
 how messages apply.
 
 Conventions: times are Unix milliseconds (integers); gas, steps, bytes and block, checkpoint, slot, epoch and L1
@@ -13,6 +13,7 @@ field is always present (`null` where a value does not exist yet), never omitted
 | Endpoint | Response |
 |---|---|
 | `GET /stream` | `text/event-stream`, one long-lived connection |
+| `GET /poll?since=<seq>[&wait=<s>]` | `application/json`, one response per request ([long-polling](#long-polling-transport)) |
 | `GET /state` | `application/json`: the `data` of a `snapshot` message, for debugging |
 
 All responses carry `Access-Control-Allow-Origin: *`. Messages are SSE events; `data` is one line of JSON.
@@ -32,6 +33,36 @@ order; applying a patch twice changes nothing. `kind` is one of `tips`, `tx`, `b
 `key` is the entity's key as a string (below); for `tips` it is `"tips"` and `value` is the whole tips object.
 Entities beyond a kind's cap are dropped oldest first. The provider sends the drop as an explicit `null` op, and the
 reducer also trims to the caps, so both sides agree.
+
+## Long-polling transport
+
+For networks that cannot carry Server-Sent Events (Cloudflare quick tunnels) or put a page in front of browser requests
+that `EventSource` cannot answer (ngrok's free plan wants an `ngrok-skip-browser-warning` request header). The messages
+and the reducer are the same; only the transport changes. A client loops: request `GET /poll?since=<seq>`, apply the
+response, repeat with the response's `seq`. `since` is the `seq` of the last snapshot or patch the client applied, and
+`0` or absent on the first request.
+
+`wait` is how many seconds the provider may hold the request when nothing is new; it defaults to 25 and is clamped to
+1..25, so the request ends before the idle timeouts of common proxies (about 30 s or more). Every response is
+`200 application/json` with `Cache-Control: no-store`, and has `seq` (the provider's current patch counter) and
+`serverTime` (the clock for the offset, as `tick` is on SSE), plus one of:
+
+| Body | When |
+|---|---|
+| `{seq, serverTime, snapshot}` | `snapshot` is the `data` of a `snapshot` message. Sent when `since` is missing, `0` or not a number; older than the oldest patch the provider still holds (the 5000 newest, so also when more patches than that arrived); or greater than the current `seq` (the provider restarted); and to held requests when the provider resets its state. |
+| `{seq, serverTime, patches: [...]}` | the `data` of every `patch` message after `since`, in order, as soon as there is at least one: a held request is answered when the first patch arrives, a request that finds several answers with all of them. |
+| `{seq, serverTime, patches: []}` | `wait` seconds passed with nothing new; the client sends the next request at once. Also the answer to a held request while the provider has no state yet (it has not seen its first checkpoint proposal). |
+
+The client applies a snapshot as it does on SSE (it replaces the state) and applies patches the same way, whose
+`seq` check makes a repeated patch harmless. It abandons a request that takes longer than `wait` + 10 s, and treats a
+non-200 answer or an unreadable body as a failure: it keeps its data, retries every 3 s, and after 30 s of failures
+reports the provider as unreachable.
+
+CORS: every `/poll` response carries `Access-Control-Allow-Origin: *`, `Access-Control-Allow-Methods: GET, OPTIONS` and
+`Access-Control-Allow-Headers: Last-Event-ID, Content-Type, ngrok-skip-browser-warning`. `OPTIONS /poll` answers `204`
+with the same headers and `Access-Control-Max-Age: 7200` (the longest browsers honour), so a page that sends
+`ngrok-skip-browser-warning: 1` pays for one preflight per two hours. A request that the client drops is released on the
+provider at once.
 
 ## `config`
 

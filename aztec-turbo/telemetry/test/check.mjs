@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 // Checks for the telemetry provider: the parser on fixtures, the engine on hand-written failure scenarios and on
-// recorded pod runs, and the hub's snapshot, patch, tick and resume behaviour. Run: node telemetry/test/check.mjs
+// recorded pod runs, the hub's snapshot, patch, tick and resume behaviour, and the /poll long-polling route. Run: node telemetry/test/check.mjs
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
+import { createServer } from 'node:http';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { applyPatch, applySnapshot, emptyState, epochDeadlineMs } from '../../web/lib/state.js';
 import { ERRORS } from '../engine.mjs';
+import { createHandler } from '../http.mjs';
 import { createHub } from '../hub.mjs';
 import { readHistory } from '../logs.mjs';
 import { classify, parseEvent, parseLine } from '../parse.mjs';
@@ -417,6 +419,164 @@ await checkAsync('hub: snapshot, patches with ids, resume, ticks', async () => {
   const d = new FakeRes();
   hub.connect(d, s3);
   assert.deepEqual(d.events().map((e) => e.event), ['snapshot'], 'ids from before a reset do not resume');
+  hub.close();
+});
+
+// 4. The long-polling route, against a server on a free port.
+
+await checkAsync('/poll: snapshots, holds, timeouts, resume, CORS, disconnects', async () => {
+  const hub = createHub({ tickMs: 60_000 });
+  const config = { timing: { genesisMs: 1, slotSec: 12, epochSlots: 6, l1SlotSec: 12, proofSubmissionEpochs: 1 } };
+  const server = createServer(createHandler({ hub, mode: 'test' }));
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const get = async (query, headers = {}) => {
+    const res = await fetch(`${base}/poll${query}`, { headers });
+    return { res, body: await res.json() };
+  };
+  const timers = () => process.getActiveResourcesInfo().filter((r) => r === 'Timeout').length;
+  const tx = (n) => ({ kind: 'tx', key: H(n), value: { hash: H(n), receivedAt: n, block: null } });
+  try {
+    // Before the config is known a request is held, then answered with no patches.
+    const early = await get('?since=0&wait=1');
+    assert.deepEqual(early.body.patches, [], 'no snapshot before the config is known');
+    assert.equal(typeof early.body.serverTime, 'number');
+
+    hub.reset(config, emptyState());
+    const s1 = hub.publish([tx(1)]);
+    const s2 = hub.publish([tx(2)]);
+    const s3 = hub.publish([tx(3)]);
+
+    const first = await get('?since=0');
+    assert.equal(first.res.status, 200);
+    assert.deepEqual(Object.keys(first.body).sort(), ['seq', 'serverTime', 'snapshot']);
+    assert.equal(first.body.seq, s3);
+    assert.deepEqual(first.body.snapshot, { ...hub.snapshot(), serverTime: first.body.snapshot.serverTime });
+    assert.equal((await get('')).body.snapshot.v, 1, 'missing since is a snapshot');
+    for (const stale of [s1 - 1000, s3 + 5, 7, 'abc', -3]) {
+      const r = await get(`?since=${stale}`);
+      assert.ok(r.body.snapshot, `since=${stale} gives a snapshot`);
+      assert.equal(r.body.patches, undefined);
+    }
+
+    const missed = await get(`?since=${s1}`);
+    assert.deepEqual(missed.body.patches.map((p) => p.seq), [s2, s3], 'the patches after since, in order');
+    assert.equal(missed.body.seq, s3);
+    assert.equal(missed.body.snapshot, undefined);
+
+    // since = current seq holds until a patch arrives.
+    const t0 = Date.now();
+    const held = get(`?since=${s3}&wait=20`);
+    await new Promise((r) => setTimeout(r, 150));
+    assert.equal(hub.pollers(), 1, 'the request is held');
+    const s4 = hub.publish([tx(4)]);
+    const answered = await held;
+    assert.ok(Date.now() - t0 < 5000, 'answered by the patch, not by the timeout');
+    assert.deepEqual(answered.body.patches.map((p) => p.seq), [s4]);
+    assert.equal(answered.body.seq, s4);
+    assert.equal(hub.pollers(), 0);
+
+    // A timeout answers with no patches and the server's clock.
+    const t1 = Date.now();
+    const idle = await get(`?since=${s4}&wait=1`);
+    assert.ok(Date.now() - t1 >= 900, 'held for wait seconds');
+    assert.deepEqual(idle.body.patches, []);
+    assert.equal(idle.body.seq, s4);
+    assert.ok(Math.abs(idle.body.serverTime - Date.now()) < 2000);
+    assert.equal(hub.pollers(), 0);
+
+    // `wait` is clamped to 1..25 s: 0 and junk wait one second, not none and not forever.
+    const t2 = Date.now();
+    await get(`?since=${s4}&wait=0`);
+    const waited = Date.now() - t2;
+    assert.ok(waited >= 900 && waited < 3000, `wait=0 clamps to 1 s (${waited} ms)`);
+
+    // Patches applied by the reducer equal the hub's state, whichever way the page got them.
+    const fresh = await get('?since=0');
+    let page = applySnapshot(emptyState(), fresh.body.snapshot);
+    let since = fresh.body.seq;
+    for (const n of [5, 6]) {
+      const next = get(`?since=${since}&wait=5`);
+      await new Promise((r) => setTimeout(r, 20));
+      hub.publish([tx(n)]);
+      const { body } = await next;
+      for (const p of body.patches) page = applyPatch(page, p);
+      since = body.seq;
+    }
+    hub.publish([tx(7), tx(8)]);
+    hub.publish([{ kind: 'tx', key: H(1), value: null }]);
+    const burst = await get(`?since=${since}`);
+    assert.equal(burst.body.patches.length, 2, 'a burst is answered with every patch');
+    for (const p of burst.body.patches) page = applyPatch(page, p);
+    assert.deepEqual(page, hub.state());
+
+    // A held request is answered with a snapshot when the state is reset.
+    const beforeReset = hub.snapshot().seq;
+    const resetHeld = get(`?since=${beforeReset}&wait=20`);
+    await new Promise((r) => setTimeout(r, 50));
+    hub.reset(config, emptyState());
+    assert.ok((await resetHeld).body.snapshot, 'a reset sends held requests a snapshot');
+
+    // CORS.
+    const pre = await fetch(`${base}/poll`, {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://example.com', 'Access-Control-Request-Headers': 'ngrok-skip-browser-warning' },
+    });
+    assert.equal(pre.status, 204);
+    assert.equal(pre.headers.get('access-control-allow-origin'), '*');
+    assert.match(pre.headers.get('access-control-allow-headers'), /ngrok-skip-browser-warning/i);
+    assert.match(pre.headers.get('access-control-allow-headers'), /content-type/i);
+    assert.match(pre.headers.get('access-control-allow-methods'), /GET/);
+    assert.equal(pre.headers.get('access-control-max-age'), '7200');
+    const ok = await get('?since=0', { 'ngrok-skip-browser-warning': '1' });
+    assert.equal(ok.res.headers.get('access-control-allow-origin'), '*');
+    assert.match(ok.res.headers.get('access-control-allow-headers'), /ngrok-skip-browser-warning/i);
+    assert.equal(ok.res.headers.get('cache-control'), 'no-store');
+    assert.match(ok.res.headers.get('content-type'), /application\/json/);
+
+    // The other routes are unchanged.
+    assert.equal((await fetch(`${base}/health`)).status, 200);
+    assert.equal((await fetch(`${base}/state`)).status, 200);
+    assert.equal((await fetch(`${base}/nope`)).status, 404);
+    assert.equal((await fetch(`${base}/state`, { method: 'OPTIONS' })).headers.get('access-control-max-age'), '86400');
+
+    // A client that disconnects mid-hold leaves no waiter and no timer.
+    const timersBefore = timers();
+    const ac = new AbortController();
+    const dropped = fetch(`${base}/poll?since=${hub.snapshot().seq}&wait=25`, { signal: ac.signal }).catch(() => null);
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(hub.pollers(), 1);
+    assert.equal(timers(), timersBefore + 1, 'one timer while held');
+    ac.abort();
+    await dropped;
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(hub.pollers(), 0, 'the waiter is gone after the disconnect');
+    assert.equal(timers(), timersBefore, 'no timer is left');
+
+    // Closing the hub releases held requests.
+    const closing = get(`?since=${hub.snapshot().seq}&wait=25`);
+    await new Promise((r) => setTimeout(r, 50));
+    hub.close();
+    assert.deepEqual((await closing).body.patches, []);
+    assert.equal(hub.pollers(), 0);
+  } finally {
+    hub.close();
+    server.closeAllConnections();
+    await new Promise((r) => server.close(r));
+  }
+});
+
+await checkAsync('hub.poll: a ring overflow gives a snapshot and an aborted signal resolves null', async () => {
+  const hub = createHub();
+  const config = { timing: { genesisMs: 1, slotSec: 12, epochSlots: 6, l1SlotSec: 12, proofSubmissionEpochs: 1 } };
+  hub.reset(config, emptyState());
+  const first = hub.publish([{ kind: 'tx', key: H(1), value: { hash: H(1), receivedAt: 1, block: null } }]);
+  for (let i = 0; i < 5100; i++) hub.publish([{ kind: 'tx', key: H(2), value: { hash: H(2), receivedAt: i, block: null } }]);
+  const body = await hub.poll(first, 1);
+  assert.ok(body.snapshot, 'more patches than the buffer holds: a snapshot');
+  const ac = new AbortController();
+  ac.abort();
+  assert.equal(await hub.poll(hub.snapshot().seq, 1, ac.signal), null);
   hub.close();
 });
 

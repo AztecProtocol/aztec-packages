@@ -1,7 +1,7 @@
 # Telemetry provider
 
 Follows pod A's `sequencer.log` and `prover.log` and serves the live state of the chain and the prover as
-Server-Sent Events, as specified in `../PROTOCOL.md`. Node 26, ES modules, no dependencies. The state reducer comes
+Server-Sent Events and over long-polling, as specified in `../PROTOCOL.md`. Node 26, ES modules, no dependencies. The state reducer comes
 from `../web/lib/state.js`; the provider never duplicates it.
 
 ## Run
@@ -21,8 +21,11 @@ node telemetry/server.mjs --data-dir <DATA_DIR> [--port 8090] [--proof-mode real
 | `--replay [--speed N]` | play the recorded logs with their timing, N times faster (default 1); `--speed 0` loads everything at once |
 | `--mock [--scenario S] [--tx-rate R]` | serve `web/lib/mock-network.js` instead of logs |
 
-Endpoints (all with `Access-Control-Allow-Origin: *`): `GET /stream` (SSE), `GET /state` (the snapshot as JSON, 503
-until the first checkpoint proposal has been logged), `GET /health`.
+Endpoints (all with `Access-Control-Allow-Origin: *`): `GET /stream` (SSE), `GET /poll?since=<seq>[&wait=<s>]`
+(long-polling: JSON with a snapshot or the patches after `since`, held up to `wait` seconds, default and maximum 25;
+the route for tunnels that cannot carry SSE, with its own CORS preflight answer allowing the
+`ngrok-skip-browser-warning` header), `GET /state` (the snapshot as JSON, 503 until the first checkpoint proposal has
+been logged), `GET /health`.
 
 ## How it works
 
@@ -30,7 +33,8 @@ until the first checkpoint proposal has been logged), `GET /health`.
    them for new lines. A log that shrinks or is replaced (`pod_a.sh reset`) rebuilds everything from the start and
    sends every client a new snapshot. A log that does not exist yet is picked up when it appears.
 2. `parse.mjs` turns lines into events; `engine.mjs` folds events into the state and emits ops; `hub.mjs` keeps the
-   served state, the ring buffer of the last 5000 patches, the clients and the 15 s tick.
+   served state, the ring buffer of the last 5000 patches (for SSE resumes and `/poll`), the clients, the held `/poll`
+   requests and the 15 s tick.
 3. Followed lines are stamped with their arrival time. History gets dates from the sequencer's `nowSeconds` (in its
    "Preparing checkpoint proposal" lines) or, without it, from the file's modification time; a time of day that falls
    back by more than 6 hours is a midnight.
@@ -76,7 +80,8 @@ caught in the prune without a verdict of their own become `pruned`.
 2. the engine on `test/fixtures/` (hand-written logs: `missed-deadline`, `prune`, `failed`, `midnight`) and on every
    recorded run in `aztec-rs/runs/pod-rehearsal-*`, with each patch applied by the reducer and the result compared
    with the engine's state, with the facts in `POD_NETWORK_REPORT.md` and with facts re-read from the raw logs;
-3. the hub: snapshot first, patches with ids, resume from `Last-Event-ID`, ticks, snapshot for ids it cannot resume.
+3. the hub: snapshot first, patches with ids, resume from `Last-Event-ID`, ticks, snapshot for ids it cannot resume;
+4. `/poll` against a server on a free port: snapshots, held requests, timeouts, CORS and disconnects.
 
 The servers are checked by hand: `--replay --speed 20 --port 9190` and `--mock --port 9191`, with `curl -N
-localhost:9190/stream` (add `-H 'Last-Event-ID: <id>'` to resume).
+localhost:9190/stream` (add `-H 'Last-Event-ID: <id>'` to resume) and `curl 'localhost:9191/poll?since=0'`.

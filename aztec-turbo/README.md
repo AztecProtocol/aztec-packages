@@ -42,6 +42,7 @@ It prints the page's console errors and warns about horizontal overflow.
 | `host=<host>` | live: `<page scheme>://<host>:8080` for the node and `:8090` for the telemetry provider |
 | `runpod=<pod id>` | live: `https://<pod id>-8080.proxy.runpod.net` and `https://<pod id>-8090.proxy.runpod.net` |
 | `node=<url>`, `telemetry=<url>` | live: full URLs; they override `host` and `runpod` |
+| `transport=poll\|sse` | live: how the page reads the telemetry provider: long-polling on `/poll` (default; works through Cloudflare quick tunnels, ngrok's free plan and RunPod's proxy) or Server-Sent Events on `/stream` |
 
 With none of these the defaults in `web/config.js` apply (node `http://localhost:8080`, telemetry `http://localhost:8090`). When the page is served over HTTPS, both endpoints must be HTTPS too.
 
@@ -50,6 +51,24 @@ With none of these the defaults in `web/config.js` apply (node `http://localhost
 The site is static. Deploy the `web/` directory (Vercel project root `aztec-turbo/web`, no build command, no output directory). `web/vercel.json` sets the COOP/COEP headers on every path. Build the wallet bundle into `web/wallet/` first (see below); it is gitignored.
 
 Everything the page loads (fonts, images, scripts, wasm) must be served from `web/` itself because of `require-corp`. The pod's endpoints send CORS headers, so `fetch` and `EventSource` work cross-origin.
+
+## Pod A over HTTPS (Cloudflare quick tunnels)
+
+The deployed page is HTTPS, so the node RPC and the telemetry provider must be HTTPS too: browsers block plain-HTTP endpoints from an HTTPS page (only `localhost` is exempt). Cloudflare quick tunnels give each one a public HTTPS URL with no Cloudflare account, no TLS on the pod and no inbound port: `cloudflared` runs on pod A and connects out to Cloudflare.
+
+```sh
+curl -fsSL -o ~/cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+chmod +x ~/cloudflared
+~/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8080 2>&1 | tee ~/tunnel-node.log        # the node RPC
+~/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8090 2>&1 | tee ~/tunnel-telemetry.log   # the telemetry provider
+grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' ~/tunnel-node.log ~/tunnel-telemetry.log | sort -u
+```
+
+Then open `https://<deployment>/?node=<node tunnel URL>&telemetry=<telemetry tunnel URL>`. A quick tunnel gets a new hostname every time `cloudflared` starts, so the link changes after each restart.
+
+- Quick tunnels do not carry Server-Sent Events: with `transport=sse` the live view stays empty. Use the default, `transport=poll`.
+- Each quick tunnel takes up to 200 requests in flight (more get `429`) and has no uptime guarantee.
+- Checks: `curl -s "<telemetry URL>/poll?since=0" | head -c 100` prints a snapshot, and `curl -s -X POST -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"node_getNodeVersion","params":[]}' <node URL>` prints the node's version.
 
 ## Telemetry provider
 

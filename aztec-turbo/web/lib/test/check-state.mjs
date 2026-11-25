@@ -7,6 +7,7 @@ import {
 import { createMockNetwork, SCENARIOS } from '../mock-network.js';
 import { createMockSource } from '../source-mock.js';
 import { createLiveSource } from '../source-live.js';
+import { createPollSource } from '../source-poll.js';
 import { createTurboWallet } from '../wallet-mock.js';
 import { createMyTxs } from '../mytxs.js';
 
@@ -346,6 +347,195 @@ const EPOCH_MS = 72_000;
   noES.close();
   Object.assign(console, quiet);
   summary.push('live source (fake EventSource): statuses and retries ok');
+}
+
+{
+  let pending = [];
+  const requests = [];
+  const fakeFetch = (url, opts) =>
+    new Promise((resolve, reject) => {
+      const req = { url, opts, aborted: false, done: false };
+      req.reply = (body, status = 200) => {
+        req.done = true;
+        resolve({ ok: status < 400, status, json: async () => body });
+      };
+      req.fail = (err = new Error('network down')) => {
+        req.done = true;
+        reject(err);
+      };
+      opts.signal.addEventListener('abort', () => {
+        req.aborted = true;
+        req.done = true;
+        reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
+      });
+      requests.push(req);
+      pending.push(req);
+    });
+  let now = 0;
+  const timers = [];
+  const fakeSetTimeout = (fn, ms) => { const t = { fn, at: now + ms, live: true }; timers.push(t); return t; };
+  const fakeClearTimeout = (t) => { if (t) t.live = false; };
+  const advance = async (ms) => {
+    const end = now + ms;
+    for (;;) {
+      await flush();
+      const due = timers.filter((t) => t.live && t.at <= end).sort((a, b) => a.at - b.at)[0];
+      if (!due) break;
+      due.live = false;
+      now = due.at;
+      due.fn();
+    }
+    now = end;
+    await flush();
+  };
+  const flush = () => new Promise((r) => setImmediate(r));
+  const last = () => requests.at(-1);
+  const quiet = { error: console.error, warn: console.warn };
+  console.error = console.warn = () => {};
+  const snapshot = (seq) => ({ v: 1, seq, serverTime: Date.now() + 5000, config: { timing: { genesisMs: 0, slotSec: 12, epochSlots: 6, l1SlotSec: 12, proofSubmissionEpochs: 1 } }, state: {} });
+  const patch = (seq) => ({ seq, serverTime: Date.now(), ops: [{ kind: 'epoch', key: '1', value: { number: seq } }] });
+  const mk = () => createPollSource({ url: 'http://pod:8090/', fetch: fakeFetch, setTimeout: fakeSetTimeout, clearTimeout: fakeClearTimeout });
+
+  const src = mk();
+  const statuses = [];
+  src.subscribe((state, meta) => statuses.push(meta.status));
+  await flush();
+  assert.equal(requests.length, 1);
+  assert.equal(last().url, 'http://pod:8090/poll?since=0');
+  assert.equal(last().opts.headers['ngrok-skip-browser-warning'], '1', 'the ngrok header is sent');
+  assert.equal(src.getMeta().status, 'connecting');
+  assert.equal(src.getMeta().endpoint, 'http://pod:8090');
+
+  // An empty answer before the provider has a snapshot keeps the source connecting and polls again.
+  last().reply({ seq: 3, serverTime: Date.now(), patches: [] });
+  await flush();
+  assert.equal(requests.length, 2);
+  assert.equal(src.getMeta().status, 'connecting');
+  assert.equal(last().url, 'http://pod:8090/poll?since=3');
+
+  last().reply({ seq: 4, serverTime: Date.now() + 5000, snapshot: snapshot(4) });
+  await flush();
+  assert.equal(src.getMeta().status, 'open');
+  assert.ok(Math.abs(src.getMeta().serverOffsetMs - 5000) < 1000);
+  assert.equal(last().url, 'http://pod:8090/poll?since=4', 'resumes from the snapshot seq');
+
+  last().reply({ seq: 6, serverTime: Date.now(), patches: [patch(5), patch(6)] });
+  await flush();
+  assert.equal(src.getState().epoch[1].number, 6);
+  assert.equal(src.getState().seq, 6);
+  assert.equal(src.getMeta().lastOps.length, 1);
+  assert.equal(last().url, 'http://pod:8090/poll?since=6', 'resumes from the last patch seq');
+
+  // A held request answered with no patches only corrects the clock.
+  last().reply({ seq: 6, serverTime: Date.now() - 2000, patches: [] });
+  await flush();
+  assert.ok(Math.abs(src.getMeta().serverOffsetMs + 2000) < 1000);
+  assert.equal(src.getMeta().status, 'open');
+
+  // A failure keeps the data, reports reconnecting, and retries every 3 s.
+  const count = requests.length;
+  last().fail();
+  await flush();
+  assert.equal(src.getMeta().status, 'reconnecting');
+  assert.equal(src.getState().epoch[1].number, 6, 'data is kept while reconnecting');
+  await advance(2_900);
+  assert.equal(requests.length, count);
+  await advance(100);
+  assert.equal(requests.length, count + 1);
+  assert.equal(last().url, 'http://pod:8090/poll?since=6');
+  last().fail();
+  await advance(3_000);
+  assert.equal(src.getMeta().status, 'reconnecting');
+  // A snapshot (the provider restarted) replaces the state and reopens.
+  last().reply({ seq: 9, serverTime: Date.now(), snapshot: snapshot(9) });
+  await flush();
+  assert.equal(src.getMeta().status, 'open');
+  assert.equal(src.getState().seq, 9);
+  assert.equal(last().url, 'http://pod:8090/poll?since=9');
+  // The retry that follows a failure resumes with patches only and reopens too.
+  last().fail();
+  await advance(3_000);
+  last().reply({ seq: 10, serverTime: Date.now(), patches: [patch(10)] });
+  await flush();
+  assert.equal(src.getMeta().status, 'open', 'a resumed poll reopens without a snapshot');
+  assert.equal(src.getState().seq, 10);
+
+  // 30 s of failures: closed, data kept, a new attempt every 20 s.
+  last().fail();
+  await flush();
+  assert.equal(src.getMeta().status, 'reconnecting');
+  for (let i = 0; i < 10 && src.getMeta().status !== 'closed'; i++) {
+    await advance(3_000);
+    if (!last().done) last().fail();
+    await flush();
+  }
+  assert.equal(src.getMeta().status, 'closed');
+  assert.equal(src.getState().epoch[1].number, 10, 'data is kept when closed');
+  const closedAt = requests.length;
+  await advance(19_000);
+  assert.equal(requests.length, closedAt, 'quiet until the 20 s retry');
+  await advance(1_000);
+  assert.equal(requests.length, closedAt + 1, 'a new request after 20 s');
+  last().fail();
+  await flush();
+  assert.equal(src.getMeta().status, 'closed');
+  await advance(20_000);
+  assert.equal(requests.length, closedAt + 2);
+  last().reply({ seq: 11, serverTime: Date.now(), patches: [patch(11)] });
+  await flush();
+  assert.equal(src.getMeta().status, 'open');
+  assert.deepEqual([...new Set(statuses)], ['connecting', 'open', 'reconnecting', 'closed']);
+
+  // HTTP errors and malformed bodies count as failures; an unanswered request times out after wait + 10 s.
+  last().reply({ error: 'x' }, 503);
+  await flush();
+  assert.equal(src.getMeta().status, 'reconnecting');
+  await advance(3_000);
+  last().reply({ nope: true });
+  await flush();
+  assert.equal(src.getMeta().status, 'reconnecting', 'a body without a seq is a failure');
+  await advance(3_000);
+  last().reply({ seq: 12, serverTime: Date.now(), patches: [patch(12)] });
+  await flush();
+  assert.equal(src.getMeta().status, 'open');
+  const hung = last();
+  await advance(34_000);
+  assert.ok(!hung.aborted, 'a held request is not cut before wait + 10 s');
+  assert.equal(src.getMeta().status, 'open');
+  await advance(1_000);
+  assert.ok(hung.aborted, 'the in-flight request is aborted at the client-side timeout');
+  assert.equal(src.getMeta().status, 'reconnecting');
+  await advance(30_000);
+  assert.equal(src.getMeta().status, 'closed');
+
+  // close() aborts the in-flight request, stops the loop and drops the listeners.
+  await advance(20_000);
+  const inflight = last();
+  assert.ok(!inflight.done);
+  let notified = 0;
+  src.subscribe(() => notified++);
+  const before = requests.length;
+  src.close();
+  await flush();
+  assert.ok(inflight.aborted, 'close() aborts the in-flight request');
+  await advance(120_000);
+  assert.equal(requests.length, before, 'no request after close()');
+  assert.equal(notified, 1, 'only the initial call; no listener is notified after close()');
+
+  // The first request failing means closed, and a source without fetch is closed too.
+  const failing = mk();
+  await flush();
+  assert.equal(failing.getMeta().status, 'connecting');
+  last().fail();
+  await flush();
+  assert.equal(failing.getMeta().status, 'closed');
+  failing.close();
+  const noFetch = createPollSource({ url: 'x', fetch: undefined, setTimeout: fakeSetTimeout, clearTimeout: fakeClearTimeout });
+  await flush();
+  assert.equal(noFetch.getMeta().status, 'closed');
+  noFetch.close();
+  Object.assign(console, quiet);
+  summary.push('poll source (fake fetch): statuses, resume, retries and close ok');
 }
 
 // The mock wallet and the tx store.
