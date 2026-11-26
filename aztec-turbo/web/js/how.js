@@ -34,7 +34,8 @@ const COPY = {
     {
       name: 'ZisK zkVM',
       sub: 'proves it on a GPU',
-      caption: 'Proves the whole program on a GPU and wraps it into one small proof.',
+      caption:
+        'Proves the whole program on a GPU, then wraps that proof in a pilfflonk SNARK: 6.8 kB, the one proof L1 verifies.',
     },
     {
       name: 'L1',
@@ -50,9 +51,11 @@ const COPY = {
     { name: 'IPA claim', sub: 'fixed work, ~50M steps' },
   ],
   pill: 'One small proof',
+  pillSub: 'wrap to pilfflonk (6.8 kB)',
   footnote: 'What remains is the Rust program, one proof and one verifier call.',
 };
 
+import { mountCost } from './cost.js';
 import { esc, reducedMotion, sectionHead } from './shared/dom.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -67,7 +70,7 @@ const pad2 = (n) => String(n).padStart(2, '0');
 function layout(kind) {
   const wide = kind === 'wide';
   const frame = wide ? { x: 585, y: 23, w: 430 } : { x: 2, y: 306, w: 356 };
-  frame.h = 418;
+  frame.h = 430;
   const box = { x: frame.x + 20, y: frame.y + 50, w: frame.w - 40, h: 286 };
   const gap = 14;
   const pw = (box.w - 40) / 2;
@@ -81,7 +84,7 @@ function layout(kind) {
     { x: gx + pw + gap, y: gy + ph + gap },
     { x: gx, y: gy + 2 * (ph + gap), w: 2 * pw + gap },
   ];
-  const pill = { w: 200, h: 44 };
+  const pill = { w: 200, h: 56 };
   pill.x = frame.x + frame.w / 2 - pill.w / 2;
   pill.y = box.y + box.h + 22;
   const grid = { cx: frame.x + frame.w / 2, cy: gy + ph + gap / 2 };
@@ -229,8 +232,9 @@ function diagramSvg(L) {
         <text class="how-sub" x="${box.x + 14}" y="${box.y + 46}">${esc(program.sub)}</text>
         ${partsSvg}
       </g>
-      <rect class="how-pill-shape" x="${pill.x}" y="${pill.y}" width="${pill.w}" height="${pill.h}" rx="22" ry="22"/>
-      <text class="how-pill-text" x="${pill.x + pill.w / 2}" y="${pill.y + pill.h / 2 + 4}" text-anchor="middle">${esc(COPY.pill)}</text>
+      <rect class="how-pill-shape" x="${pill.x}" y="${pill.y}" width="${pill.w}" height="${pill.h}" rx="${pill.h / 2}" ry="${pill.h / 2}"/>
+      <text class="how-pill-text" x="${pill.x + pill.w / 2}" y="${pill.y + 24}" text-anchor="middle">${esc(COPY.pill)}</text>
+      <text class="how-pill-sub" x="${pill.x + pill.w / 2}" y="${pill.y + 41}" text-anchor="middle">${esc(COPY.pillSub)}</text>
     </g>
     ${arrows}
     ${L.nodes.map((n) => nodeSvg(n, L)).join('')}
@@ -273,6 +277,7 @@ export function mount(el, ctx) {
         <ol class="how-steps">${steps}</ol>
       </div>
       <p class="how-foot">${esc(COPY.footnote)}</p>
+      <div class="cost"></div>
     </div>`;
 
   const root = el.querySelector('.how');
@@ -348,7 +353,7 @@ export function mount(el, ctx) {
       lastKey = key;
       svg.querySelectorAll('.how-stage').forEach((g) => setClass(g, stages[Number(g.dataset.stage)]));
       svg.querySelectorAll('.how-part').forEach((g) => setClass(g, parts[Number(g.dataset.part)]));
-      svg.querySelectorAll('.how-pill-shape, .how-pill-text').forEach((n) => setClass(n, stages[4]));
+      svg.querySelectorAll('.how-pill-shape, .how-pill-text, .how-pill-sub').forEach((n) => setClass(n, stages[4]));
       svg.querySelectorAll('.how-arrow').forEach((a) => {
         const on = reduce || st.arrived > Number(a.dataset.seg) || st.arrived === 5;
         a.classList.toggle('is-done', on);
@@ -404,8 +409,9 @@ export function mount(el, ctx) {
       start();
     },
     { rootMargin: '100px' },
-  ).observe(el);
+  ).observe(diagram);
 
   render();
   start();
+  mountCost(el.querySelector('.cost'));
 }

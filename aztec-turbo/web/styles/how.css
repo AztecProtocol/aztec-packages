@@ -117,6 +117,12 @@
 }
 .how-pill-text.is-active,
 .how-pill-text.is-done { fill: var(--ink); }
+.how-pill-sub {
+  fill: var(--ink-soft);
+  font: 11px var(--font-sans);
+}
+.how-pill-sub.is-active,
+.how-pill-sub.is-done { fill: var(--ink); }
 
 .how-arrow {
   stroke: var(--stone-strong);

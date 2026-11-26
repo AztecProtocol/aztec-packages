@@ -1,0 +1,299 @@
+/* "Where the steps go": the epoch program's measured cost, at the end of the "But how?" section. */
+
+.cost {
+  /* One hue per scope (validated as a categorical set on --surface: lightness, chroma, CVD and contrast). */
+  --scope-tx: #7a9400;
+  --scope-block: #3b8fe8;
+  --scope-epoch: #c0569e;
+  margin-top: var(--s-9);
+  padding-top: var(--s-7);
+  border-top: 1px solid var(--hair-strong);
+}
+.cost [data-scope="tx"] { --c: var(--scope-tx); }
+.cost [data-scope="block"] { --c: var(--scope-block); }
+.cost [data-scope="epoch"] { --c: var(--scope-epoch); }
+
+.cost-head {
+  display: grid;
+  gap: var(--s-3);
+}
+.cost-head .eyebrow { margin: 0; }
+.cost-title {
+  margin: 0;
+  font: 300 clamp(1.875rem, 2.4vw + 1rem, 3rem) / 1.02 var(--font-serif);
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+.cost-title em {
+  font-style: italic;
+  color: var(--em);
+}
+.cost-lede {
+  margin: 0;
+  max-width: 64ch;
+  font-size: var(--fs-base);
+  line-height: 1.5;
+  color: var(--fg-soft);
+  text-wrap: pretty;
+}
+
+/* Scope tiles: the figures, and the filter of the lists below. */
+.cost-scopes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-3);
+  margin-top: var(--s-6);
+}
+@media (min-width: 900px) {
+  .cost-scopes { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.cost-scope {
+  appearance: none;
+  display: grid;
+  align-content: start;
+  gap: var(--s-2);
+  min-width: 0;
+  padding: var(--s-4);
+  border: 1px solid var(--hair-strong);
+  border-radius: var(--r-m);
+  background: var(--panel-bg);
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+.cost-scope:hover { border-color: var(--stone-strong); }
+.cost-scope[aria-pressed="true"] {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+.cost-scope__label {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  font: var(--fs-2xs) var(--font-label);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--fg-soft);
+}
+.cost-swatch {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--c);
+}
+.cost-scope__value {
+  font: 300 var(--fs-stat-sm) / 1 var(--font-serif);
+  letter-spacing: -0.02em;
+}
+.cost-scope__sub {
+  font-size: var(--fs-xs);
+  line-height: 1.35;
+  color: var(--fg-faint);
+}
+
+/* The epoch as one bar: the transactions' part is cut into one slice per transaction. */
+.cost-strip {
+  display: flex;
+  height: 12px;
+  margin-top: var(--s-4);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.cost-strip > span {
+  min-width: 0;
+  background: var(--c);
+  transition: opacity var(--dur) var(--ease-out);
+}
+.cost-strip > span + span { border-left: 2px solid var(--bg); }
+.cost-strip > [data-scope="tx"] {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--c) 0 calc(100% / var(--n) - 1px),
+    color-mix(in srgb, var(--c) 55%, var(--bg)) calc(100% / var(--n) - 1px) calc(100% / var(--n))
+  );
+}
+.cost-strip > .is-faint { opacity: 0.22; }
+
+.cost-focus {
+  min-height: 3em;
+  margin: var(--s-5) 0 var(--s-4);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--fg-soft);
+}
+.cost-focus__name { color: var(--fg); }
+
+/* The two lists: rows ranked by steps, bars on one scale across both lists. */
+.cost-lists {
+  display: grid;
+  gap: var(--s-4);
+}
+@media (min-width: 980px) {
+  .cost-lists {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: var(--s-5);
+  }
+}
+.cost-list {
+  min-width: 0;
+  padding: var(--s-5) var(--s-5) var(--s-3);
+  background: var(--panel-bg);
+}
+.cost-list__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-4);
+  padding-bottom: var(--s-3);
+  border-bottom: 1px solid var(--hair-strong);
+}
+.cost-list__title {
+  margin: 0;
+  font: 300 var(--fs-h3) / 1.1 var(--font-serif);
+  letter-spacing: -0.015em;
+}
+.cost-list__sub {
+  font: var(--fs-2xs) var(--font-label);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--fg-faint);
+}
+.cost-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cost-row {
+  position: relative;
+  padding: var(--s-3) 0;
+  border-top: 1px solid var(--hair);
+  border-radius: 2px;
+  cursor: default;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.cost-row:first-child { border-top: 0; }
+.cost-row.is-dim,
+.cost-row.is-faint { opacity: 0.42; }
+.cost-row::before {
+  content: "";
+  position: absolute;
+  top: var(--s-3);
+  bottom: var(--s-3);
+  left: calc(-1 * var(--s-3));
+  width: 3px;
+  border-radius: 2px;
+  background: transparent;
+  transition: background var(--dur-fast) var(--ease-out);
+}
+.cost-row.is-focus::before { background: var(--ink); }
+.cost-row.is-pinned::before { background: var(--accent); }
+.cost-row__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+.cost-row__name {
+  min-width: 0;
+  font-size: var(--fs-sm);
+  color: var(--fg);
+}
+.cost-row__fig {
+  flex: none;
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--fg);
+}
+.cost-row__pct {
+  display: inline-block;
+  min-width: 8ch;
+  margin-left: var(--s-2);
+  text-align: right;
+  color: var(--fg-faint);
+}
+.cost-row__bar {
+  display: flex;
+  height: 8px;
+  margin-top: 6px;
+}
+.cost-seg {
+  flex: none;
+  height: 100%;
+  background: var(--c);
+}
+.cost-seg:first-child { min-width: 2px; }
+.cost-seg + .cost-seg { border-left: 2px solid var(--panel-bg); }
+.cost-seg:last-child { border-radius: 0 4px 4px 0; }
+.cost-seg--rest { background: var(--hair-strong); }
+.cost-row__sub {
+  margin: 6px 0 0;
+  font-size: var(--fs-xs);
+  line-height: 1.45;
+  color: var(--fg-faint);
+  text-wrap: pretty;
+}
+/* Phones: a row's description shows once it is tapped, so the lists stay short. */
+@media (max-width: 599px) {
+  .cost-row__sub { display: none; }
+  .cost-row.is-pinned .cost-row__sub { display: block; }
+}
+
+.cost-note {
+  max-width: 88ch;
+  margin: var(--s-5) 0 0;
+  font-size: var(--fs-xs);
+  line-height: 1.55;
+  color: var(--fg-faint);
+}
+
+/* The table view of every number. */
+.cost-data { margin-top: var(--s-4); }
+.cost-data summary {
+  width: fit-content;
+  cursor: pointer;
+  font: var(--fs-2xs) var(--font-label);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--fg-soft);
+}
+.cost-data__scroll {
+  display: grid;
+  gap: var(--s-5);
+  margin-top: var(--s-4);
+  overflow-x: auto;
+}
+.cost-data table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-xs);
+}
+.cost-data caption {
+  padding-bottom: var(--s-2);
+  font: 300 var(--fs-lg) var(--font-serif);
+  text-align: left;
+}
+.cost-data th,
+.cost-data td {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--hair);
+  font-weight: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+.cost-data thead th {
+  font: var(--fs-2xs) var(--font-label);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--fg-faint);
+}
+.cost-data th:first-child,
+.cost-data .is-text { text-align: left; }
