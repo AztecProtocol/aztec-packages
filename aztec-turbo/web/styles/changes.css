@@ -170,6 +170,205 @@
   transform: rotate(-7deg);
 }
 
+/* The diff tree, a subsection laid out like "Where the steps go" (cost.css), whose header classes it uses.
+   Deletions run left of a shared axis and additions right of it, on one scale (--axis is set by JS). */
+.difftree {
+  --dt-add: var(--accent);
+  --dt-del: var(--coral);
+  --dt-guide: var(--stone);
+  --dt-indent: 16px;
+  display: grid;
+  gap: var(--s-6);
+  margin-top: var(--s-9);
+  padding-top: var(--s-7);
+  border-top: 1px solid var(--hair-strong);
+}
+.difftree .cost-note {
+  margin: 0;
+}
+.difftree__stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s-5);
+  margin: 0;
+}
+.difftree__stats dd {
+  margin: 0;
+}
+.difftree__net .stat__value {
+  color: var(--em);
+}
+.dt-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 7px;
+  border-radius: 2px;
+  vertical-align: -1px;
+  background: var(--dt-add);
+}
+.dt-swatch--del {
+  background: var(--dt-del);
+}
+
+.dt-table {
+  display: grid;
+  font-size: var(--fs-sm);
+}
+.dt-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(5rem, 1fr) 4.25rem 4.75rem 4.75rem;
+  column-gap: var(--s-3);
+  min-height: 2.25rem;
+  padding-inline: var(--s-2);
+  color: var(--fg-soft);
+}
+.dt-row:not(.dt-row--head):hover {
+  background: var(--tint-accent);
+}
+.dt-row--head {
+  align-items: end;
+  min-height: 0;
+  padding-bottom: var(--s-2);
+  border-bottom: 1px solid var(--hair-strong);
+  font-family: var(--font-label);
+  font-size: var(--fs-2xs);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--fg-faint);
+}
+.dt-row--top {
+  color: var(--fg);
+}
+.dt-row--top:not(:nth-child(2)) {
+  border-top: 1px solid var(--hair);
+}
+.dt-row--other {
+  color: var(--fg-faint);
+}
+
+.dt-dir {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+}
+.dt-row--head .dt-dir {
+  align-items: end;
+}
+.dt-name {
+  align-self: center;
+  min-width: 0;
+  padding-block: 7px;
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  letter-spacing: -0.01em;
+  overflow-wrap: break-word;
+}
+.dt-name--other {
+  font-family: var(--font-sans);
+  font-style: italic;
+}
+.dt-slash {
+  color: var(--fg-faint);
+}
+
+/* Tree lines: each level is a fixed-width cell; rows touch, so the vertical strokes join up. */
+.dt-guide {
+  display: flex;
+  flex: none;
+  margin-right: 6px;
+}
+.dt-g {
+  flex: none;
+  width: var(--dt-indent);
+  --x: 5px;
+}
+.dt-g--pipe {
+  background: linear-gradient(var(--dt-guide), var(--dt-guide)) var(--x) 0 / 1px 100% no-repeat;
+}
+.dt-g--tee {
+  background:
+    linear-gradient(var(--dt-guide), var(--dt-guide)) var(--x) 0 / 1px 100% no-repeat,
+    linear-gradient(var(--dt-guide), var(--dt-guide)) var(--x) 50% / calc(100% - var(--x)) 1px no-repeat;
+}
+.dt-g--elbow {
+  background:
+    linear-gradient(var(--dt-guide), var(--dt-guide)) var(--x) 0 / 1px 50% no-repeat,
+    linear-gradient(var(--dt-guide), var(--dt-guide)) var(--x) 50% / calc(100% - var(--x)) 1px no-repeat;
+}
+
+/* The axis is drawn in every row, so it reads as one line down the table. */
+.dt-bar {
+  position: relative;
+  background: linear-gradient(var(--stone-strong), var(--stone-strong)) var(--axis) 0 / 1px 100% no-repeat;
+}
+.dt-bar__del,
+.dt-bar__add {
+  position: absolute;
+  top: 50%;
+  height: 10px;
+  margin-top: -5px;
+}
+.dt-bar__del {
+  right: calc(100% - var(--axis) + 2px);
+  width: max(1px, calc((var(--axis) - 2px) * var(--f)));
+  border-radius: 4px 0 0 4px;
+  background: var(--dt-del);
+}
+.dt-bar__add {
+  left: calc(var(--axis) + 2px);
+  width: max(1px, calc((100% - var(--axis) - 2px) * var(--f)));
+  border-radius: 0 4px 4px 0;
+  background: var(--dt-add);
+}
+.dt-row--head .dt-swatch {
+  width: 8px;
+  height: 8px;
+  margin-right: 5px;
+  vertical-align: 0;
+}
+
+.dt-num {
+  align-self: center;
+  justify-self: end;
+  font-family: var(--font-label);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.dt-row--head .dt-num {
+  align-self: end;
+}
+.dt-num--net {
+  color: var(--fg);
+}
+.dt-row--other .dt-num--net {
+  color: inherit;
+}
+
+@media (max-width: 759px) {
+  .dt-row {
+    grid-template-columns: minmax(0, 1fr) minmax(3rem, 4.5rem) 4.75rem;
+    column-gap: var(--s-3);
+    padding-inline: 0;
+  }
+  .dt-num--add,
+  .dt-num--del {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .difftree__stats {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .difftree__net {
+    grid-column: 1 / -1;
+  }
+}
+
 @media (max-width: 599px) {
   .resolution__sign {
     grid-template-columns: minmax(0, 1fr);

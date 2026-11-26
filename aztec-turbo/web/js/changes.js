@@ -1,6 +1,8 @@
+import { diffTreeSection } from './changes/diff-tree.js';
 import { animate, esc, reducedMotion, sectionHead, tween } from './shared/dom.js';
 
-const LEDE = 'The changes were not just vibe-coded. Human-assisted decisions were made. For example:';
+const LEDE =
+  'The changes were not just vibe-coded. Human-assisted decisions were made. The idea was to keep the changes minimal, but this architecture opens up the doors for bigger redesigns. In short: keccak, sha, and batching things become cheap; poseidon is expensive. Some of the most impactful changes made were:';
 
 const SIGNATURE = 'Joe Andrews';
 const SIGNATURE_FONT = "60px 'Mrs Saint Delafield'";
@@ -55,16 +57,16 @@ const CHANGES = [
     'Every Chonk proof ends in a pairing check. The epoch program combines them into a single pairing for the whole epoch. Without this, each transaction would pay for its own pairing, which costs more than the rest of its proof verification.',
   ],
   [
-    'The prover node computes, the zkVM checks.',
+    'The prover node computes, the zkVM checks (hint generation; in rust).',
     "The prover node computes field inverses, MSM slopes, the folded IPA proof, KZG proofs and tree witnesses natively; the zkVM only checks them. An inverse takes tens of thousands of steps to compute and one multiplication to check. The node builds the epoch's input as checkpoints land on L1, so proving can start seconds after the last one.",
   ],
   [
     'L1 checks one digest and one blob opening.',
-    "L1 rebuilds the epoch program's output from its own state and hashes it with Keccak. That hash is the only public input to the ZisK zkVM verifier, which costs about 280k gas. Finalizing an epoch drops from about 2.6M gas to an estimated 0.8M.",
+    "L1 rebuilds the epoch program's output from its own state and hashes it with Keccak. That hash is the only public input to the ZisK zkVM verifier, which costs about 280k gas. Finalizing an epoch drops from about 2.6M gas to 0.8M.",
   ],
   [
     'Blobs: a SHA-256 data chain and one KZG opening per epoch.',
-    "The Poseidon2 sponge over the blob fields, which the circuits absorbed twice, is replaced by a hash chain that is about 30 times cheaper. The blobs are evaluated with the zkVM's BLS12-381 precompiles, and the whole epoch folds into one KZG opening that L1 checks with a single point-evaluation call.",
+    "Based on Mike's new design. The Poseidon2 sponge over the blob fields, which the circuits absorbed twice, is replaced by a hash chain that is about 30 times cheaper. The blobs are evaluated with the zkVM's BLS12-381 precompiles, and the whole epoch folds into one KZG opening that L1 checks with a single point-evaluation call.",
   ],
   [
     'Bytecode commitments are SHA-256.',
@@ -141,7 +143,7 @@ export function mount(el, ctx) {
       </div>
     </div>`;
   el.querySelector('.changes__head').replaceWith(
-    sectionHead({ index: '04', eyebrow: 'What had to change?', title: 'What had to <em>change.</em>', lede: LEDE }),
+    sectionHead({ index: '04', eyebrow: 'What changed', title: 'What <em>changed.</em>', lede: LEDE }),
   );
 
   document.fonts?.load(SIGNATURE_FONT, SIGNATURE).catch(() => {});
@@ -151,6 +153,7 @@ export function mount(el, ctx) {
   const action = el.querySelector('.resolution__action');
   const resolution = el.querySelector('.resolution');
   const list = el.querySelector('.changes__list');
+  el.querySelector('.changes').append(diffTreeSection());
 
   /** Puts the "Thank you!" stamp where the button was; resolves when it has landed. */
   const stamp = async () => {
