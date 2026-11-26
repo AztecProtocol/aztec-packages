@@ -21,23 +21,49 @@
 
 /* The padding keeps the blur inside the fade mask's box (it would be cut sharply at the edges); the negative
    margin keeps the text aligned with the lede. */
-.changes__paywalled {
+.changes__list {
   display: grid;
-  gap: var(--s-4);
+  gap: var(--s-5);
   margin: calc(var(--s-4) * -1) calc(var(--s-4) * -1) 0;
   padding: var(--s-4) var(--s-4) 0;
   list-style: none;
+  counter-reset: change;
   font-size: var(--fs-lg);
   line-height: 1.55;
   color: var(--fg-soft);
-  filter: blur(5px);
-  -webkit-mask-image: linear-gradient(#000 55%, transparent);
-  mask-image: linear-gradient(#000 55%, transparent);
+}
+.changes__list:focus {
+  outline: none;
+}
+.changes__list > li {
+  display: grid;
+  grid-template-columns: 2.75rem minmax(0, 1fr);
+  counter-increment: change;
+}
+.changes__list > li::before {
+  content: counter(change, decimal-leading-zero);
+  padding-top: 0.3em;
+  font-family: var(--font-label);
+  font-size: var(--fs-sm);
+  color: var(--fg-faint);
+}
+.changes__list p {
+  margin: 0;
+}
+.changes__list strong {
+  color: var(--fg);
+}
+/* --veil goes from 1 (blurred, fading out at the bottom) to 0 (clear) when the list is revealed. */
+.changes__list.is-veiled {
+  --veil: 1;
+  filter: blur(calc(var(--veil) * 5px));
+  -webkit-mask-image: linear-gradient(
+    #000 calc(55% + (1 - var(--veil)) * 45%),
+    transparent calc(100% + (1 - var(--veil)) * 45%)
+  );
+  mask-image: linear-gradient(#000 calc(55% + (1 - var(--veil)) * 45%), transparent calc(100% + (1 - var(--veil)) * 45%));
   user-select: none;
   pointer-events: none;
-}
-.changes__paywalled strong {
-  color: var(--fg);
 }
 
 .resolution {
