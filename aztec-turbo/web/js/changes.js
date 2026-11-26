@@ -129,7 +129,7 @@ export function mount(el, ctx) {
             <p class="resolution__lead">By the powers granted to me by the board of directors, I authorize Facundo to:</p>
             <ol class="resolution__terms">
               <li>take 5 extra vacation days;</li>
-              <li>expense the ~$20 GPU experimentation costs;</li>
+              <li>expense the ~$30 GPU experimentation costs;</li>
               <li>work the following months to productionize this idea.</li>
             </ol>
             <div class="resolution__sign">

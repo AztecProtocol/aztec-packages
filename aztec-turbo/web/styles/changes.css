@@ -35,9 +35,11 @@
 .changes__list:focus {
   outline: none;
 }
+/* As wide as the section's lede (.section-lede's 54ch, at the same size and font), number included. */
 .changes__list > li {
   display: grid;
   grid-template-columns: 2.75rem minmax(0, 1fr);
+  max-width: 54ch;
   counter-increment: change;
 }
 .changes__list > li::before {
