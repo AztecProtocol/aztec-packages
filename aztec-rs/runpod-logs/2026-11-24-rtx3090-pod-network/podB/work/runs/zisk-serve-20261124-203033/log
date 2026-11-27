@@ -1,0 +1,35 @@
+bundle: commit 9a842494cd3fb17e3ca2b05e489b620e07e36d44, dirty no, built 2026-11-24T20:17:06Z, lto fat, job epoch-32 chonk-epoch-default.elf
+OS: Ubuntu 24.04.5 LTS
+glibc: 2.39
+CPU: AMD EPYC 7H12 64-Core Processor, 256 CPUs visible, CPU quota: 31.1 (cgroup v1), threads: 31
+RAM: 1081.9 GB visible (the host's), 986.2 GB available
+container memory limit: 125.0 GB (the page cache and /dev/shm count)
+/dev/shm: 58G size, 58G free
+transparent huge pages (the host's): madvise, defrag madvise
+disk of /root: 60G size, 29G free
+GPU: NVIDIA GeForce RTX 3090, 595.112.07, 24576 MiB
+ZisK: cargo-zisk-dev 1.4.0-alpha [gpu] (64a1f16 2026-10-29T14:23:33.493370803Z), GPU build
+provingKey: zisk-provingkey-1.4.0-alpha.tar.gz
+provingKey-poseidon1: not installed by ziskup.sh
+SNARK proving key: /root/.zisk/provingKeySnark
+asm-cache: 4 files (455M) of the bundle are in /root/.zisk/cache
+coordinator: listening, log /root/work/serve/coordinator.log
+transparent huge pages: disabled for the prover (--thp keeps them)
+worker-0: GPUs 0, 31 threads, log /root/work/serve/worker-0.log
+20:30:35 workers: worker-0 starting
+20:31:49 workers: worker-0 connected, no program set up
+workers ready: 76 s
+
+[38;2;10;191;131m   ZisK zkVM 1.4.0-alpha[0m
+      System Ubuntu 6.8.0-138-generic (Linux (Ubuntu 24.04))
+    Hostname d951c6af3aa6
+     Command REMOTE Setup
+         Elf /root/zisk-runpod/elf/chonk-epoch-default.elf
+
+2026-11-24T20:31:49.348761Z INFO: Program registered. Hash ID: a90572b37d2e45e2c868192e7b662a29fac113dc1bb6982684a1612c93f215c5
+2026-11-24T20:31:55.944510Z INFO: --- SETUP SUMMARY -------------
+2026-11-24T20:31:55.944548Z INFO: Setup completed for Hash ID: a90572b37d2e45e2c868192e7b662a29fac113dc1bb6982684a1612c93f215c5
+remote setup of chonk-epoch-default.elf: 6 s
+serving: 1 worker(s) on 1 GPU(s), ready in 82 s; logs in /root/work/serve
+prove with /root/zisk-runpod/zisk_runpod.sh prove --remote --job <name> --pilfflonk (or --aggregate)
+stop with /root/zisk-runpod/zisk_runpod.sh stop

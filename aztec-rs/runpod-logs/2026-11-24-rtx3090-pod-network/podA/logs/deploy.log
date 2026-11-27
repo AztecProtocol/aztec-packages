@@ -1,0 +1,43 @@
+[20:37:11.418] INFO: world-state:ipc-database Created IPC-backed world state instance
+[20:37:11.627] INFO: cli Deploying L1 contracts via Forge...
+[20:37:11.628] INFO: ethereum:deploy_aztec_l1_contracts Deploying L1 contracts with config: {"initialValidators":[],"vkTreeRoot":"0x162fe3b3a2ff0ca03e4859e3d345c6c44743aaedb95adfc061aed7c8d7fa77c7","protocolContractsHash":"0x1e82e9545443a69138bc873c41dd1b3d5e2e0104537858f6b40e4c604c8a8758","genesisArchiveRoot":"0x1b2a7d2bbf49ed71173b2389a107f4903eade9a5094701a2b08d892c4a82db22","realVerifier":false,"ethereumSlotDuration":12,"aztecSlotDuration":12,"aztecEpochDuration":6,"aztecTargetCommitteeSize":0,"lagInEpochsForValidatorSet":1,"lagInEpochsForRandao":1,"aztecProofSubmissionEpochs":1,"activationThreshold":"100000000000000000000","ejectionThreshold":"50000000000000000000","localEjectionThreshold":"98000000000000000000","slashingOffsetInRounds":2,"slasherEnabled":false,"slashAmountSmall":"10000000000000000000","slashAmountMedium":"20000000000000000000","slashAmountLarge":"50000000000000000000","slashingQuorum":17,"slashingRoundSizeInEpochs":4,"slashingLifetimeInRounds":5,"slashingExecutionDelayInRounds":1,"slashingVetoer":"0x0000000000000000000000000000000000000000","slashingDisableDuration":432000,"governanceProposerQuorum":151,"governanceProposerRoundSize":300,"governanceVotingDuration":3600,"manaTarget":"100000000","provingCostPerMana":"100","initialEthPerFeeAsset":"10000000","exitDelaySeconds":172800,"entryQueueBootstrapValidatorSetSize":0,"entryQueueBootstrapFlushSize":0,"entryQueueFlushSizeMin":48,"entryQueueFlushSizeQuotient":2,"entryQueueMaxFlushSize":48,"gasLimitBufferPercentage":20,"maxGwei":2000,"maxBlobGwei":3000,"priorityFeeBumpPercentage":20,"priorityFeeRetryBumpPercentage":50,"minimumPriorityFeePerGas":0,"minimumPriorityFeePerGasForCap":0.001,"maxSpeedUpAttempts":3,"checkIntervalMs":1000,"stallTimeMs":12000,"txTimeoutMs":120000,"cancelTxOnTimeout":true,"txCancellationFinalTimeoutMs":288000,"txUnseenConsideredDroppedMs":72000,"enableDelayer":false,"feeJuicePortalInitialBalance":"10000000000000000000000"}
+[20:37:11.755] INFO: ethereum:deploy_aztec_l1_contracts Sent 0.1 ETH to deployer {"deployer":"0x05f32b3cc3888453ff71b01135b34ff8e41263f2","value":"100000000000000000"}
+[20:37:19.998] INFO: ethereum:deploy_aztec_l1_contracts Sent 0.1 ETH to deployer {"deployer":"0x05f32b3cc3888453ff71b01135b34ff8e41263f2","value":"100000000000000000"}
+[20:37:32.000] INFO: ethereum:deploy_aztec_l1_contracts Deployed Multicall3
+[20:37:32.000] INFO: ethereum:deploy_aztec_l1_contracts Calling anvil_setBlockTimestampInterval with params: [12]
+[20:37:32.002] WARN: ethereum:deploy_aztec_l1_contracts Set block interval to 12
+[20:37:32.652] INFO: ethereum:deploy_aztec_l1_contracts No files changed, compilation skipped
+[20:37:32.911] INFO: ethereum:deploy_aztec_l1_contracts Script ran successfully.
+[20:37:32.911] INFO: ethereum:deploy_aztec_l1_contracts 
+[20:37:32.911] INFO: ethereum:deploy_aztec_l1_contracts == Logs ==
+[20:37:32.911] INFO: ethereum:deploy_aztec_l1_contracts 
+[20:37:32.911] INFO: ethereum:deploy_aztec_l1_contracts ## Setting up 1 EVM.
+[20:37:33.003] INFO: ethereum:deploy_aztec_l1_contracts 
+[20:37:33.003] INFO: ethereum:deploy_aztec_l1_contracts ==========================
+[20:37:33.003] INFO: ethereum:deploy_aztec_l1_contracts 
+[20:37:33.003] INFO: ethereum:deploy_aztec_l1_contracts Chain 31337
+[20:37:33.003] INFO: ethereum:deploy_aztec_l1_contracts 
+[20:37:33.003] INFO: ethereum:deploy_aztec_l1_contracts Estimated max fee per gas: 51.81263125 gwei
+[20:37:33.003] INFO: ethereum:deploy_aztec_l1_contracts Estimated base fee per gas: 0.8750875 gwei
+[20:37:33.003] INFO: ethereum:deploy_aztec_l1_contracts Estimated max priority fee per gas: 50.06245625 gwei
+[20:37:33.003] INFO: ethereum:deploy_aztec_l1_contracts 
+[20:37:33.003] INFO: ethereum:deploy_aztec_l1_contracts Estimated total gas used for script: 61990256
+[20:37:33.003] INFO: ethereum:deploy_aztec_l1_contracts 
+[20:37:33.003] INFO: ethereum:deploy_aztec_l1_contracts Estimated amount required: 3.2118782752211 ETH
+[20:37:33.003] INFO: ethereum:deploy_aztec_l1_contracts 
+[20:37:33.003] INFO: ethereum:deploy_aztec_l1_contracts ==========================
+[20:37:44.137] INFO: ethereum:deploy_aztec_l1_contracts 
+[20:37:44.137] INFO: ethereum:deploy_aztec_l1_contracts 
+[20:37:44.137] INFO: ethereum:deploy_aztec_l1_contracts ==========================
+[20:37:44.138] INFO: ethereum:deploy_aztec_l1_contracts 
+[20:37:44.138] INFO: ethereum:deploy_aztec_l1_contracts ONCHAIN EXECUTION COMPLETE & SUCCESSFUL.
+[20:37:44.178] INFO: ethereum:deploy_aztec_l1_contracts 
+[20:37:44.178] INFO: ethereum:deploy_aztec_l1_contracts Transactions saved to: /tmp/.foundry-deploy-AEOQhZ/broadcast/DeployAztecL1Contracts.s.sol/31337/run-latest.json
+[20:37:44.178] INFO: ethereum:deploy_aztec_l1_contracts 
+[20:37:44.178] INFO: ethereum:deploy_aztec_l1_contracts Sensitive values saved to: /tmp/.foundry-deploy-AEOQhZ/cache/DeployAztecL1Contracts.s.sol/31337/run-latest.json
+[20:37:44.178] INFO: ethereum:deploy_aztec_l1_contracts 
+[20:37:44.211] INFO: ethereum:deploy_aztec_l1_contracts Deployed L1 contracts with L1 addresses: {"coinIssuerAddress":"0x610178dA211FEF7D417bC0e6FeD39F05609AD788","dateGatedRelayerAddress":"0x959922bE3CAee4b8Cd9a407cc3ac1C251C2007B1","feeAssetAddress":"0x2279B7A0a67DB372996a5FaB50D91eAA73d2eBe6","feeAssetHandlerAddress":"0x9A9f2CCfdE556A7E9Ff0848998Aa4a0CFD8863AE","feeJuicePortalAddress":"0x3E180b566A1ef3Ad836ee42c9519BE95B13e7473","governanceAddress":"0x9A676e781A523b5d0C0e43731313A708CB607508","governanceProposerAddress":"0x0DCd1Bf9A1b36cE34237eEaFef220932846BCD82","gseAddress":"0xB7f8BC63BbcaD18155201308C8f3540b07f84F5e","inboxAddress":"0x46682cA783d96a4A65390211934D5714CDb788E4","outboxAddress":"0x0A41804810f008e5EE565aa4B95a6a7c50a09082","registryAddress":"0xA51c1fc2f0D1a1b8494Ed1FE312d7C3a78Ed91C0","rewardDistributorAddress":"0x1F708C24a0D3A740cD47cC0444E9480899f3dA7D","rollupAddress":"0xa85233C63b9Ee964Add6F2cffe00Fd84eb32338f","rollupVersion":3631392532,"stakingAssetAddress":"0xa513E6E4b8f2a923D98304ec87F64353C4D5C853","stakingAssetHandlerAddress":"0xc6e7DF5E7b4f2A278906862b61205850344D4e7d","verifierAddress":"0x322813Fd9A801c5507c9de605d63CEA4f2CE6c44","zkPassportVerifierAddress":"0x3Aa5ebB10DC797CAC828524e59A333d0A371443c"}
+[20:37:44.224] INFO: ethereum:deploy_aztec_l1_contracts Calling evm_setNextBlockTimestamp with params: [1795552675]
+[20:37:44.226] INFO: ethereum:deploy_aztec_l1_contracts Calling hardhat_mine with params: [1]
+[20:37:44.231] INFO: ethereum:deploy_aztec_l1_contracts Jumped to slot 1
+[20:37:44.239] INFO: cli Forge deployment complete {"rollupVersion":3631392532}

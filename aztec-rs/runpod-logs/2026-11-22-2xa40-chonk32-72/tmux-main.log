@@ -1,0 +1,381 @@
+cd ~/zisk-runpod-chonk-32-72 && ./zisk_runpod.sh setup 2>&1 | tail -n 40; echo "--- end of zisk setup"
+ _____                             _ 
+|  __ \                           | |
+| |__) |   _ _ __  _ __   ___   __| |
+|  _  / | | | '_ \| '_ \ / _ \ / _` |
+| | \ \ |_| | | | | |_) | (_) | (_| |
+|_|  \_\__,_|_| |_| .__/ \___/ \__,_|
+                  | |                
+                  |_|                
+For detailed documentation and guides, please visit:
+https://docs.runpod.io/
+and https://blog.runpod.io
+
+[?2004hroot@c4a90faeca05:/# cd ~/zisk-runpod-chonk-32-72 && ./zisk_runpod.sh setup 2>&1 | tail -n 40; echo "--- end of zisk setup"
+[?2004lcat ~/queue.sh; bash ~/queue.sh
+19:15:19 apt: Setting up libamdhip64-5 (5.7.1-3) ...
+19:15:19 apt: Setting up librdmacm1t64:amd64 (50.0-2ubuntu0.2) ...
+19:15:19 apt: Setting up libfabric1:amd64 (1.17.0-3build2) ...
+19:15:19 apt: Setting up libucx0:amd64 (1.16.0+ds-5ubuntu1) ...
+19:15:19 apt: Setting up libibverbs-dev:amd64 (50.0-2ubuntu0.2) ...
+19:15:19 apt: Setting up libopenmpi3t64:amd64 (4.1.6-7ubuntu2) ...
+19:15:19 apt: Setting up openmpi-bin (4.1.6-7ubuntu2) ...
+19:15:19 apt: update-alternatives: using /usr/bin/mpirun.openmpi to provide /usr/bin/mpirun (mpirun) in auto mode
+19:15:19 apt: update-alternatives: warning: skip creation of /usr/share/man/man1/mpirun.1.gz because associated file /usr/share/man/man1/mpirun.openmpi.1.gz (of link group mpirun) doesn't exist
+19:15:19 apt: update-alternatives: warning: skip creation of /usr/share/man/man1/mpiexec.1.gz because associated file /usr/share/man/man1/mpiexec.openmpi.1.gz (of link group mpirun) doesn't exist
+19:15:19 apt: update-alternatives: using /usr/bin/mpicc.openmpi to provide /usr/bin/mpicc (mpi) in auto mode
+19:15:19 apt: update-alternatives: warning: skip creation of /usr/share/man/man1/mpicc.1.gz because associated file /usr/share/man/man1/mpicc.openmpi.1.gz (of link group mpi) doesn't exist
+19:15:19 apt: update-alternatives: warning: skip creation of /usr/share/man/man1/mpic++.1.gz because associated file /usr/share/man/man1/mpic++.openmpi.1.gz (of link group mpi) doesn't exist
+19:15:19 apt: update-alternatives: warning: skip creation of /usr/share/man/man1/mpicxx.1.gz because associated file /usr/share/man/man1/mpicxx.openmpi.1.gz (of link group mpi) doesn't exist
+19:15:19 apt: update-alternatives: warning: skip creation of /usr/share/man/man1/mpiCC.1.gz because associated file /usr/share/man/man1/mpiCC.openmpi.1.gz (of link group mpi) doesn't exist
+19:15:19 apt: update-alternatives: warning: skip creation of /usr/share/man/man1/mpif77.1.gz because associated file /usr/share/man/man1/mpif77.openmpi.1.gz (of link group mpi) doesn't exist
+19:15:19 apt: update-alternatives: warning: skip creation of /usr/share/man/man1/mpif90.1.gz because associated file /usr/share/man/man1/mpif90.openmpi.1.gz (of link group mpi) doesn't exist
+19:15:19 apt: update-alternatives: warning: skip creation of /usr/share/man/man1/mpifort.1.gz because associated file /usr/share/man/man1/mpifort.openmpi.1.gz (of link group mpi) doesn't exist
+19:15:19 apt: Setting up libopenmpi-dev:amd64 (4.1.6-7ubuntu2) ...
+19:15:19 apt: update-alternatives: using /usr/lib/x86_64-linux-gnu/openmpi/include to provide /usr/include/x86_64-linux-gnu/mpi (mpi-x86_64-linux-gnu) in auto mode
+19:15:19 apt: Processing triggers for libc-bin (2.39-0ubuntu8.9) ...
+19:15:19 apt: Processing triggers for hicolor-icon-theme (0.17-2) ...
+19:15:19 ziskup.sh: release 1.4.0-alpha: already installed
+19:15:19 ziskup.sh: provingKeySnark: zisk-provingkey-pilfflonk-1.4.0-alpha.tar.gz already installed
+19:15:19 ziskup.sh: provingKey: zisk-provingkey-1.4.0-alpha.tar.gz already installed
+19:15:30 ziskup.sh: const trees: 11 s
+19:15:30 ziskup.sh: ZisK 1.4.0-alpha in /root/.zisk: 11 s
+setup: 196 s
+bundle: commit 3609ad275edafd0ea7f07f11b03e2e8f756d9f47, dirty no, built 2026-11-22T18:51:38Z, program chonk-epoch
+OS: Ubuntu 24.04.5 LTS
+glibc: 2.39
+CPU: Intel(R) Xeon(R) Gold 6342 CPU @ 2.80GHz, 96 CPUs visible, CPU quota: 16.1 (cgroup v2), threads: 16
+RAM: 540.6 GB visible (the host's), 452.1 GB available
+container memory limit: 100.0 GB (the page cache and /dev/shm count)
+/dev/shm: 47G size, 47G free
+disk of /root: 60G size, 32G free
+GPU: NVIDIA A40, 595.112.07, 46068 MiB
+GPU: NVIDIA A40, 595.112.07, 46068 MiB
+ZisK: cargo-zisk-dev 1.4.0-alpha [gpu] (64a1f16 2026-10-29T14:23:33.493370803Z), GPU build
+SNARK proving key: /root/.zisk/provingKeySnark
+--- end of zisk setup
+[?2004hroot@c4a90faeca05:~/zisk-runpod-chonk-32-72# cat ~/queue.sh; bash ~/queue.sh
+[?2004lset -o pipefail
+cd ~/zisk-runpod-chonk-32-72
+if [ ! -f ~/.zisk/.ziskup-const-trees ]; then
+  echo "setup did not finish: nothing proved"
+else
+  for e in epoch-32-sha256 epoch-72-sha256; do
+    echo "=== zisk $e --asm, one process, 2 GPUs visible $(date +%T)"
+    ./zisk_runpod.sh prove --input inputs/$e.input.bin --pilfflonk -v --asm --unlock-mapped-memory 2>&1 \
+      | grep --line-buffered -E 'INFO: (>>>|<<<) |^(prove|prover process|wall|steps|container|GPU|exit|public|out-of-memory|whole run)|GPU [0-9]+ \[|on each of [0-9]+ GPUs'
+    echo "--- end of zisk $e"
+  done
+fi
+=== zisk epoch-32-sha256 --asm, one process, 2 GPUs visible 19:15:30
+container memory limit: 100.0 GB (the page cache and /dev/shm count)
+GPU: NVIDIA A40, 595.112.07, 46068 MiB
+GPU: NVIDIA A40, 595.112.07, 46068 MiB
+2026-11-22T19:15:32.231546Z proofman::proofman INFO: >>> INITIALIZING_PROOFMAN
+2026-11-22T19:15:51.002336Z proofman::proofman INFO: >>> FITTING_VIRTUAL_TABLES
+2026-11-22T19:15:52.697752Z proofman::proofman INFO: <<< FITTING_VIRTUAL_TABLES (1695ms)
+[INFO] PilStark: Process rank 0 - GPU 0 [0/2]: 44.117004 GB free / 44.423828 GB total
+[INFO] PilStark: Process rank 0 - GPU 1 [1/2]: 44.117004 GB free / 44.423828 GB total
+[INFO] PilStark: Prefetch zone armed (2688 MB of 2688 MB region): 6 units x 448 MB, up to 2 per witness, on each of 2 GPUs
+2026-11-22T19:15:53.922665Z proofman::proofman INFO: >>> REGENERATING_VADCOP_CONST_POLS
+2026-11-22T19:16:13.404132Z proofman::proofman INFO: <<< REGENERATING_VADCOP_CONST_POLS (19481ms)
+2026-11-22T19:16:13.404175Z proofman::proofman INFO: >>> LOADING_FIXED_POLS
+2026-11-22T19:16:16.239638Z proofman::proofman INFO: <<< LOADING_FIXED_POLS (2835ms)
+2026-11-22T19:16:16.239660Z proofman::proofman INFO: <<< INITIALIZING_PROOFMAN (44008ms)
+2026-11-22T19:16:16.239664Z proofman::proofman INFO: >>> INIT_PROOFMAN
+2026-11-22T19:16:16.239709Z proofman::proofman INFO: <<< INIT_PROOFMAN (0ms)
+2026-11-22T19:16:50.310429Z zisk_prover_backend::prover::backend INFO: >>> WARMING_UP_PROOFMAN
+2026-11-22T19:16:50.616454Z zisk_prover_backend::prover::backend INFO: <<< WARMING_UP_PROOFMAN (306ms)
+2026-11-22T19:16:52.062489Z zisk_prover_backend::prover::asm INFO: >>> STARTING_ASM_MICROSERVICES
+2026-11-22T19:16:54.522095Z zisk_prover_backend::prover::asm INFO: <<< STARTING_ASM_MICROSERVICES (2459ms)
+2026-11-22T19:16:54.614004Z zisk_prover_backend::prover::asm INFO: >>> REGISTERING_PROGRAM
+2026-11-22T19:16:54.771855Z zisk_prover_backend::prover::asm INFO: <<< REGISTERING_PROGRAM (157ms)
+2026-11-22T19:16:54.822203Z proofman::proofman INFO: >>> EXECUTE
+2026-11-22T19:16:54.888551Z zisk_executor::executor INFO: >>> COMPUTE_MINIMAL_TRACE
+2026-11-22T19:16:57.718883Z zisk_executor::executor INFO: <<< COMPUTE_MINIMAL_TRACE (2830ms)
+2026-11-22T19:16:57.718935Z zisk_executor::plan INFO: >>> PLAN_SECONDARY
+2026-11-22T19:16:57.723173Z zisk_executor::plan INFO: <<< PLAN_SECONDARY (4ms)
+2026-11-22T19:16:57.723946Z zisk_executor::plan INFO: >>> WAIT_PLAN_MEM_CPP
+2026-11-22T19:16:58.440390Z zisk_asm_runner::asm_mo_runner INFO: >>> GPU_MOPS_TIME
+2026-11-22T19:16:58.863592Z zisk_asm_runner::asm_mo_runner INFO: <<< GPU_MOPS_TIME (423ms)
+2026-11-22T19:16:58.874438Z zisk_sm_mem_planner::mem_planner INFO: >>> COLLECT_MEM_PLANS
+2026-11-22T19:16:58.977042Z zisk_sm_mem_planner::mem_planner INFO: <<< COLLECT_MEM_PLANS (102ms)
+2026-11-22T19:16:58.978256Z zisk_executor::plan INFO: <<< WAIT_PLAN_MEM_CPP (1254ms)
+2026-11-22T19:16:58.978367Z zisk_asm_runner::asm_mo_runner INFO: >>> GPU_MEM_WITNESS_PREPARE
+2026-11-22T19:16:59.048923Z zisk_asm_runner::asm_mo_runner INFO: <<< GPU_MEM_WITNESS_PREPARE (70ms)
+2026-11-22T19:16:59.522730Z proofman::proofman INFO: <<< EXECUTE (4700ms)
+2026-11-22T19:16:59.522756Z proofman::proofman INFO: >>> CALCULATING_CONTRIBUTIONS
+2026-11-22T19:17:02.919871Z proofman::proofman INFO: <<< CALCULATING_CONTRIBUTIONS (3397ms)
+2026-11-22T19:17:02.920031Z proofman::proofman INFO: >>> GENERATING_PROOFS
+2026-11-22T19:17:02.920041Z proofman::proofman INFO: >>> GENERATING_INNER_PROOFS
+2026-11-22T19:17:53.070319Z proofman::proofman INFO: <<< GENERATING_INNER_PROOFS (50150ms)
+2026-11-22T19:17:53.073761Z proofman::recursion INFO: >>> GENERATE_VADCOP_FINAL_PROOF
+2026-11-22T19:17:56.616855Z zisk_asm_runner::asm_services::services INFO: >>> [0] Stopping ASM microservices.
+wall 147.10 s, largest resident process 37447036 KB, user 434.66 s, system 563.93 s
+container peak memory: 39.4 GB anonymous and shared, 14.2 GB shared alone, 55.5 GB with the page cache (287 samples)
+GPU: peak memory 41679 MiB, mean utilization 16930%, under 5% in 38% of 512 samples
+exit status: 1
+out-of-memory kills in the container during the run: 0
+whole run                          148    39.4   14.2     55.5     40.7    38   165    7.0     3.2     13.5     38.0
+steps: none, DIFFER from BUILD_INFO's 138805830
+--- end of zisk epoch-32-sha256
+=== zisk epoch-72-sha256 --asm, one process, 2 GPUs visible 19:17:58
+container memory limit: 100.0 GB (the page cache and /dev/shm count)
+GPU: NVIDIA A40, 595.112.07, 46068 MiB
+GPU: NVIDIA A40, 595.112.07, 46068 MiB
+2026-11-22T19:18:00.256936Z proofman::proofman INFO: >>> INITIALIZING_PROOFMAN
+2026-11-22T19:18:04.534424Z proofman::proofman INFO: >>> FITTING_VIRTUAL_TABLES
+2026-11-22T19:18:06.307942Z proofman::proofman INFO: <<< FITTING_VIRTUAL_TABLES (1773ms)
+[INFO] PilStark: Process rank 0 - GPU 0 [0/2]: 44.117004 GB free / 44.423828 GB total
+[INFO] PilStark: Process rank 0 - GPU 1 [1/2]: 44.117004 GB free / 44.423828 GB total
+[INFO] PilStark: Prefetch zone armed (2688 MB of 2688 MB region): 6 units x 448 MB, up to 2 per witness, on each of 2 GPUs
+2026-11-22T19:18:07.846902Z proofman::proofman INFO: >>> LOADING_FIXED_POLS
+2026-11-22T19:18:11.114603Z proofman::proofman INFO: <<< LOADING_FIXED_POLS (3267ms)
+2026-11-22T19:18:11.114634Z proofman::proofman INFO: <<< INITIALIZING_PROOFMAN (10857ms)
+2026-11-22T19:18:11.114640Z proofman::proofman INFO: >>> INIT_PROOFMAN
+2026-11-22T19:18:11.114695Z proofman::proofman INFO: <<< INIT_PROOFMAN (0ms)
+2026-11-22T19:18:12.998592Z zisk_prover_backend::prover::backend INFO: >>> WARMING_UP_PROOFMAN
+2026-11-22T19:18:13.265506Z zisk_prover_backend::prover::backend INFO: <<< WARMING_UP_PROOFMAN (266ms)
+2026-11-22T19:18:13.594255Z zisk_prover_backend::prover::asm INFO: >>> STARTING_ASM_MICROSERVICES
+2026-11-22T19:18:16.388223Z zisk_prover_backend::prover::asm INFO: <<< STARTING_ASM_MICROSERVICES (2793ms)
+2026-11-22T19:18:16.486602Z zisk_prover_backend::prover::asm INFO: >>> REGISTERING_PROGRAM
+2026-11-22T19:18:16.708266Z zisk_prover_backend::prover::asm INFO: <<< REGISTERING_PROGRAM (221ms)
+2026-11-22T19:18:16.766257Z proofman::proofman INFO: >>> EXECUTE
+2026-11-22T19:18:16.822109Z zisk_executor::executor INFO: >>> COMPUTE_MINIMAL_TRACE
+2026-11-22T19:18:21.321416Z zisk_executor::executor INFO: <<< COMPUTE_MINIMAL_TRACE (4499ms)
+2026-11-22T19:18:21.321451Z zisk_executor::plan INFO: >>> PLAN_SECONDARY
+2026-11-22T19:18:21.327200Z zisk_executor::plan INFO: <<< PLAN_SECONDARY (5ms)
+2026-11-22T19:18:21.327911Z zisk_executor::plan INFO: >>> WAIT_PLAN_MEM_CPP
+2026-11-22T19:18:22.277162Z zisk_asm_runner::asm_mo_runner INFO: >>> GPU_MOPS_TIME
+2026-11-22T19:18:23.162691Z zisk_asm_runner::asm_mo_runner INFO: <<< GPU_MOPS_TIME (885ms)
+2026-11-22T19:18:23.176739Z zisk_sm_mem_planner::mem_planner INFO: >>> COLLECT_MEM_PLANS
+2026-11-22T19:18:23.255610Z zisk_sm_mem_planner::mem_planner INFO: <<< COLLECT_MEM_PLANS (78ms)
+2026-11-22T19:18:23.256353Z zisk_executor::plan INFO: <<< WAIT_PLAN_MEM_CPP (1928ms)
+2026-11-22T19:18:23.256454Z zisk_asm_runner::asm_mo_runner INFO: >>> GPU_MEM_WITNESS_PREPARE
+2026-11-22T19:18:23.345365Z zisk_asm_runner::asm_mo_runner INFO: <<< GPU_MEM_WITNESS_PREPARE (88ms)
+2026-11-22T19:18:23.789426Z proofman::proofman INFO: <<< EXECUTE (7023ms)
+2026-11-22T19:18:23.789453Z proofman::proofman INFO: >>> CALCULATING_CONTRIBUTIONS
+2026-11-22T19:18:34.818716Z proofman::proofman INFO: <<< CALCULATING_CONTRIBUTIONS (11029ms)
+2026-11-22T19:18:34.818892Z proofman::proofman INFO: >>> GENERATING_PROOFS
+2026-11-22T19:18:34.818902Z proofman::proofman INFO: >>> GENERATING_INNER_PROOFS
+2026-11-22T19:19:56.179465Z proofman::proofman INFO: <<< GENERATING_INNER_PROOFS (81360ms)
+2026-11-22T19:19:56.182833Z proofman::recursion INFO: >>> GENERATE_VADCOP_FINAL_PROOF
+2026-11-22T19:19:59.450160Z zisk_asm_runner::asm_services::services INFO: >>> [0] Stopping ASM microservices.
+wall 122.61 s, largest resident process 48325032 KB, user 774.58 s, system 152.33 s
+container peak memory: 51.2 GB anonymous and shared, 16.7 GB shared alone, 71.9 GB with the page cache (239 samples)
+GPU: peak memory 41681 MiB, mean utilization 18779%, under 5% in 12% of 418 samples
+exit status: 1
+out-of-memory kills in the container during the run: 0
+whole run                          123    51.2   16.7     71.9     40.7    74   242    7.8     9.6      0.0     38.0
+steps: none, DIFFER from BUILD_INFO's 259789751
+--- end of zisk epoch-72-sha256
+[?2004hroot@c4a90faeca05:~/zisk-runpod-chonk-32-72# echo ----------------; cat ~/queue2.sh; bash ~/queue2.sh
+[?2004l----------------
+set -o pipefail
+cd ~/zisk-runpod-chonk-32-72
+filter='INFO: (>>>|<<<) |^(prove|prover process|wall|steps|container|GPU|exit|public|out-of-memory|whole run)|GPU [0-9]+ \[|on each of [0-9]+ GPUs|Failed assert|proving failed'
+flags=(--pilfflonk -v --asm --unlock-mapped-memory)
+
+echo "=== zisk epoch-32-sha256, 2 GPUs, ZISK_MEM_GPU_FILL=0 $(date +%T)"
+ZISK_MEM_GPU_FILL=0 ./zisk_runpod.sh prove --input inputs/epoch-32-sha256.input.bin "${flags[@]}" 2>&1 \
+  | grep --line-buffered -E "$filter"
+fill0=$?
+echo "--- end of zisk epoch-32-sha256 fill0"
+
+if [ "$fill0" -eq 0 ]; then
+  echo "=== zisk epoch-72-sha256, 2 GPUs, ZISK_MEM_GPU_FILL=0 $(date +%T)"
+  ZISK_MEM_GPU_FILL=0 ./zisk_runpod.sh prove --input inputs/epoch-72-sha256.input.bin "${flags[@]}" 2>&1 \
+    | grep --line-buffered -E "$filter"
+  echo "--- end of zisk epoch-72-sha256 fill0"
+fi
+
+echo "=== zisk epoch-32-sha256, GPU 0 only $(date +%T)"
+CUDA_VISIBLE_DEVICES=0 ./zisk_runpod.sh prove --input inputs/epoch-32-sha256.input.bin "${flags[@]}" 2>&1 \
+  | grep --line-buffered -E "$filter"
+echo "--- end of zisk epoch-32-sha256 gpu0"
+echo "--- end of queue 2"
+=== zisk epoch-32-sha256, 2 GPUs, ZISK_MEM_GPU_FILL=0 19:20:55
+container memory limit: 100.0 GB (the page cache and /dev/shm count)
+GPU: NVIDIA A40, 595.112.07, 46068 MiB
+GPU: NVIDIA A40, 595.112.07, 46068 MiB
+2026-11-22T19:20:57.176440Z proofman::proofman INFO: >>> INITIALIZING_PROOFMAN
+2026-11-22T19:21:00.420587Z proofman::proofman INFO: >>> FITTING_VIRTUAL_TABLES
+2026-11-22T19:21:02.120857Z proofman::proofman INFO: <<< FITTING_VIRTUAL_TABLES (1700ms)
+[INFO] PilStark: Process rank 0 - GPU 0 [0/2]: 44.117004 GB free / 44.423828 GB total
+[INFO] PilStark: Process rank 0 - GPU 1 [1/2]: 44.117004 GB free / 44.423828 GB total
+[INFO] PilStark: Prefetch zone armed (2688 MB of 2688 MB region): 6 units x 448 MB, up to 2 per witness, on each of 2 GPUs
+2026-11-22T19:21:03.395336Z proofman::proofman INFO: >>> LOADING_FIXED_POLS
+2026-11-22T19:21:06.410647Z proofman::proofman INFO: <<< LOADING_FIXED_POLS (3015ms)
+2026-11-22T19:21:06.410671Z proofman::proofman INFO: <<< INITIALIZING_PROOFMAN (9234ms)
+2026-11-22T19:21:06.410679Z proofman::proofman INFO: >>> INIT_PROOFMAN
+2026-11-22T19:21:06.410715Z proofman::proofman INFO: <<< INIT_PROOFMAN (0ms)
+2026-11-22T19:21:08.388939Z zisk_prover_backend::prover::backend INFO: >>> WARMING_UP_PROOFMAN
+2026-11-22T19:21:08.608884Z zisk_prover_backend::prover::backend INFO: <<< WARMING_UP_PROOFMAN (219ms)
+2026-11-22T19:21:08.932300Z zisk_prover_backend::prover::asm INFO: >>> STARTING_ASM_MICROSERVICES
+2026-11-22T19:21:11.345454Z zisk_prover_backend::prover::asm INFO: <<< STARTING_ASM_MICROSERVICES (2413ms)
+2026-11-22T19:21:11.446038Z zisk_prover_backend::prover::asm INFO: >>> REGISTERING_PROGRAM
+2026-11-22T19:21:11.590032Z zisk_prover_backend::prover::asm INFO: <<< REGISTERING_PROGRAM (143ms)
+2026-11-22T19:21:11.643480Z proofman::proofman INFO: >>> EXECUTE
+2026-11-22T19:21:11.709845Z zisk_executor::executor INFO: >>> COMPUTE_MINIMAL_TRACE
+2026-11-22T19:21:13.928454Z zisk_asm_runner::asm_mo_runner INFO: >>> GPU_MOPS_TIME
+2026-11-22T19:21:14.015277Z zisk_asm_runner::asm_mo_runner INFO: <<< GPU_MOPS_TIME (86ms)
+2026-11-22T19:21:14.023986Z zisk_sm_mem_planner::mem_planner INFO: >>> COLLECT_MEM_PLANS
+2026-11-22T19:21:14.053297Z zisk_sm_mem_planner::mem_planner INFO: <<< COLLECT_MEM_PLANS (29ms)
+2026-11-22T19:21:14.281419Z zisk_executor::executor INFO: <<< COMPUTE_MINIMAL_TRACE (2571ms)
+2026-11-22T19:21:14.281440Z zisk_executor::plan INFO: >>> PLAN_SECONDARY
+2026-11-22T19:21:14.283059Z zisk_executor::plan INFO: <<< PLAN_SECONDARY (1ms)
+2026-11-22T19:21:14.283230Z zisk_executor::plan INFO: >>> WAIT_PLAN_MEM_CPP
+2026-11-22T19:21:14.283240Z zisk_executor::plan INFO: <<< WAIT_PLAN_MEM_CPP (0ms)
+2026-11-22T19:21:14.311968Z proofman::proofman INFO: <<< EXECUTE (2668ms)
+2026-11-22T19:21:14.312004Z proofman::proofman INFO: >>> CALCULATING_CONTRIBUTIONS
+2026-11-22T19:21:22.257778Z proofman::proofman INFO: <<< CALCULATING_CONTRIBUTIONS (7945ms)
+2026-11-22T19:21:22.257935Z proofman::proofman INFO: >>> GENERATING_PROOFS
+2026-11-22T19:21:22.257945Z proofman::proofman INFO: >>> GENERATING_INNER_PROOFS
+2026-11-22T19:22:12.742027Z proofman::proofman INFO: <<< GENERATING_INNER_PROOFS (50484ms)
+2026-11-22T19:22:15.778378Z zisk_asm_runner::asm_services::services INFO: >>> [0] Stopping ASM microservices.
+error: proving failed
+wall 81.26 s, largest resident process 40370368 KB, user 428.60 s, system 99.32 s
+container peak memory: 42.9 GB anonymous and shared, 13.0 GB shared alone, 63.7 GB with the page cache (159 samples)
+GPU: peak memory 41671 MiB, mean utilization 17893%, under 5% in 17% of 280 samples
+exit status: 1
+out-of-memory kills in the container during the run: 0
+whole run                           82    42.9   13.0     63.7     40.7    70   226    6.7     0.3      0.0     38.0
+steps: none, DIFFER from BUILD_INFO's 138805830
+--- end of zisk epoch-32-sha256 fill0
+=== zisk epoch-32-sha256, GPU 0 only 19:22:17
+container memory limit: 100.0 GB (the page cache and /dev/shm count)
+GPU: NVIDIA A40, 595.112.07, 46068 MiB
+GPU: NVIDIA A40, 595.112.07, 46068 MiB
+2026-11-22T19:22:19.099127Z proofman::proofman INFO: >>> INITIALIZING_PROOFMAN
+2026-11-22T19:22:22.774640Z proofman::proofman INFO: >>> FITTING_VIRTUAL_TABLES
+2026-11-22T19:22:24.562925Z proofman::proofman INFO: <<< FITTING_VIRTUAL_TABLES (1788ms)
+[INFO] PilStark: Process rank 0 - GPU 0 [0/1]: 44.117004 GB free / 44.423828 GB total
+[INFO] PilStark: Prefetch zone armed (2688 MB of 2688 MB region): 6 units x 448 MB, up to 2 per witness, on each of 1 GPUs
+2026-11-22T19:22:25.280443Z proofman::proofman INFO: >>> LOADING_FIXED_POLS
+2026-11-22T19:22:28.107060Z proofman::proofman INFO: <<< LOADING_FIXED_POLS (2826ms)
+2026-11-22T19:22:28.107084Z proofman::proofman INFO: <<< INITIALIZING_PROOFMAN (9007ms)
+2026-11-22T19:22:28.107088Z proofman::proofman INFO: >>> INIT_PROOFMAN
+2026-11-22T19:22:28.107125Z proofman::proofman INFO: <<< INIT_PROOFMAN (0ms)
+2026-11-22T19:22:29.125741Z zisk_prover_backend::prover::backend INFO: >>> WARMING_UP_PROOFMAN
+2026-11-22T19:22:29.240344Z zisk_prover_backend::prover::backend INFO: <<< WARMING_UP_PROOFMAN (114ms)
+2026-11-22T19:22:29.639849Z zisk_prover_backend::prover::asm INFO: >>> STARTING_ASM_MICROSERVICES
+2026-11-22T19:22:32.926371Z zisk_prover_backend::prover::asm INFO: <<< STARTING_ASM_MICROSERVICES (3286ms)
+2026-11-22T19:22:33.030876Z zisk_prover_backend::prover::asm INFO: >>> REGISTERING_PROGRAM
+2026-11-22T19:22:33.143760Z zisk_prover_backend::prover::asm INFO: <<< REGISTERING_PROGRAM (112ms)
+2026-11-22T19:22:33.187075Z proofman::proofman INFO: >>> EXECUTE
+2026-11-22T19:22:33.221043Z zisk_executor::executor INFO: >>> COMPUTE_MINIMAL_TRACE
+2026-11-22T19:22:36.111270Z zisk_executor::executor INFO: <<< COMPUTE_MINIMAL_TRACE (2890ms)
+2026-11-22T19:22:36.111298Z zisk_executor::plan INFO: >>> PLAN_SECONDARY
+2026-11-22T19:22:36.113324Z zisk_executor::plan INFO: <<< PLAN_SECONDARY (2ms)
+2026-11-22T19:22:36.113782Z zisk_executor::plan INFO: >>> WAIT_PLAN_MEM_CPP
+2026-11-22T19:22:36.156694Z zisk_asm_runner::asm_mo_runner INFO: >>> GPU_MOPS_TIME
+2026-11-22T19:22:38.787610Z zisk_asm_runner::asm_mo_runner INFO: <<< GPU_MOPS_TIME (2630ms)
+2026-11-22T19:22:38.795002Z zisk_sm_mem_planner::mem_planner INFO: >>> COLLECT_MEM_PLANS
+2026-11-22T19:22:38.809219Z zisk_sm_mem_planner::mem_planner INFO: <<< COLLECT_MEM_PLANS (14ms)
+2026-11-22T19:22:38.809894Z zisk_executor::plan INFO: <<< WAIT_PLAN_MEM_CPP (2696ms)
+2026-11-22T19:22:38.810069Z zisk_asm_runner::asm_mo_runner INFO: >>> GPU_MEM_WITNESS_PREPARE
+2026-11-22T19:22:38.850737Z zisk_asm_runner::asm_mo_runner INFO: <<< GPU_MEM_WITNESS_PREPARE (40ms)
+2026-11-22T19:22:39.020147Z proofman::proofman INFO: <<< EXECUTE (5833ms)
+2026-11-22T19:22:39.020195Z proofman::proofman INFO: >>> CALCULATING_CONTRIBUTIONS
+2026-11-22T19:22:41.999944Z proofman::proofman INFO: <<< CALCULATING_CONTRIBUTIONS (2979ms)
+2026-11-22T19:22:42.000021Z proofman::proofman INFO: >>> GENERATING_PROOFS
+2026-11-22T19:22:42.000024Z proofman::proofman INFO: >>> GENERATING_INNER_PROOFS
+2026-11-22T19:24:20.068808Z proofman::proofman INFO: <<< GENERATING_INNER_PROOFS (98068ms)
+2026-11-22T19:24:20.071536Z proofman::recursion INFO: >>> GENERATE_VADCOP_FINAL_PROOF
+2026-11-22T19:24:20.621283Z proofman::recursion INFO: <<< GENERATE_VADCOP_FINAL_PROOF (549ms)
+2026-11-22T19:24:20.621525Z proofman::proofman INFO: >>> VERIFYING_VADCOP_FINAL_PROOF
+2026-11-22T19:24:20.679367Z proofman::proofman INFO: <<< VERIFYING_VADCOP_FINAL_PROOF (57ms)
+2026-11-22T19:24:20.682533Z proofman::recursion INFO: >>> GENERATE_RECURSIVEF_PROOF
+2026-11-22T19:24:21.230344Z proofman::recursion INFO: <<< GENERATE_RECURSIVEF_PROOF (547ms)
+2026-11-22T19:24:21.230427Z proofman::snark_wrapper INFO: >>> GENERATING_WRAPPER_SNARK_PROOF
+2026-11-22T19:24:21.238734Z proofman::pilfflonk_wrap INFO: >>> INITIALIZING_FINAL_SNARK_PROVER
+2026-11-22T19:24:21.832841Z proofman::pilfflonk_wrap INFO: >>> CALCULATE_FINAL_WITNESS
+2026-11-22T19:24:22.493720Z proofman::pilfflonk_wrap INFO: <<< CALCULATE_FINAL_WITNESS (660ms)
+2026-11-22T19:24:22.540347Z proofman::pilfflonk_wrap INFO: <<< INITIALIZING_FINAL_SNARK_PROVER (1301ms)
+2026-11-22T19:24:22.540379Z proofman::pilfflonk_wrap INFO: >>> CALCULATE_FINAL_PROOF
+2026-11-22T19:24:26.580924Z proofman::pilfflonk_wrap INFO: <<< CALCULATE_FINAL_PROOF (4040ms)
+2026-11-22T19:24:26.612329Z proofman::snark_wrapper INFO: <<< GENERATING_WRAPPER_SNARK_PROOF (5381ms)
+2026-11-22T19:24:28.985042Z zisk_asm_runner::asm_services::services INFO: >>> [0] Stopping ASM microservices.
+prove: 113.5 s (as ZisK reports it)
+prover process: 132.2 s
+public values: not checked (the input was prepared)
+wall 132.17 s, largest resident process 29309308 KB, user 422.93 s, system 128.33 s
+container peak memory: 31.4 GB anonymous and shared, 14.0 GB shared alone, 54.3 GB with the page cache (258 samples)
+GPU: peak memory 42341 MiB, mean utilization 42%, under 5% in 57% of 464 samples
+exit status: 0
+out-of-memory kills in the container during the run: 0
+whole run                          133    31.4   14.0     54.3     41.3    85   263    4.3     4.4      0.0     38.0
+steps: equal to BUILD_INFO's (138805830)
+--- end of zisk epoch-32-sha256 gpu0
+--- end of queue 2
+[?2004hroot@c4a90faeca05:~/zisk-runpod-chonk-32-72# echo ----------------; cat ~/queue3.sh; bash ~/queue3.sh
+[?2004l----------------
+set -o pipefail
+cd ~/zisk-runpod-chonk-32-72
+source ./runpod_lib.sh
+export PATH=$HOME/.zisk/bin:$PATH
+filter='INFO: (>>>|<<<) |^(prove|prover process|wall|steps|container|GPU|exit|public|out-of-memory|whole run)|GPU [0-9]+ \[|on each of [0-9]+ GPUs|Failed assert|proving failed|Proof Time|rror'
+
+# One cargo-zisk-dev process per GPU under MPI (ZisK's multi-process route), 8 threads each.
+function run_mpi {
+  local e=$1 dir
+  dir=$(runpod_run_dir "zisk-$e-mpi2")
+  runpod_logged "$dir" runpod_info >/dev/null
+  echo "=== zisk $e, mpirun -np 2 $(date +%T)"
+  runpod_measured "$dir" mpirun --allow-run-as-root --bind-to none \
+    --mca btl_vader_single_copy_mechanism none -np 2 \
+    -x PATH -x OMP_NUM_THREADS=8 -x RAYON_NUM_THREADS=8 \
+    cargo-zisk-dev prove --pilfflonk -e "$PWD/elf/chonk-epoch.elf" -i "inputs/$e.input.bin" \
+    -o "$HOME/work/zisk-$e-mpi2/proof" -y --gpu --asm --unlock-mapped-memory -v 2>&1 \
+    | grep --line-buffered -E "$filter"
+  local status=$?
+  echo "--- end of zisk $e mpi2"
+  return "$status"
+}
+
+run_mpi epoch-32-sha256 && run_mpi epoch-72-sha256
+echo "--- end of queue 3"
+=== zisk epoch-32-sha256, mpirun -np 2 19:25:50
+[c4a90faeca05:59901] *** An error occurred in MPI_Win_create
+[c4a90faeca05:59861] 1 more process has sent help message help-mpi-errors.txt / mpi_errors_are_fatal
+[c4a90faeca05:59861] Set MCA parameter "orte_base_help_aggregate" to 0 to see all help / error messages
+wall 1.35 s, largest resident process 58160 KB, user 0.02 s, system 0.55 s
+container peak memory: 0.2 GB anonymous and shared, 0.0 GB shared alone, 22.9 GB with the page cache (3 samples)
+GPU: peak memory 3 MiB, mean utilization 1%, under 5% in 100% of 6 samples
+exit status: 53
+out-of-memory kills in the container during the run: 0
+whole run                            1     0.1    0.0     22.9      0.0     0    33    1.0     0.0      0.0     38.0
+--- end of zisk epoch-32-sha256 mpi2
+--- end of queue 3
+[?2004hroot@c4a90faeca05:~/zisk-runpod-chonk-32-72# echo ----------------; bash ~/queue3.sh
+[?2004l----------------
+=== zisk epoch-32-sha256, mpirun -np 2 19:26:28
+[INFO] PilStark: Process rank 1 - GPU 1 [0/1]: 44.116943 GB free / 44.423828 GB total
+[INFO] PilStark: Process rank 0 - GPU 0 [0/1]: 44.116943 GB free / 44.423828 GB total
+[INFO] PilStark: Prefetch zone armed (2688 MB of 2688 MB region): 6 units x 448 MB, up to 2 per witness, on each of 1 GPUs
+[INFO] PilStark: Prefetch zone armed (2688 MB of 2688 MB region): 6 units x 448 MB, up to 2 per witness, on each of 1 GPUs
+[2m2026-11-22T19:27:49.193310Z[0m [2m[rank=1][0m [2mcargo_zisk::commands::dev::prove[0m [32mINFO[0m: Proof Time: 57.723 seconds
+[2m2026-11-22T19:27:49.321722Z[0m [2m[rank=0][0m [2mcargo_zisk::commands::dev::prove[0m [32mINFO[0m: Proof Time: 63.495 seconds
+wall 81.19 s, largest resident process 28371648 KB, user 454.19 s, system 137.61 s
+container peak memory: 59.3 GB anonymous and shared, 27.6 GB shared alone, 82.3 GB with the page cache (158 samples)
+GPU: peak memory 42325 MiB, mean utilization 16744%, under 5% in 14% of 284 samples
+exit status: 0
+out-of-memory kills in the container during the run: 0
+whole run                           81    59.3   27.6     82.3     41.3    74   236    7.5     0.0      0.0     38.0
+--- end of zisk epoch-32-sha256 mpi2
+=== zisk epoch-72-sha256, mpirun -np 2 19:27:50
+[INFO] PilStark: Process rank 1 - GPU 1 [0/1]: 44.116943 GB free / 44.423828 GB total
+[INFO] PilStark: Process rank 0 - GPU 0 [0/1]: 44.116943 GB free / 44.423828 GB total
+[INFO] PilStark: Prefetch zone armed (2688 MB of 2688 MB region): 6 units x 448 MB, up to 2 per witness, on each of 1 GPUs
+[INFO] PilStark: Prefetch zone armed (2688 MB of 2688 MB region): 6 units x 448 MB, up to 2 per witness, on each of 1 GPUs
+[2m2026-11-22T19:29:54.071441Z[0m [2m[rank=1][0m [2mcargo_zisk::commands::dev::prove[0m [32mINFO[0m: Proof Time: 100.459 seconds
+[2m2026-11-22T19:29:54.242618Z[0m [2m[rank=0][0m [2mcargo_zisk::commands::dev::prove[0m [32mINFO[0m: Proof Time: 106.305 seconds
+wall 124.17 s, largest resident process 33057800 KB, user 809.34 s, system 195.55 s
+container peak memory: 70.5 GB anonymous and shared, 32.8 GB shared alone, 93.5 GB with the page cache (241 samples)
+GPU: peak memory 42317 MiB, mean utilization 18040%, under 5% in 12% of 430 samples
+exit status: 0
+out-of-memory kills in the container during the run: 0
+whole run                          124    70.5   32.8     93.5     41.3    76   242    8.3     0.0      0.0     38.0
+--- end of zisk epoch-72-sha256 mpi2
+--- end of queue 3
+[?2004hroot@c4a90faeca05:~/zisk-runpod-chonk-32-72# 

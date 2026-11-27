@@ -1,0 +1,1359 @@
+OS: Ubuntu 24.04.5 LTS
+glibc: 2.39
+CPU: AMD EPYC 7532 32-Core Processor, 10 CPUs visible, CPU quota: 10.2 (cgroup v1), threads: 10
+RAM: 540.7 GB visible (the host's), 520.7 GB available
+container memory limit: 100.0 GB (the page cache and /dev/shm count)
+/dev/shm: 47G size, 47G free
+disk of /root: 200G size, 165G free
+GPU: NVIDIA GeForce RTX 4090, 595.112.07, 24564 MiB
+ZisK: cargo-zisk-dev 1.4.0-alpha [gpu] (64a1f16 2026-10-29T14:23:33.493370803Z), GPU build
+SNARK proving key: /root/.zisk/provingKeySnark
+command: /root/zisk-runpod/bin/avm-sim-zisk prove --elf /root/zisk-runpod/elf/epoch-no-dma.elf --epoch inputs/epoch-32 --work-dir /root/work/zisk-epoch-32 --gpu --pilfflonk -v
+input: inputs/epoch-32 (39 transactions)
+native verifier: 536.0 ms; ziskemu with statistics: 10992 ms
+steps: 77100512 (1976936 per transaction)
+precompiled opcodes: arith256_mod 1435196, keccak 23366, bn254_curve_add 58842, bn254_complex_mul 12101, bn254_complex_add 10447, sha256 1378, bn254_complex_sub 4728, bn254_curve_dbl 1725, bls12_381_curve_add 639, bls12_381_curve_dbl 516, arith384_mod 24
+free calls: 1488
+ZisK cost: 9188958742 variable, 9474171414 total
+public output: equal to the native digest
+running "cargo-zisk-dev" "prove" "--pilfflonk" "-e" "/root/zisk-runpod/elf/epoch-no-dma.elf" "-i" "/root/work/zisk-epoch-32/input.bin" "-o" "/root/work/zisk-epoch-32/proof" "-y" "--gpu" "-v"
+
+[38;2;10;191;131m   ZisK zkVM 1.4.0-alpha[0m
+      System Ubuntu 6.8.0-138-generic (Linux (Ubuntu 24.04))
+    Hostname b1a2c7df5d38
+     Command Prove
+         Elf /root/zisk-runpod/elf/epoch-no-dma.elf
+       Input /root/work/zisk-epoch-32/input.bin
+    Emulator Running in emulator mode
+ Proving Key /root/.zisk/provingKey
+   SNARK Key /root/.zisk/provingKeySnark
+
+2026-11-21T15:34:36.199357Z proofman_common::proof_ctx INFO: Creating proof context
+2026-11-21T15:34:36.199399Z proofman_common::global_info DEBUG: ··· Loading GlobalInfo JSON /root/.zisk/provingKey
+2026-11-21T15:34:36.199781Z proofman_common::proof_ctx INFO: Using hash function: blake3
+2026-11-21T15:34:36.227574Z proofman::proofman INFO: >>> INITIALIZING_PROOFMAN
+2026-11-21T15:34:36.397358Z proofman_common::setup_ctx INFO: Sharing GPU const pols: 35 basic airs reuse another air's fixed columns, saving 968 MB
+2026-11-21T15:34:40.321346Z proofman_common::setup_ctx DEBUG: Recursive buffer requirement: compressor 9.78 GB, recursive1 7.17 GB, recursive2 7.17 GB, vadcop_final 12.32 GB, vadcop_final_compressed 16.09 GB
+2026-11-21T15:34:40.321492Z proofman::proofman INFO: >>> FITTING_VIRTUAL_TABLES
+2026-11-21T15:34:40.963754Z pil2_std_lib::std_virtual_table DEBUG: virtual table 8002: exact map over 1152 entries, 6 key columns, 1440 slots (0 MB, 1 ms)
+2026-11-21T15:34:40.964049Z pil2_std_lib::std_virtual_table DEBUG: virtual table 133: exact map over 256 entries, 6 key columns, 237 slots (0 MB, 0 ms)
+2026-11-21T15:34:40.971902Z pil2_std_lib::std_virtual_table DEBUG: virtual table 77: exact map over 16384 entries, 2 key columns, 20480 slots (0 MB, 9 ms)
+2026-11-21T15:34:41.014965Z pil2_std_lib::std_virtual_table DEBUG: virtual table 8003: exact map over 65280 entries, 3 key columns, 81600 slots (0 MB, 42 ms)
+2026-11-21T15:34:41.065128Z pil2_std_lib::std_virtual_table DEBUG: virtual table 129: exact map over 131072 entries, 5 key columns, 163840 slots (1 MB, 77 ms)
+2026-11-21T15:34:41.076885Z pil2_std_lib::std_virtual_table DEBUG: virtual table 8101: exact map over 262144 entries, 2 key columns, 317440 slots (2 MB, 114 ms)
+2026-11-21T15:34:41.081791Z pil2_std_lib::std_virtual_table DEBUG: virtual table 8102: exact map over 137974 entries, 4 key columns, 172468 slots (2 MB, 66 ms)
+2026-11-21T15:34:41.081877Z pil2_std_lib::std_virtual_table DEBUG: virtual table 331: exact map over 124 entries, 4 key columns, 155 slots (0 MB, 0 ms)
+2026-11-21T15:34:41.196826Z pil2_std_lib::std_virtual_table DEBUG: virtual table 8001: exact map over 98304 entries, 7 key columns, 122880 slots (0 MB, 114 ms)
+2026-11-21T15:34:41.355531Z pil2_std_lib::std_virtual_table DEBUG: virtual table 88: exact map over 65536 entries, 2 key columns, 81920 slots (0 MB, 283 ms)
+2026-11-21T15:34:41.538768Z pil2_std_lib::std_virtual_table DEBUG: virtual table 5002: exact map over 655360 entries, 2 key columns, 819195 slots (13 MB, 576 ms)
+2026-11-21T15:34:41.745925Z pil2_std_lib::std_virtual_table DEBUG: virtual table 124: exact map over 2510848 entries, 6 key columns, 3138560 slots (50 MB, 783 ms)
+2026-11-21T15:34:41.829728Z pil2_std_lib::std_virtual_table DEBUG: virtual table 127: exact map over 1679616 entries, 5 key columns, 2099520 slots (16 MB, 867 ms)
+2026-11-21T15:34:41.830474Z pil2_std_lib::std_virtual_table DEBUG: virtual table 126: exact map over 2097152 entries, 6 key columns, 2621440 slots (41 MB, 765 ms)
+2026-11-21T15:34:41.831157Z pil2_std_lib::std_virtual_table DEBUG: virtual table 330: exact map over 1572861 entries, 2 key columns, 1966077 slots (31 MB, 868 ms)
+2026-11-21T15:34:42.731014Z pil2_std_lib::std_virtual_table DEBUG: virtual table 125: exact map over 9175040 entries, 7 key columns, 10977280 slots (175 MB, 1766 ms)
+2026-11-21T15:34:43.177533Z proofman::proofman INFO: Virtual tables: 24/27 prover-owned in 2524 ms -- 8 range, 16 exact map (338 MB); 3 left to the std
+2026-11-21T15:34:43.211369Z proofman::proofman INFO: <<< FITTING_VIRTUAL_TABLES (2889ms)
+[INFO] PilStark: GPU assignment: node_rank=0 numa=0 GPUs=[0(numa0)]
+[INFO] PilStark: Process rank 0 - GPU 0 [0/1]: 23.072021 GB free / 23.518433 GB total
+[INFO] PilStark: Process rank 0: Using minimum memory across 1 GPUs: 23.072021 GB
+[INFO] PilStark: Minimum free memory available for GPU usage: 23.072021 GB
+2026-11-21T15:34:43.356595Z proofman_common::proof_ctx INFO: Max prover buffer size: 20.08 GB
+2026-11-21T15:34:43.356612Z proofman_common::proof_ctx INFO: Max prover recursive buffer size: 16.09 GB
+2026-11-21T15:34:43.356620Z proofman_common::proof_ctx INFO: Max prover recursive1/recursive2 buffer size: 7.17 GB (recursive2 map 7.10 GB + compact witness tail 72.00 MB)
+2026-11-21T15:34:43.356650Z proofman_common::proof_ctx INFO: Reserving 1.50 GB of GPU memory for other device consumers
+2026-11-21T15:34:43.356657Z proofman_common::proof_ctx WARN: GPU memory is short: the plan keeps 1 prefetch units, a 3-slot const cache and recursive2 through the LRU
+2026-11-21T15:34:43.356665Z proofman_common::proof_ctx INFO: Buffer plan: basic fixed on host, 1 prefetch units (448.00 MB), 3 const cache LRU slots, 20.17 GB left for the streams
+2026-11-21T15:34:43.356675Z proofman_common::proof_ctx INFO: Phase A alias not available: the stream (20.17 GB) does not hold the recursive class (7.17 GB) beside the largest basic (20.08 GB)
+2026-11-21T15:34:43.356685Z proofman_common::proof_ctx INFO: Using 1 streams per GPU for basic proofs (1 x 20.17 GB) and 2 phase-B streams over the basic stream's halves (10.08 GB each, recursion + basics that fit). Using 300.00 MB for fixed pols, 157.22 KB unused
+[INFO] PilStark: Memory allocation per GPU:
+[INFO] PilStark:   - Constant polynomials: 0.000000 GB
+[INFO] PilStark:   - Constant polynomials aggregation: 0.292970 GB
+[INFO] PilStark:   - Snark floor padding: 0.000000 GB
+[INFO] PilStark:   - Prefetch region: 0.437500 GB
+[INFO] PilStark:   - Late region: 0.674410 GB
+[INFO] PilStark:   - Auxiliary trace (1 streams): 20.166016 GB [1 x 20.166016 GB]
+[INFO] PilStark:   - Auxiliary trace recursive (2 streams): 0.000000 GB (phase B: aliased over the basic stream)
+[INFO] PilStark:   - Unified buffer per GPU: 21.571290 GB
+[INFO] PilStark:   - Pinned host memory per GPU: 0.041770 GB
+[INFO] PilStark: GPU 0: Available memory: 23.070068 GB / 23.518433 GB
+[INFO] PilStark: GPU 0: Allocated 21.571290 GB unified (const pols and floor padding included)
+[INFO] PilStark: GPU 0: CUDA graph budget 512 MB (headroom 1536 MB, min headroom 1024 MB)
+[INFO] PilStark: Unified buffer carve (GB): basic 0 | late 0.000000 | prefetch 0.674410 | aux/slots 1.112305 | mops 6.051758 | agg 21.278320 | end 21.571290
+[INFO] PilStark: All GPU memory allocations successful
+[INFO] PilStark: Prefetch zone armed (448 MB of 448 MB region): 1 units x 448 MB, up to 2 per witness, on each of 1 GPUs
+2026-11-21T15:34:43.468254Z proofman::proofman INFO: GPU witness kernels registered: 1
+[INFO] PilStark: Streaming-commit slots: 2 per GPU x 2529 MB (derived), floor at 1.112305 GB (overlapping 1 basic + 1 recursive streams on each GPU; the layout is the same on all)
+2026-11-21T15:34:43.497967Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.523517Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.527734Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.534274Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.540191Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.544546Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.548646Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.552543Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.556731Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.560844Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.565054Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.569454Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.573827Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.579265Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.583999Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.589817Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.599889Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.603956Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.607914Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.612959Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.616958Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.621412Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.626729Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.631455Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.637011Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.643625Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.649693Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.655473Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.660305Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.665247Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.670851Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.676217Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.681922Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.687440Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.693645Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.699601Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.706461Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.721231Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.725314Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.737604Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.749048Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.759243Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.770105Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.777197Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.782137Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.788975Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.795515Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.801505Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.807350Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.812822Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.819054Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.824285Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.830277Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.835479Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.839880Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.845262Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.870081Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.884832Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.898498Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.899707Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.901007Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.902049Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.903063Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.904222Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.905251Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.906394Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.907423Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.908576Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.909623Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.910645Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.911816Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.912834Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.914083Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.915131Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.916148Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.917329Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.918357Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.919784Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.920814Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.921852Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.923021Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.924057Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.925439Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.926453Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.927496Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.928672Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.929691Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.931077Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.932121Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.933142Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.934307Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.935323Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.936716Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.937758Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.938786Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.939943Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.940967Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.942171Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.943213Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.944248Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.945421Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.946447Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.947861Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.948903Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.949937Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.951113Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.952134Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.953541Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.954571Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.955594Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.956775Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.957811Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.959230Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.960283Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.971817Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.981223Z proofman::utils DEBUG: Loading expressions setup in GPU
+2026-11-21T15:34:43.998176Z proofman::proofman INFO: >>> LOADING_FIXED_POLS
+2026-11-21T15:34:43.998198Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.041031Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.069851Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.069881Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.069887Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.069893Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.085424Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.140556Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.140589Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.140596Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.140602Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.140607Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.140612Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.140618Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.140623Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.140628Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.140633Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.140639Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.140644Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.140650Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.140655Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.140660Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.140665Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.140671Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.140676Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.148192Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.155498Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.169593Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.169612Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.169618Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.169623Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.169629Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.169634Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.169641Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.177022Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.191207Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.193341Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.207554Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.211356Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.213364Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.220610Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.227851Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.235170Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.242341Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.242355Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.242361Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.242366Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.242372Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.242377Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.242384Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.242390Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.242397Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.242403Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.256567Z proofman::utils DEBUG: Loading const pols in GPU
+2026-11-21T15:34:44.527429Z proofman::utils DEBUG: Loading const pols in GPU
+[INFO] PilStark: Const slot cache: 3 LRU slots (100 MB + 2 x 100 MB)
+2026-11-21T15:34:49.692820Z proofman::proofman INFO: <<< LOADING_FIXED_POLS (5694ms)
+2026-11-21T15:34:49.692841Z proofman::proofman INFO: <<< INITIALIZING_PROOFMAN (13465ms)
+2026-11-21T15:34:49.692848Z proofman::proofman INFO: >>> INIT_PROOFMAN
+2026-11-21T15:34:49.692899Z proofman::proofman INFO: <<< INIT_PROOFMAN (0ms)
+2026-11-21T15:34:49.692946Z proofman::proofman INFO: GPU witness airs: 1 (0:36); host trace pool sized to 896.00 MB without them
+2026-11-21T15:34:50.335603Z proofman_common::memory_handler INFO: MemoryHandler::Total memory for basic traces: 7.00 GB
+2026-11-21T15:34:50.337947Z proofman_common::utils INFO: Node has 32 cores
+2026-11-21T15:34:50.337958Z proofman_common::utils INFO: Using 10 threads per process based on RAYON_NUM_THREADS environment variable
+2026-11-21T15:34:50.435393Z proofman_common::memory_handler INFO: MemoryHandlerRecursive::Total memory for recursive traces: 432.00 MB = 6 x trace 72.00 MB
+2026-11-21T15:34:50.435445Z proofman_common::memory_handler INFO: SignalValuesPool: 2 x 193.72 MB = 387.44 MB
+2026-11-21T15:34:50.435451Z proofman_common::memory_handler INFO: MemoryHandlerRecursive::circom solve threads per recursive witness: 5 (10 for outer aggregation)
+2026-11-21T15:34:50.463840Z proofman::proofman INFO: Using 8 threads per witness computation
+2026-11-21T15:34:50.953584Z zisk_sm_rom::custom_rom INFO: Computing custom trace ROM
+2026-11-21T15:34:51.813435Z zisk_rom_setup::rom_merkle INFO: Root hash: [1746097880774782310, 1748870465912646251, 7921304553729595230, 10242458147572238630]
+2026-11-21T15:34:51.974666Z zisk_prover_backend::prover::backend INFO: Main indexed packing: compact rows + 134758-entry instruction table (7.5 MB)
+2026-11-21T15:34:51.976420Z proofman_common::proof_ctx INFO: Initializing publics custom_commits
+[INFO] PilStark: Multiplicity coverage: 24/27 tables prover-owned across 2 airs; remaining: 5010(h=3576479) 5011(h=18643810) 5012(h=2945535)
+[INFO] PilStark: Multiplicity: 690 MB GPU-resident on gpu 0
+[INFO] PilStark: Late region gpu 0: 690 MB used of the planned 690 MB
+2026-11-21T15:34:52.372598Z proofman::proofman INFO: Virtual tables: air(s) [(0, 54)] are produced and committed on the device
+2026-11-21T15:34:52.388379Z proofman::proofman INFO: >>> EXECUTE
+2026-11-21T15:34:52.399323Z zisk_executor::executor INFO: >>> COMPUTE_MINIMAL_TRACE
+2026-11-21T15:34:52.399360Z zisk_executor::executor INFO: Random seed: 3c3e08a262528caa77bb19d0f48fe2848c5435232cd513af421bdf265a00b02b
+2026-11-21T15:34:59.400624Z zisk_executor::execution::rust INFO: >>> COUNT
+2026-11-21T15:35:00.065902Z zisk_executor::execution::rust INFO: <<< COUNT (665ms)
+2026-11-21T15:35:00.066147Z zisk_executor::executor INFO: <<< COMPUTE_MINIMAL_TRACE (7666ms)
+2026-11-21T15:35:00.066165Z zisk_executor::plan INFO: >>> PLAN_MAIN
+2026-11-21T15:35:00.066195Z zisk_executor::plan INFO: <<< PLAN_MAIN (0ms)
+2026-11-21T15:35:00.066242Z zisk_executor::plan INFO: >>> PLAN_SECONDARY
+2026-11-21T15:35:00.067983Z proofman::proofman DEBUG: >>> GENERATING_WC_1 [0:0]
+2026-11-21T15:35:00.070068Z zisk_sm_main::main_sm DEBUG: ··· Creating Main segment #0 [16777216 / 16777216 steps filled 100.00%]
+2026-11-21T15:35:00.153570Z proofman::proofman DEBUG: <<< GENERATING_WC_1 [0:0] (86ms) [waited 0ms]
+2026-11-21T15:35:00.153738Z proofman::proofman DEBUG: >>> GENERATING_WC_2 [0:0]
+2026-11-21T15:35:00.153843Z zisk_sm_main::main_sm DEBUG: ··· Creating Main segment #1 [16777216 / 16777216 steps filled 100.00%]
+2026-11-21T15:35:00.153883Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_1 [0:0]
+2026-11-21T15:35:00.222740Z proofman::proofman DEBUG: <<< GENERATING_WC_2 [0:0] (69ms) [waited 0ms]
+2026-11-21T15:35:00.222838Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_2 [0:0]
+2026-11-21T15:35:00.223119Z proofman::proofman DEBUG: >>> GENERATING_WC_3 [0:0]
+2026-11-21T15:35:00.223249Z zisk_sm_main::main_sm DEBUG: ··· Creating Main segment #2 [16777216 / 16777216 steps filled 100.00%]
+2026-11-21T15:35:00.295965Z proofman::proofman DEBUG: <<< GENERATING_WC_3 [0:0] (72ms) [waited 0ms]
+2026-11-21T15:35:00.296123Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_3 [0:0]
+2026-11-21T15:35:00.300840Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_1 [0:0] (146ms)
+2026-11-21T15:35:00.300854Z proofman::proofman INFO: First GPU contribution queued
+2026-11-21T15:35:00.300897Z proofman::proofman DEBUG: >>> GENERATING_WC_4 [0:0]
+2026-11-21T15:35:00.301042Z zisk_sm_main::main_sm DEBUG: ··· Creating Main segment #3 [16777216 / 16777216 steps filled 100.00%]
+2026-11-21T15:35:00.375939Z proofman::proofman DEBUG: <<< GENERATING_WC_4 [0:0] (75ms) [waited 0ms]
+2026-11-21T15:35:00.375976Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_4 [0:0]
+2026-11-21T15:35:00.376155Z proofman::proofman DEBUG: >>> GENERATING_WC_5 [0:0]
+2026-11-21T15:35:00.376243Z zisk_sm_main::main_sm DEBUG: ··· Creating Main segment #4 [9991648 / 16777216 steps filled 59.55%]
+2026-11-21T15:35:00.433640Z proofman::proofman DEBUG: <<< GENERATING_WC_5 [0:0] (57ms) [waited 0ms]
+2026-11-21T15:35:00.433694Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_5 [0:0]
+2026-11-21T15:35:00.440065Z zisk_sm_mem_common::mem_align_planner DEBUG: ··· MemAlign instances: read_byte_large=0 read_byte=0 write_byte=0 byte_large=0 byte=0 full_large=1 full=0
+2026-11-21T15:35:00.448051Z zisk_sm_binary::binary_planner DEBUG: ··· Binary instances: add_hi_large=0 add_hi=0 add_large=0 add=0 basic_large=1 basic=0 ext_large=0 ext=1
+2026-11-21T15:35:00.450918Z zisk_executor::plan INFO: <<< PLAN_SECONDARY (384ms)
+2026-11-21T15:35:00.451672Z zisk_executor::plan INFO: >>> WAIT_PLAN_MEM_CPP
+2026-11-21T15:35:00.451712Z zisk_executor::plan INFO: <<< WAIT_PLAN_MEM_CPP (0ms)
+2026-11-21T15:35:00.456074Z proofman::utils INFO: --- TOTAL PROOF INSTANCES SUMMARY ------------------------
+2026-11-21T15:35:00.456089Z proofman::utils INFO:     ► 34 Air instances found:
+2026-11-21T15:35:00.456095Z proofman::utils INFO:       Air Group [Zisk]
+2026-11-21T15:35:00.456101Z proofman::utils INFO:       · 1 x Air [Arith] (97 x 2^21)
+2026-11-21T15:35:00.456106Z proofman::utils INFO:       · 11 x Air [Arith256XLarge] (54 x 2^21)
+2026-11-21T15:35:00.456110Z proofman::utils INFO:       · 1 x Air [ArithBn254Large] (78 x 2^21)
+2026-11-21T15:35:00.456114Z proofman::utils INFO:       · 1 x Air [ArithEq384] (80 x 2^20)
+2026-11-21T15:35:00.456119Z proofman::utils INFO:       · 1 x Air [BinaryAddLarge] (46 x 2^22)
+2026-11-21T15:35:00.456124Z proofman::utils INFO:       · 1 x Air [BinaryExtension] (58 x 2^22)
+2026-11-21T15:35:00.456129Z proofman::utils INFO:       · 1 x Air [BinaryHuge] (219 x 2^22)
+2026-11-21T15:35:00.456134Z proofman::utils INFO:       · 1 x Air [InputData] (29 x 2^22)
+2026-11-21T15:35:00.456139Z proofman::utils INFO:       · 1 x Air [Keccakf] (615 x 2^21)
+2026-11-21T15:35:00.456144Z proofman::utils INFO:       · 5 x Air [Main] (245 x 2^22)
+2026-11-21T15:35:00.456149Z proofman::utils INFO:       · 3 x Air [Mem] (87 x 2^22)
+2026-11-21T15:35:00.456154Z proofman::utils INFO:       · 1 x Air [MemAlignLarge] (50 x 2^23)
+2026-11-21T15:35:00.456159Z proofman::utils INFO:       · 1 x Air [Rom] (28 x 2^22)
+2026-11-21T15:35:00.456164Z proofman::utils INFO:       · 2 x Air [RomData] (22 x 2^22)
+2026-11-21T15:35:00.456169Z proofman::utils INFO:       · 1 x Air [Sha256f] (122 x 2^19)
+2026-11-21T15:35:00.456174Z proofman::utils INFO:       · 1 x Air [VirtualTableZisk0] (39 x 2^21)
+2026-11-21T15:35:00.456179Z proofman::utils INFO:       · 1 x Air [VirtualTableZisk1] (65 x 2^21)
+2026-11-21T15:35:00.456184Z proofman::utils INFO: --- TOTAL PROVER MEMORY USAGE ----------------------------
+2026-11-21T15:35:00.456195Z proofman::utils INFO:       · Arith: 3.79 GB GPU per each of 1 instance | Witness CPU: 272.00 MB
+2026-11-21T15:35:00.456202Z proofman::utils INFO:       · Arith256XLarge: 2.49 GB GPU per each of 11 instance | Witness CPU: 112.00 MB
+2026-11-21T15:35:00.456209Z proofman::utils INFO:       · ArithBn254Large: 3.24 GB GPU per each of 1 instance | Witness CPU: 208.00 MB
+2026-11-21T15:35:00.456215Z proofman::utils INFO:       · ArithEq384: 1.69 GB GPU per each of 1 instance | Witness CPU: 104.00 MB
+2026-11-21T15:35:00.456221Z proofman::utils INFO:       · BinaryAddLarge: 4.37 GB GPU per each of 1 instance | Witness CPU: 224.00 MB
+2026-11-21T15:35:00.456227Z proofman::utils INFO:       · BinaryExtension: 5.12 GB GPU per each of 1 instance | Witness CPU: 352.00 MB
+2026-11-21T15:35:00.456233Z proofman::utils INFO:       · BinaryHuge: 15.18 GB GPU per each of 1 instance | Witness CPU: 512.00 MB
+2026-11-21T15:35:00.456239Z proofman::utils INFO:       · InputData: 3.31 GB GPU per each of 1 instance | Witness CPU: 96.00 MB
+2026-11-21T15:35:00.456245Z proofman::utils INFO:       · Keccakf: 20.08 GB GPU per each of 1 instance | Witness CPU: 912.00 MB
+2026-11-21T15:35:00.456251Z proofman::utils INFO:       · Main: 16.90 GB GPU per each of 5 instance | Witness CPU: 896.00 MB
+2026-11-21T15:35:00.456257Z proofman::utils INFO:       · Mem: 6.93 GB GPU per each of 3 instance | Witness CPU: 512.00 MB
+2026-11-21T15:35:00.456263Z proofman::utils INFO:       · MemAlignLarge: 9.28 GB GPU per each of 1 instance | Witness CPU: 320.00 MB
+2026-11-21T15:35:00.456269Z proofman::utils INFO:       · Rom: 4.12 GB GPU per each of 1 instance | Witness CPU: 32.00 MB
+2026-11-21T15:35:00.456275Z proofman::utils INFO:       · RomData: 2.87 GB GPU per each of 2 instance | Witness CPU: 160.00 MB
+2026-11-21T15:35:00.456281Z proofman::utils INFO:       · Sha256f: 1.23 GB GPU per each of 1 instance | Witness CPU: 12.00 MB
+2026-11-21T15:35:00.456287Z proofman::utils INFO:       · VirtualTableZisk0: 4.51 GB GPU per each of 1 instance | Witness CPU: 192.00 MB
+2026-11-21T15:35:00.456293Z proofman::utils INFO:       · VirtualTableZisk1: 5.51 GB GPU per each of 1 instance | Witness CPU: 368.00 MB
+2026-11-21T15:35:00.456299Z proofman::utils INFO:       Total memory required by proofman: 20.08 GB
+2026-11-21T15:35:00.456304Z proofman::utils INFO: ----------------------------------------------------------
+2026-11-21T15:35:00.456309Z proofman::utils INFO:       Extra memory tables (CPU): 560.00 MB
+2026-11-21T15:35:00.456314Z proofman::utils INFO: ----------------------------------------------------------
+2026-11-21T15:35:00.456344Z proofman::proofman INFO: <<< EXECUTE (8067ms)
+2026-11-21T15:35:00.456351Z proofman::proofman DEBUG: Initializing publics custom_commits
+2026-11-21T15:35:00.456373Z proofman::proofman INFO: >>> CALCULATING_CONTRIBUTIONS
+2026-11-21T15:35:00.456380Z proofman::proofman DEBUG: >>> CALCULATING_INNER_CONTRIBUTIONS
+2026-11-21T15:35:00.456386Z proofman::proofman DEBUG: >>> PREPARING_CONTRIBUTIONS
+2026-11-21T15:35:00.456392Z proofman::proofman DEBUG: <<< PREPARING_CONTRIBUTIONS (0ms)
+2026-11-21T15:35:00.456403Z proofman::proofman DEBUG: >>> CALCULATING_WITNESS
+2026-11-21T15:35:00.456410Z proofman::proofman DEBUG: >>> PRE_CALCULATE_WC
+2026-11-21T15:35:00.516550Z proofman::proofman DEBUG: >>> GENERATING_WC_24 [0:33]
+2026-11-21T15:35:00.518358Z zisk_precomp_arith_eq_384::arith_eq_384 DEBUG: ··· Creating ArithEq384 instance [28296 / 1048576 rows filled 2.70%]
+2026-11-21T15:35:00.529304Z proofman::proofman DEBUG: <<< GENERATING_WC_24 [0:33] (12ms) [waited 0ms]
+2026-11-21T15:35:00.598087Z proofman::proofman DEBUG: >>> GENERATING_WC_17 [0:28]
+2026-11-21T15:35:00.598197Z zisk_precomp_arith_eq::arith_eq DEBUG: ··· Creating Arith256XLargeTrace instance [2097152 / 2097152 rows filled 100.00%]
+2026-11-21T15:35:00.637080Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_2 [0:0] (414ms)
+2026-11-21T15:35:00.637116Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_24 [0:33]
+2026-11-21T15:35:00.637146Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_3 [0:0] (341ms)
+2026-11-21T15:35:00.710281Z proofman::proofman DEBUG: <<< GENERATING_WC_17 [0:28] (112ms) [waited 0ms]
+2026-11-21T15:35:00.710293Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_17 [0:28]
+2026-11-21T15:35:00.710704Z proofman::proofman DEBUG: >>> GENERATING_WC_21 [0:28]
+2026-11-21T15:35:00.710848Z zisk_precomp_arith_eq::arith_eq DEBUG: ··· Creating Arith256XLargeTrace instance [2097152 / 2097152 rows filled 100.00%]
+2026-11-21T15:35:00.808514Z proofman::proofman DEBUG: <<< GENERATING_WC_21 [0:28] (97ms) [waited 0ms]
+2026-11-21T15:35:00.814334Z proofman::proofman DEBUG: >>> GENERATING_WC_22 [0:28]
+2026-11-21T15:35:00.814573Z zisk_precomp_arith_eq::arith_eq DEBUG: ··· Creating Arith256XLargeTrace instance [1991616 / 2097152 rows filled 94.97%]
+2026-11-21T15:35:00.924316Z proofman::proofman DEBUG: <<< GENERATING_WC_22 [0:28] (109ms) [waited 0ms]
+2026-11-21T15:35:00.948526Z proofman::proofman DEBUG: >>> GENERATING_WC_20 [0:28]
+2026-11-21T15:35:00.948784Z zisk_precomp_arith_eq::arith_eq DEBUG: ··· Creating Arith256XLargeTrace instance [2097152 / 2097152 rows filled 100.00%]
+2026-11-21T15:35:01.086552Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_5 [0:0] (652ms)
+2026-11-21T15:35:01.086559Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_4 [0:0] (710ms)
+2026-11-21T15:35:01.086601Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_21 [0:28]
+2026-11-21T15:35:01.086644Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_22 [0:28]
+2026-11-21T15:35:01.088857Z proofman::proofman DEBUG: >>> GENERATING_WC_16 [0:28]
+2026-11-21T15:35:01.089148Z zisk_precomp_arith_eq::arith_eq DEBUG: ··· Creating Arith256XLargeTrace instance [2097152 / 2097152 rows filled 100.00%]
+2026-11-21T15:35:01.100326Z proofman::proofman DEBUG: <<< GENERATING_WC_20 [0:28] (151ms) [waited 0ms]
+2026-11-21T15:35:01.104571Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_24 [0:33] (467ms)
+2026-11-21T15:35:01.104587Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_20 [0:28]
+2026-11-21T15:35:01.108975Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_17 [0:28] (398ms)
+2026-11-21T15:35:01.123361Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_21 [0:28] (36ms)
+2026-11-21T15:35:01.129545Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_22 [0:28] (42ms)
+2026-11-21T15:35:01.134402Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_20 [0:28] (29ms)
+2026-11-21T15:35:01.206220Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_16 [0:28]
+2026-11-21T15:35:01.206216Z proofman::proofman DEBUG: <<< GENERATING_WC_16 [0:28] (117ms) [waited 0ms]
+2026-11-21T15:35:01.214889Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_16 [0:28] (8ms)
+2026-11-21T15:35:01.239768Z proofman::proofman DEBUG: >>> GENERATING_WC_14 [0:28]
+2026-11-21T15:35:01.240024Z zisk_precomp_arith_eq::arith_eq DEBUG: ··· Creating Arith256XLargeTrace instance [2097152 / 2097152 rows filled 100.00%]
+2026-11-21T15:35:01.317949Z proofman::proofman DEBUG: <<< GENERATING_WC_14 [0:28] (78ms) [waited 0ms]
+2026-11-21T15:35:01.317965Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_14 [0:28]
+2026-11-21T15:35:01.326711Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_14 [0:28] (8ms)
+2026-11-21T15:35:01.330737Z proofman::proofman DEBUG: >>> GENERATING_WC_15 [0:28]
+2026-11-21T15:35:01.330996Z zisk_precomp_arith_eq::arith_eq DEBUG: ··· Creating Arith256XLargeTrace instance [2097152 / 2097152 rows filled 100.00%]
+2026-11-21T15:35:01.422194Z proofman::proofman DEBUG: <<< GENERATING_WC_15 [0:28] (91ms) [waited 0ms]
+2026-11-21T15:35:01.422216Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_15 [0:28]
+2026-11-21T15:35:01.430976Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_15 [0:28] (8ms)
+2026-11-21T15:35:01.452582Z proofman::proofman DEBUG: >>> GENERATING_WC_18 [0:28]
+2026-11-21T15:35:01.452811Z zisk_precomp_arith_eq::arith_eq DEBUG: ··· Creating Arith256XLargeTrace instance [2097152 / 2097152 rows filled 100.00%]
+2026-11-21T15:35:01.533537Z proofman::proofman DEBUG: <<< GENERATING_WC_18 [0:28] (80ms) [waited 0ms]
+2026-11-21T15:35:01.533543Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_18 [0:28]
+2026-11-21T15:35:01.533534Z proofman::proofman DEBUG: >>> GENERATING_WC_11 [0:37]
+2026-11-21T15:35:01.534128Z zisk_precomp_sha256f::sha256f DEBUG: ··· Creating Sha256f instance [99216 / 524288 rows filled 18.92%]
+2026-11-21T15:35:01.537053Z proofman::proofman DEBUG: <<< GENERATING_WC_11 [0:37] (3ms) [waited 0ms]
+2026-11-21T15:35:01.537067Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_11 [0:37]
+2026-11-21T15:35:01.544529Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_18 [0:28] (10ms)
+2026-11-21T15:35:01.549391Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_11 [0:37] (12ms)
+2026-11-21T15:35:01.605183Z proofman::proofman DEBUG: >>> GENERATING_WC_19 [0:28]
+2026-11-21T15:35:01.605440Z zisk_precomp_arith_eq::arith_eq DEBUG: ··· Creating Arith256XLargeTrace instance [2097152 / 2097152 rows filled 100.00%]
+2026-11-21T15:35:01.717165Z proofman::proofman DEBUG: <<< GENERATING_WC_19 [0:28] (111ms) [waited 0ms]
+2026-11-21T15:35:01.717185Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_19 [0:28]
+2026-11-21T15:35:01.725939Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_19 [0:28] (8ms)
+2026-11-21T15:35:01.828039Z proofman::proofman DEBUG: >>> GENERATING_WC_12 [0:28]
+2026-11-21T15:35:01.828340Z zisk_precomp_arith_eq::arith_eq DEBUG: ··· Creating Arith256XLargeTrace instance [2097152 / 2097152 rows filled 100.00%]
+2026-11-21T15:35:01.939929Z proofman::proofman DEBUG: <<< GENERATING_WC_12 [0:28] (111ms) [waited 0ms]
+2026-11-21T15:35:01.939932Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_12 [0:28]
+2026-11-21T15:35:01.948687Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_12 [0:28] (8ms)
+2026-11-21T15:35:02.011834Z proofman::proofman DEBUG: >>> GENERATING_WC_10 [0:36]
+2026-11-21T15:35:02.012766Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_10 [0:36]
+2026-11-21T15:35:02.012781Z proofman::proofman DEBUG: <<< GENERATING_WC_10 [0:36] (0ms) [waited 0ms]
+2026-11-21T15:35:02.048148Z proofman::proofman DEBUG: >>> GENERATING_WC_30 [0:3]
+2026-11-21T15:35:02.072167Z proofman::proofman DEBUG: >>> GENERATING_WC_13 [0:28]
+2026-11-21T15:35:02.072471Z zisk_precomp_arith_eq::arith_eq DEBUG: ··· Creating Arith256XLargeTrace instance [2097152 / 2097152 rows filled 100.00%]
+2026-11-21T15:35:02.076369Z proofman::proofman DEBUG: <<< GENERATING_WC_30 [0:3] (28ms) [waited 0ms]
+2026-11-21T15:35:02.076382Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_30 [0:3]
+2026-11-21T15:35:02.090771Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_30 [0:3] (14ms)
+2026-11-21T15:35:02.186484Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_10 [0:36] (173ms)
+2026-11-21T15:35:02.213755Z proofman::proofman DEBUG: >>> GENERATING_WC_29 [0:4]
+2026-11-21T15:35:02.218863Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_13 [0:28]
+2026-11-21T15:35:02.218861Z proofman::proofman DEBUG: <<< GENERATING_WC_13 [0:28] (146ms) [waited 0ms]
+2026-11-21T15:35:02.227558Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_13 [0:28] (8ms)
+2026-11-21T15:35:02.287343Z proofman::proofman DEBUG: >>> GENERATING_WC_9 [0:12]
+2026-11-21T15:35:02.287625Z zisk_sm_arith::arith_full DEBUG: ··· Creating Arith instance [10082 / 2097152 rows filled 0.48%]
+2026-11-21T15:35:02.294165Z proofman::proofman DEBUG: <<< GENERATING_WC_9 [0:12] (6ms) [waited 0ms]
+2026-11-21T15:35:02.294176Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_9 [0:12]
+2026-11-21T15:35:02.295984Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_29 [0:4]
+2026-11-21T15:35:02.295982Z proofman::proofman DEBUG: <<< GENERATING_WC_29 [0:4] (82ms) [waited 0ms]
+2026-11-21T15:35:02.306035Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_29 [0:4] (10ms)
+2026-11-21T15:35:02.327621Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_9 [0:12] (33ms)
+2026-11-21T15:35:02.362152Z proofman::proofman DEBUG: >>> GENERATING_WC_28 [0:4]
+2026-11-21T15:35:02.453661Z proofman::proofman DEBUG: <<< PRE_CALCULATE_WC (1997ms)
+2026-11-21T15:35:02.508049Z proofman::proofman DEBUG: >>> GENERATING_WC_23 [0:32]
+2026-11-21T15:35:02.508304Z zisk_precomp_arith_eq::arith_eq DEBUG: ··· Creating ArithBn254LargeTrace instance [1405488 / 2097152 rows filled 67.02%]
+2026-11-21T15:35:02.514655Z proofman::proofman DEBUG: <<< GENERATING_WC_28 [0:4] (152ms) [waited 0ms]
+2026-11-21T15:35:02.514670Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_28 [0:4]
+2026-11-21T15:35:02.524416Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_28 [0:4] (9ms)
+2026-11-21T15:35:02.684327Z proofman::proofman DEBUG: >>> GENERATING_WC_7 [0:15]
+2026-11-21T15:35:02.684591Z zisk_sm_binary::binary_basic DEBUG: ··· Creating Binary instance [13518794 / 16777216 slots filled 80.58%]
+2026-11-21T15:35:02.693981Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_23 [0:32]
+2026-11-21T15:35:02.693974Z proofman::proofman DEBUG: <<< GENERATING_WC_23 [0:32] (185ms) [waited 0ms]
+2026-11-21T15:35:02.711379Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_23 [0:32] (17ms)
+2026-11-21T15:35:02.888560Z proofman::proofman DEBUG: <<< GENERATING_WC_7 [0:15] (204ms) [waited 0ms]
+2026-11-21T15:35:02.888619Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_7 [0:15]
+2026-11-21T15:35:02.889113Z proofman::proofman DEBUG: >>> GENERATING_WC_31 [0:6]
+2026-11-21T15:35:02.889394Z zisk_sm_mem::mem_align_sm DEBUG: ··· Creating Mem Align instance [1828831 / 8388608 rows filled 21.80%]
+2026-11-21T15:35:03.010160Z proofman::proofman DEBUG: >>> GENERATING_WC_26 [0:2]
+2026-11-21T15:35:03.022365Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_7 [0:15] (133ms)
+2026-11-21T15:35:03.026035Z proofman::proofman DEBUG: <<< GENERATING_WC_31 [0:6] (136ms) [waited 0ms]
+2026-11-21T15:35:03.026061Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_31 [0:6]
+2026-11-21T15:35:03.084157Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_31 [0:6] (58ms)
+2026-11-21T15:35:03.275863Z proofman::proofman DEBUG: <<< GENERATING_WC_26 [0:2] (265ms) [waited 0ms]
+2026-11-21T15:35:03.275917Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_26 [0:2]
+2026-11-21T15:35:03.276455Z proofman::proofman DEBUG: >>> GENERATING_WC_27 [0:2]
+2026-11-21T15:35:03.326428Z proofman::proofman DEBUG: <<< GENERATING_WC_27 [0:2] (50ms) [waited 0ms]
+2026-11-21T15:35:03.326479Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_27 [0:2]
+2026-11-21T15:35:03.326901Z proofman::proofman DEBUG: >>> GENERATING_WC_25 [0:2]
+2026-11-21T15:35:03.339565Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_26 [0:2] (63ms)
+2026-11-21T15:35:03.387023Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_27 [0:2] (60ms)
+2026-11-21T15:35:03.623491Z proofman::proofman DEBUG: <<< GENERATING_WC_25 [0:2] (296ms) [waited 0ms]
+2026-11-21T15:35:03.623547Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_25 [0:2]
+2026-11-21T15:35:03.624149Z proofman::proofman DEBUG: >>> GENERATING_WC_8 [0:22]
+2026-11-21T15:35:03.624446Z zisk_sm_binary::binary_extension DEBUG: ··· Creating Binary Extension instance [1102896 / 4194304 slots filled 26.30%]
+2026-11-21T15:35:03.643832Z proofman::proofman DEBUG: >>> GENERATING_WC_6 [0:17]
+2026-11-21T15:35:03.644100Z zisk_sm_binary::binary_add DEBUG: ··· Creating BinaryAdd instance [8388608 / 8388608 slots filled 100.00%]
+2026-11-21T15:35:03.663135Z proofman::proofman DEBUG: <<< GENERATING_WC_8 [0:22] (39ms) [waited 0ms]
+2026-11-21T15:35:03.663171Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_8 [0:22]
+2026-11-21T15:35:03.693415Z zisk_sm_binary::binary_input INFO: BinaryAdd inputs: 8388608 | flatten 41.1ms of 8ms total (506.2%)
+2026-11-21T15:35:03.730904Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_8 [0:22] (67ms)
+2026-11-21T15:35:03.734498Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_25 [0:2] (110ms)
+2026-11-21T15:35:03.754294Z proofman::proofman DEBUG: <<< GENERATING_WC_6 [0:17] (110ms) [waited 0ms]
+2026-11-21T15:35:03.754308Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_6 [0:17]
+2026-11-21T15:35:03.754949Z proofman::proofman DEBUG: >>> GENERATING_WC_0 [0:1]
+2026-11-21T15:35:03.755143Z zisk_sm_rom::rom_instance DEBUG: ··· Creating Rom instance [4194304 rows]
+2026-11-21T15:35:03.772011Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_6 [0:17] (17ms)
+2026-11-21T15:35:03.774487Z proofman::proofman DEBUG: <<< GENERATING_WC_0 [0:1] (19ms) [waited 0ms]
+2026-11-21T15:35:03.774511Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_0 [0:1]
+2026-11-21T15:35:03.774500Z proofman::proofman DEBUG: <<< CALCULATING_WITNESS (3318ms)
+2026-11-21T15:35:03.776893Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_0 [0:1] (2ms)
+2026-11-21T15:35:03.777935Z proofman::proofman DEBUG: >>> CALCULATING_TABLES
+2026-11-21T15:35:03.789494Z proofman::proofman DEBUG: <<< CALCULATING_TABLES (11ms)
+2026-11-21T15:35:03.789547Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_33 [0:54]
+2026-11-21T15:35:03.797141Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_32 [0:53]
+2026-11-21T15:35:03.802722Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_33 [0:54] (13ms)
+2026-11-21T15:35:03.805601Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_32 [0:53] (8ms)
+2026-11-21T15:35:03.806059Z proofman::proofman DEBUG: <<< CALCULATING_INNER_CONTRIBUTIONS (3349ms)
+2026-11-21T15:35:03.806092Z proofman::challenge_accumulation DEBUG: >>> CALCULATE_INTERNAL_CONTRIBUTION
+2026-11-21T15:35:03.806524Z proofman::challenge_accumulation DEBUG: <<< CALCULATE_INTERNAL_CONTRIBUTION (0ms)
+2026-11-21T15:35:03.806549Z proofman::proofman INFO: Streaming slots: 34 of 34 contributions committed on a slot (tables included)
+2026-11-21T15:35:03.806562Z proofman::proofman INFO: <<< CALCULATING_CONTRIBUTIONS (3350ms)
+2026-11-21T15:35:03.806597Z proofman::proofman DEBUG: Worker contribution received: worker_index=0, airgroup_id=0, challenge(first 10)=[8118946319249433738, 6307890672543039142, 9752430481581022657, 11404971947013053173, 1838398367732055910, 7799942982921651895, 4056277028424006330, 6585172500684655211, 1275803531560110639, 17935743718734248753]
+2026-11-21T15:35:03.806658Z proofman::proofman INFO: ··· Global challenge: [6867061161193724195, 17489101856008829212, 14621327077916785055]
+2026-11-21T15:35:03.806677Z proofman::proofman INFO: >>> GENERATING_PROOFS
+2026-11-21T15:35:03.806690Z proofman::proofman INFO: >>> GENERATING_INNER_PROOFS
+2026-11-21T15:35:03.806709Z proofman::proofman INFO: ··· Witness reuse: 23 traces reclaimed, 23 re-armed for the proofs phase, 0 duplicate dispatches refused, 0 recomputed over a live trace
+2026-11-21T15:35:03.806802Z proofman::proofman DEBUG: Phase B armed: 7 phase-A completions expected
+2026-11-21T15:35:03.807530Z proofman::proofman DEBUG: >>> GEN_PROOF_10 [0:36]
+2026-11-21T15:35:03.807599Z proofman::proofman DEBUG: >>> CALCULATING_WITNESS
+2026-11-21T15:35:03.808035Z proofman::proofman DEBUG: >>> GENERATING_WC_2 [0:0]
+2026-11-21T15:35:03.808118Z proofman::proofman DEBUG: >>> PREPARING_WC_2 [0:0]
+2026-11-21T15:35:03.808077Z proofman::proofman DEBUG: >>> GENERATING_WC_1 [0:0]
+2026-11-21T15:35:03.808168Z proofman::proofman DEBUG: >>> PREPARING_WC_1 [0:0]
+2026-11-21T15:35:03.808772Z proofman::proofman DEBUG: <<< PREPARING_WC_2 [0:0] (0ms) [waited 0ms]
+2026-11-21T15:35:03.808794Z proofman::proofman DEBUG: >>> COMPUTING_WC_2 [0:0]
+2026-11-21T15:35:03.808983Z proofman::proofman DEBUG: <<< PREPARING_WC_1 [0:0] (0ms) [waited 0ms]
+2026-11-21T15:35:03.809019Z proofman::proofman DEBUG: >>> COMPUTING_WC_1 [0:0]
+2026-11-21T15:35:04.312912Z proofman::proofman DEBUG: <<< GEN_PROOF_10 [0:36] (505ms)
+2026-11-21T15:35:04.313011Z proofman::proofman DEBUG: >>> GEN_PROOF_3 [0:0]
+2026-11-21T15:35:04.313038Z zisk_sm_main::main_sm DEBUG: ··· Creating Main segment #1 [16777216 / 16777216 steps filled 100.00%]
+2026-11-21T15:35:04.316851Z proofman::recursion DEBUG: >>> GENERATING_COMPRESSOR_WITNESS_10 [0:36]
+2026-11-21T15:35:04.319571Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Compressor
+2026-11-21T15:35:04.319594Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Compressor (0ms)
+2026-11-21T15:35:04.319652Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Compressor
+2026-11-21T15:35:04.500885Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Compressor (181ms)
+2026-11-21T15:35:04.500939Z proofman::recursion DEBUG: <<< GENERATING_COMPRESSOR_WITNESS_10 [0:36] (184ms) [waited 0ms]
+2026-11-21T15:35:04.621180Z proofman::proofman DEBUG: <<< COMPUTING_WC_2 [0:0] (308ms) [waited 504ms]
+2026-11-21T15:35:04.621231Z proofman::proofman DEBUG: <<< GENERATING_WC_2 [0:0] (309ms) [waited 504ms]
+2026-11-21T15:35:04.621634Z proofman::proofman DEBUG: >>> GENERATING_WC_31 [0:6]
+2026-11-21T15:35:04.621710Z proofman::proofman DEBUG: >>> PREPARING_WC_31 [0:6]
+2026-11-21T15:35:04.624603Z proofman::proofman DEBUG: <<< GEN_PROOF_3 [0:0] (311ms)
+2026-11-21T15:35:04.624686Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Compressor [0:36]
+2026-11-21T15:35:04.624743Z zisk_sm_main::main_sm DEBUG: ··· Creating Main segment #0 [16777216 / 16777216 steps filled 100.00%]
+2026-11-21T15:35:04.666084Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_3 [0:0]
+2026-11-21T15:35:04.668400Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+2026-11-21T15:35:04.668427Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (0ms)
+2026-11-21T15:35:04.668491Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+2026-11-21T15:35:04.750731Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (82ms)
+2026-11-21T15:35:04.750786Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_3 [0:0] (84ms) [waited 0ms]
+2026-11-21T15:35:04.822962Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Compressor [0:36] (198ms)
+2026-11-21T15:35:04.823028Z proofman::proofman DEBUG: >>> GEN_PROOF_4 [0:0]
+2026-11-21T15:35:04.852769Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_10 [0:36]
+2026-11-21T15:35:04.854195Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+2026-11-21T15:35:04.854216Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (0ms)
+2026-11-21T15:35:04.854238Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+2026-11-21T15:35:04.949244Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (94ms)
+2026-11-21T15:35:04.949305Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_10 [0:36] (96ms) [waited 0ms]
+2026-11-21T15:35:05.017288Z proofman::proofman DEBUG: <<< GEN_PROOF_4 [0:0] (194ms)
+2026-11-21T15:35:05.017352Z proofman::proofman DEBUG: >>> GEN_PROOF_5 [0:0]
+2026-11-21T15:35:05.027655Z proofman::proofman DEBUG: <<< COMPUTING_WC_1 [0:0] (402ms) [waited 815ms]
+2026-11-21T15:35:05.027695Z proofman::proofman DEBUG: <<< GENERATING_WC_1 [0:0] (404ms) [waited 815ms]
+2026-11-21T15:35:05.041861Z proofman::proofman DEBUG: <<< PREPARING_WC_31 [0:6] (420ms) [waited 0ms]
+2026-11-21T15:35:05.041904Z proofman::proofman DEBUG: >>> COMPUTING_WC_31 [0:6]
+2026-11-21T15:35:05.041963Z zisk_sm_mem::mem_align_sm DEBUG: ··· Creating Mem Align instance [1828831 / 8388608 rows filled 21.80%]
+2026-11-21T15:35:05.144484Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_4 [0:0]
+2026-11-21T15:35:05.147050Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+2026-11-21T15:35:05.147075Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (0ms)
+2026-11-21T15:35:05.147103Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+2026-11-21T15:35:05.157939Z proofman::proofman DEBUG: <<< COMPUTING_WC_31 [0:6] (116ms) [waited 0ms]
+2026-11-21T15:35:05.157980Z proofman::proofman DEBUG: <<< GENERATING_WC_31 [0:6] (536ms) [waited 0ms]
+2026-11-21T15:35:05.158461Z proofman::proofman DEBUG: >>> GENERATING_WC_26 [0:2]
+2026-11-21T15:35:05.158518Z proofman::proofman DEBUG: >>> PREPARING_WC_26 [0:2]
+2026-11-21T15:35:05.191422Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (44ms)
+2026-11-21T15:35:05.191474Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_4 [0:0] (47ms) [waited 0ms]
+2026-11-21T15:35:05.309224Z proofman::proofman DEBUG: <<< GEN_PROOF_5 [0:0] (291ms)
+2026-11-21T15:35:05.309254Z proofman::proofman DEBUG: >>> GEN_PROOF_2 [0:0]
+2026-11-21T15:35:05.436449Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_5 [0:0]
+2026-11-21T15:35:05.439022Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+2026-11-21T15:35:05.439048Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (0ms)
+2026-11-21T15:35:05.439076Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+2026-11-21T15:35:05.483185Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (44ms)
+2026-11-21T15:35:05.483244Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_5 [0:0] (46ms) [waited 0ms]
+2026-11-21T15:35:05.600152Z proofman::proofman DEBUG: <<< GEN_PROOF_2 [0:0] (290ms)
+2026-11-21T15:35:05.600179Z proofman::proofman DEBUG: >>> GEN_PROOF_1 [0:0]
+2026-11-21T15:35:05.683703Z proofman::proofman DEBUG: <<< PREPARING_WC_26 [0:2] (525ms) [waited 0ms]
+2026-11-21T15:35:05.683754Z proofman::proofman DEBUG: >>> COMPUTING_WC_26 [0:2]
+2026-11-21T15:35:05.727333Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_2 [0:0]
+2026-11-21T15:35:05.729896Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+2026-11-21T15:35:05.729928Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (0ms)
+2026-11-21T15:35:05.729962Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+2026-11-21T15:35:05.776154Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (46ms)
+2026-11-21T15:35:05.776211Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_2 [0:0] (48ms) [waited 0ms]
+2026-11-21T15:35:05.891641Z proofman::proofman DEBUG: <<< GEN_PROOF_1 [0:0] (291ms)
+2026-11-21T15:35:05.891672Z proofman::proofman DEBUG: >>> GEN_PROOF_7 [0:15]
+2026-11-21T15:35:05.934324Z proofman::proofman DEBUG: <<< COMPUTING_WC_26 [0:2] (250ms) [waited 0ms]
+2026-11-21T15:35:05.934384Z proofman::proofman DEBUG: <<< GENERATING_WC_26 [0:2] (776ms) [waited 0ms]
+2026-11-21T15:35:05.934786Z proofman::proofman DEBUG: >>> GENERATING_WC_27 [0:2]
+2026-11-21T15:35:05.934863Z proofman::proofman DEBUG: >>> PREPARING_WC_27 [0:2]
+2026-11-21T15:35:06.019638Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_1 [0:0]
+2026-11-21T15:35:06.021963Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+2026-11-21T15:35:06.021995Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (0ms)
+2026-11-21T15:35:06.022022Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+2026-11-21T15:35:06.064873Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (42ms)
+2026-11-21T15:35:06.064931Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_1 [0:0] (45ms) [waited 0ms]
+2026-11-21T15:35:06.115260Z proofman::proofman DEBUG: <<< PREPARING_WC_27 [0:2] (180ms) [waited 0ms]
+2026-11-21T15:35:06.115313Z proofman::proofman DEBUG: >>> COMPUTING_WC_27 [0:2]
+2026-11-21T15:35:06.146869Z proofman::proofman DEBUG: <<< COMPUTING_WC_27 [0:2] (31ms) [waited 0ms]
+2026-11-21T15:35:06.146901Z proofman::proofman DEBUG: <<< GENERATING_WC_27 [0:2] (212ms) [waited 0ms]
+2026-11-21T15:35:06.147296Z proofman::proofman DEBUG: >>> GENERATING_WC_9 [0:12]
+2026-11-21T15:35:06.147364Z proofman::proofman DEBUG: >>> PREPARING_WC_9 [0:12]
+2026-11-21T15:35:06.206845Z proofman::proofman DEBUG: <<< GEN_PROOF_7 [0:15] (315ms)
+2026-11-21T15:35:06.206881Z proofman::proofman DEBUG: >>> GEN_PROOF_0 [0:1]
+2026-11-21T15:35:06.244136Z proofman::proofman INFO: Phase B requested: every phase-A-only instance completed (rc=0)
+2026-11-21T15:35:06.244197Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_7 [0:15]
+2026-11-21T15:35:06.246506Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+2026-11-21T15:35:06.290355Z proofman::proofman DEBUG: <<< GEN_PROOF_0 [0:1] (83ms)
+2026-11-21T15:35:06.305082Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_0 [0:1]
+[INFO] PilStark: Phase B open: recursion and the remaining basics continue on the two halves
+2026-11-21T15:35:06.305750Z proofman::proofman DEBUG: >>> GEN_PROOF_25 [0:2]
+2026-11-21T15:35:06.306169Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:0]
+2026-11-21T15:35:06.307052Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+2026-11-21T15:35:06.381227Z proofman::proofman DEBUG: <<< PREPARING_WC_9 [0:12] (233ms) [waited 0ms]
+2026-11-21T15:35:06.381256Z proofman::proofman DEBUG: >>> COMPUTING_WC_9 [0:12]
+2026-11-21T15:35:06.381309Z zisk_sm_arith::arith_full DEBUG: ··· Creating Arith instance [10082 / 2097152 rows filled 0.48%]
+2026-11-21T15:35:06.386304Z proofman::proofman DEBUG: <<< COMPUTING_WC_9 [0:12] (5ms) [waited 0ms]
+2026-11-21T15:35:06.386338Z proofman::proofman DEBUG: <<< GENERATING_WC_9 [0:12] (239ms) [waited 0ms]
+2026-11-21T15:35:06.386700Z proofman::proofman DEBUG: >>> GENERATING_WC_23 [0:32]
+2026-11-21T15:35:06.386766Z proofman::proofman DEBUG: >>> PREPARING_WC_23 [0:32]
+2026-11-21T15:35:06.386874Z proofman::proofman DEBUG: >>> GENERATING_WC_11 [0:37]
+2026-11-21T15:35:06.386964Z proofman::proofman DEBUG: >>> PREPARING_WC_11 [0:37]
+2026-11-21T15:35:06.455130Z proofman::proofman DEBUG: <<< GEN_PROOF_25 [0:2] (149ms)
+2026-11-21T15:35:06.479219Z proofman::proofman DEBUG: >>> GEN_PROOF_26 [0:2]
+2026-11-21T15:35:06.553915Z proofman::proofman DEBUG: <<< PREPARING_WC_11 [0:37] (166ms) [waited 0ms]
+2026-11-21T15:35:06.553942Z proofman::proofman DEBUG: >>> COMPUTING_WC_11 [0:37]
+2026-11-21T15:35:06.554386Z zisk_precomp_sha256f::sha256f DEBUG: ··· Creating Sha256f instance [99216 / 524288 rows filled 18.92%]
+2026-11-21T15:35:06.558654Z proofman::proofman DEBUG: <<< COMPUTING_WC_11 [0:37] (4ms) [waited 0ms]
+2026-11-21T15:35:06.558671Z proofman::proofman DEBUG: <<< GENERATING_WC_11 [0:37] (171ms) [waited 0ms]
+2026-11-21T15:35:06.563912Z proofman::proofman DEBUG: <<< PREPARING_WC_23 [0:32] (177ms) [waited 0ms]
+2026-11-21T15:35:06.563943Z proofman::proofman DEBUG: >>> COMPUTING_WC_23 [0:32]
+2026-11-21T15:35:06.564012Z zisk_precomp_arith_eq::arith_eq DEBUG: ··· Creating ArithBn254LargeTrace instance [1405488 / 2097152 rows filled 67.02%]
+2026-11-21T15:35:06.618573Z proofman::proofman DEBUG: <<< GEN_PROOF_26 [0:2] (139ms)
+2026-11-21T15:35:06.622540Z proofman::proofman DEBUG: >>> GEN_PROOF_27 [0:2]
+2026-11-21T15:35:06.680647Z proofman::proofman DEBUG: <<< GEN_PROOF_27 [0:2] (58ms)
+2026-11-21T15:35:06.700614Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:0] (394ms)
+2026-11-21T15:35:06.700679Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (393ms)
+2026-11-21T15:35:06.700720Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+2026-11-21T15:35:06.736673Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:0]
+2026-11-21T15:35:06.768744Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (68ms)
+2026-11-21T15:35:06.768803Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_0 [0:1] (70ms) [waited 393ms]
+2026-11-21T15:35:06.768850Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_25 [0:2]
+2026-11-21T15:35:06.770786Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+2026-11-21T15:35:06.802438Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:0] (65ms)
+2026-11-21T15:35:06.802477Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (555ms)
+2026-11-21T15:35:06.802527Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+2026-11-21T15:35:06.803446Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:1]
+2026-11-21T15:35:06.859383Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (56ms)
+2026-11-21T15:35:06.859438Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_7 [0:15] (59ms) [waited 555ms]
+2026-11-21T15:35:06.859489Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_26 [0:2]
+2026-11-21T15:35:06.861619Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+2026-11-21T15:35:06.917106Z proofman::proofman DEBUG: <<< COMPUTING_WC_23 [0:32] (353ms) [waited 0ms]
+2026-11-21T15:35:06.917157Z proofman::proofman DEBUG: <<< GENERATING_WC_23 [0:32] (530ms) [waited 0ms]
+2026-11-21T15:35:06.917510Z proofman::proofman DEBUG: >>> GENERATING_WC_28 [0:4]
+2026-11-21T15:35:06.917569Z proofman::proofman DEBUG: >>> PREPARING_WC_28 [0:4]
+2026-11-21T15:35:06.939735Z proofman::proofman DEBUG: >>> GEN_PROOF_31 [0:6]
+2026-11-21T15:35:06.999722Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:1] (196ms)
+2026-11-21T15:35:06.999760Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (228ms)
+2026-11-21T15:35:06.999797Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+2026-11-21T15:35:07.046141Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:0]
+2026-11-21T15:35:07.068869Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (69ms)
+2026-11-21T15:35:07.068924Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_25 [0:2] (71ms) [waited 228ms]
+2026-11-21T15:35:07.068969Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_27 [0:2]
+2026-11-21T15:35:07.070928Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+2026-11-21T15:35:07.132224Z proofman::proofman DEBUG: <<< GEN_PROOF_31 [0:6] (192ms)
+2026-11-21T15:35:07.138529Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:0] (92ms)
+2026-11-21T15:35:07.138594Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (67ms)
+2026-11-21T15:35:07.138645Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+2026-11-21T15:35:07.169848Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (31ms)
+2026-11-21T15:35:07.169905Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_27 [0:2] (33ms) [waited 67ms]
+2026-11-21T15:35:07.169958Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+2026-11-21T15:35:07.172510Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+2026-11-21T15:35:07.174462Z proofman::proofman DEBUG: >>> GEN_PROOF_9 [0:12]
+2026-11-21T15:35:07.266243Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:0]
+2026-11-21T15:35:07.305210Z proofman::proofman DEBUG: <<< GEN_PROOF_9 [0:12] (130ms)
+2026-11-21T15:35:07.326659Z proofman::proofman DEBUG: >>> GEN_PROOF_6 [0:17]
+2026-11-21T15:35:07.335104Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:0] (68ms)
+2026-11-21T15:35:07.335160Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (473ms)
+2026-11-21T15:35:07.335210Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+2026-11-21T15:35:07.370335Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (35ms)
+2026-11-21T15:35:07.370375Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_26 [0:2] (37ms) [waited 473ms]
+2026-11-21T15:35:07.370413Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_31 [0:6]
+2026-11-21T15:35:07.371671Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+2026-11-21T15:35:07.437702Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:0]
+2026-11-21T15:35:07.478467Z proofman::proofman DEBUG: <<< GEN_PROOF_6 [0:17] (151ms)
+2026-11-21T15:35:07.489122Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:0] (51ms)
+2026-11-21T15:35:07.489178Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (117ms)
+2026-11-21T15:35:07.489227Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+2026-11-21T15:35:07.500960Z proofman::proofman DEBUG: <<< PREPARING_WC_28 [0:4] (583ms) [waited 0ms]
+2026-11-21T15:35:07.501002Z proofman::proofman DEBUG: >>> COMPUTING_WC_28 [0:4]
+2026-11-21T15:35:07.501995Z proofman::proofman DEBUG: >>> GEN_PROOF_8 [0:22]
+2026-11-21T15:35:07.539589Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (50ms)
+2026-11-21T15:35:07.539628Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_31 [0:6] (51ms) [waited 117ms]
+2026-11-21T15:35:07.539670Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+2026-11-21T15:35:07.541322Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+2026-11-21T15:35:07.595758Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:2]
+2026-11-21T15:35:07.619842Z proofman::proofman DEBUG: <<< COMPUTING_WC_28 [0:4] (118ms) [waited 0ms]
+2026-11-21T15:35:07.619871Z proofman::proofman DEBUG: <<< GENERATING_WC_28 [0:4] (702ms) [waited 0ms]
+2026-11-21T15:35:07.620235Z proofman::proofman DEBUG: >>> GENERATING_WC_29 [0:4]
+2026-11-21T15:35:07.620291Z proofman::proofman DEBUG: >>> PREPARING_WC_29 [0:4]
+2026-11-21T15:35:07.670304Z proofman::proofman DEBUG: <<< GEN_PROOF_8 [0:22] (168ms)
+2026-11-21T15:35:07.695076Z proofman::proofman DEBUG: >>> GEN_PROOF_23 [0:32]
+2026-11-21T15:35:07.765165Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:2] (169ms)
+2026-11-21T15:35:07.765205Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (223ms)
+2026-11-21T15:35:07.765258Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+2026-11-21T15:35:07.794154Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:2]
+2026-11-21T15:35:07.846580Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (81ms)
+2026-11-21T15:35:07.846626Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (83ms) [waited 223ms]
+2026-11-21T15:35:07.846653Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_9 [0:12]
+2026-11-21T15:35:07.847819Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+2026-11-21T15:35:07.891487Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:2] (97ms)
+2026-11-21T15:35:07.891574Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (719ms)
+2026-11-21T15:35:07.891637Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+2026-11-21T15:35:07.917246Z proofman::proofman DEBUG: <<< GEN_PROOF_23 [0:32] (222ms)
+2026-11-21T15:35:07.930506Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (38ms)
+2026-11-21T15:35:07.930555Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (41ms) [waited 719ms]
+2026-11-21T15:35:07.930602Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_6 [0:17]
+2026-11-21T15:35:07.931960Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+2026-11-21T15:35:07.937439Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+2026-11-21T15:35:08.023411Z proofman::proofman DEBUG: >>> GEN_PROOF_28 [0:4]
+2026-11-21T15:35:08.101022Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (163ms)
+2026-11-21T15:35:08.101060Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (169ms)
+2026-11-21T15:35:08.101100Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+2026-11-21T15:35:08.135073Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+2026-11-21T15:35:08.136429Z proofman::proofman DEBUG: <<< GEN_PROOF_28 [0:4] (113ms)
+2026-11-21T15:35:08.146031Z proofman::proofman DEBUG: <<< PREPARING_WC_29 [0:4] (525ms) [waited 0ms]
+2026-11-21T15:35:08.146082Z proofman::proofman DEBUG: >>> COMPUTING_WC_29 [0:4]
+2026-11-21T15:35:08.159462Z proofman::proofman DEBUG: >>> GEN_PROOF_11 [0:37]
+2026-11-21T15:35:08.164582Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (63ms)
+2026-11-21T15:35:08.164645Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_6 [0:17] (64ms) [waited 169ms]
+2026-11-21T15:35:08.164689Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+2026-11-21T15:35:08.165343Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (30ms)
+2026-11-21T15:35:08.165409Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (317ms)
+2026-11-21T15:35:08.165470Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+2026-11-21T15:35:08.167358Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+2026-11-21T15:35:08.197813Z proofman::proofman DEBUG: <<< COMPUTING_WC_29 [0:4] (51ms) [waited 0ms]
+2026-11-21T15:35:08.197856Z proofman::proofman DEBUG: <<< GENERATING_WC_29 [0:4] (577ms) [waited 0ms]
+2026-11-21T15:35:08.198344Z proofman::proofman DEBUG: >>> GENERATING_WC_12 [0:28]
+2026-11-21T15:35:08.198401Z proofman::proofman DEBUG: >>> PREPARING_WC_12 [0:28]
+2026-11-21T15:35:08.198433Z proofman::proofman DEBUG: >>> GENERATING_WC_13 [0:28]
+2026-11-21T15:35:08.198497Z proofman::proofman DEBUG: >>> PREPARING_WC_13 [0:28]
+2026-11-21T15:35:08.198868Z proofman::proofman DEBUG: >>> GENERATING_WC_14 [0:28]
+2026-11-21T15:35:08.198927Z proofman::proofman DEBUG: >>> PREPARING_WC_14 [0:28]
+2026-11-21T15:35:08.199852Z proofman::proofman DEBUG: >>> GENERATING_WC_15 [0:28]
+2026-11-21T15:35:08.199924Z proofman::proofman DEBUG: >>> PREPARING_WC_15 [0:28]
+2026-11-21T15:35:08.244648Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (79ms)
+2026-11-21T15:35:08.244692Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_9 [0:12] (80ms) [waited 317ms]
+2026-11-21T15:35:08.244722Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_8 [0:22]
+2026-11-21T15:35:08.245652Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+2026-11-21T15:35:08.260059Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:2]
+2026-11-21T15:35:08.288812Z proofman::proofman DEBUG: <<< PREPARING_WC_14 [0:28] (89ms) [waited 0ms]
+2026-11-21T15:35:08.288845Z proofman::proofman DEBUG: >>> COMPUTING_WC_14 [0:28]
+2026-11-21T15:35:08.288890Z zisk_precomp_arith_eq::arith_eq DEBUG: ··· Creating Arith256XLargeTrace instance [2097152 / 2097152 rows filled 100.00%]
+2026-11-21T15:35:08.308777Z proofman::proofman DEBUG: <<< PREPARING_WC_15 [0:28] (108ms) [waited 0ms]
+2026-11-21T15:35:08.308811Z proofman::proofman DEBUG: >>> COMPUTING_WC_15 [0:28]
+2026-11-21T15:35:08.308852Z zisk_precomp_arith_eq::arith_eq DEBUG: ··· Creating Arith256XLargeTrace instance [2097152 / 2097152 rows filled 100.00%]
+2026-11-21T15:35:08.314790Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:2] (54ms)
+2026-11-21T15:35:08.314856Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (69ms)
+2026-11-21T15:35:08.314909Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+2026-11-21T15:35:08.315098Z proofman::proofman DEBUG: <<< GEN_PROOF_11 [0:37] (155ms)
+2026-11-21T15:35:08.334928Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:6]
+2026-11-21T15:35:08.354193Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (39ms)
+2026-11-21T15:35:08.354234Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_8 [0:22] (40ms) [waited 69ms]
+2026-11-21T15:35:08.354274Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_23 [0:32]
+2026-11-21T15:35:08.355203Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+2026-11-21T15:35:08.388944Z proofman::proofman DEBUG: <<< PREPARING_WC_12 [0:28] (190ms) [waited 0ms]
+2026-11-21T15:35:08.388980Z proofman::proofman DEBUG: >>> COMPUTING_WC_12 [0:28]
+2026-11-21T15:35:08.389030Z zisk_precomp_arith_eq::arith_eq DEBUG: ··· Creating Arith256XLargeTrace instance [2097152 / 2097152 rows filled 100.00%]
+2026-11-21T15:35:08.391755Z proofman::proofman DEBUG: <<< PREPARING_WC_13 [0:28] (193ms) [waited 0ms]
+2026-11-21T15:35:08.391787Z proofman::proofman DEBUG: >>> COMPUTING_WC_13 [0:28]
+2026-11-21T15:35:08.391835Z zisk_precomp_arith_eq::arith_eq DEBUG: ··· Creating Arith256XLargeTrace instance [2097152 / 2097152 rows filled 100.00%]
+2026-11-21T15:35:08.426247Z proofman::proofman DEBUG: >>> GEN_PROOF_32 [0:53]
+2026-11-21T15:35:08.427703Z proofman::proofman DEBUG: <<< COMPUTING_WC_14 [0:28] (138ms) [waited 0ms]
+2026-11-21T15:35:08.427741Z proofman::proofman DEBUG: <<< GENERATING_WC_14 [0:28] (228ms) [waited 0ms]
+2026-11-21T15:35:08.428069Z proofman::proofman DEBUG: >>> GENERATING_WC_16 [0:28]
+2026-11-21T15:35:08.428112Z proofman::proofman DEBUG: >>> PREPARING_WC_16 [0:28]
+2026-11-21T15:35:08.464204Z proofman::proofman DEBUG: <<< COMPUTING_WC_15 [0:28] (155ms) [waited 0ms]
+2026-11-21T15:35:08.464253Z proofman::proofman DEBUG: <<< GENERATING_WC_15 [0:28] (265ms) [waited 0ms]
+2026-11-21T15:35:08.464649Z proofman::proofman DEBUG: >>> GENERATING_WC_17 [0:28]
+2026-11-21T15:35:08.464758Z proofman::proofman DEBUG: >>> PREPARING_WC_17 [0:28]
+2026-11-21T15:35:08.470441Z proofman::proofman DEBUG: <<< COMPUTING_WC_13 [0:28] (78ms) [waited 0ms]
+2026-11-21T15:35:08.470474Z proofman::proofman DEBUG: <<< GENERATING_WC_13 [0:28] (272ms) [waited 0ms]
+2026-11-21T15:35:08.470799Z proofman::proofman DEBUG: >>> GENERATING_WC_18 [0:28]
+2026-11-21T15:35:08.470888Z proofman::proofman DEBUG: >>> PREPARING_WC_18 [0:28]
+2026-11-21T15:35:08.475201Z proofman::proofman DEBUG: <<< COMPUTING_WC_12 [0:28] (86ms) [waited 0ms]
+2026-11-21T15:35:08.475237Z proofman::proofman DEBUG: <<< GENERATING_WC_12 [0:28] (276ms) [waited 0ms]
+2026-11-21T15:35:08.475676Z proofman::proofman DEBUG: >>> GENERATING_WC_19 [0:28]
+2026-11-21T15:35:08.475741Z proofman::proofman DEBUG: >>> PREPARING_WC_19 [0:28]
+2026-11-21T15:35:08.475916Z proofman::proofman DEBUG: >>> GENERATING_WC_20 [0:28]
+2026-11-21T15:35:08.475976Z proofman::proofman DEBUG: >>> PREPARING_WC_20 [0:28]
+2026-11-21T15:35:08.496408Z proofman::proofman DEBUG: <<< PREPARING_WC_16 [0:28] (68ms) [waited 0ms]
+2026-11-21T15:35:08.496428Z proofman::proofman DEBUG: >>> COMPUTING_WC_16 [0:28]
+2026-11-21T15:35:08.496463Z zisk_precomp_arith_eq::arith_eq DEBUG: ··· Creating Arith256XLargeTrace instance [2097152 / 2097152 rows filled 100.00%]
+2026-11-21T15:35:08.522963Z proofman::proofman DEBUG: <<< PREPARING_WC_17 [0:28] (58ms) [waited 0ms]
+2026-11-21T15:35:08.523017Z proofman::proofman DEBUG: >>> COMPUTING_WC_17 [0:28]
+2026-11-21T15:35:08.523065Z zisk_precomp_arith_eq::arith_eq DEBUG: ··· Creating Arith256XLargeTrace instance [2097152 / 2097152 rows filled 100.00%]
+2026-11-21T15:35:08.545067Z proofman::proofman DEBUG: <<< PREPARING_WC_20 [0:28] (69ms) [waited 0ms]
+2026-11-21T15:35:08.545108Z proofman::proofman DEBUG: >>> COMPUTING_WC_20 [0:28]
+2026-11-21T15:35:08.545160Z zisk_precomp_arith_eq::arith_eq DEBUG: ··· Creating Arith256XLargeTrace instance [2097152 / 2097152 rows filled 100.00%]
+2026-11-21T15:35:08.564429Z proofman::proofman DEBUG: <<< PREPARING_WC_18 [0:28] (93ms) [waited 0ms]
+2026-11-21T15:35:08.564453Z proofman::proofman DEBUG: >>> COMPUTING_WC_18 [0:28]
+2026-11-21T15:35:08.574289Z proofman::proofman DEBUG: <<< PREPARING_WC_19 [0:28] (98ms) [waited 0ms]
+2026-11-21T15:35:08.574310Z proofman::proofman DEBUG: >>> COMPUTING_WC_19 [0:28]
+2026-11-21T15:35:08.602364Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:6] (267ms)
+2026-11-21T15:35:08.602424Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (435ms)
+2026-11-21T15:35:08.602489Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+2026-11-21T15:35:08.617487Z proofman::proofman DEBUG: <<< COMPUTING_WC_16 [0:28] (121ms) [waited 0ms]
+2026-11-21T15:35:08.617522Z proofman::proofman DEBUG: <<< GENERATING_WC_16 [0:28] (189ms) [waited 0ms]
+2026-11-21T15:35:08.617940Z proofman::proofman DEBUG: >>> GENERATING_WC_21 [0:28]
+2026-11-21T15:35:08.618001Z proofman::proofman DEBUG: >>> PREPARING_WC_21 [0:28]
+2026-11-21T15:35:08.631649Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:12]
+2026-11-21T15:35:08.638545Z proofman::proofman DEBUG: <<< GEN_PROOF_32 [0:53] (212ms)
+2026-11-21T15:35:08.645371Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (42ms)
+2026-11-21T15:35:08.645414Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (45ms) [waited 435ms]
+2026-11-21T15:35:08.645455Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+2026-11-21T15:35:08.647237Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+2026-11-21T15:35:08.663998Z proofman::proofman DEBUG: <<< COMPUTING_WC_17 [0:28] (140ms) [waited 0ms]
+2026-11-21T15:35:08.664048Z proofman::proofman DEBUG: <<< GENERATING_WC_17 [0:28] (199ms) [waited 0ms]
+2026-11-21T15:35:08.664332Z proofman::proofman DEBUG: >>> GENERATING_WC_22 [0:28]
+2026-11-21T15:35:08.664387Z proofman::proofman DEBUG: >>> PREPARING_WC_22 [0:28]
+2026-11-21T15:35:08.665852Z proofman::proofman DEBUG: >>> GEN_PROOF_29 [0:4]
+2026-11-21T15:35:08.666194Z proofman::proofman DEBUG: <<< COMPUTING_WC_20 [0:28] (121ms) [waited 0ms]
+2026-11-21T15:35:08.666241Z proofman::proofman DEBUG: <<< GENERATING_WC_20 [0:28] (190ms) [waited 0ms]
+2026-11-21T15:35:08.667804Z proofman::proofman DEBUG: <<< GEN_PROOF_29 [0:4] (1ms)
+2026-11-21T15:35:08.671288Z proofman::proofman DEBUG: <<< PREPARING_WC_21 [0:28] (53ms) [waited 0ms]
+2026-11-21T15:35:08.671316Z proofman::proofman DEBUG: >>> COMPUTING_WC_21 [0:28]
+2026-11-21T15:35:08.673930Z zisk_precomp_arith_eq::arith_eq DEBUG: ··· Creating Arith256XLargeTrace instance [2097152 / 2097152 rows filled 100.00%]
+2026-11-21T15:35:08.717621Z proofman::proofman DEBUG: >>> GEN_PROOF_14 [0:28]
+2026-11-21T15:35:08.724884Z proofman::proofman DEBUG: <<< PREPARING_WC_22 [0:28] (60ms) [waited 0ms]
+2026-11-21T15:35:08.724912Z proofman::proofman DEBUG: >>> COMPUTING_WC_22 [0:28]
+2026-11-21T15:35:08.781675Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:12] (150ms)
+2026-11-21T15:35:08.781715Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (426ms)
+2026-11-21T15:35:08.781760Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+2026-11-21T15:35:08.806799Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+2026-11-21T15:35:08.809574Z proofman::proofman DEBUG: <<< COMPUTING_WC_21 [0:28] (135ms) [waited 2ms]
+2026-11-21T15:35:08.809606Z proofman::proofman DEBUG: <<< GENERATING_WC_21 [0:28] (189ms) [waited 2ms]
+2026-11-21T15:35:08.833179Z proofman::proofman DEBUG: <<< GEN_PROOF_14 [0:28] (115ms)
+2026-11-21T15:35:08.833233Z zisk_precomp_arith_eq::arith_eq DEBUG: ··· Creating Arith256XLargeTrace instance [1991616 / 2097152 rows filled 94.97%]
+2026-11-21T15:35:08.854648Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (72ms)
+2026-11-21T15:35:08.854707Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_23 [0:32] (73ms) [waited 426ms]
+2026-11-21T15:35:08.854756Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_28 [0:4]
+2026-11-21T15:35:08.856543Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+2026-11-21T15:35:08.863494Z proofman::proofman DEBUG: >>> GEN_PROOF_15 [0:28]
+2026-11-21T15:35:08.866027Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (59ms)
+2026-11-21T15:35:08.866059Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (9ms)
+2026-11-21T15:35:08.866103Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+2026-11-21T15:35:08.867529Z proofman::proofman DEBUG: <<< GEN_PROOF_15 [0:28] (4ms)
+2026-11-21T15:35:08.868091Z zisk_precomp_arith_eq::arith_eq DEBUG: ··· Creating Arith256XLargeTrace instance [2097152 / 2097152 rows filled 100.00%]
+2026-11-21T15:35:08.932333Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:15]
+2026-11-21T15:35:08.934315Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (68ms)
+2026-11-21T15:35:08.934369Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_28 [0:4] (70ms) [waited 9ms]
+2026-11-21T15:35:08.934435Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+2026-11-21T15:35:08.936800Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+2026-11-21T15:35:08.991628Z proofman::proofman DEBUG: <<< COMPUTING_WC_22 [0:28] (158ms) [waited 108ms]
+2026-11-21T15:35:08.991660Z proofman::proofman DEBUG: <<< GENERATING_WC_22 [0:28] (219ms) [waited 108ms]
+2026-11-21T15:35:09.015983Z proofman::proofman DEBUG: <<< COMPUTING_WC_18 [0:28] (147ms) [waited 303ms]
+2026-11-21T15:35:09.016052Z proofman::proofman DEBUG: <<< GENERATING_WC_18 [0:28] (241ms) [waited 303ms]
+2026-11-21T15:35:09.016435Z proofman::proofman DEBUG: >>> GENERATING_WC_30 [0:3]
+2026-11-21T15:35:09.016532Z proofman::proofman DEBUG: >>> PREPARING_WC_30 [0:3]
+2026-11-21T15:35:09.021063Z proofman::proofman DEBUG: >>> GEN_PROOF_13 [0:28]
+2026-11-21T15:35:09.026037Z proofman::proofman DEBUG: <<< GEN_PROOF_13 [0:28] (4ms)
+2026-11-21T15:35:09.027038Z zisk_precomp_arith_eq::arith_eq DEBUG: ··· Creating Arith256XLargeTrace instance [2097152 / 2097152 rows filled 100.00%]
+2026-11-21T15:35:09.092263Z proofman::proofman DEBUG: >>> GEN_PROOF_12 [0:28]
+2026-11-21T15:35:09.096153Z proofman::proofman DEBUG: <<< GEN_PROOF_12 [0:28] (3ms)
+2026-11-21T15:35:09.140216Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:15] (207ms)
+2026-11-21T15:35:09.140251Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (493ms)
+2026-11-21T15:35:09.140345Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+2026-11-21T15:35:09.167581Z proofman::proofman DEBUG: >>> GEN_PROOF_16 [0:28]
+2026-11-21T15:35:09.188551Z proofman::proofman DEBUG: <<< COMPUTING_WC_19 [0:28] (161ms) [waited 452ms]
+2026-11-21T15:35:09.188610Z proofman::proofman DEBUG: <<< GENERATING_WC_19 [0:28] (260ms) [waited 452ms]
+2026-11-21T15:35:09.188575Z proofman::proofman DEBUG: <<< GEN_PROOF_16 [0:28] (20ms)
+2026-11-21T15:35:09.188949Z proofman::proofman DEBUG: >>> GENERATING_WC_24 [0:33]
+2026-11-21T15:35:09.189049Z proofman::proofman DEBUG: >>> PREPARING_WC_24 [0:33]
+2026-11-21T15:35:09.202349Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (61ms)
+2026-11-21T15:35:09.202399Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (63ms) [waited 492ms]
+2026-11-21T15:35:09.202452Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_11 [0:37]
+2026-11-21T15:35:09.203775Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+2026-11-21T15:35:09.206246Z proofman::proofman DEBUG: <<< PREPARING_WC_24 [0:33] (17ms) [waited 0ms]
+2026-11-21T15:35:09.206276Z proofman::proofman DEBUG: >>> COMPUTING_WC_24 [0:33]
+2026-11-21T15:35:09.206783Z proofman::proofman DEBUG: >>> GEN_PROOF_17 [0:28]
+2026-11-21T15:35:09.210205Z proofman::proofman DEBUG: <<< GEN_PROOF_17 [0:28] (3ms)
+2026-11-21T15:35:09.210354Z zisk_precomp_arith_eq_384::arith_eq_384 DEBUG: ··· Creating ArithEq384 instance [28296 / 1048576 rows filled 2.70%]
+2026-11-21T15:35:09.219552Z proofman::proofman DEBUG: <<< PREPARING_WC_30 [0:3] (203ms) [waited 0ms]
+2026-11-21T15:35:09.219593Z proofman::proofman DEBUG: >>> COMPUTING_WC_30 [0:3]
+2026-11-21T15:35:09.224749Z proofman::proofman DEBUG: <<< COMPUTING_WC_24 [0:33] (18ms) [waited 0ms]
+2026-11-21T15:35:09.224764Z proofman::proofman DEBUG: <<< GENERATING_WC_24 [0:33] (35ms) [waited 0ms]
+2026-11-21T15:35:09.236118Z proofman::proofman DEBUG: <<< COMPUTING_WC_30 [0:3] (16ms) [waited 0ms]
+2026-11-21T15:35:09.236150Z proofman::proofman DEBUG: <<< GENERATING_WC_30 [0:3] (219ms) [waited 0ms]
+2026-11-21T15:35:09.237010Z proofman::proofman DEBUG: <<< CALCULATING_WITNESS (5429ms)
+2026-11-21T15:35:09.245743Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+2026-11-21T15:35:09.295017Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (49ms)
+2026-11-21T15:35:09.295060Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (358ms)
+2026-11-21T15:35:09.295102Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+2026-11-21T15:35:09.295913Z proofman::proofman DEBUG: >>> GEN_PROOF_20 [0:28]
+2026-11-21T15:35:09.300172Z proofman::proofman DEBUG: <<< GEN_PROOF_20 [0:28] (4ms)
+2026-11-21T15:35:09.334651Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (39ms)
+2026-11-21T15:35:09.334694Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (42ms) [waited 358ms]
+2026-11-21T15:35:09.334739Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+2026-11-21T15:35:09.336133Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+2026-11-21T15:35:09.367456Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+2026-11-21T15:35:09.448687Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (81ms)
+2026-11-21T15:35:09.448721Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:4]
+2026-11-21T15:35:09.448731Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (112ms)
+2026-11-21T15:35:09.448769Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+2026-11-21T15:35:09.485214Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (36ms)
+2026-11-21T15:35:09.485264Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (37ms) [waited 112ms]
+2026-11-21T15:35:09.485303Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_32 [0:53]
+2026-11-21T15:35:09.487051Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+2026-11-21T15:35:09.587316Z proofman::proofman DEBUG: >>> GEN_PROOF_21 [0:28]
+2026-11-21T15:35:09.590219Z proofman::proofman DEBUG: <<< GEN_PROOF_21 [0:28] (2ms)
+2026-11-21T15:35:09.647863Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:4] (199ms)
+2026-11-21T15:35:09.647910Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (444ms)
+2026-11-21T15:35:09.647972Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+2026-11-21T15:35:09.683552Z proofman::proofman DEBUG: >>> GEN_PROOF_22 [0:28]
+2026-11-21T15:35:09.688233Z proofman::proofman DEBUG: <<< GEN_PROOF_22 [0:28] (4ms)
+2026-11-21T15:35:09.706272Z proofman::proofman DEBUG: >>> GEN_PROOF_18 [0:28]
+2026-11-21T15:35:09.710143Z proofman::proofman DEBUG: <<< GEN_PROOF_18 [0:28] (3ms)
+2026-11-21T15:35:09.738910Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (90ms)
+2026-11-21T15:35:09.738968Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_11 [0:37] (92ms) [waited 444ms]
+2026-11-21T15:35:09.739025Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_29 [0:4]
+2026-11-21T15:35:09.740823Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+2026-11-21T15:35:09.752956Z proofman::proofman DEBUG: >>> GEN_PROOF_19 [0:28]
+2026-11-21T15:35:09.756890Z proofman::proofman DEBUG: <<< GEN_PROOF_19 [0:28] (3ms)
+2026-11-21T15:35:09.789498Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+2026-11-21T15:35:09.838555Z proofman::proofman DEBUG: >>> GEN_PROOF_30 [0:3]
+2026-11-21T15:35:09.842750Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (53ms)
+2026-11-21T15:35:09.842791Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (101ms)
+2026-11-21T15:35:09.842828Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+2026-11-21T15:35:09.878716Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (35ms)
+2026-11-21T15:35:09.878776Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_29 [0:4] (37ms) [waited 101ms]
+2026-11-21T15:35:09.878830Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_14 [0:28]
+2026-11-21T15:35:09.880592Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+2026-11-21T15:35:09.941180Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:36]
+2026-11-21T15:35:09.978624Z proofman::proofman DEBUG: <<< GEN_PROOF_30 [0:3] (140ms)
+2026-11-21T15:35:10.001005Z proofman::proofman DEBUG: >>> GEN_PROOF_24 [0:33]
+2026-11-21T15:35:10.074865Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:36] (133ms)
+2026-11-21T15:35:10.074899Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (194ms)
+2026-11-21T15:35:10.074933Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+2026-11-21T15:35:10.097530Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:4]
+2026-11-21T15:35:10.147547Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (72ms)
+2026-11-21T15:35:10.147611Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_14 [0:28] (74ms) [waited 194ms]
+2026-11-21T15:35:10.147676Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_15 [0:28]
+2026-11-21T15:35:10.149418Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+2026-11-21T15:35:10.232497Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:4] (134ms)
+2026-11-21T15:35:10.232573Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (745ms)
+2026-11-21T15:35:10.232630Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+2026-11-21T15:35:10.233755Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:17]
+2026-11-21T15:35:10.295351Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (62ms)
+2026-11-21T15:35:10.295409Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_32 [0:53] (64ms) [waited 745ms]
+2026-11-21T15:35:10.295459Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+2026-11-21T15:35:10.297926Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+2026-11-21T15:35:10.303477Z proofman::proofman DEBUG: <<< GEN_PROOF_24 [0:33] (302ms)
+2026-11-21T15:35:10.316241Z proofman::proofman DEBUG: >>> GEN_PROOF_33 [0:54]
+2026-11-21T15:35:10.446764Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:17] (213ms)
+2026-11-21T15:35:10.446792Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (148ms)
+2026-11-21T15:35:10.446838Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+2026-11-21T15:35:10.476267Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:32]
+2026-11-21T15:35:10.488675Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (41ms)
+2026-11-21T15:35:10.488731Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (44ms) [waited 148ms]
+2026-11-21T15:35:10.488785Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_13 [0:28]
+2026-11-21T15:35:10.490688Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+2026-11-21T15:35:10.507266Z proofman::proofman DEBUG: <<< GEN_PROOF_33 [0:54] (191ms)
+2026-11-21T15:35:10.525544Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+2026-11-21T15:35:10.572361Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (46ms)
+2026-11-21T15:35:10.572408Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (422ms)
+2026-11-21T15:35:10.572477Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+2026-11-21T15:35:10.607187Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (34ms)
+2026-11-21T15:35:10.607247Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_15 [0:28] (36ms) [waited 422ms]
+2026-11-21T15:35:10.607298Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_12 [0:28]
+2026-11-21T15:35:10.609036Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+2026-11-21T15:35:10.631996Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:32] (155ms)
+2026-11-21T15:35:10.632034Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (22ms)
+2026-11-21T15:35:10.632063Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+2026-11-21T15:35:10.666325Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:28]
+2026-11-21T15:35:10.671830Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (39ms)
+2026-11-21T15:35:10.671889Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_12 [0:28] (41ms) [waited 22ms]
+2026-11-21T15:35:10.671935Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_16 [0:28]
+2026-11-21T15:35:10.673659Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+2026-11-21T15:35:10.755996Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:22]
+2026-11-21T15:35:10.859071Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:28] (192ms)
+2026-11-21T15:35:10.859106Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (185ms)
+2026-11-21T15:35:10.859142Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+2026-11-21T15:35:10.892084Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:28]
+2026-11-21T15:35:10.898475Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (39ms)
+2026-11-21T15:35:10.898533Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_16 [0:28] (41ms) [waited 185ms]
+2026-11-21T15:35:10.898581Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_17 [0:28]
+2026-11-21T15:35:10.900326Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+2026-11-21T15:35:10.954628Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:22] (198ms)
+2026-11-21T15:35:10.954664Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (54ms)
+2026-11-21T15:35:10.954693Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+2026-11-21T15:35:10.957046Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:28] (64ms)
+2026-11-21T15:35:10.957092Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (466ms)
+2026-11-21T15:35:10.957156Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+2026-11-21T15:35:10.980350Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:37]
+2026-11-21T15:35:10.993534Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (38ms)
+2026-11-21T15:35:10.993596Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_17 [0:28] (40ms) [waited 54ms]
+2026-11-21T15:35:10.993643Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_20 [0:28]
+2026-11-21T15:35:10.995399Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+2026-11-21T15:35:11.040973Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (83ms)
+2026-11-21T15:35:11.041046Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_13 [0:28] (85ms) [waited 466ms]
+2026-11-21T15:35:11.041093Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+2026-11-21T15:35:11.043403Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+2026-11-21T15:35:11.106361Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:28]
+2026-11-21T15:35:11.134214Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:28] (27ms)
+2026-11-21T15:35:11.134261Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (90ms)
+2026-11-21T15:35:11.134298Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+2026-11-21T15:35:11.179907Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:37] (199ms)
+2026-11-21T15:35:11.179958Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (184ms)
+2026-11-21T15:35:11.180033Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+2026-11-21T15:35:11.181296Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (46ms)
+2026-11-21T15:35:11.181352Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (49ms) [waited 90ms]
+2026-11-21T15:35:11.181401Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+2026-11-21T15:35:11.183983Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+2026-11-21T15:35:11.205127Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+2026-11-21T15:35:11.215931Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (35ms)
+2026-11-21T15:35:11.215985Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_20 [0:28] (37ms) [waited 184ms]
+2026-11-21T15:35:11.216036Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_21 [0:28]
+2026-11-21T15:35:11.217374Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+2026-11-21T15:35:11.247405Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (42ms)
+2026-11-21T15:35:11.247460Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (30ms)
+2026-11-21T15:35:11.247497Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+2026-11-21T15:35:11.286476Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (38ms)
+2026-11-21T15:35:11.286531Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_21 [0:28] (40ms) [waited 30ms]
+2026-11-21T15:35:11.286585Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_22 [0:28]
+2026-11-21T15:35:11.288359Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+2026-11-21T15:35:11.321023Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:28]
+2026-11-21T15:35:11.353437Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:28] (32ms)
+2026-11-21T15:35:11.353484Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (65ms)
+2026-11-21T15:35:11.353515Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+2026-11-21T15:35:11.391752Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (38ms)
+2026-11-21T15:35:11.391812Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_22 [0:28] (40ms) [waited 65ms]
+2026-11-21T15:35:11.391867Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_18 [0:28]
+2026-11-21T15:35:11.393596Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+2026-11-21T15:35:11.427330Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:53]
+2026-11-21T15:35:11.540425Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:28]
+2026-11-21T15:35:11.573917Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:28] (33ms)
+2026-11-21T15:35:11.573968Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (180ms)
+2026-11-21T15:35:11.573998Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+2026-11-21T15:35:11.612215Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (38ms)
+2026-11-21T15:35:11.612275Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_18 [0:28] (40ms) [waited 180ms]
+2026-11-21T15:35:11.612328Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_19 [0:28]
+2026-11-21T15:35:11.614046Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+2026-11-21T15:35:11.621408Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:53] (194ms)
+2026-11-21T15:35:11.621459Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (437ms)
+2026-11-21T15:35:11.621538Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+2026-11-21T15:35:11.647913Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:28]
+2026-11-21T15:35:11.665751Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (44ms)
+2026-11-21T15:35:11.665795Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (46ms) [waited 437ms]
+2026-11-21T15:35:11.665850Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_30 [0:3]
+2026-11-21T15:35:11.667236Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+2026-11-21T15:35:11.688130Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:28] (40ms)
+2026-11-21T15:35:11.688197Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (74ms)
+2026-11-21T15:35:11.688243Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+2026-11-21T15:35:11.728441Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (40ms)
+2026-11-21T15:35:11.728498Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_19 [0:28] (42ms) [waited 74ms]
+2026-11-21T15:35:11.728546Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+2026-11-21T15:35:11.730903Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+2026-11-21T15:35:11.761172Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:28]
+2026-11-21T15:35:11.793613Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:28] (32ms)
+2026-11-21T15:35:11.793664Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (62ms)
+2026-11-21T15:35:11.793686Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+2026-11-21T15:35:11.838168Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (44ms)
+2026-11-21T15:35:11.838225Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (46ms) [waited 62ms]
+2026-11-21T15:35:11.838280Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_24 [0:33]
+2026-11-21T15:35:11.840160Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+2026-11-21T15:35:11.867661Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+2026-11-21T15:35:11.908310Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (40ms)
+2026-11-21T15:35:11.908375Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (241ms)
+2026-11-21T15:35:11.908438Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+2026-11-21T15:35:11.971312Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (62ms)
+2026-11-21T15:35:11.971370Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_30 [0:3] (64ms) [waited 241ms]
+2026-11-21T15:35:11.971419Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+2026-11-21T15:35:11.973763Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+2026-11-21T15:35:11.981375Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:28]
+2026-11-21T15:35:12.014177Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:28] (32ms)
+2026-11-21T15:35:12.014229Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (40ms)
+2026-11-21T15:35:12.014266Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+2026-11-21T15:35:12.055689Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (41ms)
+2026-11-21T15:35:12.055739Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (43ms) [waited 40ms]
+2026-11-21T15:35:12.055779Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_33 [0:54]
+2026-11-21T15:35:12.057404Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+2026-11-21T15:35:12.089224Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+2026-11-21T15:35:12.123116Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (33ms)
+2026-11-21T15:35:12.123167Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (65ms)
+2026-11-21T15:35:12.123200Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+2026-11-21T15:35:12.183877Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (60ms)
+2026-11-21T15:35:12.183936Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_33 [0:54] (62ms) [waited 65ms]
+2026-11-21T15:35:12.183998Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+2026-11-21T15:35:12.186350Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+2026-11-21T15:35:12.197120Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+2026-11-21T15:35:12.238581Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (41ms)
+2026-11-21T15:35:12.238631Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (52ms)
+2026-11-21T15:35:12.238650Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+2026-11-21T15:35:12.279601Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (40ms)
+2026-11-21T15:35:12.279652Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (43ms) [waited 52ms]
+2026-11-21T15:35:12.279696Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+2026-11-21T15:35:12.281528Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+2026-11-21T15:35:12.313485Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+2026-11-21T15:35:12.346848Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (33ms)
+2026-11-21T15:35:12.346907Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (506ms)
+2026-11-21T15:35:12.346956Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+2026-11-21T15:35:12.420460Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:28]
+2026-11-21T15:35:12.424569Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (77ms)
+2026-11-21T15:35:12.424628Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_24 [0:33] (79ms) [waited 506ms]
+2026-11-21T15:35:12.424677Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+2026-11-21T15:35:12.427106Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+2026-11-21T15:35:12.461180Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:28] (40ms)
+2026-11-21T15:35:12.461234Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (34ms)
+2026-11-21T15:35:12.461257Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+2026-11-21T15:35:12.503900Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (42ms)
+2026-11-21T15:35:12.503958Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (45ms) [waited 34ms]
+2026-11-21T15:35:12.504036Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+2026-11-21T15:35:12.506486Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+2026-11-21T15:35:12.535742Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+2026-11-21T15:35:12.569426Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (33ms)
+2026-11-21T15:35:12.569467Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (62ms)
+2026-11-21T15:35:12.569494Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+2026-11-21T15:35:12.615406Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (45ms)
+2026-11-21T15:35:12.615459Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (48ms) [waited 62ms]
+2026-11-21T15:35:12.615516Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+2026-11-21T15:35:12.617956Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+2026-11-21T15:35:12.643918Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:28]
+2026-11-21T15:35:12.676688Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:28] (32ms)
+2026-11-21T15:35:12.676723Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (58ms)
+2026-11-21T15:35:12.676762Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+2026-11-21T15:35:12.717695Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (40ms)
+2026-11-21T15:35:12.717747Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (43ms) [waited 58ms]
+2026-11-21T15:35:12.717793Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+2026-11-21T15:35:12.719600Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+2026-11-21T15:35:12.750747Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+2026-11-21T15:35:12.784027Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (33ms)
+2026-11-21T15:35:12.784074Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (502ms)
+2026-11-21T15:35:12.784133Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+2026-11-21T15:35:12.824071Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (39ms)
+2026-11-21T15:35:12.824128Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (41ms) [waited 502ms]
+2026-11-21T15:35:12.824192Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+2026-11-21T15:35:12.826640Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+2026-11-21T15:35:12.856878Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+2026-11-21T15:35:12.898319Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (41ms)
+2026-11-21T15:35:12.898364Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (71ms)
+2026-11-21T15:35:12.898401Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+2026-11-21T15:35:12.940118Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (41ms)
+2026-11-21T15:35:12.940179Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (44ms) [waited 71ms]
+2026-11-21T15:35:12.940251Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+2026-11-21T15:35:12.942760Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+2026-11-21T15:35:12.972995Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+2026-11-21T15:35:13.007185Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (34ms)
+2026-11-21T15:35:13.007242Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (64ms)
+2026-11-21T15:35:13.007283Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+2026-11-21T15:35:13.049471Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (42ms)
+2026-11-21T15:35:13.049526Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (44ms) [waited 64ms]
+2026-11-21T15:35:13.049583Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+2026-11-21T15:35:13.052282Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+2026-11-21T15:35:13.081515Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+2026-11-21T15:35:13.115004Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (33ms)
+2026-11-21T15:35:13.115041Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (62ms)
+2026-11-21T15:35:13.115076Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+2026-11-21T15:35:13.158559Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (43ms)
+2026-11-21T15:35:13.158616Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (46ms) [waited 62ms]
+2026-11-21T15:35:13.158675Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+2026-11-21T15:35:13.161542Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+2026-11-21T15:35:13.188808Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+2026-11-21T15:35:13.222525Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (33ms)
+2026-11-21T15:35:13.222567Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (502ms)
+2026-11-21T15:35:13.222635Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+2026-11-21T15:35:13.264173Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (41ms)
+2026-11-21T15:35:13.264226Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (43ms) [waited 502ms]
+2026-11-21T15:35:13.264284Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+2026-11-21T15:35:13.266853Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+2026-11-21T15:35:13.298548Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+2026-11-21T15:35:13.332319Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (33ms)
+2026-11-21T15:35:13.332378Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (170ms)
+2026-11-21T15:35:13.332436Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+2026-11-21T15:35:13.369279Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (36ms)
+2026-11-21T15:35:13.369327Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (39ms) [waited 170ms]
+2026-11-21T15:35:13.369372Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+2026-11-21T15:35:13.371419Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+2026-11-21T15:35:13.407614Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+2026-11-21T15:35:13.441632Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (34ms)
+2026-11-21T15:35:13.441701Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (174ms)
+2026-11-21T15:35:13.441773Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+2026-11-21T15:35:13.486127Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (44ms)
+2026-11-21T15:35:13.486171Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (47ms) [waited 174ms]
+2026-11-21T15:35:13.486206Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+2026-11-21T15:35:13.488259Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+2026-11-21T15:35:13.515787Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+2026-11-21T15:35:13.549937Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (34ms)
+2026-11-21T15:35:13.550011Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (178ms)
+2026-11-21T15:35:13.550080Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+2026-11-21T15:35:13.591122Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (41ms)
+2026-11-21T15:35:13.591171Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (43ms) [waited 178ms]
+2026-11-21T15:35:13.624681Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+2026-11-21T15:35:13.625382Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+2026-11-21T15:35:13.627130Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+2026-11-21T15:35:13.658379Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (33ms)
+2026-11-21T15:35:13.658436Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (31ms)
+2026-11-21T15:35:13.658478Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+2026-11-21T15:35:13.699634Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (41ms)
+2026-11-21T15:35:13.699689Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (43ms) [waited 31ms]
+2026-11-21T15:35:13.731920Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+2026-11-21T15:35:13.765709Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (33ms)
+2026-11-21T15:35:13.765776Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (277ms)
+2026-11-21T15:35:13.765853Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+2026-11-21T15:35:13.805649Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (39ms)
+2026-11-21T15:35:13.805691Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (42ms) [waited 277ms]
+2026-11-21T15:35:13.840075Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+2026-11-21T15:35:13.840158Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+2026-11-21T15:35:13.842318Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+2026-11-21T15:35:13.874002Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (33ms)
+2026-11-21T15:35:13.874058Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (31ms)
+2026-11-21T15:35:13.874124Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+2026-11-21T15:35:13.914787Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (40ms)
+2026-11-21T15:35:13.914837Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (43ms) [waited 31ms]
+2026-11-21T15:35:13.948877Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+2026-11-21T15:35:13.982133Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (33ms)
+2026-11-21T15:35:14.056777Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:28]
+2026-11-21T15:35:14.056797Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+2026-11-21T15:35:14.059189Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+2026-11-21T15:35:14.059214Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (0ms)
+2026-11-21T15:35:14.059229Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+2026-11-21T15:35:14.097669Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:28] (40ms)
+2026-11-21T15:35:14.100303Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (41ms)
+2026-11-21T15:35:14.100355Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (43ms) [waited 0ms]
+2026-11-21T15:35:14.171978Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+2026-11-21T15:35:14.205821Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (33ms)
+2026-11-21T15:35:14.279198Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+2026-11-21T15:35:14.279212Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+2026-11-21T15:35:14.281598Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+2026-11-21T15:35:14.281621Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (0ms)
+2026-11-21T15:35:14.281636Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+2026-11-21T15:35:14.320935Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (41ms)
+2026-11-21T15:35:14.327273Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (45ms)
+2026-11-21T15:35:14.327324Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (48ms) [waited 0ms]
+2026-11-21T15:35:14.395968Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+2026-11-21T15:35:14.429739Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (33ms)
+2026-11-21T15:35:14.503837Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+2026-11-21T15:35:14.504382Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:3]
+2026-11-21T15:35:14.506275Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+2026-11-21T15:35:14.506299Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (0ms)
+2026-11-21T15:35:14.506321Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+2026-11-21T15:35:14.547339Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (41ms)
+2026-11-21T15:35:14.547394Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (43ms) [waited 0ms]
+2026-11-21T15:35:14.617674Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+2026-11-21T15:35:14.652277Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (34ms)
+2026-11-21T15:35:14.699843Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:3] (195ms)
+2026-11-21T15:35:14.726032Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+2026-11-21T15:35:14.726762Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:33]
+2026-11-21T15:35:14.728457Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+2026-11-21T15:35:14.728483Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (0ms)
+2026-11-21T15:35:14.728505Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+2026-11-21T15:35:14.769474Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (40ms)
+2026-11-21T15:35:14.769530Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (43ms) [waited 0ms]
+2026-11-21T15:35:14.841817Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+2026-11-21T15:35:14.876116Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (34ms)
+2026-11-21T15:35:14.923521Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:33] (196ms)
+2026-11-21T15:35:14.948937Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:54]
+2026-11-21T15:35:14.948949Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+2026-11-21T15:35:14.951340Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+2026-11-21T15:35:14.951366Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (0ms)
+2026-11-21T15:35:14.951389Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+2026-11-21T15:35:14.993022Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (41ms)
+2026-11-21T15:35:14.993078Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (44ms) [waited 0ms]
+2026-11-21T15:35:15.063538Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+2026-11-21T15:35:15.097548Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (34ms)
+2026-11-21T15:35:15.145012Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:54] (196ms)
+2026-11-21T15:35:15.170363Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+2026-11-21T15:35:15.172739Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+2026-11-21T15:35:15.172759Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (0ms)
+2026-11-21T15:35:15.172774Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+2026-11-21T15:35:15.213669Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (40ms)
+2026-11-21T15:35:15.213726Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (43ms) [waited 0ms]
+2026-11-21T15:35:15.213863Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+2026-11-21T15:35:15.275931Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (62ms)
+2026-11-21T15:35:15.369949Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+2026-11-21T15:35:15.372354Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+2026-11-21T15:35:15.372376Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (0ms)
+2026-11-21T15:35:15.372392Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+2026-11-21T15:35:15.415008Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (42ms)
+2026-11-21T15:35:15.415047Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (45ms) [waited 0ms]
+2026-11-21T15:35:15.415188Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+2026-11-21T15:35:15.435771Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (20ms)
+2026-11-21T15:35:15.534168Z proofman::proofman INFO: <<< GENERATING_INNER_PROOFS (11727ms)
+2026-11-21T15:35:15.534195Z proofman_common::memory_handler DEBUG: Pool 'basic-trace' (8 buffers): 29 acquisitions blocked, 2.190s total
+2026-11-21T15:35:15.534209Z proofman_common::memory_handler DEBUG: Pool 'recursive-trace' (6 buffers): 54 acquisitions blocked, 12.213s total
+2026-11-21T15:35:15.534228Z proofman::proofman DEBUG: >>> GET_OUTER_RANK
+2026-11-21T15:35:15.534247Z proofman::proofman DEBUG: <<< GET_OUTER_RANK (0ms)
+2026-11-21T15:35:15.534263Z proofman::proofman DEBUG: >>> GENERATING_WORKER_RMA_COMPRESSED_PROOFS
+2026-11-21T15:35:15.534912Z proofman::proofman DEBUG: <<< GENERATING_WORKER_RMA_COMPRESSED_PROOFS (0ms)
+2026-11-21T15:35:15.535566Z proofman::recursion INFO: >>> GENERATE_VADCOP_FINAL_PROOF
+2026-11-21T15:35:15.536209Z proofman::recursion DEBUG: >>> GENERATE_VADCOP_FINAL_PROOF_WITNESS
+2026-11-21T15:35:15.536234Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_VadcopFinal
+2026-11-21T15:35:15.536242Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_VadcopFinal (0ms)
+2026-11-21T15:35:15.536253Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_VadcopFinal
+2026-11-21T15:35:15.594873Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_VadcopFinal (58ms)
+2026-11-21T15:35:15.594911Z proofman::recursion DEBUG: <<< GENERATE_VADCOP_FINAL_PROOF_WITNESS (58ms)
+2026-11-21T15:35:15.594932Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_VadcopFinal [0:0]
+2026-11-21T15:35:15.717272Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_VadcopFinal [0:0] (122ms)
+2026-11-21T15:35:15.753200Z proofman::recursion INFO: <<< GENERATE_VADCOP_FINAL_PROOF (217ms)
+2026-11-21T15:35:15.753400Z proofman::proofman INFO: >>> VERIFYING_VADCOP_FINAL_PROOF
+2026-11-21T15:35:15.819049Z proofman::proofman INFO: <<< VERIFYING_VADCOP_FINAL_PROOF (65ms)
+2026-11-21T15:35:15.819072Z proofman::proofman INFO: ··· ✓ Vadcop Final proof was verified
+2026-11-21T15:35:15.819375Z proofman_common::global_info DEBUG: ··· Loading GlobalInfo JSON /root/.zisk/provingKey
+2026-11-21T15:35:15.822026Z proofman::recursion INFO: >>> GENERATE_RECURSIVEF_PROOF
+2026-11-21T15:35:15.822136Z proofman::recursion DEBUG: >>> GENERATE_FINAL_LAYER_WITNESS
+2026-11-21T15:35:15.822145Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_RecursiveF
+2026-11-21T15:35:15.822151Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_RecursiveF (0ms)
+2026-11-21T15:35:15.822159Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_RecursiveF
+2026-11-21T15:35:15.850364Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_RecursiveF (28ms)
+2026-11-21T15:35:15.850400Z proofman::recursion DEBUG: <<< GENERATE_FINAL_LAYER_WITNESS (28ms)
+2026-11-21T15:35:15.850419Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_RecursiveF [0:0]
+2026-11-21T15:35:15.974071Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_RecursiveF [0:0] (123ms)
+2026-11-21T15:35:16.027971Z proofman::recursion INFO: <<< GENERATE_RECURSIVEF_PROOF (205ms)
+2026-11-21T15:35:16.028035Z proofman::snark_wrapper INFO: >>> GENERATING_WRAPPER_SNARK_PROOF
+2026-11-21T15:35:16.037727Z proofman::pilfflonk_wrap INFO: >>> INITIALIZING_FINAL_SNARK_PROVER
+[INFO] PilStark: pilfflonk: generated expression kernels from /root/.zisk/provingKeySnark/final/provingKey/final/Wrap/airs/Wrap/air/Wrap.exps.so
+2026-11-21T15:35:16.506211Z proofman::pilfflonk_wrap DEBUG: pilfflonk: 4143 MB of the key's files prefetched in 0.684 s
+2026-11-21T15:35:16.635552Z proofman::pilfflonk_wrap INFO: >>> CALCULATE_FINAL_WITNESS
+2026-11-21T15:35:16.653640Z pilfflonk_wrap_witness::witness DEBUG: >>> PILFFLONK_WRAP_CIRCOM_WITNESS
+2026-11-21T15:35:17.327448Z pilfflonk_wrap_witness::witness DEBUG: <<< PILFFLONK_WRAP_CIRCOM_WITNESS (673ms)
+2026-11-21T15:35:17.327496Z pilfflonk_wrap_witness::witness DEBUG: >>> PILFFLONK_WRAP_DEVICE_PARTS
+2026-11-21T15:35:17.488764Z pilfflonk_wrap_witness::witness DEBUG: <<< PILFFLONK_WRAP_DEVICE_PARTS (161ms)
+2026-11-21T15:35:17.493652Z proofman::pilfflonk_wrap INFO: <<< CALCULATE_FINAL_WITNESS (858ms)
+2026-11-21T15:35:17.538520Z proofman::pilfflonk_wrap INFO: <<< INITIALIZING_FINAL_SNARK_PROVER (1500ms)
+2026-11-21T15:35:17.538565Z proofman::pilfflonk_wrap INFO: >>> CALCULATE_FINAL_PROOF
+2026-11-21T15:35:17.538575Z proofman_pilfflonk::prover INFO: ··· Building the witness on the device
+2026-11-21T15:35:17.573892Z proofman_pilfflonk::prover INFO: ··· Committing stage 1
+2026-11-21T15:35:18.057253Z proofman_pilfflonk::prover INFO: ··· Committing stage 2
+2026-11-21T15:35:18.203017Z proofman_pilfflonk::prover INFO: ··· Committing Q
+2026-11-21T15:35:18.888121Z proofman_pilfflonk::prover INFO: ··· Evaluating at ξ
+2026-11-21T15:35:18.896039Z proofman_pilfflonk::prover INFO: ··· Opening with SHPLONK
+2026-11-21T15:35:19.334525Z proofman::pilfflonk_wrap INFO: <<< CALCULATE_FINAL_PROOF (1795ms)
+2026-11-21T15:35:19.402979Z proofman::snark_wrapper INFO: <<< GENERATING_WRAPPER_SNARK_PROOF (3374ms)
+[INFO] PilStark: const slot cache (gpu 0): 12 hits / 26 misses
+2026-11-21T15:35:23.163917Z cargo_zisk::commands::dev::prove INFO: --- PROVE SUMMARY ------------------------
+2026-11-21T15:35:23.164685Z cargo_zisk::commands::dev::prove INFO: Proof Time: 27.115 seconds
+2026-11-21T15:35:23.164697Z cargo_zisk::ux INFO: Execution completed in 27115ms, steps: 77100512
+2026-11-21T15:35:23.164705Z cargo_zisk::ux INFO: Random seed: 3c3e08a262528caa77bb19d0f48fe2848c5435232cd513af421bdf265a00b02b
+2026-11-21T15:35:23.164712Z cargo_zisk::ux INFO: Execution summary: Proofman 19059ms + Execution 7666ms + Count&Plan 384ms + Count&Plan MO 0ms
+prove: 27.1 s (as ZisK reports it)
+prover process: 48.1 s
+proofs: /root/work/zisk-epoch-32/proof
+public values: equal to the native run's (emulator run)
+wall 59.93 s, largest resident process 24738480 KB, user 183.03 s, system 32.80 s
+container peak memory: 24.7 GB anonymous and shared, 63.6 GB with the page cache (118 samples)
+GPU: peak memory 23430 MiB, mean utilization 27%, under 5% in 68% of 109 samples
+exit status: 0
+out-of-memory kills in the container during the run: 0
+stage                          seconds anon_GB cache_GB vram_GiB gpu_% gpu_W   cpus read_GB write_GB  disk_GB
+whole run                           60    24.7     63.6     22.9    28   143    3.8     0.0      0.0     38.7
+stages: runpod_stages.sh /root/work/runs/zisk-epoch-32-20261121-153423 [regex]
+log and samples: /root/work/runs/zisk-epoch-32-20261121-153423
+steps: equal to BUILD_INFO's (77100512)

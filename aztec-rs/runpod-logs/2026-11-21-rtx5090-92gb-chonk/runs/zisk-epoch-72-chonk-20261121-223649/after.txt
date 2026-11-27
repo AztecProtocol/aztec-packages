@@ -1,0 +1,35 @@
+== 2026-11-21T22:37:29Z
+Sat Nov 21 22:37:29 2026       
++-----------------------------------------------------------------------------------------+
+| NVIDIA-SMI 595.112.07             Driver Version: 595.112.07     CUDA Version: 13.2     |
++-----------------------------------------+------------------------+----------------------+
+| GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |
+| Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |
+|                                         |                        |               MIG M. |
+|=========================================+========================+======================|
+|   0  NVIDIA GeForce RTX 5090        On  |   00000000:01:00.0 Off |                  N/A |
+| 43%   38C    P1             65W /  575W |       2MiB /  32607MiB |      0%      Default |
+|                                         |                        |                  N/A |
++-----------------------------------------+------------------------+----------------------+
+
++-----------------------------------------------------------------------------------------+
+| Processes:                                                                              |
+|  GPU   GI   CI              PID   Type   Process name                        GPU Memory |
+|        ID   ID                                                               Usage      |
+|=========================================================================================|
+|  No running processes found                                                             |
++-----------------------------------------------------------------------------------------+
+-- disk
+Filesystem      Size  Used Avail Use% Mounted on
+overlay          60G   37G   24G  61% /
+overlay          60G   37G   24G  61% /
+-- sizes
+36G	/root/.zisk
+960K	/root/work
+-- container memory
+memory.oom_control: oom_kill_disable 0 under_oom 0 oom_kill 2 
+memory.failcnt: 0 
+memory.usage_in_bytes: 43017474048 
+memory.max_usage_in_bytes: 91999997952 
+-- dmesg
+dmesg: read kernel buffer failed: Operation not permitted

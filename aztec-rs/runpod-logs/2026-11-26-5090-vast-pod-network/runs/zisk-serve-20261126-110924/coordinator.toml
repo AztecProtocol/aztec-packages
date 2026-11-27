@@ -1,0 +1,11 @@
+[server]
+host = "127.0.0.1"
+port = 7000
+
+[metrics]
+host = "127.0.0.1"
+port = 9090
+
+[coordinator]
+config_file = "/root/work/runs/zisk-serve-20261126-110924/coordinator-core.toml"
+port = 50051

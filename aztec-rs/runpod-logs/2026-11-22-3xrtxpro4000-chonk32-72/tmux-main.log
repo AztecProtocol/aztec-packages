@@ -1,0 +1,532 @@
+ _____                             _ 
+|  __ \                           | |
+| |__) |   _ _ __  _ __   ___   __| |
+|  _  / | | | '_ \| '_ \ / _ \ / _` |
+| | \ \ |_| | | | | |_) | (_) | (_| |
+|_|  \_\__,_|_| |_| .__/ \___/ \__,_|
+                  | |                
+                  |_|                
+For detailed documentation and guides, please visit:
+https://docs.runpod.io/
+and https://blog.runpod.io
+
+[?2004hroot@cce18454a4a7:/# cd ~/zisk-runpod-chonk-mgpu && ./zisk_runpod.sh info && ./zisk_runpod.sh setup; echo "--- end of zisk setup"
+[?2004lbundle: commit 7cf3ba7550863643e43f43d50ac7bae768c901a4, dirty no, built 2026-11-22T20:49:33Z, program chonk-epoch
+OS: Ubuntu 24.04.5 LTS
+glibc: 2.39
+CPU: AMD EPYC 7352 24-Core Processor, 48 CPUs visible, CPU quota: 30.6 (cgroup v2), threads: 30
+RAM: 134.9 GB visible (the host's), 119.7 GB available
+container memory limit: 93.0 GB (the page cache and /dev/shm count)
+/dev/shm: 43G size, 43G free
+disk of /root: 60G size, 60G free
+GPU: NVIDIA RTX PRO 4000 Blackwell, 595.112.07, 24467 MiB
+GPU: NVIDIA RTX PRO 4000 Blackwell, 595.112.07, 24467 MiB
+GPU: NVIDIA RTX PRO 4000 Blackwell, 595.112.07, 24467 MiB
+ZisK: not installed (run setup)
+cat ~/queue-m.sh; bash ~/queue-m.sh
+21:02:25 ziskup.sh: release 1.4.0-alpha: 11 s
+21:03:26 ziskup.sh: provingKeySnark: zisk-provingkey-pilfflonk-1.4.0-alpha.tar.gz in 72 s (MD5 checked)
+21:04:51 ziskup.sh: provingKey: zisk-provingkey-1.4.0-alpha.tar.gz in 157 s (MD5 checked)
+21:04:51 ziskup.sh: ZisK 1.4.0-alpha in /root/.zisk: 157 s
+21:04:51 apt: installing libopenmpi-dev libgmp-dev libomp5 time htop sysstat
+21:04:51 apt: Hit:1 http://archive.ubuntu.com/ubuntu noble InRelease
+21:04:51 apt: Hit:2 http://archive.ubuntu.com/ubuntu noble-updates InRelease
+21:04:51 apt: Hit:3 http://archive.ubuntu.com/ubuntu noble-backports InRelease
+21:04:51 apt: Hit:4 http://security.ubuntu.com/ubuntu noble-security InRelease
+21:04:51 apt: Hit:5 https://ppa.launchpadcontent.net/deadsnakes/ppa/ubuntu noble InRelease
+21:04:51 apt: Hit:6 https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64  InRelease
+21:04:51 apt: Reading package lists...
+21:04:51 apt: W: https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/InRelease: Key is stored in legacy trusted.gpg keyring (/etc/apt/trusted.gpg), see the DEPRECATION section in apt-key(8) for details.
+21:04:51 apt: Reading package lists...
+21:04:51 apt: Building dependency tree...
+21:04:51 apt: Reading state information...
+21:04:51 apt: The following package was automatically installed and is no longer required:
+21:04:51 apt:   liblua5.1-0
+21:04:51 apt: Use 'apt autoremove' to remove it.
+21:04:51 apt: The following additional packages will be installed:
+21:04:51 apt:   autoconf automake autotools-dev ibverbs-providers libamd-comgr2
+21:04:51 apt:   libamdhip64-5 libevent-2.1-7t64 libevent-dev libevent-extra-2.1-7t64
+21:04:51 apt:   libevent-openssl-2.1-7t64 libevent-pthreads-2.1-7t64 libfabric1
+21:04:51 apt:   libgmpxx4ldbl libhsa-runtime64-1 libhsakmt1 libhwloc-dev libhwloc-plugins
+21:04:51 apt:   libibverbs-dev libibverbs1 libjs-jquery libjs-jquery-ui libllvm17t64
+21:04:51 apt:   libllvm18 libltdl-dev libltdl7 libnl-3-200 libnl-3-dev libnl-genl-3-200
+21:04:51 apt:   libnl-route-3-200 libnl-route-3-dev libomp5-18 libopenmpi3t64 libpmix-dev
+21:04:51 apt:   libpmix2t64 libpsm-infinipath1 libpsm2-2 librdmacm1t64 libucx0 libxnvctrl0
+21:04:51 apt:   m4 openmpi-bin openmpi-common
+21:04:51 apt: Suggested packages:
+21:04:51 apt:   autoconf-archive gnu-standards autoconf-doc libtool gettext lm-sensors
+21:04:51 apt:   strace gmp-doc libgmp10-doc libmpfr-dev libjs-jquery-ui-docs libtool-doc
+21:04:51 apt:   openmpi-doc m4-doc isag
+21:04:51 apt: Recommended packages:
+21:04:51 apt:   javascript-common libtool libcoarrays-openmpi-dev
+21:04:51 apt: The following NEW packages will be installed:
+21:04:51 apt:   autoconf automake autotools-dev htop ibverbs-providers libamd-comgr2
+21:04:51 apt:   libamdhip64-5 libevent-2.1-7t64 libevent-dev libevent-extra-2.1-7t64
+21:04:51 apt:   libevent-openssl-2.1-7t64 libevent-pthreads-2.1-7t64 libfabric1 libgmp-dev
+21:04:51 apt:   libgmpxx4ldbl libhsa-runtime64-1 libhsakmt1 libhwloc-dev libhwloc-plugins
+21:04:51 apt:   libibverbs-dev libibverbs1 libjs-jquery libjs-jquery-ui libllvm17t64
+21:04:51 apt:   libllvm18 libltdl-dev libltdl7 libnl-3-200 libnl-3-dev libnl-genl-3-200
+21:04:51 apt:   libnl-route-3-200 libnl-route-3-dev libomp5 libomp5-18 libopenmpi-dev
+21:04:51 apt:   libopenmpi3t64 libpmix-dev libpmix2t64 libpsm-infinipath1 libpsm2-2
+21:04:51 apt:   librdmacm1t64 libucx0 libxnvctrl0 m4 openmpi-bin openmpi-common sysstat time
+21:04:51 apt: 0 upgraded, 48 newly installed, 0 to remove and 34 not upgraded.
+21:04:51 apt: Need to get 95.1 MB of archives.
+21:04:51 apt: After this operation, 403 MB of additional disk space will be used.
+21:04:51 apt: Get:1 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libnl-3-200 amd64 3.7.0-0.3build1.1 [55.7 kB]
+21:04:51 apt: Get:2 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libnl-route-3-200 amd64 3.7.0-0.3build1.1 [189 kB]
+21:04:51 apt: Get:3 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libibverbs1 amd64 50.0-2ubuntu0.2 [68.0 kB]
+21:04:51 apt: Get:4 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 ibverbs-providers amd64 50.0-2ubuntu0.2 [381 kB]
+21:04:51 apt: Get:5 http://archive.ubuntu.com/ubuntu noble/main amd64 sysstat amd64 12.6.1-2 [489 kB]
+21:04:51 apt: Get:6 http://archive.ubuntu.com/ubuntu noble/main amd64 time amd64 1.9-0.2build1 [45.2 kB]
+21:04:51 apt: Get:7 http://archive.ubuntu.com/ubuntu noble/main amd64 m4 amd64 1.4.19-4build1 [244 kB]
+21:04:51 apt: Get:8 http://archive.ubuntu.com/ubuntu noble/main amd64 autoconf all 2.71-3 [339 kB]
+21:04:51 apt: Get:9 http://archive.ubuntu.com/ubuntu noble/main amd64 autotools-dev all 20220109.1 [44.9 kB]
+21:04:51 apt: Get:10 http://archive.ubuntu.com/ubuntu noble/main amd64 automake all 1:1.16.5-1.3ubuntu1 [558 kB]
+21:04:51 apt: Get:11 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libnl-genl-3-200 amd64 3.7.0-0.3build1.1 [12.2 kB]
+21:04:51 apt: Get:12 http://archive.ubuntu.com/ubuntu noble/main amd64 htop amd64 3.3.0-4build1 [171 kB]
+21:04:51 apt: Get:13 http://archive.ubuntu.com/ubuntu noble/main amd64 libllvm17t64 amd64 1:17.0.6-9ubuntu1 [26.2 MB]
+21:04:51 apt: Get:14 http://archive.ubuntu.com/ubuntu noble/universe amd64 libamd-comgr2 amd64 6.0+git20231212.4510c28+dfsg-3build2 [14.4 MB]
+21:04:51 apt: Get:15 http://archive.ubuntu.com/ubuntu noble/universe amd64 libhsakmt1 amd64 5.7.0-1build1 [62.9 kB]
+21:04:51 apt: Get:16 http://archive.ubuntu.com/ubuntu noble/universe amd64 libhsa-runtime64-1 amd64 5.7.1-2build1 [491 kB]
+21:04:51 apt: Get:17 http://archive.ubuntu.com/ubuntu noble/universe amd64 libamdhip64-5 amd64 5.7.1-3 [9621 kB]
+21:04:51 apt: Get:18 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libevent-2.1-7t64 amd64 2.1.12-stable-9ubuntu2.2 [146 kB]
+21:04:51 apt: Get:19 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libevent-extra-2.1-7t64 amd64 2.1.12-stable-9ubuntu2.2 [64.6 kB]
+21:04:51 apt: Get:20 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libevent-pthreads-2.1-7t64 amd64 2.1.12-stable-9ubuntu2.2 [7988 B]
+21:04:51 apt: Get:21 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libevent-openssl-2.1-7t64 amd64 2.1.12-stable-9ubuntu2.2 [15.8 kB]
+21:04:51 apt: Get:22 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libevent-dev amd64 2.1.12-stable-9ubuntu2.2 [274 kB]
+21:04:51 apt: Get:23 http://archive.ubuntu.com/ubuntu noble/universe amd64 libpsm-infinipath1 amd64 3.3+20.604758e7-6.3build1 [178 kB]
+21:04:51 apt: Get:24 http://archive.ubuntu.com/ubuntu noble/universe amd64 libpsm2-2 amd64 11.2.185-2build1 [194 kB]
+21:04:51 apt: Get:25 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 librdmacm1t64 amd64 50.0-2ubuntu0.2 [70.7 kB]
+21:04:51 apt: Get:26 http://archive.ubuntu.com/ubuntu noble/universe amd64 libfabric1 amd64 1.17.0-3build2 [657 kB]
+21:04:51 apt: Get:27 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libgmpxx4ldbl amd64 2:6.3.0+dfsg-2ubuntu6.1 [9888 B]
+21:04:51 apt: Get:28 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libgmp-dev amd64 2:6.3.0+dfsg-2ubuntu6.1 [340 kB]
+21:04:51 apt: Get:29 http://archive.ubuntu.com/ubuntu noble/main amd64 libjs-jquery all 3.6.1+dfsg+~3.5.14-1 [328 kB]
+21:04:51 apt: Get:30 http://archive.ubuntu.com/ubuntu noble/universe amd64 libjs-jquery-ui all 1.13.2+dfsg-1 [252 kB]
+21:04:51 apt: Get:31 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libllvm18 amd64 1:18.1.3-1ubuntu1 [27.5 MB]
+21:04:51 apt: Get:32 http://archive.ubuntu.com/ubuntu noble/main amd64 libltdl7 amd64 2.4.7-7build1 [40.3 kB]
+21:04:51 apt: Get:33 http://archive.ubuntu.com/ubuntu noble/main amd64 libltdl-dev amd64 2.4.7-7build1 [168 kB]
+21:04:51 apt: Get:34 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libnl-3-dev amd64 3.7.0-0.3build1.1 [99.5 kB]
+21:04:51 apt: Get:35 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libnl-route-3-dev amd64 3.7.0-0.3build1.1 [216 kB]
+21:04:51 apt: Get:36 http://archive.ubuntu.com/ubuntu noble-updates/universe amd64 libomp5-18 amd64 1:18.1.3-1ubuntu1 [608 kB]
+21:04:51 apt: Get:37 http://archive.ubuntu.com/ubuntu noble/universe amd64 libhwloc-plugins amd64 2.10.0-1build1 [15.7 kB]
+21:04:51 apt: Get:38 http://archive.ubuntu.com/ubuntu noble/universe amd64 libpmix2t64 amd64 5.0.1-4.1build1 [697 kB]
+21:04:51 apt: Get:39 http://archive.ubuntu.com/ubuntu noble/universe amd64 libucx0 amd64 1.16.0+ds-5ubuntu1 [1140 kB]
+21:04:51 apt: Get:40 http://archive.ubuntu.com/ubuntu noble/universe amd64 libopenmpi3t64 amd64 4.1.6-7ubuntu2 [2563 kB]
+21:04:51 apt: Get:41 http://archive.ubuntu.com/ubuntu noble/universe amd64 libhwloc-dev amd64 2.10.0-1build1 [268 kB]
+21:04:51 apt: Get:42 http://archive.ubuntu.com/ubuntu noble/universe amd64 libpmix-dev amd64 5.0.1-4.1build1 [4018 kB]
+21:04:51 apt: Get:43 http://archive.ubuntu.com/ubuntu noble/universe amd64 openmpi-common all 4.1.6-7ubuntu2 [170 kB]
+21:04:51 apt: Get:44 http://archive.ubuntu.com/ubuntu noble/universe amd64 openmpi-bin amd64 4.1.6-7ubuntu2 [114 kB]
+21:04:51 apt: Get:45 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libibverbs-dev amd64 50.0-2ubuntu0.2 [686 kB]
+21:04:51 apt: Get:46 http://archive.ubuntu.com/ubuntu noble/universe amd64 libomp5 amd64 1:18.0-59~exp2 [5348 B]
+21:04:51 apt: Get:47 http://archive.ubuntu.com/ubuntu noble/universe amd64 libopenmpi-dev amd64 4.1.6-7ubuntu2 [864 kB]
+21:04:51 apt: Get:48 https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64  libxnvctrl0 620.70.06-1ubuntu1 [11.2 kB]
+21:04:51 apt: debconf: delaying package configuration, since apt-utils is not installed
+21:04:51 apt: Fetched 95.1 MB in 1s (81.1 MB/s)
+21:04:51 apt: Selecting previously unselected package libnl-3-200:amd64.
+21:04:51 apt: (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 48128 files and directories currently installed.)
+21:04:51 apt: Preparing to unpack .../00-libnl-3-200_3.7.0-0.3build1.1_amd64.deb ...
+21:04:51 apt: Unpacking libnl-3-200:amd64 (3.7.0-0.3build1.1) ...
+21:04:51 apt: Selecting previously unselected package libnl-route-3-200:amd64.
+21:04:51 apt: Preparing to unpack .../01-libnl-route-3-200_3.7.0-0.3build1.1_amd64.deb ...
+21:04:51 apt: Unpacking libnl-route-3-200:amd64 (3.7.0-0.3build1.1) ...
+21:04:51 apt: Selecting previously unselected package libibverbs1:amd64.
+21:04:51 apt: Preparing to unpack .../02-libibverbs1_50.0-2ubuntu0.2_amd64.deb ...
+21:04:51 apt: Unpacking libibverbs1:amd64 (50.0-2ubuntu0.2) ...
+21:04:51 apt: Selecting previously unselected package ibverbs-providers:amd64.
+21:04:51 apt: Preparing to unpack .../03-ibverbs-providers_50.0-2ubuntu0.2_amd64.deb ...
+21:04:51 apt: Unpacking ibverbs-providers:amd64 (50.0-2ubuntu0.2) ...
+21:04:51 apt: Selecting previously unselected package sysstat.
+21:04:51 apt: Preparing to unpack .../04-sysstat_12.6.1-2_amd64.deb ...
+21:04:51 apt: Unpacking sysstat (12.6.1-2) ...
+21:04:51 apt: Selecting previously unselected package time.
+21:04:51 apt: Preparing to unpack .../05-time_1.9-0.2build1_amd64.deb ...
+21:04:51 apt: Unpacking time (1.9-0.2build1) ...
+21:04:51 apt: Selecting previously unselected package m4.
+21:04:51 apt: Preparing to unpack .../06-m4_1.4.19-4build1_amd64.deb ...
+21:04:51 apt: Unpacking m4 (1.4.19-4build1) ...
+21:04:51 apt: Selecting previously unselected package autoconf.
+21:04:51 apt: Preparing to unpack .../07-autoconf_2.71-3_all.deb ...
+21:04:51 apt: Unpacking autoconf (2.71-3) ...
+21:04:51 apt: Selecting previously unselected package autotools-dev.
+21:04:51 apt: Preparing to unpack .../08-autotools-dev_20220109.1_all.deb ...
+21:04:51 apt: Unpacking autotools-dev (20220109.1) ...
+21:04:51 apt: Selecting previously unselected package automake.
+21:04:51 apt: Preparing to unpack .../09-automake_1%3a1.16.5-1.3ubuntu1_all.deb ...
+21:04:51 apt: Unpacking automake (1:1.16.5-1.3ubuntu1) ...
+21:04:51 apt: Selecting previously unselected package libnl-genl-3-200:amd64.
+21:04:51 apt: Preparing to unpack .../10-libnl-genl-3-200_3.7.0-0.3build1.1_amd64.deb ...
+21:04:51 apt: Unpacking libnl-genl-3-200:amd64 (3.7.0-0.3build1.1) ...
+21:04:51 apt: Selecting previously unselected package htop.
+21:04:51 apt: Preparing to unpack .../11-htop_3.3.0-4build1_amd64.deb ...
+21:04:51 apt: Unpacking htop (3.3.0-4build1) ...
+21:04:51 apt: Selecting previously unselected package libllvm17t64:amd64.
+21:04:51 apt: Preparing to unpack .../12-libllvm17t64_1%3a17.0.6-9ubuntu1_amd64.deb ...
+21:04:51 apt: Unpacking libllvm17t64:amd64 (1:17.0.6-9ubuntu1) ...
+21:04:51 apt: Selecting previously unselected package libamd-comgr2:amd64.
+21:04:51 apt: Preparing to unpack .../13-libamd-comgr2_6.0+git20231212.4510c28+dfsg-3build2_amd64.deb ...
+21:04:51 apt: Unpacking libamd-comgr2:amd64 (6.0+git20231212.4510c28+dfsg-3build2) ...
+21:04:51 apt: Selecting previously unselected package libhsakmt1:amd64.
+21:04:51 apt: Preparing to unpack .../14-libhsakmt1_5.7.0-1build1_amd64.deb ...
+21:04:51 apt: Unpacking libhsakmt1:amd64 (5.7.0-1build1) ...
+21:04:51 apt: Selecting previously unselected package libhsa-runtime64-1.
+21:04:51 apt: Preparing to unpack .../15-libhsa-runtime64-1_5.7.1-2build1_amd64.deb ...
+21:04:51 apt: Unpacking libhsa-runtime64-1 (5.7.1-2build1) ...
+21:04:51 apt: Selecting previously unselected package libamdhip64-5.
+21:04:51 apt: Preparing to unpack .../16-libamdhip64-5_5.7.1-3_amd64.deb ...
+21:04:51 apt: Unpacking libamdhip64-5 (5.7.1-3) ...
+21:04:51 apt: Selecting previously unselected package libevent-2.1-7t64:amd64.
+21:04:51 apt: Preparing to unpack .../17-libevent-2.1-7t64_2.1.12-stable-9ubuntu2.2_amd64.deb ...
+21:04:51 apt: Unpacking libevent-2.1-7t64:amd64 (2.1.12-stable-9ubuntu2.2) ...
+21:04:51 apt: Selecting previously unselected package libevent-extra-2.1-7t64:amd64.
+21:04:51 apt: Preparing to unpack .../18-libevent-extra-2.1-7t64_2.1.12-stable-9ubuntu2.2_amd64.deb ...
+21:04:51 apt: Unpacking libevent-extra-2.1-7t64:amd64 (2.1.12-stable-9ubuntu2.2) ...
+21:04:51 apt: Selecting previously unselected package libevent-pthreads-2.1-7t64:amd64.
+21:04:51 apt: Preparing to unpack .../19-libevent-pthreads-2.1-7t64_2.1.12-stable-9ubuntu2.2_amd64.deb ...
+21:04:51 apt: Unpacking libevent-pthreads-2.1-7t64:amd64 (2.1.12-stable-9ubuntu2.2) ...
+21:04:51 apt: Selecting previously unselected package libevent-openssl-2.1-7t64:amd64.
+21:04:51 apt: Preparing to unpack .../20-libevent-openssl-2.1-7t64_2.1.12-stable-9ubuntu2.2_amd64.deb ...
+21:04:51 apt: Unpacking libevent-openssl-2.1-7t64:amd64 (2.1.12-stable-9ubuntu2.2) ...
+21:04:51 apt: Selecting previously unselected package libevent-dev.
+21:04:51 apt: Preparing to unpack .../21-libevent-dev_2.1.12-stable-9ubuntu2.2_amd64.deb ...
+21:04:51 apt: Unpacking libevent-dev (2.1.12-stable-9ubuntu2.2) ...
+21:04:51 apt: Selecting previously unselected package libpsm-infinipath1.
+21:04:51 apt: Preparing to unpack .../22-libpsm-infinipath1_3.3+20.604758e7-6.3build1_amd64.deb ...
+21:04:51 apt: Unpacking libpsm-infinipath1 (3.3+20.604758e7-6.3build1) ...
+21:04:51 apt: Selecting previously unselected package libpsm2-2.
+21:04:51 apt: Preparing to unpack .../23-libpsm2-2_11.2.185-2build1_amd64.deb ...
+21:04:51 apt: Unpacking libpsm2-2 (11.2.185-2build1) ...
+21:04:51 apt: Selecting previously unselected package librdmacm1t64:amd64.
+21:04:51 apt: Preparing to unpack .../24-librdmacm1t64_50.0-2ubuntu0.2_amd64.deb ...
+21:04:51 apt: Unpacking librdmacm1t64:amd64 (50.0-2ubuntu0.2) ...
+21:04:51 apt: Selecting previously unselected package libfabric1:amd64.
+21:04:51 apt: Preparing to unpack .../25-libfabric1_1.17.0-3build2_amd64.deb ...
+21:04:51 apt: Unpacking libfabric1:amd64 (1.17.0-3build2) ...
+21:04:51 apt: Selecting previously unselected package libgmpxx4ldbl:amd64.
+21:04:51 apt: Preparing to unpack .../26-libgmpxx4ldbl_2%3a6.3.0+dfsg-2ubuntu6.1_amd64.deb ...
+21:04:51 apt: Unpacking libgmpxx4ldbl:amd64 (2:6.3.0+dfsg-2ubuntu6.1) ...
+21:04:51 apt: Selecting previously unselected package libgmp-dev:amd64.
+21:04:51 apt: Preparing to unpack .../27-libgmp-dev_2%3a6.3.0+dfsg-2ubuntu6.1_amd64.deb ...
+21:04:51 apt: Unpacking libgmp-dev:amd64 (2:6.3.0+dfsg-2ubuntu6.1) ...
+21:04:51 apt: Selecting previously unselected package libjs-jquery.
+21:04:51 apt: Preparing to unpack .../28-libjs-jquery_3.6.1+dfsg+~3.5.14-1_all.deb ...
+21:04:51 apt: Unpacking libjs-jquery (3.6.1+dfsg+~3.5.14-1) ...
+21:04:51 apt: Selecting previously unselected package libjs-jquery-ui.
+21:04:51 apt: Preparing to unpack .../29-libjs-jquery-ui_1.13.2+dfsg-1_all.deb ...
+21:04:51 apt: Unpacking libjs-jquery-ui (1.13.2+dfsg-1) ...
+21:04:51 apt: Selecting previously unselected package libllvm18:amd64.
+21:04:51 apt: Preparing to unpack .../30-libllvm18_1%3a18.1.3-1ubuntu1_amd64.deb ...
+21:04:51 apt: Unpacking libllvm18:amd64 (1:18.1.3-1ubuntu1) ...
+21:04:51 apt: Selecting previously unselected package libltdl7:amd64.
+21:04:51 apt: Preparing to unpack .../31-libltdl7_2.4.7-7build1_amd64.deb ...
+21:04:51 apt: Unpacking libltdl7:amd64 (2.4.7-7build1) ...
+21:04:51 apt: Selecting previously unselected package libltdl-dev:amd64.
+21:04:51 apt: Preparing to unpack .../32-libltdl-dev_2.4.7-7build1_amd64.deb ...
+21:04:51 apt: Unpacking libltdl-dev:amd64 (2.4.7-7build1) ...
+21:04:51 apt: Selecting previously unselected package libnl-3-dev:amd64.
+21:04:51 apt: Preparing to unpack .../33-libnl-3-dev_3.7.0-0.3build1.1_amd64.deb ...
+21:04:51 apt: Unpacking libnl-3-dev:amd64 (3.7.0-0.3build1.1) ...
+21:04:51 apt: Selecting previously unselected package libnl-route-3-dev:amd64.
+21:04:51 apt: Preparing to unpack .../34-libnl-route-3-dev_3.7.0-0.3build1.1_amd64.deb ...
+21:04:51 apt: Unpacking libnl-route-3-dev:amd64 (3.7.0-0.3build1.1) ...
+21:04:51 apt: Selecting previously unselected package libomp5-18:amd64.
+21:04:51 apt: Preparing to unpack .../35-libomp5-18_1%3a18.1.3-1ubuntu1_amd64.deb ...
+21:04:51 apt: Unpacking libomp5-18:amd64 (1:18.1.3-1ubuntu1) ...
+21:04:51 apt: Selecting previously unselected package libxnvctrl0:amd64.
+21:04:51 apt: Preparing to unpack .../36-libxnvctrl0_620.70.06-1ubuntu1_amd64.deb ...
+21:04:51 apt: Unpacking libxnvctrl0:amd64 (620.70.06-1ubuntu1) ...
+21:04:51 apt: Selecting previously unselected package libhwloc-plugins:amd64.
+21:04:51 apt: Preparing to unpack .../37-libhwloc-plugins_2.10.0-1build1_amd64.deb ...
+21:04:51 apt: Unpacking libhwloc-plugins:amd64 (2.10.0-1build1) ...
+21:04:51 apt: Selecting previously unselected package libpmix2t64:amd64.
+21:04:51 apt: Preparing to unpack .../38-libpmix2t64_5.0.1-4.1build1_amd64.deb ...
+21:04:51 apt: Unpacking libpmix2t64:amd64 (5.0.1-4.1build1) ...
+21:04:51 apt: Selecting previously unselected package libucx0:amd64.
+21:04:51 apt: Preparing to unpack .../39-libucx0_1.16.0+ds-5ubuntu1_amd64.deb ...
+21:04:51 apt: Unpacking libucx0:amd64 (1.16.0+ds-5ubuntu1) ...
+21:04:51 apt: Selecting previously unselected package libopenmpi3t64:amd64.
+21:04:51 apt: Preparing to unpack .../40-libopenmpi3t64_4.1.6-7ubuntu2_amd64.deb ...
+21:04:51 apt: Unpacking libopenmpi3t64:amd64 (4.1.6-7ubuntu2) ...
+21:04:51 apt: Selecting previously unselected package libhwloc-dev:amd64.
+21:04:51 apt: Preparing to unpack .../41-libhwloc-dev_2.10.0-1build1_amd64.deb ...
+21:04:51 apt: Unpacking libhwloc-dev:amd64 (2.10.0-1build1) ...
+21:04:51 apt: Selecting previously unselected package libpmix-dev:amd64.
+21:04:51 apt: Preparing to unpack .../42-libpmix-dev_5.0.1-4.1build1_amd64.deb ...
+21:04:51 apt: Unpacking libpmix-dev:amd64 (5.0.1-4.1build1) ...
+21:04:51 apt: Selecting previously unselected package openmpi-common.
+21:04:51 apt: Preparing to unpack .../43-openmpi-common_4.1.6-7ubuntu2_all.deb ...
+21:04:51 apt: Unpacking openmpi-common (4.1.6-7ubuntu2) ...
+21:04:51 apt: Selecting previously unselected package openmpi-bin.
+21:04:51 apt: Preparing to unpack .../44-openmpi-bin_4.1.6-7ubuntu2_amd64.deb ...
+21:04:51 apt: Unpacking openmpi-bin (4.1.6-7ubuntu2) ...
+21:04:51 apt: Selecting previously unselected package libibverbs-dev:amd64.
+21:04:51 apt: Preparing to unpack .../45-libibverbs-dev_50.0-2ubuntu0.2_amd64.deb ...
+21:04:51 apt: Unpacking libibverbs-dev:amd64 (50.0-2ubuntu0.2) ...
+21:04:51 apt: Selecting previously unselected package libomp5:amd64.
+21:04:51 apt: Preparing to unpack .../46-libomp5_1%3a18.0-59~exp2_amd64.deb ...
+21:04:51 apt: Unpacking libomp5:amd64 (1:18.0-59~exp2) ...
+21:04:51 apt: Selecting previously unselected package libopenmpi-dev:amd64.
+21:04:51 apt: Preparing to unpack .../47-libopenmpi-dev_4.1.6-7ubuntu2_amd64.deb ...
+21:04:51 apt: Unpacking libopenmpi-dev:amd64 (4.1.6-7ubuntu2) ...
+21:04:51 apt: Setting up time (1.9-0.2build1) ...
+21:04:51 apt: Setting up libevent-pthreads-2.1-7t64:amd64 (2.1.12-stable-9ubuntu2.2) ...
+21:04:51 apt: Setting up libevent-openssl-2.1-7t64:amd64 (2.1.12-stable-9ubuntu2.2) ...
+21:04:51 apt: Setting up m4 (1.4.19-4build1) ...
+21:04:51 apt: Setting up libevent-2.1-7t64:amd64 (2.1.12-stable-9ubuntu2.2) ...
+21:04:51 apt: Setting up libxnvctrl0:amd64 (620.70.06-1ubuntu1) ...
+21:04:51 apt: Setting up autotools-dev (20220109.1) ...
+21:04:51 apt: Setting up libgmpxx4ldbl:amd64 (2:6.3.0+dfsg-2ubuntu6.1) ...
+21:04:51 apt: Setting up libllvm17t64:amd64 (1:17.0.6-9ubuntu1) ...
+21:04:51 apt: Setting up libltdl7:amd64 (2.4.7-7build1) ...
+21:04:51 apt: Setting up autoconf (2.71-3) ...
+21:04:51 apt: Setting up libevent-extra-2.1-7t64:amd64 (2.1.12-stable-9ubuntu2.2) ...
+21:04:51 apt: Setting up libnl-3-200:amd64 (3.7.0-0.3build1.1) ...
+21:04:51 apt: Setting up libpsm2-2 (11.2.185-2build1) ...
+21:04:51 apt: Setting up openmpi-common (4.1.6-7ubuntu2) ...
+21:04:51 apt: Setting up libamd-comgr2:amd64 (6.0+git20231212.4510c28+dfsg-3build2) ...
+21:04:51 apt: Setting up libpsm-infinipath1 (3.3+20.604758e7-6.3build1) ...
+21:04:51 apt: update-alternatives: using /usr/lib/libpsm1/libpsm_infinipath.so.1.16 to provide /usr/lib/x86_64-linux-gnu/libpsm_infinipath.so.1 (libpsm_infinipath.so.1) in auto mode
+21:04:51 apt: Setting up libjs-jquery (3.6.1+dfsg+~3.5.14-1) ...
+21:04:51 apt: Setting up sysstat (12.6.1-2) ...
+21:04:51 apt: 
+21:04:51 apt: Creating config file /etc/default/sysstat with new version
+21:04:51 apt: update-alternatives: using /usr/bin/sar.sysstat to provide /usr/bin/sar (sar) in auto mode
+21:04:51 apt: update-alternatives: warning: skip creation of /usr/share/man/man1/sar.1.gz because associated file /usr/share/man/man1/sar.sysstat.1.gz (of link group sar) doesn't exist
+21:04:51 apt: Created symlink /etc/systemd/system/sysstat.service.wants/sysstat-collect.timer → /usr/lib/systemd/system/sysstat-collect.timer.
+21:04:51 apt: Created symlink /etc/systemd/system/sysstat.service.wants/sysstat-summary.timer → /usr/lib/systemd/system/sysstat-summary.timer.
+21:04:51 apt: Created symlink /etc/systemd/system/multi-user.target.wants/sysstat.service → /usr/lib/systemd/system/sysstat.service.
+21:04:51 apt: Setting up libhsakmt1:amd64 (5.7.0-1build1) ...
+21:04:51 apt: Setting up libllvm18:amd64 (1:18.1.3-1ubuntu1) ...
+21:04:51 apt: Setting up automake (1:1.16.5-1.3ubuntu1) ...
+21:04:51 apt: update-alternatives: using /usr/bin/automake-1.16 to provide /usr/bin/automake (automake) in auto mode
+21:04:51 apt: update-alternatives: warning: skip creation of /usr/share/man/man1/automake.1.gz because associated file /usr/share/man/man1/automake-1.16.1.gz (of link group automake) doesn't exist
+21:04:51 apt: update-alternatives: warning: skip creation of /usr/share/man/man1/aclocal.1.gz because associated file /usr/share/man/man1/aclocal-1.16.1.gz (of link group automake) doesn't exist
+21:04:51 apt: Setting up libgmp-dev:amd64 (2:6.3.0+dfsg-2ubuntu6.1) ...
+21:04:51 apt: Setting up libomp5-18:amd64 (1:18.1.3-1ubuntu1) ...
+21:04:51 apt: Setting up libomp5:amd64 (1:18.0-59~exp2) ...
+21:04:51 apt: Setting up libhwloc-plugins:amd64 (2.10.0-1build1) ...
+21:04:51 apt: Setting up libnl-route-3-200:amd64 (3.7.0-0.3build1.1) ...
+21:04:51 apt: Setting up libltdl-dev:amd64 (2.4.7-7build1) ...
+21:04:51 apt: Setting up libjs-jquery-ui (1.13.2+dfsg-1) ...
+21:04:51 apt: Setting up libevent-dev (2.1.12-stable-9ubuntu2.2) ...
+21:04:51 apt: Setting up libpmix2t64:amd64 (5.0.1-4.1build1) ...
+21:04:51 apt: Setting up libnl-3-dev:amd64 (3.7.0-0.3build1.1) ...
+21:04:51 apt: Setting up libhsa-runtime64-1 (5.7.1-2build1) ...
+21:04:51 apt: Setting up libnl-genl-3-200:amd64 (3.7.0-0.3build1.1) ...
+21:04:51 apt: Setting up libhwloc-dev:amd64 (2.10.0-1build1) ...
+21:04:51 apt: Setting up libpmix-dev:amd64 (5.0.1-4.1build1) ...
+21:04:51 apt: Setting up libibverbs1:amd64 (50.0-2ubuntu0.2) ...
+21:04:51 apt: Setting up ibverbs-providers:amd64 (50.0-2ubuntu0.2) ...
+21:04:51 apt: Setting up htop (3.3.0-4build1) ...
+21:04:51 apt: Setting up libnl-route-3-dev:amd64 (3.7.0-0.3build1.1) ...
+21:04:51 apt: Setting up libamdhip64-5 (5.7.1-3) ...
+21:04:51 apt: Setting up librdmacm1t64:amd64 (50.0-2ubuntu0.2) ...
+21:04:51 apt: Setting up libfabric1:amd64 (1.17.0-3build2) ...
+21:04:51 apt: Setting up libucx0:amd64 (1.16.0+ds-5ubuntu1) ...
+21:04:51 apt: Setting up libibverbs-dev:amd64 (50.0-2ubuntu0.2) ...
+21:04:51 apt: Setting up libopenmpi3t64:amd64 (4.1.6-7ubuntu2) ...
+21:04:51 apt: Setting up openmpi-bin (4.1.6-7ubuntu2) ...
+21:04:51 apt: update-alternatives: using /usr/bin/mpirun.openmpi to provide /usr/bin/mpirun (mpirun) in auto mode
+21:04:51 apt: update-alternatives: warning: skip creation of /usr/share/man/man1/mpirun.1.gz because associated file /usr/share/man/man1/mpirun.openmpi.1.gz (of link group mpirun) doesn't exist
+21:04:51 apt: update-alternatives: warning: skip creation of /usr/share/man/man1/mpiexec.1.gz because associated file /usr/share/man/man1/mpiexec.openmpi.1.gz (of link group mpirun) doesn't exist
+21:04:51 apt: update-alternatives: using /usr/bin/mpicc.openmpi to provide /usr/bin/mpicc (mpi) in auto mode
+21:04:51 apt: update-alternatives: warning: skip creation of /usr/share/man/man1/mpicc.1.gz because associated file /usr/share/man/man1/mpicc.openmpi.1.gz (of link group mpi) doesn't exist
+21:04:51 apt: update-alternatives: warning: skip creation of /usr/share/man/man1/mpic++.1.gz because associated file /usr/share/man/man1/mpic++.openmpi.1.gz (of link group mpi) doesn't exist
+21:04:51 apt: update-alternatives: warning: skip creation of /usr/share/man/man1/mpicxx.1.gz because associated file /usr/share/man/man1/mpicxx.openmpi.1.gz (of link group mpi) doesn't exist
+21:04:51 apt: update-alternatives: warning: skip creation of /usr/share/man/man1/mpiCC.1.gz because associated file /usr/share/man/man1/mpiCC.openmpi.1.gz (of link group mpi) doesn't exist
+21:04:51 apt: update-alternatives: warning: skip creation of /usr/share/man/man1/mpif77.1.gz because associated file /usr/share/man/man1/mpif77.openmpi.1.gz (of link group mpi) doesn't exist
+21:04:51 apt: update-alternatives: warning: skip creation of /usr/share/man/man1/mpif90.1.gz because associated file /usr/share/man/man1/mpif90.openmpi.1.gz (of link group mpi) doesn't exist
+21:04:51 apt: update-alternatives: warning: skip creation of /usr/share/man/man1/mpifort.1.gz because associated file /usr/share/man/man1/mpifort.openmpi.1.gz (of link group mpi) doesn't exist
+21:04:51 apt: Setting up libopenmpi-dev:amd64 (4.1.6-7ubuntu2) ...
+21:04:51 apt: update-alternatives: using /usr/lib/x86_64-linux-gnu/openmpi/include to provide /usr/include/x86_64-linux-gnu/mpi (mpi-x86_64-linux-gnu) in auto mode
+21:04:51 apt: Processing triggers for libc-bin (2.39-0ubuntu8.9) ...
+21:04:51 apt: Processing triggers for hicolor-icon-theme (0.17-2) ...
+21:04:52 ziskup.sh: release 1.4.0-alpha: already installed
+21:04:52 ziskup.sh: provingKey: zisk-provingkey-1.4.0-alpha.tar.gz already installed
+21:04:52 ziskup.sh: provingKeySnark: zisk-provingkey-pilfflonk-1.4.0-alpha.tar.gz already installed
+21:05:05 ziskup.sh: const trees: 13 s
+21:05:05 ziskup.sh: ZisK 1.4.0-alpha in /root/.zisk: 13 s
+setup: 171 s
+bundle: commit 7cf3ba7550863643e43f43d50ac7bae768c901a4, dirty no, built 2026-11-22T20:49:33Z, program chonk-epoch
+OS: Ubuntu 24.04.5 LTS
+glibc: 2.39
+CPU: AMD EPYC 7352 24-Core Processor, 48 CPUs visible, CPU quota: 30.6 (cgroup v2), threads: 30
+RAM: 134.9 GB visible (the host's), 119.1 GB available
+container memory limit: 93.0 GB (the page cache and /dev/shm count)
+/dev/shm: 43G size, 43G free
+disk of /root: 60G size, 32G free
+GPU: NVIDIA RTX PRO 4000 Blackwell, 595.112.07, 24467 MiB
+GPU: NVIDIA RTX PRO 4000 Blackwell, 595.112.07, 24467 MiB
+GPU: NVIDIA RTX PRO 4000 Blackwell, 595.112.07, 24467 MiB
+ZisK: cargo-zisk-dev 1.4.0-alpha [gpu] (64a1f16 2026-10-29T14:23:33.493370803Z), GPU build
+SNARK proving key: /root/.zisk/provingKeySnark
+--- end of zisk setup
+[?2004hroot@cce18454a4a7:~/zisk-runpod-chonk-mgpu# cat ~/queue-m.sh; bash ~/queue-m.sh
+[?2004l# Session M, 3x RTX PRO 4000 Blackwell: the two chonk epochs with the defaults (one process on the
+# three GPUs, direct GPU-to-GPU access hidden by the bundle's shim), then epoch-32 once more with
+# the shim set aside. This host's direct copies check out (cuda_peer_check.py on every pair), so
+# that run tests MULTI_GPU_FIX.md's diagnosis: with working copies, one process should prove.
+set -o pipefail
+cd ~/zisk-runpod-chonk-mgpu
+filter='INFO: (>>>|<<<) (EXECUTE|CALCULATING_CONTRIBUTIONS|GENERATING_INNER_PROOFS|GENERATE_VADCOP_FINAL_PROOF|GENERATING_WRAPPER_SNARK_PROOF) |^(prove|prover process|wall|steps|container|exit|out-of-memory|GPU|public|peer access)|Failed assert|proving failed|Proof Time|rror|cuda-shim\] active'
+flags=(--pilfflonk -v --asm --unlock-mapped-memory)
+mkdir -p ~/work/proofs
+
+function run {
+  local name=$1 epoch=$2 proof=~/work/zisk-$2/proof
+  echo "=== $name $(date +%T)"
+  rm -rf "$proof"
+  ./zisk_runpod.sh prove --input "inputs/$epoch.input.bin" "${flags[@]}" 2>&1 \
+    | grep --line-buffered -E "$filter"
+  if [ -d "$proof" ]; then cp -r "$proof" ~/work/proofs/"$name"; fi
+  echo "--- end of $name"
+}
+
+run m-32 epoch-32-sha256
+run m-72 epoch-72-sha256
+mv lib/cuda_peer_shim.so lib/cuda_peer_shim.so.off
+run m-32-p2p epoch-32-sha256
+mv lib/cuda_peer_shim.so.off lib/cuda_peer_shim.so
+echo "--- end of" "queue"
+=== m-32 21:05:06
+container memory limit: 93.0 GB (the page cache and /dev/shm count)
+GPU: NVIDIA RTX PRO 4000 Blackwell, 595.112.07, 24467 MiB
+GPU: NVIDIA RTX PRO 4000 Blackwell, 595.112.07, 24467 MiB
+GPU: NVIDIA RTX PRO 4000 Blackwell, 595.112.07, 24467 MiB
+peer access: hidden from the prover (3 GPUs in one process, lib/cuda_peer_shim.so)
+[cuda-shim] active: no_p2p=1 log_peer=1
+2026-11-22T21:07:41.297444Z proofman::proofman INFO: <<< EXECUTE (4313ms)
+2026-11-22T21:07:43.060084Z proofman::proofman INFO: <<< CALCULATING_CONTRIBUTIONS (1762ms)
+2026-11-22T21:08:06.407809Z proofman::proofman INFO: <<< GENERATING_INNER_PROOFS (23347ms)
+2026-11-22T21:08:06.791312Z proofman::recursion INFO: <<< GENERATE_VADCOP_FINAL_PROOF (381ms)
+2026-11-22T21:08:13.161448Z proofman::snark_wrapper INFO: <<< GENERATING_WRAPPER_SNARK_PROOF (5916ms)
+2026-11-22T21:08:23.244828Z cargo_zisk::commands::dev::prove INFO: Proof Time: 36.238 seconds
+prove: 36.2 s (as ZisK reports it)
+prover process: 197.1 s
+public values: not checked (the input was prepared)
+wall 197.14 s, largest resident process 47448472 KB, user 435.89 s, system 1904.31 s
+container peak memory: 49.6 GB anonymous and shared, 15.7 GB shared alone, 67.8 GB with the page cache (387 samples)
+GPU: 3 of them; per GPU, peak memory 23396 MiB, mean utilization 13%, under 5% in 85% of 341 samples
+exit status: 0
+out-of-memory kills in the container during the run: 0
+steps: equal to BUILD_INFO's (138805830)
+--- end of m-32
+=== m-72 21:08:24
+container memory limit: 93.0 GB (the page cache and /dev/shm count)
+GPU: NVIDIA RTX PRO 4000 Blackwell, 595.112.07, 24467 MiB
+GPU: NVIDIA RTX PRO 4000 Blackwell, 595.112.07, 24467 MiB
+GPU: NVIDIA RTX PRO 4000 Blackwell, 595.112.07, 24467 MiB
+peer access: hidden from the prover (3 GPUs in one process, lib/cuda_peer_shim.so)
+[cuda-shim] active: no_p2p=1 log_peer=1
+cat ~/queue-m2.sh; bash ~/queue-m2.sh
+2026-11-22T21:10:45.721813Z proofman::proofman INFO: <<< EXECUTE (7151ms)
+2026-11-22T21:10:52.233457Z proofman::proofman INFO: <<< CALCULATING_CONTRIBUTIONS (6511ms)
+2026-11-22T21:11:31.642138Z proofman::proofman INFO: <<< GENERATING_INNER_PROOFS (39408ms)
+2026-11-22T21:11:31.974698Z proofman::recursion INFO: <<< GENERATE_VADCOP_FINAL_PROOF (329ms)
+2026-11-22T21:11:37.985809Z proofman::snark_wrapper INFO: <<< GENERATING_WRAPPER_SNARK_PROOF (5569ms)
+2026-11-22T21:11:47.899100Z cargo_zisk::commands::dev::prove INFO: Proof Time: 59.464 seconds
+prove: 59.5 s (as ZisK reports it)
+prover process: 204.0 s
+public values: not checked (the input was prepared)
+wall 204.01 s, largest resident process 59081772 KB, user 836.43 s, system 2583.42 s
+container peak memory: 61.9 GB anonymous and shared, 18.3 GB shared alone, 66.8 GB with the page cache (400 samples)
+GPU: 3 of them; per GPU, peak memory 23384 MiB, mean utilization 21%, under 5% in 76% of 352 samples
+exit status: 0
+out-of-memory kills in the container during the run: 0
+steps: equal to BUILD_INFO's (259789751)
+--- end of m-72
+=== m-32-p2p 21:11:49
+container memory limit: 93.0 GB (the page cache and /dev/shm count)
+GPU: NVIDIA RTX PRO 4000 Blackwell, 595.112.07, 24467 MiB
+GPU: NVIDIA RTX PRO 4000 Blackwell, 595.112.07, 24467 MiB
+GPU: NVIDIA RTX PRO 4000 Blackwell, 595.112.07, 24467 MiB
+peer access: NOT hidden (3 GPUs in one process, but this bundle has no lib/cuda_peer_shim.so)
+2026-11-22T21:13:18.325388Z proofman::proofman INFO: <<< EXECUTE (4448ms)
+2026-11-22T21:13:20.210729Z proofman::proofman INFO: <<< CALCULATING_CONTRIBUTIONS (1885ms)
+2026-11-22T21:13:43.658913Z proofman::proofman INFO: <<< GENERATING_INNER_PROOFS (23448ms)
+2026-11-22T21:13:43.983375Z proofman::recursion INFO: <<< GENERATE_VADCOP_FINAL_PROOF (322ms)
+2026-11-22T21:13:49.416029Z proofman::snark_wrapper INFO: <<< GENERATING_WRAPPER_SNARK_PROOF (4999ms)
+2026-11-22T21:13:58.124678Z cargo_zisk::commands::dev::prove INFO: Proof Time: 35.596 seconds
+prove: 35.6 s (as ZisK reports it)
+prover process: 128.7 s
+public values: not checked (the input was prepared)
+wall 128.71 s, largest resident process 47305572 KB, user 356.46 s, system 1550.66 s
+container peak memory: 49.6 GB anonymous and shared, 15.7 GB shared alone, 62.7 GB with the page cache (253 samples)
+GPU: 3 of them; per GPU, peak memory 23394 MiB, mean utilization 21%, under 5% in 77% of 222 samples
+exit status: 0
+out-of-memory kills in the container during the run: 0
+steps: equal to BUILD_INFO's (138805830)
+--- end of m-32-p2p
+--- end of queue
+[?2004hroot@cce18454a4a7:~/zisk-runpod-chonk-mgpu# cat ~/queue-m2.sh; bash ~/queue-m2.sh
+[?2004l# Session M, second queue: both chonk epochs again with the defaults (shim on), with transparent
+# huge pages disabled for the run (prctl PR_SET_THP_DISABLE, inherited by the prover). On this host
+# the prover's madvised huge-page buffers fault in at about 0.3 GB/s (direct compaction on a
+# fragmented host, THP defrag=madvise), 80 s per proof before the GPUs start.
+set -o pipefail
+cd ~/zisk-runpod-chonk-mgpu
+filter='INFO: (>>>|<<<) (EXECUTE|CALCULATING_CONTRIBUTIONS|GENERATING_INNER_PROOFS|GENERATE_VADCOP_FINAL_PROOF|GENERATING_WRAPPER_SNARK_PROOF) |^(prove|prover process|wall|steps|container|exit|out-of-memory|GPU|public|peer access)|Failed assert|proving failed|Proof Time|rror|cuda-shim\] active'
+flags=(--pilfflonk -v --asm --unlock-mapped-memory)
+nothp=(python3 -c 'import ctypes, os, sys; assert ctypes.CDLL(None).prctl(41, 1, 0, 0, 0) == 0; os.execvp(sys.argv[1], sys.argv[1:])')
+mkdir -p ~/work/proofs
+
+function run {
+  local name=$1 epoch=$2 proof=~/work/zisk-$2/proof
+  echo "=== $name $(date +%T)"
+  rm -f "$proof"
+  "${nothp[@]}" ./zisk_runpod.sh prove --input "inputs/$epoch.input.bin" "${flags[@]}" 2>&1 \
+    | grep --line-buffered -E "$filter"
+  if [ -f "$proof" ]; then cp "$proof" ~/work/proofs/"$name"; fi
+  echo "--- end of $name"
+}
+
+run m-32-nothp epoch-32-sha256
+run m-72-nothp epoch-72-sha256
+echo "--- end of" "queue 2"
+=== m-32-nothp 21:13:59
+container memory limit: 93.0 GB (the page cache and /dev/shm count)
+GPU: NVIDIA RTX PRO 4000 Blackwell, 595.112.07, 24467 MiB
+GPU: NVIDIA RTX PRO 4000 Blackwell, 595.112.07, 24467 MiB
+GPU: NVIDIA RTX PRO 4000 Blackwell, 595.112.07, 24467 MiB
+peer access: hidden from the prover (3 GPUs in one process, lib/cuda_peer_shim.so)
+[cuda-shim] active: no_p2p=1 log_peer=1
+2026-11-22T21:14:32.077698Z proofman::proofman INFO: <<< EXECUTE (4179ms)
+2026-11-22T21:14:34.047687Z proofman::proofman INFO: <<< CALCULATING_CONTRIBUTIONS (1969ms)
+2026-11-22T21:14:57.458024Z proofman::proofman INFO: <<< GENERATING_INNER_PROOFS (23410ms)
+2026-11-22T21:14:57.780208Z proofman::recursion INFO: <<< GENERATE_VADCOP_FINAL_PROOF (320ms)
+2026-11-22T21:15:03.095441Z proofman::snark_wrapper INFO: <<< GENERATING_WRAPPER_SNARK_PROOF (4881ms)
+2026-11-22T21:15:12.863903Z cargo_zisk::commands::dev::prove INFO: Proof Time: 35.243 seconds
+prove: 35.2 s (as ZisK reports it)
+prover process: 73.4 s
+public values: not checked (the input was prepared)
+wall 73.40 s, largest resident process 47342572 KB, user 344.92 s, system 121.43 s
+container peak memory: 49.3 GB anonymous and shared, 15.7 GB shared alone, 66.2 GB with the page cache (144 samples)
+GPU: 3 of them; per GPU, peak memory 23394 MiB, mean utilization 37%, under 5% in 60% of 128 samples
+exit status: 0
+out-of-memory kills in the container during the run: 0
+steps: equal to BUILD_INFO's (138805830)
+--- end of m-32-nothp
+=== m-72-nothp 21:15:13
+container memory limit: 93.0 GB (the page cache and /dev/shm count)
+GPU: NVIDIA RTX PRO 4000 Blackwell, 595.112.07, 24467 MiB
+GPU: NVIDIA RTX PRO 4000 Blackwell, 595.112.07, 24467 MiB
+GPU: NVIDIA RTX PRO 4000 Blackwell, 595.112.07, 24467 MiB
+peer access: hidden from the prover (3 GPUs in one process, lib/cuda_peer_shim.so)
+[cuda-shim] active: no_p2p=1 log_peer=1
+2026-11-22T21:15:49.363862Z proofman::proofman INFO: <<< EXECUTE (7474ms)
+2026-11-22T21:15:55.150340Z proofman::proofman INFO: <<< CALCULATING_CONTRIBUTIONS (5786ms)
+2026-11-22T21:16:32.750358Z proofman::proofman INFO: <<< GENERATING_INNER_PROOFS (37599ms)
+2026-11-22T21:16:33.067912Z proofman::recursion INFO: <<< GENERATE_VADCOP_FINAL_PROOF (315ms)
+2026-11-22T21:16:38.489969Z proofman::snark_wrapper INFO: <<< GENERATING_WRAPPER_SNARK_PROOF (4990ms)
+2026-11-22T21:16:48.886628Z cargo_zisk::commands::dev::prove INFO: Proof Time: 56.648 seconds
+prove: 56.6 s (as ZisK reports it)
+prover process: 95.4 s
+public values: not checked (the input was prepared)
+wall 95.36 s, largest resident process 57826864 KB, user 774.55 s, system 167.60 s
+container peak memory: 60.6 GB anonymous and shared, 18.3 GB shared alone, 77.6 GB with the page cache (187 samples)
+GPU: 3 of them; per GPU, peak memory 23392 MiB, mean utilization 44%, under 5% in 51% of 166 samples
+exit status: 0
+out-of-memory kills in the container during the run: 0
+steps: equal to BUILD_INFO's (259789751)
+--- end of m-72-nothp
+--- end of queue 2
+[?2004hroot@cce18454a4a7:~/zisk-runpod-chonk-mgpu# 

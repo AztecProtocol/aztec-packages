@@ -3,7 +3,6 @@
 /sp1/*/target
 /zisk/*/target
 /crates/aztec-ipa/srs
-/runpod-logs
 /input-builders/aztec-epoch-sources/generated
 /input-builders/aztec-epoch-service/generated
 /runs

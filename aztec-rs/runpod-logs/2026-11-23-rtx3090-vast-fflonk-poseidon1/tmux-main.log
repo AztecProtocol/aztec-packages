@@ -1,0 +1,782 @@
+cd ~/zisk-runpod-fflonk && ./zisk_runpod.sh info
+Welcome to your vast.ai container! This session is running in `tmux`.
+To disconnect without closing your processes, press ctrl+b, release, then d.
+To disable auto-tmux, run `touch ~/.no_auto_tmux` and reconnect. See also https://tmuxcheatsheet.com/
+[32mActivated conda/uv virtual environment at [36m/venv/main[0m
+[?2004h(main) ]0;root@C.62203118: /workspace[01;34mroot[m[01m@[01;36mC.62203118[m[01m:[01;37m/workspace$[m cd ~/zisk-runpod-fflonk && ./zisk_runpod.sh info
+[?2004lbundle: commit 6ad34cc247b999fbb67048795610edb4498d4b5a, dirty yes (1 changed or untracked files under aztec-rs), built 2026-11-23T15:57:46Z, lto fat, job epoch-32 chonk-epoch-default.elf, job pilfflonk-verifier pilfflonk-default.elf, job zisk-final-verifier zisk-final-default.elf
+OS: Ubuntu 24.04.5 LTS
+glibc: 2.39
+CPU: AMD Ryzen 9 5950X 16-Core Processor, 32 CPUs visible, CPU quota: 15.4 (cgroup v2), threads: 15
+RAM: 135.0 GB visible (the host's), 118.5 GB available
+container memory limit: 91.6 GB (the page cache and /dev/shm count)
+/dev/shm: 31G size, 31G free
+transparent huge pages (the host's): madvise, defrag madvise
+disk of /root: 100G size, 99G free
+GPU: NVIDIA GeForce RTX 3090, 595.84, 24576 MiB
+ZisK: not installed (run setup)
+[?2004h(main) ]0;root@C.62203118: ~/zisk-runpod-fflonk[01;34mroot[m[01m@[01;36mC.62203118[m[01m:[01;37m~/zisk-runpod-fflonk$[m clear
+[?2004l[H[J[3J[?2004h(main) ]0;root@C.62203118: ~/zisk-runpod-fflonk[01;34mroot[m[01m@[01;36mC.62203118[m[01m:[01;37m~/zisk-runpod-fflonk$[m echo ----- queue; bash ~/queue.sh
+[?2004l----- queue
+=== setup --poseidon1 16:42:36
+16:43:02 ziskup.sh: release 1.4.0-alpha: 26 s
+16:44:58 ziskup.sh: provingKeySnark-poseidon1: zisk-provingkey-pilfflonk-1.4.0-alpha-poseidon1.tar.gz in 142 s (MD5 checked)
+16:47:48 ziskup.sh: provingKeySnark: zisk-provingkey-pilfflonk-1.4.0-alpha.tar.gz in 312 s (MD5 checked)
+16:48:09 ziskup.sh: provingKey-poseidon1: zisk-provingkey-1.4.0-alpha-poseidon1.tar.gz in 333 s (MD5 checked)
+16:49:53 ziskup.sh: provingKey: zisk-provingkey-1.4.0-alpha.tar.gz in 437 s (MD5 checked)
+16:49:53 ziskup.sh: ZisK 1.4.0-alpha in /root/.zisk: 437 s
+16:49:53 apt: installing libopenmpi-dev libgmp-dev libomp5 time sysstat
+16:49:53 apt: Hit:1 https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64  InRelease
+16:49:53 apt: Hit:2 http://archive.ubuntu.com/ubuntu noble InRelease
+16:49:53 apt: Hit:3 http://security.ubuntu.com/ubuntu noble-security InRelease
+16:49:53 apt: Hit:4 http://archive.ubuntu.com/ubuntu noble-updates InRelease
+16:49:53 apt: Hit:5 http://archive.ubuntu.com/ubuntu noble-backports InRelease
+16:49:53 apt: Reading package lists...
+16:49:53 apt: Reading package lists...
+16:49:53 apt: Building dependency tree...
+16:49:53 apt: Reading state information...
+16:49:53 apt: The following additional packages will be installed:
+16:49:53 apt:   gfortran-13 gfortran-13-x86-64-linux-gnu libamd-comgr2 libamdhip64-5
+16:49:53 apt:   libevent-2.1-7t64 libevent-dev libevent-extra-2.1-7t64
+16:49:53 apt:   libevent-openssl-2.1-7t64 libevent-pthreads-2.1-7t64 libfabric1
+16:49:53 apt:   libgfortran-13-dev libgmpxx4ldbl libhsa-runtime64-1 libhsakmt1 libhwloc-dev
+16:49:53 apt:   libhwloc-plugins libibverbs-dev libjs-jquery-ui libllvm17t64 libllvm18
+16:49:53 apt:   libltdl-dev libmunge2 libnl-3-dev libnl-route-3-dev libnuma-dev libomp5-18
+16:49:53 apt:   libopenmpi3t64 libpmix-dev libpmix2t64 libpsm-infinipath1 libpsm2-2 libucx0
+16:49:53 apt:   libxnvctrl0 openmpi-bin openmpi-common
+16:49:53 apt: Suggested packages:
+16:49:53 apt:   gfortran-13-multilib gfortran-13-doc libcoarrays-dev gmp-doc libgmp10-doc
+16:49:53 apt:   libmpfr-dev libjs-jquery-ui-docs libtool-doc openmpi-doc gfortran
+16:49:53 apt:   | fortran-compiler isag
+16:49:53 apt: Recommended packages:
+16:49:53 apt:   javascript-common libcoarrays-openmpi-dev
+16:49:53 apt: The following NEW packages will be installed:
+16:49:53 apt:   gfortran-13 gfortran-13-x86-64-linux-gnu libamd-comgr2 libamdhip64-5
+16:49:53 apt:   libevent-2.1-7t64 libevent-dev libevent-extra-2.1-7t64
+16:49:53 apt:   libevent-openssl-2.1-7t64 libevent-pthreads-2.1-7t64 libfabric1
+16:49:53 apt:   libgfortran-13-dev libgmp-dev libgmpxx4ldbl libhsa-runtime64-1 libhsakmt1
+16:49:53 apt:   libhwloc-dev libhwloc-plugins libibverbs-dev libjs-jquery-ui libllvm17t64
+16:49:53 apt:   libllvm18 libltdl-dev libmunge2 libnl-3-dev libnl-route-3-dev libnuma-dev
+16:49:53 apt:   libomp5 libomp5-18 libopenmpi-dev libopenmpi3t64 libpmix-dev libpmix2t64
+16:49:53 apt:   libpsm-infinipath1 libpsm2-2 libucx0 libxnvctrl0 openmpi-bin openmpi-common
+16:49:53 apt:   sysstat time
+16:49:53 apt: 0 upgraded, 40 newly installed, 0 to remove and 6 not upgraded.
+16:49:53 apt: Need to get 105 MB of archives.
+16:49:53 apt: After this operation, 433 MB of additional disk space will be used.
+16:49:53 apt: Get:1 http://archive.ubuntu.com/ubuntu noble/main amd64 sysstat amd64 12.6.1-2 [489 kB]
+16:49:53 apt: Get:2 http://archive.ubuntu.com/ubuntu noble/main amd64 time amd64 1.9-0.2build1 [45.2 kB]
+16:49:53 apt: Get:3 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libgfortran-13-dev amd64 13.3.0-6ubuntu2~24.04.1 [928 kB]
+16:49:53 apt: Get:4 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 gfortran-13-x86-64-linux-gnu amd64 13.3.0-6ubuntu2~24.04.1 [11.4 MB]
+16:49:53 apt: Get:5 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 gfortran-13 amd64 13.3.0-6ubuntu2~24.04.1 [13.9 kB]
+16:49:53 apt: Get:6 http://archive.ubuntu.com/ubuntu noble/main amd64 libllvm17t64 amd64 1:17.0.6-9ubuntu1 [26.2 MB]
+16:49:53 apt: Get:7 http://archive.ubuntu.com/ubuntu noble/universe amd64 libamd-comgr2 amd64 6.0+git20231212.4510c28+dfsg-3build2 [14.4 MB]
+16:49:53 apt: Get:8 http://archive.ubuntu.com/ubuntu noble/universe amd64 libhsakmt1 amd64 5.7.0-1build1 [62.9 kB]
+16:49:53 apt: Get:9 http://archive.ubuntu.com/ubuntu noble/universe amd64 libhsa-runtime64-1 amd64 5.7.1-2build1 [491 kB]
+16:49:53 apt: Get:10 http://archive.ubuntu.com/ubuntu noble/universe amd64 libamdhip64-5 amd64 5.7.1-3 [9621 kB]
+16:49:53 apt: Get:11 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libevent-2.1-7t64 amd64 2.1.12-stable-9ubuntu2.2 [146 kB]
+16:49:53 apt: Get:12 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libevent-extra-2.1-7t64 amd64 2.1.12-stable-9ubuntu2.2 [64.6 kB]
+16:49:53 apt: Get:13 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libevent-pthreads-2.1-7t64 amd64 2.1.12-stable-9ubuntu2.2 [7988 B]
+16:49:53 apt: Get:14 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libevent-openssl-2.1-7t64 amd64 2.1.12-stable-9ubuntu2.2 [15.8 kB]
+16:49:53 apt: Get:15 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libevent-dev amd64 2.1.12-stable-9ubuntu2.2 [274 kB]
+16:49:53 apt: Get:16 http://archive.ubuntu.com/ubuntu noble/universe amd64 libpsm-infinipath1 amd64 3.3+20.604758e7-6.3build1 [178 kB]
+16:49:53 apt: Get:17 http://archive.ubuntu.com/ubuntu noble/universe amd64 libpsm2-2 amd64 11.2.185-2build1 [194 kB]
+16:49:53 apt: Get:18 http://archive.ubuntu.com/ubuntu noble/universe amd64 libfabric1 amd64 1.17.0-3build2 [657 kB]
+16:49:53 apt: Get:19 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libgmpxx4ldbl amd64 2:6.3.0+dfsg-2ubuntu6.1 [9888 B]
+16:49:53 apt: Get:20 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libgmp-dev amd64 2:6.3.0+dfsg-2ubuntu6.1 [340 kB]
+16:49:53 apt: Get:21 http://archive.ubuntu.com/ubuntu noble/universe amd64 libjs-jquery-ui all 1.13.2+dfsg-1 [252 kB]
+16:49:53 apt: Get:22 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libllvm18 amd64 1:18.1.3-1ubuntu1 [27.5 MB]
+16:49:53 apt: Get:23 http://archive.ubuntu.com/ubuntu noble/main amd64 libltdl-dev amd64 2.4.7-7build1 [168 kB]
+16:49:53 apt: Get:24 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libnl-3-dev amd64 3.7.0-0.3build1.1 [99.5 kB]
+16:49:53 apt: Get:25 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libnl-route-3-dev amd64 3.7.0-0.3build1.1 [216 kB]
+16:49:53 apt: Get:26 http://archive.ubuntu.com/ubuntu noble-updates/universe amd64 libomp5-18 amd64 1:18.1.3-1ubuntu1 [608 kB]
+16:49:53 apt: Get:27 http://archive.ubuntu.com/ubuntu noble-updates/universe amd64 libmunge2 amd64 0.5.15-4ubuntu0.1 [14.8 kB]
+16:49:53 apt: Get:28 http://archive.ubuntu.com/ubuntu noble/universe amd64 libhwloc-plugins amd64 2.10.0-1build1 [15.7 kB]
+16:49:53 apt: Get:29 http://archive.ubuntu.com/ubuntu noble/universe amd64 libpmix2t64 amd64 5.0.1-4.1build1 [697 kB]
+16:49:53 apt: Get:30 http://archive.ubuntu.com/ubuntu noble/universe amd64 libucx0 amd64 1.16.0+ds-5ubuntu1 [1140 kB]
+16:49:53 apt: Get:31 http://archive.ubuntu.com/ubuntu noble/universe amd64 libopenmpi3t64 amd64 4.1.6-7ubuntu2 [2563 kB]
+16:49:53 apt: Get:32 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libnuma-dev amd64 2.0.18-1ubuntu0.24.04.1 [37.0 kB]
+16:49:53 apt: Get:33 http://archive.ubuntu.com/ubuntu noble/universe amd64 libhwloc-dev amd64 2.10.0-1build1 [268 kB]
+16:49:53 apt: Get:34 http://archive.ubuntu.com/ubuntu noble/universe amd64 libpmix-dev amd64 5.0.1-4.1build1 [4018 kB]
+16:49:53 apt: Get:35 http://archive.ubuntu.com/ubuntu noble/universe amd64 openmpi-common all 4.1.6-7ubuntu2 [170 kB]
+16:49:53 apt: Get:36 http://archive.ubuntu.com/ubuntu noble/universe amd64 openmpi-bin amd64 4.1.6-7ubuntu2 [114 kB]
+16:49:53 apt: Get:37 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libibverbs-dev amd64 50.0-2ubuntu0.2 [686 kB]
+16:49:53 apt: Get:38 http://archive.ubuntu.com/ubuntu noble/universe amd64 libomp5 amd64 1:18.0-59~exp2 [5348 B]
+16:49:53 apt: Get:39 http://archive.ubuntu.com/ubuntu noble/universe amd64 libopenmpi-dev amd64 4.1.6-7ubuntu2 [864 kB]
+16:49:53 apt: Get:40 https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64  libxnvctrl0 620.70.06-1ubuntu1 [11.2 kB]
+16:49:53 apt: debconf: delaying package configuration, since apt-utils is not installed
+16:49:53 apt: Fetched 105 MB in 1s (89.9 MB/s)
+16:49:53 apt: Selecting previously unselected package sysstat.
+16:49:53 apt: (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 42283 files and directories currently installed.)
+16:49:53 apt: Preparing to unpack .../00-sysstat_12.6.1-2_amd64.deb ...
+16:49:53 apt: Unpacking sysstat (12.6.1-2) ...
+16:49:53 apt: Selecting previously unselected package time.
+16:49:53 apt: Preparing to unpack .../01-time_1.9-0.2build1_amd64.deb ...
+16:49:53 apt: Unpacking time (1.9-0.2build1) ...
+16:49:53 apt: Selecting previously unselected package libgfortran-13-dev:amd64.
+16:49:53 apt: Preparing to unpack .../02-libgfortran-13-dev_13.3.0-6ubuntu2~24.04.1_amd64.deb ...
+16:49:53 apt: Unpacking libgfortran-13-dev:amd64 (13.3.0-6ubuntu2~24.04.1) ...
+16:49:53 apt: Selecting previously unselected package gfortran-13-x86-64-linux-gnu.
+16:49:53 apt: Preparing to unpack .../03-gfortran-13-x86-64-linux-gnu_13.3.0-6ubuntu2~24.04.1_amd64.deb ...
+16:49:53 apt: Unpacking gfortran-13-x86-64-linux-gnu (13.3.0-6ubuntu2~24.04.1) ...
+16:49:53 apt: Selecting previously unselected package gfortran-13.
+16:49:53 apt: Preparing to unpack .../04-gfortran-13_13.3.0-6ubuntu2~24.04.1_amd64.deb ...
+16:49:53 apt: Unpacking gfortran-13 (13.3.0-6ubuntu2~24.04.1) ...
+16:49:53 apt: Selecting previously unselected package libllvm17t64:amd64.
+16:49:53 apt: Preparing to unpack .../05-libllvm17t64_1%3a17.0.6-9ubuntu1_amd64.deb ...
+16:49:53 apt: Unpacking libllvm17t64:amd64 (1:17.0.6-9ubuntu1) ...
+16:49:53 apt: Selecting previously unselected package libamd-comgr2:amd64.
+16:49:53 apt: Preparing to unpack .../06-libamd-comgr2_6.0+git20231212.4510c28+dfsg-3build2_amd64.deb ...
+16:49:53 apt: Unpacking libamd-comgr2:amd64 (6.0+git20231212.4510c28+dfsg-3build2) ...
+16:49:53 apt: Selecting previously unselected package libhsakmt1:amd64.
+16:49:53 apt: Preparing to unpack .../07-libhsakmt1_5.7.0-1build1_amd64.deb ...
+16:49:53 apt: Unpacking libhsakmt1:amd64 (5.7.0-1build1) ...
+16:49:53 apt: Selecting previously unselected package libhsa-runtime64-1.
+16:49:53 apt: Preparing to unpack .../08-libhsa-runtime64-1_5.7.1-2build1_amd64.deb ...
+16:49:53 apt: Unpacking libhsa-runtime64-1 (5.7.1-2build1) ...
+16:49:53 apt: Selecting previously unselected package libamdhip64-5.
+16:49:53 apt: Preparing to unpack .../09-libamdhip64-5_5.7.1-3_amd64.deb ...
+16:49:53 apt: Unpacking libamdhip64-5 (5.7.1-3) ...
+16:49:53 apt: Selecting previously unselected package libevent-2.1-7t64:amd64.
+16:49:53 apt: Preparing to unpack .../10-libevent-2.1-7t64_2.1.12-stable-9ubuntu2.2_amd64.deb ...
+16:49:53 apt: Unpacking libevent-2.1-7t64:amd64 (2.1.12-stable-9ubuntu2.2) ...
+16:49:53 apt: Selecting previously unselected package libevent-extra-2.1-7t64:amd64.
+16:49:53 apt: Preparing to unpack .../11-libevent-extra-2.1-7t64_2.1.12-stable-9ubuntu2.2_amd64.deb ...
+16:49:53 apt: Unpacking libevent-extra-2.1-7t64:amd64 (2.1.12-stable-9ubuntu2.2) ...
+16:49:53 apt: Selecting previously unselected package libevent-pthreads-2.1-7t64:amd64.
+16:49:53 apt: Preparing to unpack .../12-libevent-pthreads-2.1-7t64_2.1.12-stable-9ubuntu2.2_amd64.deb ...
+16:49:53 apt: Unpacking libevent-pthreads-2.1-7t64:amd64 (2.1.12-stable-9ubuntu2.2) ...
+16:49:53 apt: Selecting previously unselected package libevent-openssl-2.1-7t64:amd64.
+16:49:53 apt: Preparing to unpack .../13-libevent-openssl-2.1-7t64_2.1.12-stable-9ubuntu2.2_amd64.deb ...
+16:49:53 apt: Unpacking libevent-openssl-2.1-7t64:amd64 (2.1.12-stable-9ubuntu2.2) ...
+16:49:53 apt: Selecting previously unselected package libevent-dev.
+16:49:53 apt: Preparing to unpack .../14-libevent-dev_2.1.12-stable-9ubuntu2.2_amd64.deb ...
+16:49:53 apt: Unpacking libevent-dev (2.1.12-stable-9ubuntu2.2) ...
+16:49:53 apt: Selecting previously unselected package libpsm-infinipath1.
+16:49:53 apt: Preparing to unpack .../15-libpsm-infinipath1_3.3+20.604758e7-6.3build1_amd64.deb ...
+16:49:53 apt: Unpacking libpsm-infinipath1 (3.3+20.604758e7-6.3build1) ...
+16:49:53 apt: Selecting previously unselected package libpsm2-2.
+16:49:53 apt: Preparing to unpack .../16-libpsm2-2_11.2.185-2build1_amd64.deb ...
+16:49:53 apt: Unpacking libpsm2-2 (11.2.185-2build1) ...
+16:49:53 apt: Selecting previously unselected package libfabric1:amd64.
+16:49:53 apt: Preparing to unpack .../17-libfabric1_1.17.0-3build2_amd64.deb ...
+16:49:53 apt: Unpacking libfabric1:amd64 (1.17.0-3build2) ...
+16:49:53 apt: Selecting previously unselected package libgmpxx4ldbl:amd64.
+16:49:53 apt: Preparing to unpack .../18-libgmpxx4ldbl_2%3a6.3.0+dfsg-2ubuntu6.1_amd64.deb ...
+16:49:53 apt: Unpacking libgmpxx4ldbl:amd64 (2:6.3.0+dfsg-2ubuntu6.1) ...
+16:49:53 apt: Selecting previously unselected package libgmp-dev:amd64.
+16:49:53 apt: Preparing to unpack .../19-libgmp-dev_2%3a6.3.0+dfsg-2ubuntu6.1_amd64.deb ...
+16:49:53 apt: Unpacking libgmp-dev:amd64 (2:6.3.0+dfsg-2ubuntu6.1) ...
+16:49:53 apt: Selecting previously unselected package libjs-jquery-ui.
+16:49:53 apt: Preparing to unpack .../20-libjs-jquery-ui_1.13.2+dfsg-1_all.deb ...
+16:49:53 apt: Unpacking libjs-jquery-ui (1.13.2+dfsg-1) ...
+16:49:53 apt: Selecting previously unselected package libllvm18:amd64.
+16:49:53 apt: Preparing to unpack .../21-libllvm18_1%3a18.1.3-1ubuntu1_amd64.deb ...
+16:49:53 apt: Unpacking libllvm18:amd64 (1:18.1.3-1ubuntu1) ...
+16:49:53 apt: Selecting previously unselected package libltdl-dev:amd64.
+16:49:53 apt: Preparing to unpack .../22-libltdl-dev_2.4.7-7build1_amd64.deb ...
+16:49:53 apt: Unpacking libltdl-dev:amd64 (2.4.7-7build1) ...
+16:49:53 apt: Selecting previously unselected package libnl-3-dev:amd64.
+16:49:53 apt: Preparing to unpack .../23-libnl-3-dev_3.7.0-0.3build1.1_amd64.deb ...
+16:49:53 apt: Unpacking libnl-3-dev:amd64 (3.7.0-0.3build1.1) ...
+16:49:53 apt: Selecting previously unselected package libnl-route-3-dev:amd64.
+16:49:53 apt: Preparing to unpack .../24-libnl-route-3-dev_3.7.0-0.3build1.1_amd64.deb ...
+16:49:53 apt: Unpacking libnl-route-3-dev:amd64 (3.7.0-0.3build1.1) ...
+16:49:53 apt: Selecting previously unselected package libomp5-18:amd64.
+16:49:53 apt: Preparing to unpack .../25-libomp5-18_1%3a18.1.3-1ubuntu1_amd64.deb ...
+16:49:53 apt: Unpacking libomp5-18:amd64 (1:18.1.3-1ubuntu1) ...
+16:49:53 apt: Selecting previously unselected package libmunge2:amd64.
+16:49:53 apt: Preparing to unpack .../26-libmunge2_0.5.15-4ubuntu0.1_amd64.deb ...
+16:49:53 apt: Unpacking libmunge2:amd64 (0.5.15-4ubuntu0.1) ...
+16:49:53 apt: Selecting previously unselected package libxnvctrl0:amd64.
+16:49:53 apt: Preparing to unpack .../27-libxnvctrl0_620.70.06-1ubuntu1_amd64.deb ...
+16:49:53 apt: Unpacking libxnvctrl0:amd64 (620.70.06-1ubuntu1) ...
+16:49:53 apt: Selecting previously unselected package libhwloc-plugins:amd64.
+16:49:53 apt: Preparing to unpack .../28-libhwloc-plugins_2.10.0-1build1_amd64.deb ...
+16:49:53 apt: Unpacking libhwloc-plugins:amd64 (2.10.0-1build1) ...
+16:49:53 apt: Selecting previously unselected package libpmix2t64:amd64.
+16:49:53 apt: Preparing to unpack .../29-libpmix2t64_5.0.1-4.1build1_amd64.deb ...
+16:49:53 apt: Unpacking libpmix2t64:amd64 (5.0.1-4.1build1) ...
+16:49:53 apt: Selecting previously unselected package libucx0:amd64.
+16:49:53 apt: Preparing to unpack .../30-libucx0_1.16.0+ds-5ubuntu1_amd64.deb ...
+16:49:53 apt: Unpacking libucx0:amd64 (1.16.0+ds-5ubuntu1) ...
+16:49:53 apt: Selecting previously unselected package libopenmpi3t64:amd64.
+16:49:53 apt: Preparing to unpack .../31-libopenmpi3t64_4.1.6-7ubuntu2_amd64.deb ...
+16:49:53 apt: Unpacking libopenmpi3t64:amd64 (4.1.6-7ubuntu2) ...
+16:49:53 apt: Selecting previously unselected package libnuma-dev:amd64.
+16:49:53 apt: Preparing to unpack .../32-libnuma-dev_2.0.18-1ubuntu0.24.04.1_amd64.deb ...
+16:49:53 apt: Unpacking libnuma-dev:amd64 (2.0.18-1ubuntu0.24.04.1) ...
+16:49:53 apt: Selecting previously unselected package libhwloc-dev:amd64.
+16:49:53 apt: Preparing to unpack .../33-libhwloc-dev_2.10.0-1build1_amd64.deb ...
+16:49:53 apt: Unpacking libhwloc-dev:amd64 (2.10.0-1build1) ...
+16:49:53 apt: Selecting previously unselected package libpmix-dev:amd64.
+16:49:53 apt: Preparing to unpack .../34-libpmix-dev_5.0.1-4.1build1_amd64.deb ...
+16:49:53 apt: Unpacking libpmix-dev:amd64 (5.0.1-4.1build1) ...
+16:49:53 apt: Selecting previously unselected package openmpi-common.
+16:49:53 apt: Preparing to unpack .../35-openmpi-common_4.1.6-7ubuntu2_all.deb ...
+16:49:53 apt: Unpacking openmpi-common (4.1.6-7ubuntu2) ...
+16:49:53 apt: Selecting previously unselected package openmpi-bin.
+16:49:53 apt: Preparing to unpack .../36-openmpi-bin_4.1.6-7ubuntu2_amd64.deb ...
+16:49:53 apt: Unpacking openmpi-bin (4.1.6-7ubuntu2) ...
+16:49:53 apt: Selecting previously unselected package libibverbs-dev:amd64.
+16:49:53 apt: Preparing to unpack .../37-libibverbs-dev_50.0-2ubuntu0.2_amd64.deb ...
+16:49:53 apt: Unpacking libibverbs-dev:amd64 (50.0-2ubuntu0.2) ...
+16:49:53 apt: Selecting previously unselected package libomp5:amd64.
+16:49:53 apt: Preparing to unpack .../38-libomp5_1%3a18.0-59~exp2_amd64.deb ...
+16:49:53 apt: Unpacking libomp5:amd64 (1:18.0-59~exp2) ...
+16:49:53 apt: Selecting previously unselected package libopenmpi-dev:amd64.
+16:49:53 apt: Preparing to unpack .../39-libopenmpi-dev_4.1.6-7ubuntu2_amd64.deb ...
+16:49:53 apt: Unpacking libopenmpi-dev:amd64 (4.1.6-7ubuntu2) ...
+16:49:53 apt: Setting up time (1.9-0.2build1) ...
+16:49:53 apt: Setting up libevent-pthreads-2.1-7t64:amd64 (2.1.12-stable-9ubuntu2.2) ...
+16:49:53 apt: Setting up libevent-openssl-2.1-7t64:amd64 (2.1.12-stable-9ubuntu2.2) ...
+16:49:53 apt: Setting up libevent-2.1-7t64:amd64 (2.1.12-stable-9ubuntu2.2) ...
+16:49:53 apt: Setting up libnuma-dev:amd64 (2.0.18-1ubuntu0.24.04.1) ...
+16:49:53 apt: Setting up libxnvctrl0:amd64 (620.70.06-1ubuntu1) ...
+16:49:53 apt: Setting up libltdl-dev:amd64 (2.4.7-7build1) ...
+16:49:53 apt: Setting up libgmpxx4ldbl:amd64 (2:6.3.0+dfsg-2ubuntu6.1) ...
+16:49:53 apt: Setting up libjs-jquery-ui (1.13.2+dfsg-1) ...
+16:49:53 apt: Setting up libmunge2:amd64 (0.5.15-4ubuntu0.1) ...
+16:49:53 apt: Setting up libllvm17t64:amd64 (1:17.0.6-9ubuntu1) ...
+16:49:53 apt: Setting up libevent-extra-2.1-7t64:amd64 (2.1.12-stable-9ubuntu2.2) ...
+16:49:53 apt: Setting up libnl-3-dev:amd64 (3.7.0-0.3build1.1) ...
+16:49:53 apt: Setting up libpsm2-2 (11.2.185-2build1) ...
+16:49:53 apt: Setting up openmpi-common (4.1.6-7ubuntu2) ...
+16:49:53 apt: Setting up libhwloc-dev:amd64 (2.10.0-1build1) ...
+16:49:53 apt: Setting up libamd-comgr2:amd64 (6.0+git20231212.4510c28+dfsg-3build2) ...
+16:49:53 apt: Setting up libpsm-infinipath1 (3.3+20.604758e7-6.3build1) ...
+16:49:53 apt: update-alternatives: using /usr/lib/libpsm1/libpsm_infinipath.so.1.16 to provide /usr/lib/x86_64-linux-gnu/libpsm_infinipath.so.1 (libpsm_infinipath.so.1) in auto mode
+16:49:53 apt: Setting up libgfortran-13-dev:amd64 (13.3.0-6ubuntu2~24.04.1) ...
+16:49:53 apt: Setting up sysstat (12.6.1-2) ...
+16:49:53 apt: 
+16:49:53 apt: Creating config file /etc/default/sysstat with new version
+16:49:53 apt: update-alternatives: using /usr/bin/sar.sysstat to provide /usr/bin/sar (sar) in auto mode
+16:49:53 apt: Created symlink /etc/systemd/system/sysstat.service.wants/sysstat-collect.timer → /usr/lib/systemd/system/sysstat-collect.timer.
+16:49:53 apt: Created symlink /etc/systemd/system/sysstat.service.wants/sysstat-summary.timer → /usr/lib/systemd/system/sysstat-summary.timer.
+16:49:53 apt: Created symlink /etc/systemd/system/multi-user.target.wants/sysstat.service → /usr/lib/systemd/system/sysstat.service.
+16:49:53 apt: Setting up libhsakmt1:amd64 (5.7.0-1build1) ...
+16:49:53 apt: Setting up libllvm18:amd64 (1:18.1.3-1ubuntu1) ...
+16:49:53 apt: Setting up libfabric1:amd64 (1.17.0-3build2) ...
+16:49:53 apt: Setting up libgmp-dev:amd64 (2:6.3.0+dfsg-2ubuntu6.1) ...
+16:49:53 apt: Setting up libomp5-18:amd64 (1:18.1.3-1ubuntu1) ...
+16:49:53 apt: Setting up libomp5:amd64 (1:18.0-59~exp2) ...
+16:49:53 apt: Setting up libhwloc-plugins:amd64 (2.10.0-1build1) ...
+16:49:53 apt: Setting up gfortran-13-x86-64-linux-gnu (13.3.0-6ubuntu2~24.04.1) ...
+16:49:53 apt: Setting up libnl-route-3-dev:amd64 (3.7.0-0.3build1.1) ...
+16:49:53 apt: Setting up gfortran-13 (13.3.0-6ubuntu2~24.04.1) ...
+16:49:53 apt: Setting up libevent-dev (2.1.12-stable-9ubuntu2.2) ...
+16:49:53 apt: Setting up libpmix2t64:amd64 (5.0.1-4.1build1) ...
+16:49:53 apt: Setting up libhsa-runtime64-1 (5.7.1-2build1) ...
+16:49:53 apt: Setting up libpmix-dev:amd64 (5.0.1-4.1build1) ...
+16:49:53 apt: Setting up libibverbs-dev:amd64 (50.0-2ubuntu0.2) ...
+16:49:53 apt: Setting up libamdhip64-5 (5.7.1-3) ...
+16:49:53 apt: Setting up libucx0:amd64 (1.16.0+ds-5ubuntu1) ...
+16:49:53 apt: Setting up libopenmpi3t64:amd64 (4.1.6-7ubuntu2) ...
+16:49:53 apt: Setting up openmpi-bin (4.1.6-7ubuntu2) ...
+16:49:53 apt: update-alternatives: using /usr/bin/mpirun.openmpi to provide /usr/bin/mpirun (mpirun) in auto mode
+16:49:53 apt: update-alternatives: using /usr/bin/mpicc.openmpi to provide /usr/bin/mpicc (mpi) in auto mode
+16:49:53 apt: Setting up libopenmpi-dev:amd64 (4.1.6-7ubuntu2) ...
+16:49:53 apt: update-alternatives: using /usr/lib/x86_64-linux-gnu/openmpi/include to provide /usr/include/x86_64-linux-gnu/mpi (mpi-x86_64-linux-gnu) in auto mode
+16:49:53 apt: Processing triggers for man-db (2.12.0-4build2) ...
+16:49:53 apt: Processing triggers for libc-bin (2.39-0ubuntu8.12) ...
+16:49:53 ziskup.sh: provingKeySnark: zisk-provingkey-pilfflonk-1.4.0-alpha.tar.gz already installed
+16:49:53 ziskup.sh: provingKey: zisk-provingkey-1.4.0-alpha.tar.gz already installed
+16:49:53 ziskup.sh: release 1.4.0-alpha: already installed
+16:49:53 ziskup.sh: provingKey-poseidon1: zisk-provingkey-1.4.0-alpha-poseidon1.tar.gz already installed
+16:49:53 ziskup.sh: provingKeySnark-poseidon1: zisk-provingkey-pilfflonk-1.4.0-alpha-poseidon1.tar.gz already installed
+16:54:03 ziskup.sh: provingKey: const trees: 250 s
+16:58:14 ziskup.sh: provingKey-poseidon1: const trees: 251 s
+16:58:14 ziskup.sh: ZisK 1.4.0-alpha in /root/.zisk: 501 s
+setup: 938 s
+bundle: commit 6ad34cc247b999fbb67048795610edb4498d4b5a, dirty yes (1 changed or untracked files under aztec-rs), built 2026-11-23T15:57:46Z, lto fat, job epoch-32 chonk-epoch-default.elf, job pilfflonk-verifier pilfflonk-default.elf, job zisk-final-verifier zisk-final-default.elf
+OS: Ubuntu 24.04.5 LTS
+glibc: 2.39
+CPU: AMD Ryzen 9 5950X 16-Core Processor, 32 CPUs visible, CPU quota: 15.4 (cgroup v2), threads: 15
+RAM: 135.0 GB visible (the host's), 120.5 GB available
+container memory limit: 91.6 GB (the page cache and /dev/shm count)
+/dev/shm: 31G size, 31G free
+transparent huge pages (the host's): madvise, defrag madvise
+disk of /root: 100G size, 52G free
+GPU: NVIDIA GeForce RTX 3090, 595.84, 24576 MiB
+ZisK: cargo-zisk-dev 1.4.0-alpha [gpu] (64a1f16 2026-10-29T14:23:33.493370803Z), GPU build
+provingKey: zisk-provingkey-1.4.0-alpha.tar.gz
+provingKey-poseidon1: zisk-provingkey-1.4.0-alpha-poseidon1.tar.gz
+SNARK proving key: /root/.zisk/provingKeySnark
+--- end of setup
+=== --job epoch-32 --pilfflonk 16:58:14
+container memory limit: 91.6 GB (the page cache and /dev/shm count)
+/dev/shm: 31G size, 31G free
+GPU: NVIDIA GeForce RTX 3090, 595.84, 24576 MiB
+2026-11-23T17:02:16.162383Z proofman::proofman INFO: >>> INITIALIZING_PROOFMAN
+2026-11-23T17:02:32.058303Z proofman::proofman INFO: >>> FITTING_VIRTUAL_TABLES
+2026-11-23T17:02:33.917565Z proofman::proofman INFO: <<< FITTING_VIRTUAL_TABLES (1859ms)
+2026-11-23T17:02:34.841920Z proofman::proofman INFO: >>> REGENERATING_VADCOP_CONST_POLS
+2026-11-23T17:02:50.259251Z proofman::proofman INFO: <<< REGENERATING_VADCOP_CONST_POLS (15417ms)
+2026-11-23T17:02:50.259274Z proofman::proofman INFO: >>> LOADING_FIXED_POLS
+2026-11-23T17:02:54.941016Z proofman::proofman INFO: <<< LOADING_FIXED_POLS (4681ms)
+2026-11-23T17:02:54.941086Z proofman::proofman INFO: <<< INITIALIZING_PROOFMAN (38778ms)
+2026-11-23T17:02:54.941094Z proofman::proofman INFO: >>> INIT_PROOFMAN
+2026-11-23T17:02:54.941148Z proofman::proofman INFO: <<< INIT_PROOFMAN (0ms)
+2026-11-23T17:02:56.727422Z zisk_prover_backend::prover::backend INFO: >>> WARMING_UP_PROOFMAN
+2026-11-23T17:02:56.855548Z zisk_prover_backend::prover::backend INFO: <<< WARMING_UP_PROOFMAN (128ms)
+2026-11-23T17:02:57.991399Z zisk_prover_backend::prover::asm INFO: >>> STARTING_ASM_MICROSERVICES
+2026-11-23T17:03:00.472314Z zisk_prover_backend::prover::asm INFO: <<< STARTING_ASM_MICROSERVICES (2480ms)
+2026-11-23T17:03:00.534706Z zisk_prover_backend::prover::asm INFO: >>> REGISTERING_PROGRAM
+2026-11-23T17:03:00.775767Z zisk_prover_backend::prover::asm INFO: <<< REGISTERING_PROGRAM (241ms)
+2026-11-23T17:03:00.806895Z proofman::proofman INFO: >>> EXECUTE
+2026-11-23T17:03:00.839486Z zisk_executor::executor INFO: >>> COMPUTE_MINIMAL_TRACE
+2026-11-23T17:03:03.202306Z zisk_executor::executor INFO: <<< COMPUTE_MINIMAL_TRACE (2362ms)
+2026-11-23T17:03:03.202402Z zisk_executor::plan INFO: >>> PLAN_SECONDARY
+2026-11-23T17:03:03.209550Z zisk_executor::plan INFO: <<< PLAN_SECONDARY (7ms)
+2026-11-23T17:03:03.210330Z zisk_executor::plan INFO: >>> WAIT_PLAN_MEM_CPP
+2026-11-23T17:03:03.877772Z zisk_asm_runner::asm_mo_runner INFO: >>> GPU_MOPS_TIME
+2026-11-23T17:03:04.336950Z zisk_asm_runner::asm_mo_runner INFO: <<< GPU_MOPS_TIME (459ms)
+2026-11-23T17:03:04.353080Z zisk_sm_mem_planner::mem_planner INFO: >>> COLLECT_MEM_PLANS
+2026-11-23T17:03:04.377980Z zisk_sm_mem_planner::mem_planner INFO: <<< COLLECT_MEM_PLANS (24ms)
+2026-11-23T17:03:04.379698Z zisk_executor::plan INFO: <<< WAIT_PLAN_MEM_CPP (1169ms)
+2026-11-23T17:03:04.379754Z zisk_asm_runner::asm_mo_runner INFO: >>> GPU_MEM_WITNESS_PREPARE
+2026-11-23T17:03:04.437443Z zisk_asm_runner::asm_mo_runner INFO: <<< GPU_MEM_WITNESS_PREPARE (57ms)
+2026-11-23T17:03:04.571207Z proofman::proofman INFO: <<< EXECUTE (3764ms)
+2026-11-23T17:03:04.571270Z proofman::proofman INFO: >>> CALCULATING_CONTRIBUTIONS
+2026-11-23T17:03:08.378378Z proofman::proofman INFO: <<< CALCULATING_CONTRIBUTIONS (3807ms)
+2026-11-23T17:03:08.378417Z proofman::proofman INFO: >>> GENERATING_PROOFS
+2026-11-23T17:03:08.378421Z proofman::proofman INFO: >>> GENERATING_INNER_PROOFS
+2026-11-23T17:04:24.264415Z proofman::proofman INFO: <<< GENERATING_INNER_PROOFS (75885ms)
+2026-11-23T17:04:24.265581Z proofman::recursion INFO: >>> GENERATE_VADCOP_FINAL_PROOF
+2026-11-23T17:04:24.653429Z proofman::recursion INFO: <<< GENERATE_VADCOP_FINAL_PROOF (387ms)
+2026-11-23T17:04:24.653559Z proofman::proofman INFO: >>> VERIFYING_VADCOP_FINAL_PROOF
+2026-11-23T17:04:24.696560Z proofman::proofman INFO: <<< VERIFYING_VADCOP_FINAL_PROOF (42ms)
+2026-11-23T17:04:24.698430Z proofman::recursion INFO: >>> GENERATE_RECURSIVEF_PROOF
+2026-11-23T17:04:25.099600Z proofman::recursion INFO: <<< GENERATE_RECURSIVEF_PROOF (401ms)
+2026-11-23T17:04:25.099647Z proofman::snark_wrapper INFO: >>> GENERATING_WRAPPER_SNARK_PROOF
+2026-11-23T17:04:25.104945Z proofman::pilfflonk_wrap INFO: >>> INITIALIZING_FINAL_SNARK_PROVER
+2026-11-23T17:04:25.765902Z proofman::pilfflonk_wrap INFO: >>> CALCULATE_FINAL_WITNESS
+2026-11-23T17:04:26.336609Z proofman::pilfflonk_wrap INFO: <<< CALCULATE_FINAL_WITNESS (570ms)
+2026-11-23T17:04:26.381969Z proofman::pilfflonk_wrap INFO: <<< INITIALIZING_FINAL_SNARK_PROVER (1277ms)
+2026-11-23T17:04:26.381999Z proofman::pilfflonk_wrap INFO: >>> CALCULATE_FINAL_PROOF
+2026-11-23T17:04:29.686303Z proofman::pilfflonk_wrap INFO: <<< CALCULATE_FINAL_PROOF (3304ms)
+2026-11-23T17:04:29.734932Z proofman::snark_wrapper INFO: <<< GENERATING_WRAPPER_SNARK_PROOF (4635ms)
+2026-11-23T17:04:32.570933Z zisk_asm_runner::asm_services::services INFO: >>> [0] Stopping ASM microservices.
+prove: 89.0 s (as ZisK reports it)
+prover process: 378.7 s
+public output: not checked (no --expected-output)
+wall 378.67 s, largest resident process 30029836 KB, user 307.05 s, system 92.48 s
+container peak memory: 32.3 GB anonymous and shared, 15.2 GB shared alone, 53.6 GB with the page cache (749 samples)
+/dev/shm peaks: 5.9 GB in all; ZisK minimal trace 1.7 GB, memory operations 2.0 GB; SP1 0.0 GB (188 samples, every 2 s)
+GPU: 1 of them; per GPU, peak memory 23522 MiB, mean utilization 23%, under 5% in 76% of 709 samples
+exit status: 0
+out-of-memory kills in the container during the run: 0
+whole run                          379    32.3   15.2     53.6     23.0    23   136    1.1    17.2      9.0     60.1
+steps: equal to BUILD_INFO's (138805830)
+--- end of --job epoch-32 --pilfflonk
+=== --job epoch-32 --pilfflonk --poseidon1 17:04:34
+container memory limit: 91.6 GB (the page cache and /dev/shm count)
+/dev/shm: 31G size, 31G free
+GPU: NVIDIA GeForce RTX 3090, 595.84, 24576 MiB
+2026-11-23T17:08:35.617365Z proofman::proofman INFO: >>> INITIALIZING_PROOFMAN
+2026-11-23T17:08:44.367999Z proofman::proofman INFO: >>> FITTING_VIRTUAL_TABLES
+2026-11-23T17:08:46.254007Z proofman::proofman INFO: <<< FITTING_VIRTUAL_TABLES (1886ms)
+2026-11-23T17:08:47.478652Z proofman::proofman INFO: >>> REGENERATING_VADCOP_CONST_POLS
+2026-11-23T17:08:53.581953Z proofman::proofman INFO: <<< REGENERATING_VADCOP_CONST_POLS (6103ms)
+2026-11-23T17:08:53.581973Z proofman::proofman INFO: >>> LOADING_FIXED_POLS
+2026-11-23T17:08:57.072764Z proofman::proofman INFO: <<< LOADING_FIXED_POLS (3490ms)
+2026-11-23T17:08:57.072787Z proofman::proofman INFO: <<< INITIALIZING_PROOFMAN (21455ms)
+2026-11-23T17:08:57.072794Z proofman::proofman INFO: >>> INIT_PROOFMAN
+2026-11-23T17:08:57.072848Z proofman::proofman INFO: <<< INIT_PROOFMAN (0ms)
+2026-11-23T17:08:58.152456Z proofman::snark_wrapper INFO: >>> LOADING_RECURSIVE_F_SETUP
+2026-11-23T17:09:12.912956Z proofman::snark_wrapper INFO: <<< LOADING_RECURSIVE_F_SETUP (14760ms)
+2026-11-23T17:09:13.187746Z proofman::snark_wrapper INFO: >>> INITIALIZING_FINAL_SNARK_PROVER
+2026-11-23T17:09:13.187764Z proofman::snark_wrapper INFO: <<< INITIALIZING_FINAL_SNARK_PROVER (0ms)
+2026-11-23T17:09:13.616893Z zisk_prover_backend::prover::backend INFO: >>> WARMING_UP_PROOFMAN
+2026-11-23T17:09:13.708101Z zisk_prover_backend::prover::backend INFO: <<< WARMING_UP_PROOFMAN (91ms)
+2026-11-23T17:09:14.932101Z zisk_prover_backend::prover::asm INFO: >>> STARTING_ASM_MICROSERVICES
+2026-11-23T17:09:17.129460Z zisk_prover_backend::prover::asm INFO: <<< STARTING_ASM_MICROSERVICES (2197ms)
+2026-11-23T17:09:17.194402Z zisk_prover_backend::prover::asm INFO: >>> REGISTERING_PROGRAM
+2026-11-23T17:09:17.433170Z zisk_prover_backend::prover::asm INFO: <<< REGISTERING_PROGRAM (238ms)
+2026-11-23T17:09:17.464354Z proofman::proofman INFO: >>> EXECUTE
+2026-11-23T17:09:17.496593Z zisk_executor::executor INFO: >>> COMPUTE_MINIMAL_TRACE
+2026-11-23T17:09:19.795106Z zisk_executor::executor INFO: <<< COMPUTE_MINIMAL_TRACE (2298ms)
+2026-11-23T17:09:19.795163Z zisk_executor::plan INFO: >>> PLAN_SECONDARY
+2026-11-23T17:09:19.800683Z zisk_executor::plan INFO: <<< PLAN_SECONDARY (5ms)
+2026-11-23T17:09:19.802032Z zisk_executor::plan INFO: >>> WAIT_PLAN_MEM_CPP
+2026-11-23T17:09:20.374781Z zisk_asm_runner::asm_mo_runner INFO: >>> GPU_MOPS_TIME
+2026-11-23T17:09:29.486429Z zisk_asm_runner::asm_mo_runner INFO: <<< GPU_MOPS_TIME (9111ms)
+2026-11-23T17:09:29.494251Z zisk_sm_mem_planner::mem_planner INFO: >>> COLLECT_MEM_PLANS
+2026-11-23T17:09:29.508697Z zisk_sm_mem_planner::mem_planner INFO: <<< COLLECT_MEM_PLANS (14ms)
+2026-11-23T17:09:29.509246Z zisk_executor::plan INFO: <<< WAIT_PLAN_MEM_CPP (9707ms)
+2026-11-23T17:09:29.509344Z zisk_asm_runner::asm_mo_runner INFO: >>> GPU_MEM_WITNESS_PREPARE
+2026-11-23T17:09:29.523298Z zisk_asm_runner::asm_mo_runner INFO: <<< GPU_MEM_WITNESS_PREPARE (13ms)
+2026-11-23T17:09:29.553168Z proofman::proofman INFO: <<< EXECUTE (12088ms)
+2026-11-23T17:09:29.553182Z proofman::proofman INFO: >>> CALCULATING_CONTRIBUTIONS
+2026-11-23T17:09:35.932303Z proofman::proofman INFO: <<< CALCULATING_CONTRIBUTIONS (6379ms)
+2026-11-23T17:09:35.932537Z proofman::proofman INFO: >>> GENERATING_PROOFS
+2026-11-23T17:09:35.932540Z proofman::proofman INFO: >>> GENERATING_INNER_PROOFS
+2026-11-23T17:10:57.416851Z proofman::proofman INFO: <<< GENERATING_INNER_PROOFS (81484ms)
+2026-11-23T17:10:57.417844Z proofman::recursion INFO: >>> GENERATE_VADCOP_FINAL_PROOF
+2026-11-23T17:10:57.539533Z proofman::recursion INFO: <<< GENERATE_VADCOP_FINAL_PROOF (121ms)
+2026-11-23T17:10:57.539641Z proofman::proofman INFO: >>> VERIFYING_VADCOP_FINAL_PROOF
+2026-11-23T17:10:57.567670Z proofman::proofman INFO: <<< VERIFYING_VADCOP_FINAL_PROOF (28ms)
+2026-11-23T17:10:57.567984Z proofman::snark_wrapper INFO: >>> GENERATING_WRAPPER_SNARK_PROOF
+2026-11-23T17:10:57.568216Z proofman::recursion INFO: >>> GENERATE_RECURSIVEF
+2026-11-23T17:10:58.604768Z proofman::recursion INFO: <<< GENERATE_RECURSIVEF (1036ms)
+2026-11-23T17:10:58.896808Z proofman::pilfflonk_wrap INFO: >>> CALCULATE_FINAL_WITNESS
+2026-11-23T17:10:59.371203Z proofman::pilfflonk_wrap INFO: <<< CALCULATE_FINAL_WITNESS (474ms)
+2026-11-23T17:10:59.371208Z proofman::pilfflonk_wrap INFO: >>> CALCULATE_FINAL_PROOF
+2026-11-23T17:11:00.327324Z proofman::pilfflonk_wrap INFO: <<< CALCULATE_FINAL_PROOF (956ms)
+2026-11-23T17:11:00.370841Z proofman::snark_wrapper INFO: <<< GENERATING_WRAPPER_SNARK_PROOF (2802ms)
+2026-11-23T17:11:02.794813Z zisk_asm_runner::asm_services::services INFO: >>> [0] Stopping ASM microservices.
+prove: 102.9 s (as ZisK reports it)
+prover process: 389.3 s
+public output: not checked (no --expected-output)
+wall 389.34 s, largest resident process 29704408 KB, user 516.01 s, system 66.61 s
+container peak memory: 31.9 GB anonymous and shared, 14.1 GB shared alone, 71.3 GB with the page cache (770 samples)
+/dev/shm peaks: 5.9 GB in all; ZisK minimal trace 1.7 GB, memory operations 2.0 GB; SP1 0.0 GB (193 samples, every 2 s)
+GPU: 1 of them; per GPU, peak memory 23278 MiB, mean utilization 26%, under 5% in 73% of 730 samples
+exit status: 0
+out-of-memory kills in the container during the run: 0
+whole run                          390    31.9   14.1     71.3     22.7    26   150    1.6    12.0      6.5     66.8
+steps: equal to BUILD_INFO's (138805830)
+--- end of --job epoch-32 --pilfflonk --poseidon1
+=== --job pilfflonk-verifier --aggregate --poseidon1 17:11:04
+container memory limit: 91.6 GB (the page cache and /dev/shm count)
+/dev/shm: 31G size, 31G free
+GPU: NVIDIA GeForce RTX 3090, 595.84, 24576 MiB
+2026-11-23T17:15:05.676467Z proofman::proofman INFO: >>> INITIALIZING_PROOFMAN
+2026-11-23T17:15:07.685011Z proofman::proofman INFO: >>> FITTING_VIRTUAL_TABLES
+2026-11-23T17:15:09.367457Z proofman::proofman INFO: <<< FITTING_VIRTUAL_TABLES (1682ms)
+2026-11-23T17:15:10.067473Z proofman::proofman INFO: >>> LOADING_FIXED_POLS
+2026-11-23T17:15:13.042488Z proofman::proofman INFO: <<< LOADING_FIXED_POLS (2975ms)
+2026-11-23T17:15:13.042540Z proofman::proofman INFO: <<< INITIALIZING_PROOFMAN (7366ms)
+2026-11-23T17:15:13.042546Z proofman::proofman INFO: >>> INIT_PROOFMAN
+2026-11-23T17:15:13.042576Z proofman::proofman INFO: <<< INIT_PROOFMAN (0ms)
+2026-11-23T17:15:14.485219Z zisk_prover_backend::prover::backend INFO: >>> WARMING_UP_PROOFMAN
+2026-11-23T17:15:14.564248Z zisk_prover_backend::prover::backend INFO: <<< WARMING_UP_PROOFMAN (79ms)
+2026-11-23T17:15:15.166153Z zisk_prover_backend::prover::asm INFO: >>> STARTING_ASM_MICROSERVICES
+2026-11-23T17:15:17.209281Z zisk_prover_backend::prover::asm INFO: <<< STARTING_ASM_MICROSERVICES (2043ms)
+2026-11-23T17:15:17.264950Z zisk_prover_backend::prover::asm INFO: >>> REGISTERING_PROGRAM
+2026-11-23T17:15:17.482804Z zisk_prover_backend::prover::asm INFO: <<< REGISTERING_PROGRAM (217ms)
+2026-11-23T17:15:17.520740Z proofman::proofman INFO: >>> EXECUTE
+2026-11-23T17:15:17.553160Z zisk_executor::executor INFO: >>> COMPUTE_MINIMAL_TRACE
+2026-11-23T17:15:17.570050Z zisk_asm_runner::asm_mo_runner INFO: >>> GPU_MOPS_TIME
+2026-11-23T17:15:17.574932Z zisk_executor::executor INFO: <<< COMPUTE_MINIMAL_TRACE (21ms)
+2026-11-23T17:15:17.574944Z zisk_executor::plan INFO: >>> PLAN_SECONDARY
+2026-11-23T17:15:17.575550Z zisk_executor::plan INFO: <<< PLAN_SECONDARY (0ms)
+2026-11-23T17:15:17.575743Z zisk_executor::plan INFO: >>> WAIT_PLAN_MEM_CPP
+2026-11-23T17:15:17.592800Z zisk_asm_runner::asm_mo_runner INFO: <<< GPU_MOPS_TIME (22ms)
+2026-11-23T17:15:17.604192Z zisk_sm_mem_planner::mem_planner INFO: >>> COLLECT_MEM_PLANS
+2026-11-23T17:15:17.612942Z zisk_sm_mem_planner::mem_planner INFO: <<< COLLECT_MEM_PLANS (8ms)
+2026-11-23T17:15:17.615896Z zisk_executor::plan INFO: <<< WAIT_PLAN_MEM_CPP (40ms)
+2026-11-23T17:15:17.616284Z zisk_asm_runner::asm_mo_runner INFO: >>> GPU_MEM_WITNESS_PREPARE
+2026-11-23T17:15:17.618064Z zisk_asm_runner::asm_mo_runner INFO: <<< GPU_MEM_WITNESS_PREPARE (1ms)
+2026-11-23T17:15:17.667098Z proofman::proofman INFO: <<< EXECUTE (146ms)
+2026-11-23T17:15:17.667127Z proofman::proofman INFO: >>> CALCULATING_CONTRIBUTIONS
+2026-11-23T17:15:21.031249Z proofman::proofman INFO: <<< CALCULATING_CONTRIBUTIONS (3364ms)
+2026-11-23T17:15:21.031611Z proofman::proofman INFO: >>> GENERATING_PROOFS
+2026-11-23T17:15:21.031616Z proofman::proofman INFO: >>> GENERATING_INNER_PROOFS
+2026-11-23T17:15:34.085015Z proofman::proofman INFO: <<< GENERATING_INNER_PROOFS (13053ms)
+2026-11-23T17:15:34.086295Z proofman::recursion INFO: >>> GENERATE_VADCOP_FINAL_PROOF
+2026-11-23T17:15:34.205962Z proofman::recursion INFO: <<< GENERATE_VADCOP_FINAL_PROOF (119ms)
+2026-11-23T17:15:36.338063Z zisk_asm_runner::asm_services::services INFO: >>> [0] Stopping ASM microservices.
+prove: 16.7 s (as ZisK reports it)
+prover process: 272.1 s
+public output: not checked (no --expected-output)
+wall 272.12 s, largest resident process 21378000 KB, user 45.62 s, system 26.82 s
+container peak memory: 23.6 GB anonymous and shared, 9.8 GB shared alone, 64.2 GB with the page cache (538 samples)
+/dev/shm peaks: 2.2 GB in all; ZisK minimal trace 0.0 GB, memory operations 0.0 GB; SP1 0.0 GB (135 samples, every 2 s)
+GPU: 1 of them; per GPU, peak memory 22808 MiB, mean utilization 6%, under 5% in 94% of 510 samples
+exit status: 0
+out-of-memory kills in the container during the run: 0
+whole run                          273    23.6    9.8     64.2     22.3     6    82    0.4     0.1      0.0     66.9
+steps: none, DIFFER from BUILD_INFO's 253894
+--- end of --job pilfflonk-verifier --aggregate --poseidon1
+=== --job zisk-final-verifier --aggregate --poseidon1 17:15:37
+container memory limit: 91.6 GB (the page cache and /dev/shm count)
+/dev/shm: 31G size, 31G free
+GPU: NVIDIA GeForce RTX 3090, 595.84, 24576 MiB
+2026-11-23T17:19:38.478546Z proofman::proofman INFO: >>> INITIALIZING_PROOFMAN
+2026-11-23T17:19:40.500323Z proofman::proofman INFO: >>> FITTING_VIRTUAL_TABLES
+2026-11-23T17:19:42.198661Z proofman::proofman INFO: <<< FITTING_VIRTUAL_TABLES (1698ms)
+2026-11-23T17:19:42.880021Z proofman::proofman INFO: >>> LOADING_FIXED_POLS
+2026-11-23T17:19:45.868622Z proofman::proofman INFO: <<< LOADING_FIXED_POLS (2988ms)
+2026-11-23T17:19:45.868636Z proofman::proofman INFO: <<< INITIALIZING_PROOFMAN (7390ms)
+2026-11-23T17:19:45.868640Z proofman::proofman INFO: >>> INIT_PROOFMAN
+2026-11-23T17:19:45.868669Z proofman::proofman INFO: <<< INIT_PROOFMAN (0ms)
+2026-11-23T17:19:47.288252Z zisk_prover_backend::prover::backend INFO: >>> WARMING_UP_PROOFMAN
+2026-11-23T17:19:47.362750Z zisk_prover_backend::prover::backend INFO: <<< WARMING_UP_PROOFMAN (74ms)
+2026-11-23T17:19:48.917495Z zisk_prover_backend::prover::asm INFO: >>> STARTING_ASM_MICROSERVICES
+2026-11-23T17:19:50.994015Z zisk_prover_backend::prover::asm INFO: <<< STARTING_ASM_MICROSERVICES (2076ms)
+2026-11-23T17:19:51.050580Z zisk_prover_backend::prover::asm INFO: >>> REGISTERING_PROGRAM
+2026-11-23T17:19:51.337875Z zisk_prover_backend::prover::asm INFO: <<< REGISTERING_PROGRAM (287ms)
+2026-11-23T17:19:51.369552Z proofman::proofman INFO: >>> EXECUTE
+2026-11-23T17:19:51.401646Z zisk_executor::executor INFO: >>> COMPUTE_MINIMAL_TRACE
+2026-11-23T17:19:51.480981Z zisk_asm_runner::asm_mo_runner INFO: >>> GPU_MOPS_TIME
+2026-11-23T17:19:51.495414Z zisk_asm_runner::asm_mo_runner INFO: <<< GPU_MOPS_TIME (14ms)
+2026-11-23T17:19:51.501046Z zisk_sm_mem_planner::mem_planner INFO: >>> COLLECT_MEM_PLANS
+2026-11-23T17:19:51.503951Z zisk_executor::executor INFO: <<< COMPUTE_MINIMAL_TRACE (102ms)
+2026-11-23T17:19:51.504087Z zisk_executor::plan INFO: >>> PLAN_SECONDARY
+2026-11-23T17:19:51.505082Z zisk_executor::plan INFO: <<< PLAN_SECONDARY (0ms)
+2026-11-23T17:19:51.505686Z zisk_executor::plan INFO: >>> WAIT_PLAN_MEM_CPP
+2026-11-23T17:19:51.506057Z zisk_sm_mem_planner::mem_planner INFO: <<< COLLECT_MEM_PLANS (5ms)
+2026-11-23T17:19:51.507286Z zisk_executor::plan INFO: <<< WAIT_PLAN_MEM_CPP (1ms)
+2026-11-23T17:19:51.507415Z zisk_asm_runner::asm_mo_runner INFO: >>> GPU_MEM_WITNESS_PREPARE
+2026-11-23T17:19:51.509529Z zisk_asm_runner::asm_mo_runner INFO: <<< GPU_MEM_WITNESS_PREPARE (2ms)
+2026-11-23T17:19:51.585759Z proofman::proofman INFO: <<< EXECUTE (216ms)
+2026-11-23T17:19:51.585836Z proofman::proofman INFO: >>> CALCULATING_CONTRIBUTIONS
+2026-11-23T17:19:54.131249Z proofman::proofman INFO: <<< CALCULATING_CONTRIBUTIONS (2545ms)
+2026-11-23T17:19:54.131463Z proofman::proofman INFO: >>> GENERATING_PROOFS
+2026-11-23T17:19:54.131466Z proofman::proofman INFO: >>> GENERATING_INNER_PROOFS
+2026-11-23T17:20:04.158226Z proofman::proofman INFO: <<< GENERATING_INNER_PROOFS (10026ms)
+2026-11-23T17:20:04.159551Z proofman::recursion INFO: >>> GENERATE_VADCOP_FINAL_PROOF
+2026-11-23T17:20:04.282689Z proofman::recursion INFO: <<< GENERATE_VADCOP_FINAL_PROOF (123ms)
+2026-11-23T17:20:06.439556Z zisk_asm_runner::asm_services::services INFO: >>> [0] Stopping ASM microservices.
+prove: 12.9 s (as ZisK reports it)
+prover process: 269.4 s
+public output: not checked (no --expected-output)
+wall 269.42 s, largest resident process 21763940 KB, user 43.14 s, system 26.53 s
+container peak memory: 24.1 GB anonymous and shared, 9.8 GB shared alone, 65.1 GB with the page cache (533 samples)
+/dev/shm peaks: 2.2 GB in all; ZisK minimal trace 0.0 GB, memory operations 0.0 GB; SP1 0.0 GB (134 samples, every 2 s)
+GPU: 1 of them; per GPU, peak memory 22824 MiB, mean utilization 5%, under 5% in 95% of 505 samples
+exit status: 0
+out-of-memory kills in the container during the run: 0
+whole run                          270    24.1    9.8     65.1     22.3     5    77    0.4     0.1      0.3     67.5
+steps: none, DIFFER from BUILD_INFO's 9160827
+--- end of --job zisk-final-verifier --aggregate --poseidon1
+=== queue finished 17:20:07
+[?2004h(main) ]0;root@C.62203118: ~/zisk-runpod-fflonk[01;34mroot[m[01m@[01;36mC.62203118[m[01m:[01;37m~/zisk-runpod-fflonk$[m echo; echo "########## rerun with HWLOC_COMPONENTS=-gl"; bash ~/queue2.sh
+[?2004l
+########## rerun with HWLOC_COMPONENTS=-gl
+=== [HWLOC_COMPONENTS=-gl] --job epoch-32 --pilfflonk 17:22:32
+container memory limit: 91.6 GB (the page cache and /dev/shm count)
+/dev/shm: 31G size, 31G free
+GPU: NVIDIA GeForce RTX 3090, 595.84, 24576 MiB
+2026-11-23T17:22:33.073645Z proofman::proofman INFO: >>> INITIALIZING_PROOFMAN
+2026-11-23T17:22:36.201177Z proofman::proofman INFO: >>> FITTING_VIRTUAL_TABLES
+2026-11-23T17:22:37.851101Z proofman::proofman INFO: <<< FITTING_VIRTUAL_TABLES (1649ms)
+2026-11-23T17:22:38.488072Z proofman::proofman INFO: >>> LOADING_FIXED_POLS
+2026-11-23T17:22:42.378917Z proofman::proofman INFO: <<< LOADING_FIXED_POLS (3890ms)
+2026-11-23T17:22:42.378930Z proofman::proofman INFO: <<< INITIALIZING_PROOFMAN (9305ms)
+2026-11-23T17:22:42.378934Z proofman::proofman INFO: >>> INIT_PROOFMAN
+2026-11-23T17:22:42.378965Z proofman::proofman INFO: <<< INIT_PROOFMAN (0ms)
+2026-11-23T17:22:43.767733Z zisk_prover_backend::prover::backend INFO: >>> WARMING_UP_PROOFMAN
+2026-11-23T17:22:43.842135Z zisk_prover_backend::prover::backend INFO: <<< WARMING_UP_PROOFMAN (74ms)
+2026-11-23T17:22:44.112638Z zisk_prover_backend::prover::asm INFO: >>> STARTING_ASM_MICROSERVICES
+2026-11-23T17:22:46.218671Z zisk_prover_backend::prover::asm INFO: <<< STARTING_ASM_MICROSERVICES (2106ms)
+2026-11-23T17:22:46.280534Z zisk_prover_backend::prover::asm INFO: >>> REGISTERING_PROGRAM
+2026-11-23T17:22:46.520154Z zisk_prover_backend::prover::asm INFO: <<< REGISTERING_PROGRAM (239ms)
+2026-11-23T17:22:46.551554Z proofman::proofman INFO: >>> EXECUTE
+2026-11-23T17:22:46.584226Z zisk_executor::executor INFO: >>> COMPUTE_MINIMAL_TRACE
+2026-11-23T17:22:48.865015Z zisk_executor::executor INFO: <<< COMPUTE_MINIMAL_TRACE (2280ms)
+2026-11-23T17:22:48.865110Z zisk_executor::plan INFO: >>> PLAN_SECONDARY
+2026-11-23T17:22:48.871865Z zisk_executor::plan INFO: <<< PLAN_SECONDARY (6ms)
+2026-11-23T17:22:48.873101Z zisk_executor::plan INFO: >>> WAIT_PLAN_MEM_CPP
+2026-11-23T17:22:49.794247Z zisk_asm_runner::asm_mo_runner INFO: >>> GPU_MOPS_TIME
+2026-11-23T17:22:50.069072Z zisk_asm_runner::asm_mo_runner INFO: <<< GPU_MOPS_TIME (274ms)
+2026-11-23T17:22:50.082480Z zisk_sm_mem_planner::mem_planner INFO: >>> COLLECT_MEM_PLANS
+2026-11-23T17:22:50.096704Z zisk_sm_mem_planner::mem_planner INFO: <<< COLLECT_MEM_PLANS (14ms)
+2026-11-23T17:22:50.097185Z zisk_executor::plan INFO: <<< WAIT_PLAN_MEM_CPP (1224ms)
+2026-11-23T17:22:50.097283Z zisk_asm_runner::asm_mo_runner INFO: >>> GPU_MEM_WITNESS_PREPARE
+2026-11-23T17:22:50.114570Z zisk_asm_runner::asm_mo_runner INFO: <<< GPU_MEM_WITNESS_PREPARE (17ms)
+2026-11-23T17:22:50.212303Z proofman::proofman INFO: <<< EXECUTE (3660ms)
+2026-11-23T17:22:50.212319Z proofman::proofman INFO: >>> CALCULATING_CONTRIBUTIONS
+2026-11-23T17:22:53.602787Z proofman::proofman INFO: <<< CALCULATING_CONTRIBUTIONS (3390ms)
+2026-11-23T17:22:53.602824Z proofman::proofman INFO: >>> GENERATING_PROOFS
+2026-11-23T17:22:53.602827Z proofman::proofman INFO: >>> GENERATING_INNER_PROOFS
+2026-11-23T17:24:09.891283Z proofman::proofman INFO: <<< GENERATING_INNER_PROOFS (76288ms)
+2026-11-23T17:24:09.892071Z proofman::recursion INFO: >>> GENERATE_VADCOP_FINAL_PROOF
+2026-11-23T17:24:10.268890Z proofman::recursion INFO: <<< GENERATE_VADCOP_FINAL_PROOF (376ms)
+2026-11-23T17:24:10.269018Z proofman::proofman INFO: >>> VERIFYING_VADCOP_FINAL_PROOF
+2026-11-23T17:24:10.303424Z proofman::proofman INFO: <<< VERIFYING_VADCOP_FINAL_PROOF (34ms)
+2026-11-23T17:24:10.304991Z proofman::recursion INFO: >>> GENERATE_RECURSIVEF_PROOF
+2026-11-23T17:24:10.709350Z proofman::recursion INFO: <<< GENERATE_RECURSIVEF_PROOF (404ms)
+2026-11-23T17:24:10.709391Z proofman::snark_wrapper INFO: >>> GENERATING_WRAPPER_SNARK_PROOF
+2026-11-23T17:24:10.714792Z proofman::pilfflonk_wrap INFO: >>> INITIALIZING_FINAL_SNARK_PROVER
+2026-11-23T17:24:11.228823Z proofman::pilfflonk_wrap INFO: >>> CALCULATE_FINAL_WITNESS
+2026-11-23T17:24:11.719585Z proofman::pilfflonk_wrap INFO: <<< CALCULATE_FINAL_WITNESS (490ms)
+2026-11-23T17:24:11.760855Z proofman::pilfflonk_wrap INFO: <<< INITIALIZING_FINAL_SNARK_PROVER (1046ms)
+2026-11-23T17:24:11.760875Z proofman::pilfflonk_wrap INFO: >>> CALCULATE_FINAL_PROOF
+2026-11-23T17:24:15.024897Z proofman::pilfflonk_wrap INFO: <<< CALCULATE_FINAL_PROOF (3264ms)
+2026-11-23T17:24:15.063287Z proofman::snark_wrapper INFO: <<< GENERATING_WRAPPER_SNARK_PROOF (4353ms)
+2026-11-23T17:24:17.574879Z zisk_asm_runner::asm_services::services INFO: >>> [0] Stopping ASM microservices.
+prove: 88.5 s (as ZisK reports it)
+prover process: 106.6 s
+public output: not checked (no --expected-output)
+wall 106.57 s, largest resident process 30105296 KB, user 285.26 s, system 73.23 s
+container peak memory: 32.5 GB anonymous and shared, 15.2 GB shared alone, 75.2 GB with the page cache (211 samples)
+/dev/shm peaks: 5.9 GB in all; ZisK minimal trace 1.7 GB, memory operations 2.0 GB; SP1 0.0 GB (53 samples, every 2 s)
+GPU: 1 of them; per GPU, peak memory 23522 MiB, mean utilization 82%, under 5% in 16% of 200 samples
+exit status: 0
+out-of-memory kills in the container during the run: 0
+whole run                          107    32.5   15.2     75.2     23.0    82   326    3.5     1.6      0.0     67.1
+steps: equal to BUILD_INFO's (138805830)
+--- end of [gl off] --job epoch-32 --pilfflonk
+=== [HWLOC_COMPONENTS=-gl] --job epoch-32 --pilfflonk --poseidon1 17:24:19
+container memory limit: 91.6 GB (the page cache and /dev/shm count)
+/dev/shm: 31G size, 31G free
+GPU: NVIDIA GeForce RTX 3090, 595.84, 24576 MiB
+2026-11-23T17:24:20.351984Z proofman::proofman INFO: >>> INITIALIZING_PROOFMAN
+2026-11-23T17:24:22.379496Z proofman::proofman INFO: >>> FITTING_VIRTUAL_TABLES
+2026-11-23T17:24:24.057106Z proofman::proofman INFO: <<< FITTING_VIRTUAL_TABLES (1677ms)
+2026-11-23T17:24:24.728749Z proofman::proofman INFO: >>> LOADING_FIXED_POLS
+2026-11-23T17:24:27.691829Z proofman::proofman INFO: <<< LOADING_FIXED_POLS (2963ms)
+2026-11-23T17:24:27.691843Z proofman::proofman INFO: <<< INITIALIZING_PROOFMAN (7339ms)
+2026-11-23T17:24:27.691847Z proofman::proofman INFO: >>> INIT_PROOFMAN
+2026-11-23T17:24:27.691881Z proofman::proofman INFO: <<< INIT_PROOFMAN (0ms)
+2026-11-23T17:24:28.743559Z proofman::snark_wrapper INFO: >>> LOADING_RECURSIVE_F_SETUP
+2026-11-23T17:24:29.154885Z proofman::snark_wrapper INFO: <<< LOADING_RECURSIVE_F_SETUP (411ms)
+2026-11-23T17:24:29.421817Z proofman::snark_wrapper INFO: >>> INITIALIZING_FINAL_SNARK_PROVER
+2026-11-23T17:24:29.421837Z proofman::snark_wrapper INFO: <<< INITIALIZING_FINAL_SNARK_PROVER (0ms)
+2026-11-23T17:24:29.807852Z zisk_prover_backend::prover::backend INFO: >>> WARMING_UP_PROOFMAN
+2026-11-23T17:24:29.882067Z zisk_prover_backend::prover::backend INFO: <<< WARMING_UP_PROOFMAN (74ms)
+2026-11-23T17:24:30.141323Z zisk_prover_backend::prover::asm INFO: >>> STARTING_ASM_MICROSERVICES
+2026-11-23T17:24:32.301645Z zisk_prover_backend::prover::asm INFO: <<< STARTING_ASM_MICROSERVICES (2160ms)
+2026-11-23T17:24:32.366740Z zisk_prover_backend::prover::asm INFO: >>> REGISTERING_PROGRAM
+2026-11-23T17:24:32.607763Z zisk_prover_backend::prover::asm INFO: <<< REGISTERING_PROGRAM (241ms)
+2026-11-23T17:24:32.639587Z proofman::proofman INFO: >>> EXECUTE
+2026-11-23T17:24:32.671683Z zisk_executor::executor INFO: >>> COMPUTE_MINIMAL_TRACE
+2026-11-23T17:24:35.004658Z zisk_executor::executor INFO: <<< COMPUTE_MINIMAL_TRACE (2332ms)
+2026-11-23T17:24:35.004669Z zisk_executor::plan INFO: >>> PLAN_SECONDARY
+2026-11-23T17:24:35.006174Z zisk_executor::plan INFO: <<< PLAN_SECONDARY (1ms)
+2026-11-23T17:24:35.006423Z zisk_executor::plan INFO: >>> WAIT_PLAN_MEM_CPP
+2026-11-23T17:24:35.737622Z zisk_asm_runner::asm_mo_runner INFO: >>> GPU_MOPS_TIME
+2026-11-23T17:24:43.470829Z zisk_asm_runner::asm_mo_runner INFO: <<< GPU_MOPS_TIME (7733ms)
+2026-11-23T17:24:43.477249Z zisk_sm_mem_planner::mem_planner INFO: >>> COLLECT_MEM_PLANS
+2026-11-23T17:24:43.490600Z zisk_sm_mem_planner::mem_planner INFO: <<< COLLECT_MEM_PLANS (13ms)
+2026-11-23T17:24:43.490867Z zisk_executor::plan INFO: <<< WAIT_PLAN_MEM_CPP (8484ms)
+2026-11-23T17:24:43.490934Z zisk_asm_runner::asm_mo_runner INFO: >>> GPU_MEM_WITNESS_PREPARE
+2026-11-23T17:24:43.504977Z zisk_asm_runner::asm_mo_runner INFO: <<< GPU_MEM_WITNESS_PREPARE (14ms)
+2026-11-23T17:24:43.617270Z proofman::proofman INFO: <<< EXECUTE (10977ms)
+2026-11-23T17:24:43.617284Z proofman::proofman INFO: >>> CALCULATING_CONTRIBUTIONS
+2026-11-23T17:24:51.289413Z proofman::proofman INFO: <<< CALCULATING_CONTRIBUTIONS (7672ms)
+2026-11-23T17:24:51.289783Z proofman::proofman INFO: >>> GENERATING_PROOFS
+2026-11-23T17:24:51.289787Z proofman::proofman INFO: >>> GENERATING_INNER_PROOFS
+2026-11-23T17:26:12.885970Z proofman::proofman INFO: <<< GENERATING_INNER_PROOFS (81596ms)
+2026-11-23T17:26:12.887133Z proofman::recursion INFO: >>> GENERATE_VADCOP_FINAL_PROOF
+2026-11-23T17:26:13.003707Z proofman::recursion INFO: <<< GENERATE_VADCOP_FINAL_PROOF (116ms)
+2026-11-23T17:26:13.003814Z proofman::proofman INFO: >>> VERIFYING_VADCOP_FINAL_PROOF
+2026-11-23T17:26:13.029540Z proofman::proofman INFO: <<< VERIFYING_VADCOP_FINAL_PROOF (25ms)
+2026-11-23T17:26:13.029791Z proofman::snark_wrapper INFO: >>> GENERATING_WRAPPER_SNARK_PROOF
+2026-11-23T17:26:13.030036Z proofman::recursion INFO: >>> GENERATE_RECURSIVEF
+2026-11-23T17:26:14.039377Z proofman::recursion INFO: <<< GENERATE_RECURSIVEF (1009ms)
+2026-11-23T17:26:14.338466Z proofman::pilfflonk_wrap INFO: >>> CALCULATE_FINAL_WITNESS
+2026-11-23T17:26:14.758347Z proofman::pilfflonk_wrap INFO: <<< CALCULATE_FINAL_WITNESS (419ms)
+2026-11-23T17:26:14.758352Z proofman::pilfflonk_wrap INFO: >>> CALCULATE_FINAL_PROOF
+2026-11-23T17:26:15.678568Z proofman::pilfflonk_wrap INFO: <<< CALCULATE_FINAL_PROOF (920ms)
+2026-11-23T17:26:15.711236Z proofman::snark_wrapper INFO: <<< GENERATING_WRAPPER_SNARK_PROOF (2681ms)
+2026-11-23T17:26:18.051598Z zisk_asm_runner::asm_services::services INFO: >>> [0] Stopping ASM microservices.
+prove: 103.1 s (as ZisK reports it)
+prover process: 119.8 s
+public output: not checked (no --expected-output)
+wall 119.83 s, largest resident process 29870864 KB, user 310.32 s, system 50.85 s
+container peak memory: 32.2 GB anonymous and shared, 14.1 GB shared alone, 74.9 GB with the page cache (237 samples)
+/dev/shm peaks: 5.9 GB in all; ZisK minimal trace 1.7 GB, memory operations 2.0 GB; SP1 0.0 GB (60 samples, every 2 s)
+GPU: 1 of them; per GPU, peak memory 23278 MiB, mean utilization 85%, under 5% in 13% of 227 samples
+exit status: 0
+out-of-memory kills in the container during the run: 0
+whole run                          120    32.2   14.1     74.9     22.7    86   345    3.1     0.0      0.0     67.1
+steps: equal to BUILD_INFO's (138805830)
+--- end of [gl off] --job epoch-32 --pilfflonk --poseidon1
+=== [HWLOC_COMPONENTS=-gl] --job pilfflonk-verifier --aggregate --poseidon1 17:26:19
+container memory limit: 91.6 GB (the page cache and /dev/shm count)
+/dev/shm: 31G size, 31G free
+GPU: NVIDIA GeForce RTX 3090, 595.84, 24576 MiB
+2026-11-23T17:26:20.786585Z proofman::proofman INFO: >>> INITIALIZING_PROOFMAN
+2026-11-23T17:26:22.837101Z proofman::proofman INFO: >>> FITTING_VIRTUAL_TABLES
+2026-11-23T17:26:24.552466Z proofman::proofman INFO: <<< FITTING_VIRTUAL_TABLES (1715ms)
+2026-11-23T17:26:25.239465Z proofman::proofman INFO: >>> LOADING_FIXED_POLS
+2026-11-23T17:26:28.233456Z proofman::proofman INFO: <<< LOADING_FIXED_POLS (2993ms)
+2026-11-23T17:26:28.233470Z proofman::proofman INFO: <<< INITIALIZING_PROOFMAN (7446ms)
+2026-11-23T17:26:28.233474Z proofman::proofman INFO: >>> INIT_PROOFMAN
+2026-11-23T17:26:28.233505Z proofman::proofman INFO: <<< INIT_PROOFMAN (0ms)
+2026-11-23T17:26:29.660743Z zisk_prover_backend::prover::backend INFO: >>> WARMING_UP_PROOFMAN
+2026-11-23T17:26:29.734939Z zisk_prover_backend::prover::backend INFO: <<< WARMING_UP_PROOFMAN (74ms)
+2026-11-23T17:26:29.778335Z zisk_prover_backend::prover::asm INFO: >>> STARTING_ASM_MICROSERVICES
+2026-11-23T17:26:31.845800Z zisk_prover_backend::prover::asm INFO: <<< STARTING_ASM_MICROSERVICES (2067ms)
+2026-11-23T17:26:31.925758Z zisk_prover_backend::prover::asm INFO: >>> REGISTERING_PROGRAM
+2026-11-23T17:26:32.142596Z zisk_prover_backend::prover::asm INFO: <<< REGISTERING_PROGRAM (216ms)
+2026-11-23T17:26:32.174448Z proofman::proofman INFO: >>> EXECUTE
+2026-11-23T17:26:32.207863Z zisk_executor::executor INFO: >>> COMPUTE_MINIMAL_TRACE
+2026-11-23T17:26:32.220190Z zisk_asm_runner::asm_mo_runner INFO: >>> GPU_MOPS_TIME
+2026-11-23T17:26:32.245326Z zisk_asm_runner::asm_mo_runner INFO: <<< GPU_MOPS_TIME (25ms)
+2026-11-23T17:26:32.248735Z zisk_sm_mem_planner::mem_planner INFO: >>> COLLECT_MEM_PLANS
+2026-11-23T17:26:32.248724Z zisk_executor::executor INFO: <<< COMPUTE_MINIMAL_TRACE (40ms)
+2026-11-23T17:26:32.248766Z zisk_executor::plan INFO: >>> PLAN_SECONDARY
+2026-11-23T17:26:32.249066Z zisk_executor::plan INFO: <<< PLAN_SECONDARY (0ms)
+2026-11-23T17:26:32.249353Z zisk_executor::plan INFO: >>> WAIT_PLAN_MEM_CPP
+2026-11-23T17:26:32.251632Z zisk_sm_mem_planner::mem_planner INFO: <<< COLLECT_MEM_PLANS (2ms)
+2026-11-23T17:26:32.252735Z zisk_executor::plan INFO: <<< WAIT_PLAN_MEM_CPP (3ms)
+2026-11-23T17:26:32.252845Z zisk_asm_runner::asm_mo_runner INFO: >>> GPU_MEM_WITNESS_PREPARE
+2026-11-23T17:26:32.254230Z zisk_asm_runner::asm_mo_runner INFO: <<< GPU_MEM_WITNESS_PREPARE (1ms)
+2026-11-23T17:26:32.298838Z proofman::proofman INFO: <<< EXECUTE (124ms)
+2026-11-23T17:26:32.298872Z proofman::proofman INFO: >>> CALCULATING_CONTRIBUTIONS
+2026-11-23T17:26:35.753751Z proofman::proofman INFO: <<< CALCULATING_CONTRIBUTIONS (3454ms)
+2026-11-23T17:26:35.753964Z proofman::proofman INFO: >>> GENERATING_PROOFS
+2026-11-23T17:26:35.753967Z proofman::proofman INFO: >>> GENERATING_INNER_PROOFS
+2026-11-23T17:26:48.817289Z proofman::proofman INFO: <<< GENERATING_INNER_PROOFS (13063ms)
+2026-11-23T17:26:48.818345Z proofman::recursion INFO: >>> GENERATE_VADCOP_FINAL_PROOF
+2026-11-23T17:26:48.957865Z proofman::recursion INFO: <<< GENERATE_VADCOP_FINAL_PROOF (139ms)
+2026-11-23T17:26:51.100535Z zisk_asm_runner::asm_services::services INFO: >>> [0] Stopping ASM microservices.
+prove: 16.8 s (as ZisK reports it)
+prover process: 31.6 s
+public output: not checked (no --expected-output)
+wall 31.59 s, largest resident process 21396564 KB, user 44.97 s, system 26.42 s
+container peak memory: 23.7 GB anonymous and shared, 9.8 GB shared alone, 66.2 GB with the page cache (63 samples)
+/dev/shm peaks: 2.2 GB in all; ZisK minimal trace 0.0 GB, memory operations 0.0 GB; SP1 0.0 GB (16 samples, every 2 s)
+GPU: 1 of them; per GPU, peak memory 22812 MiB, mean utilization 54%, under 5% in 45% of 60 samples
+exit status: 0
+out-of-memory kills in the container during the run: 0
+whole run                           31    23.7    9.8     66.2     22.3    55   261    2.4     0.0      0.0     67.1
+steps: none, DIFFER from BUILD_INFO's 253894
+--- end of [gl off] --job pilfflonk-verifier --aggregate --poseidon1
+=== [HWLOC_COMPONENTS=-gl] --job zisk-final-verifier --aggregate --poseidon1 17:26:52
+container memory limit: 91.6 GB (the page cache and /dev/shm count)
+/dev/shm: 31G size, 31G free
+GPU: NVIDIA GeForce RTX 3090, 595.84, 24576 MiB
+2026-11-23T17:26:53.018395Z proofman::proofman INFO: >>> INITIALIZING_PROOFMAN
+2026-11-23T17:26:55.081838Z proofman::proofman INFO: >>> FITTING_VIRTUAL_TABLES
+2026-11-23T17:26:56.783683Z proofman::proofman INFO: <<< FITTING_VIRTUAL_TABLES (1701ms)
+2026-11-23T17:26:57.458230Z proofman::proofman INFO: >>> LOADING_FIXED_POLS
+2026-11-23T17:27:00.457618Z proofman::proofman INFO: <<< LOADING_FIXED_POLS (2999ms)
+2026-11-23T17:27:00.457633Z proofman::proofman INFO: <<< INITIALIZING_PROOFMAN (7439ms)
+2026-11-23T17:27:00.457636Z proofman::proofman INFO: >>> INIT_PROOFMAN
+2026-11-23T17:27:00.457667Z proofman::proofman INFO: <<< INIT_PROOFMAN (0ms)
+2026-11-23T17:27:01.862169Z zisk_prover_backend::prover::backend INFO: >>> WARMING_UP_PROOFMAN
+2026-11-23T17:27:01.935071Z zisk_prover_backend::prover::backend INFO: <<< WARMING_UP_PROOFMAN (72ms)
+2026-11-23T17:27:02.484571Z zisk_prover_backend::prover::asm INFO: >>> STARTING_ASM_MICROSERVICES
+2026-11-23T17:27:04.558458Z zisk_prover_backend::prover::asm INFO: <<< STARTING_ASM_MICROSERVICES (2073ms)
+2026-11-23T17:27:04.614403Z zisk_prover_backend::prover::asm INFO: >>> REGISTERING_PROGRAM
+2026-11-23T17:27:04.900823Z zisk_prover_backend::prover::asm INFO: <<< REGISTERING_PROGRAM (286ms)
+2026-11-23T17:27:04.932039Z proofman::proofman INFO: >>> EXECUTE
+2026-11-23T17:27:04.964079Z zisk_executor::executor INFO: >>> COMPUTE_MINIMAL_TRACE
+2026-11-23T17:27:05.008453Z zisk_asm_runner::asm_mo_runner INFO: >>> GPU_MOPS_TIME
+2026-11-23T17:27:05.020967Z zisk_executor::executor INFO: <<< COMPUTE_MINIMAL_TRACE (56ms)
+2026-11-23T17:27:05.021023Z zisk_executor::plan INFO: >>> PLAN_SECONDARY
+2026-11-23T17:27:05.021560Z zisk_executor::plan INFO: <<< PLAN_SECONDARY (0ms)
+2026-11-23T17:27:05.021978Z zisk_asm_runner::asm_mo_runner INFO: <<< GPU_MOPS_TIME (13ms)
+2026-11-23T17:27:05.022055Z zisk_executor::plan INFO: >>> WAIT_PLAN_MEM_CPP
+2026-11-23T17:27:05.027728Z zisk_sm_mem_planner::mem_planner INFO: >>> COLLECT_MEM_PLANS
+2026-11-23T17:27:05.032000Z zisk_sm_mem_planner::mem_planner INFO: <<< COLLECT_MEM_PLANS (4ms)
+2026-11-23T17:27:05.034565Z zisk_executor::plan INFO: <<< WAIT_PLAN_MEM_CPP (12ms)
+2026-11-23T17:27:05.034648Z zisk_asm_runner::asm_mo_runner INFO: >>> GPU_MEM_WITNESS_PREPARE
+2026-11-23T17:27:05.037069Z zisk_asm_runner::asm_mo_runner INFO: <<< GPU_MEM_WITNESS_PREPARE (2ms)
+2026-11-23T17:27:05.140877Z proofman::proofman INFO: <<< EXECUTE (208ms)
+2026-11-23T17:27:05.140944Z proofman::proofman INFO: >>> CALCULATING_CONTRIBUTIONS
+2026-11-23T17:27:07.681935Z proofman::proofman INFO: <<< CALCULATING_CONTRIBUTIONS (2540ms)
+2026-11-23T17:27:07.682211Z proofman::proofman INFO: >>> GENERATING_PROOFS
+2026-11-23T17:27:07.682215Z proofman::proofman INFO: >>> GENERATING_INNER_PROOFS
+2026-11-23T17:27:17.759631Z proofman::proofman INFO: <<< GENERATING_INNER_PROOFS (10077ms)
+2026-11-23T17:27:17.760919Z proofman::recursion INFO: >>> GENERATE_VADCOP_FINAL_PROOF
+2026-11-23T17:27:17.895609Z proofman::recursion INFO: <<< GENERATE_VADCOP_FINAL_PROOF (134ms)
+2026-11-23T17:27:20.074716Z zisk_asm_runner::asm_services::services INFO: >>> [0] Stopping ASM microservices.
+prove: 13.0 s (as ZisK reports it)
+prover process: 28.4 s
+public output: not checked (no --expected-output)
+wall 28.37 s, largest resident process 21813412 KB, user 43.96 s, system 26.08 s
+container peak memory: 24.1 GB anonymous and shared, 9.8 GB shared alone, 66.7 GB with the page cache (56 samples)
+/dev/shm peaks: 2.2 GB in all; ZisK minimal trace 0.0 GB, memory operations 0.0 GB; SP1 0.0 GB (14 samples, every 2 s)
+GPU: 1 of them; per GPU, peak memory 22826 MiB, mean utilization 46%, under 5% in 54% of 54 samples
+exit status: 0
+out-of-memory kills in the container during the run: 0
+whole run                           28    24.1    9.8     66.7     22.3    48   244    2.6     0.0      0.0     67.1
+steps: none, DIFFER from BUILD_INFO's 9160827
+--- end of [gl off] --job zisk-final-verifier --aggregate --poseidon1
+=== queue2 finished 17:27:21
+[?2004h(main) ]0;root@C.62203118: ~/zisk-runpod-fflonk[01;34mroot[m[01m@[01;36mC.62203118[m[01m:[01;37m~/zisk-runpod-fflonk$[m 

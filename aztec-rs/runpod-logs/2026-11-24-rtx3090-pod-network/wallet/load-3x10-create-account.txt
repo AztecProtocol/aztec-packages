@@ -1,0 +1,32 @@
+
+20:56:12 sender 1 tx 1: exit 0 in 11 s Init hash:       0x20b05547fc625f52141b05269fee23c68ace95fd8776186f76f733f660aa9565
+20:56:12 sender 2 tx 1: exit 0 in 11 s Init hash:       0x13910c9c6ee865166a54c802b86a26e8f416768306bd930ec3b09b26fa587f25
+20:56:12 sender 3 tx 1: exit 0 in 11 s Init hash:       0x25787c3cd0898ded294d9971c2d307a4aa516edd5a6b57622d09391a48f484b1
+20:56:22 sender 1 tx 2: exit 0 in 9 s Init hash:       0x0869135d8db6377c9746e58bb8c28e54e650c2836237013d1e08a63a30b0439f
+20:56:23 sender 2 tx 2: exit 0 in 11 s Init hash:       0x17bf501269c37543c6ee59f72c4ed8615f498ebb55cf7a8078327d545009763d
+20:56:23 sender 3 tx 2: exit 0 in 10 s Init hash:       0x1e26f843ab6106eebffe9f8b11f651dfb36a4ebf9ccac9da2cef35c40d023d8a
+20:56:36 sender 1 tx 3: exit 0 in 15 s Init hash:       0x22351cb72a6f477c257e65fe4e8fb17757f28dae5573658b5f8b08744992d73e
+20:56:38 sender 2 tx 3: exit 0 in 15 s Init hash:       0x0340d77ebdb7a127e736a6ff2b737dba073bc82cd3881e4bad8bff052c10be86
+20:56:38 sender 3 tx 3: exit 0 in 15 s Init hash:       0x0ed6d5d2d990a3d3c61a3f9b84ab7e869f0c50a2b76f54ec24bc5530406c5338
+20:56:53 sender 1 tx 4: exit 0 in 16 s Init hash:       0x1a27f134f1273ea08541b0594f576d122693290b1f80f83b2318240968067630
+20:56:53 sender 3 tx 4: exit 0 in 16 s Init hash:       0x09ef05d89857d7c9a792ee0b31c79d83c46e8c211d44d03bbefe9679ab0fc71d
+20:56:54 sender 2 tx 4: exit 0 in 16 s Init hash:       0x0d62c871dd95361949ac19357c28dc9b2708a225db25bdcc94ae0be67752b508
+20:57:07 sender 1 tx 5: exit 0 in 15 s Init hash:       0x1fad38dbbcc3e0f67e86aa218d57618d67dbbfb28dffb2e0179ce71844cc6e3d
+20:57:08 sender 2 tx 5: exit 0 in 14 s Init hash:       0x20c25b345cfbdac56905a310421f668b08bae895b0eb11e11b67ebfeee8476ff
+20:57:09 sender 3 tx 5: exit 0 in 15 s Init hash:       0x24128ec3b689d5c97a5345a5b91df9fe295e3321cbef1db2bb16b142d44ad96c
+20:57:19 sender 1 tx 6: exit 0 in 12 s Init hash:       0x2045e820c93641f8da00f624fd036ff23a25a96923f9e1f3fb42c4c79be9c615
+20:57:21 sender 2 tx 6: exit 0 in 13 s Init hash:       0x2e94f4dab5718f8a164152be6cd5b33853031fc76dda60bf0cc1fca131877b19
+20:57:23 sender 3 tx 6: exit 0 in 14 s Init hash:       0x0ae2e4044a43888f3aafb26c4dd1c05b253d95c107adba11b0fb84bf1d16bb09
+20:57:31 sender 1 tx 7: exit 0 in 12 s Init hash:       0x2c286329a258fea9631dfa18fa80aec0ee90d15836bae448a0c4df60d44cb409
+20:57:32 sender 2 tx 7: exit 0 in 11 s Init hash:       0x05214c5ca9d7486dbb0d9598d3d92d873e010f39918ec4b5fbcbf05516d36659
+20:57:34 sender 3 tx 7: exit 0 in 11 s Init hash:       0x20ead5e455985a602f8bb94a7fb8e6a322ca9f8ad07154c7a21c88749c6c3aa1
+20:57:44 sender 1 tx 8: exit 0 in 13 s Init hash:       0x1551b92773ea480450365616cd86e3043056d696afc7b25783129cb4d9470ef3
+20:57:45 sender 2 tx 8: exit 0 in 12 s Init hash:       0x25a5199a4fa56e4948675f6659cffa1727cfa28c68b0c8cce04f522381aff964
+20:57:45 sender 3 tx 8: exit 0 in 12 s Init hash:       0x0452dd0084675c0abbcb413dee31c1620f095d9705d68732d6590b2a7e72cbde
+20:57:56 sender 1 tx 9: exit 0 in 11 s Init hash:       0x2ee736d997e311ebe3731670e569469cd18adbc9b541ecd1d009a09fe71f58d9
+20:57:56 sender 2 tx 9: exit 0 in 12 s Init hash:       0x2fd908751768731e208caee878d26d6d89d5e3c1ce8723db520ee4c89c1e3613
+20:57:57 sender 3 tx 9: exit 0 in 11 s Init hash:       0x23ad584e1f81aacfadcb036c1b319258d2e315de29b1cfdf4d24fda6c9a7dd99
+20:58:09 sender 1 tx 10: exit 0 in 14 s Init hash:       0x025f321f9dca6fcb9b49bbdb55b3727801f80431cea2071a20f8f05024ba6df4
+20:58:09 sender 2 tx 10: exit 0 in 13 s Init hash:       0x301dd5cd68b58dc91c84b1f9c67348cdfeb0501a9bf16068ada5e0cc622f3663
+20:58:10 sender 3 tx 10: exit 0 in 13 s Init hash:       0x20895e208070036dd2cfa7e108d7385256b0ac974e827fdff90e98ea65c3d7e2
+[exited with code 0]

@@ -1,0 +1,37 @@
+== 2026-11-21T22:37:27Z
+Sat Nov 21 22:37:27 2026       
++-----------------------------------------------------------------------------------------+
+| NVIDIA-SMI 595.112.07             Driver Version: 595.112.07     CUDA Version: 13.2     |
++-----------------------------------------+------------------------+----------------------+
+| GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |
+| Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |
+|                                         |                        |               MIG M. |
+|=========================================+========================+======================|
+|   0  NVIDIA GeForce RTX 4090        On  |   00000000:81:00.0 Off |                  Off |
+|  0%   23C    P2             62W /  450W |       1MiB /  24564MiB |      0%      Default |
+|                                         |                        |                  N/A |
++-----------------------------------------+------------------------+----------------------+
+
++-----------------------------------------------------------------------------------------+
+| Processes:                                                                              |
+|  GPU   GI   CI              PID   Type   Process name                        GPU Memory |
+|        ID   ID                                                               Usage      |
+|=========================================================================================|
+|  No running processes found                                                             |
++-----------------------------------------------------------------------------------------+
+-- disk
+Filesystem      Size  Used Avail Use% Mounted on
+overlay          50G   37G   14G  74% /
+overlay          50G   37G   14G  74% /
+-- sizes
+36G	/root/.zisk
+2.0M	/root/work
+-- container memory
+low 0
+high 0
+max 178012
+oom 96
+oom_kill 3
+oom_group_kill 0
+-- dmesg
+dmesg: read kernel buffer failed: Operation not permitted

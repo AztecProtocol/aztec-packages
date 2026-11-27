@@ -1,0 +1,35 @@
+== 2026-11-22T18:30:12Z
+Sun Nov 22 18:30:12 2026       
++-----------------------------------------------------------------------------------------+
+| NVIDIA-SMI 595.112.07             Driver Version: 595.112.07     CUDA Version: 13.2     |
++-----------------------------------------+------------------------+----------------------+
+| GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |
+| Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |
+|                                         |                        |               MIG M. |
+|=========================================+========================+======================|
+|   0  NVIDIA RTX A4500               On  |   00000000:C2:00.0 Off |                  Off |
+| 30%   35C    P2             47W /  200W |       1MiB /  20470MiB |      0%      Default |
+|                                         |                        |                  N/A |
++-----------------------------------------+------------------------+----------------------+
+
++-----------------------------------------------------------------------------------------+
+| Processes:                                                                              |
+|  GPU   GI   CI              PID   Type   Process name                        GPU Memory |
+|        ID   ID                                                               Usage      |
+|=========================================================================================|
+|  No running processes found                                                             |
++-----------------------------------------------------------------------------------------+
+-- disk
+Filesystem      Size  Used Avail Use% Mounted on
+overlay          60G   30G   31G  49% /
+overlay          60G   30G   31G  49% /
+-- sizes
+29G	/root/.zisk
+144K	/root/work
+-- container memory
+memory.oom_control: oom_kill_disable 0 under_oom 0 oom_kill 0 
+memory.failcnt: 0 
+memory.usage_in_bytes: 31128875008 
+memory.max_usage_in_bytes: 36699860992 
+-- dmesg
+dmesg: read kernel buffer failed: Operation not permitted

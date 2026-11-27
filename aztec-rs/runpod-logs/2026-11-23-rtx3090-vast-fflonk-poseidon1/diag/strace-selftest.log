@@ -1,0 +1,43 @@
+68381 17:17:55.870271 execve("/usr/bin/true", ["true"], 0x7ffdfb2eb030 /* 94 vars */) = 0
+68381 17:17:55.870628 brk(NULL)         = 0x5bd12c6ff000
+68381 17:17:55.870674 mmap(NULL, 8192, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0) = 0x70ea5c367000
+68381 17:17:55.870714 access("/etc/ld.so.preload", R_OK) = -1 ENOENT (No such file or directory)
+68381 17:17:55.870757 openat(AT_FDCWD, "/usr/local/nvidia/lib/glibc-hwcaps/x86-64-v3/libc.so.6", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+68381 17:17:55.870798 newfstatat(AT_FDCWD, "/usr/local/nvidia/lib/glibc-hwcaps/x86-64-v3/", 0x7fff8c576ea0, 0) = -1 ENOENT (No such file or directory)
+68381 17:17:55.870837 openat(AT_FDCWD, "/usr/local/nvidia/lib/glibc-hwcaps/x86-64-v2/libc.so.6", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+68381 17:17:55.870871 newfstatat(AT_FDCWD, "/usr/local/nvidia/lib/glibc-hwcaps/x86-64-v2/", 0x7fff8c576ea0, 0) = -1 ENOENT (No such file or directory)
+68381 17:17:55.870904 openat(AT_FDCWD, "/usr/local/nvidia/lib/libc.so.6", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+68381 17:17:55.870948 newfstatat(AT_FDCWD, "/usr/local/nvidia/lib/", 0x7fff8c576ea0, 0) = -1 ENOENT (No such file or directory)
+68381 17:17:55.870992 openat(AT_FDCWD, "/usr/local/nvidia/lib64/glibc-hwcaps/x86-64-v3/libc.so.6", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+68381 17:17:55.871036 newfstatat(AT_FDCWD, "/usr/local/nvidia/lib64/glibc-hwcaps/x86-64-v3/", 0x7fff8c576ea0, 0) = -1 ENOENT (No such file or directory)
+68381 17:17:55.871079 openat(AT_FDCWD, "/usr/local/nvidia/lib64/glibc-hwcaps/x86-64-v2/libc.so.6", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+68381 17:17:55.871123 newfstatat(AT_FDCWD, "/usr/local/nvidia/lib64/glibc-hwcaps/x86-64-v2/", 0x7fff8c576ea0, 0) = -1 ENOENT (No such file or directory)
+68381 17:17:55.871166 openat(AT_FDCWD, "/usr/local/nvidia/lib64/libc.so.6", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+68381 17:17:55.871210 newfstatat(AT_FDCWD, "/usr/local/nvidia/lib64/", 0x7fff8c576ea0, 0) = -1 ENOENT (No such file or directory)
+68381 17:17:55.871254 openat(AT_FDCWD, "/etc/ld.so.cache", O_RDONLY|O_CLOEXEC) = 3
+68381 17:17:55.871303 fstat(3, {st_mode=S_IFREG|0644, st_size=43880, ...}) = 0
+68381 17:17:55.871354 mmap(NULL, 43880, PROT_READ, MAP_PRIVATE, 3, 0) = 0x70ea5c35c000
+68381 17:17:55.871399 close(3)          = 0
+68381 17:17:55.871443 openat(AT_FDCWD, "/lib/x86_64-linux-gnu/libc.so.6", O_RDONLY|O_CLOEXEC) = 3
+68381 17:17:55.871495 read(3, "\177ELF\2\1\1\3\0\0\0\0\0\0\0\0\3\0>\0\1\0\0\0\220\243\2\0\0\0\0\0"..., 832) = 832
+68381 17:17:55.871552 pread64(3, "\6\0\0\0\4\0\0\0@\0\0\0\0\0\0\0@\0\0\0\0\0\0\0@\0\0\0\0\0\0\0"..., 784, 64) = 784
+68381 17:17:55.871597 fstat(3, {st_mode=S_IFREG|0755, st_size=2129424, ...}) = 0
+68381 17:17:55.871644 pread64(3, "\6\0\0\0\4\0\0\0@\0\0\0\0\0\0\0@\0\0\0\0\0\0\0@\0\0\0\0\0\0\0"..., 784, 64) = 784
+68381 17:17:55.871687 mmap(NULL, 2174352, PROT_READ, MAP_PRIVATE|MAP_DENYWRITE, 3, 0) = 0x70ea5c149000
+68381 17:17:55.871739 mmap(0x70ea5c171000, 1609728, PROT_READ|PROT_EXEC, MAP_PRIVATE|MAP_FIXED|MAP_DENYWRITE, 3, 0x28000) = 0x70ea5c171000
+68381 17:17:55.871795 mmap(0x70ea5c2fa000, 323584, PROT_READ, MAP_PRIVATE|MAP_FIXED|MAP_DENYWRITE, 3, 0x1b1000) = 0x70ea5c2fa000
+68381 17:17:55.871840 mmap(0x70ea5c349000, 24576, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_FIXED|MAP_DENYWRITE, 3, 0x1ff000) = 0x70ea5c349000
+68381 17:17:55.871891 mmap(0x70ea5c34f000, 52624, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_FIXED|MAP_ANONYMOUS, -1, 0) = 0x70ea5c34f000
+68381 17:17:55.871945 close(3)          = 0
+68381 17:17:55.871992 mmap(NULL, 12288, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0) = 0x70ea5c146000
+68381 17:17:55.872040 arch_prctl(ARCH_SET_FS, 0x70ea5c146740) = 0
+68381 17:17:55.872079 set_tid_address(0x70ea5c146a10) = 68381
+68381 17:17:55.872109 set_robust_list(0x70ea5c146a20, 24) = 0
+68381 17:17:55.872134 rseq(0x70ea5c147060, 0x20, 0, 0x53053053) = 0
+68381 17:17:55.872196 mprotect(0x70ea5c349000, 16384, PROT_READ) = 0
+68381 17:17:55.872233 mprotect(0x5bd129b28000, 4096, PROT_READ) = 0
+68381 17:17:55.872268 mprotect(0x70ea5c39f000, 8192, PROT_READ) = 0
+68381 17:17:55.872308 prlimit64(0, RLIMIT_STACK, NULL, {rlim_cur=8192*1024, rlim_max=RLIM64_INFINITY}) = 0
+68381 17:17:55.872345 munmap(0x70ea5c35c000, 43880) = 0
+68381 17:17:55.872397 exit_group(0)     = ?
+68381 17:17:55.872500 +++ exited with 0 +++

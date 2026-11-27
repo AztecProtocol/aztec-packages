@@ -1,0 +1,39 @@
+== 2026-11-22T20:38:22Z
+Sun Nov 22 20:38:22 2026       
++-----------------------------------------------------------------------------------------+
+| NVIDIA-SMI 595.112.07             Driver Version: 595.112.07     CUDA Version: 13.2     |
++-----------------------------------------+------------------------+----------------------+
+| GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |
+| Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |
+|                                         |                        |               MIG M. |
+|=========================================+========================+======================|
+|   0  NVIDIA A40                     On  |   00000000:4F:00.0 Off |                    0 |
+|  0%   62C    P0            129W /  300W |       0MiB /  46068MiB |      1%      Default |
+|                                         |                        |                  N/A |
++-----------------------------------------+------------------------+----------------------+
+|   1  NVIDIA A40                     On  |   00000000:CE:00.0 Off |                    0 |
+|  0%   59C    P0            116W /  300W |       0MiB /  46068MiB |      0%      Default |
+|                                         |                        |                  N/A |
++-----------------------------------------+------------------------+----------------------+
+
++-----------------------------------------------------------------------------------------+
+| Processes:                                                                              |
+|  GPU   GI   CI              PID   Type   Process name                        GPU Memory |
+|        ID   ID                                                               Usage      |
+|=========================================================================================|
+|  No running processes found                                                             |
++-----------------------------------------------------------------------------------------+
+-- disk
+Filesystem      Size  Used Avail Use% Mounted on
+overlay          60G   36G   25G  59% /
+overlay          60G   36G   25G  59% /
+-- sizes
+35G	/root/.zisk
+9.3M	/root/work
+-- container memory
+memory.oom_control: oom_kill_disable 0 under_oom 0 oom_kill 0 
+memory.failcnt: 0 
+memory.usage_in_bytes: 37853331456 
+memory.max_usage_in_bytes: 90024185856 
+-- dmesg
+dmesg: read kernel buffer failed: Operation not permitted

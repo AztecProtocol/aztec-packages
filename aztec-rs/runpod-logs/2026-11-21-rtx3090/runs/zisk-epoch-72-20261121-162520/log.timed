@@ -1,0 +1,326 @@
+1795278321 16:25:21 command: /root/zisk-runpod/bin/avm-sim-zisk prove --elf /root/zisk-runpod/elf/epoch.elf --prepared-input inputs/epoch-72.input.bin --work-dir /root/work/zisk-epoch-72 --gpu --pilfflonk -v --asm --unlock-mapped-memory
+1795278321 16:25:21 input: inputs/epoch-72.input.bin (prepared: not executed or checked here)
+1795278321 16:25:21 running "cargo-zisk-dev" "prove" "--pilfflonk" "-e" "/root/zisk-runpod/elf/epoch.elf" "-i" "inputs/epoch-72.input.bin" "-o" "/root/work/zisk-epoch-72/proof" "-y" "--gpu" "--asm" "--unlock-mapped-memory" "-v"
+1795278321 16:25:21 
+1795278321 16:25:21 [38;2;10;191;131m   ZisK zkVM 1.4.0-alpha[0m
+1795278321 16:25:21       System Ubuntu 6.8.0-138-generic (Linux (Ubuntu 24.04))
+1795278321 16:25:21     Hostname abbe0e678d1a
+1795278321 16:25:21      Command Prove
+1795278321 16:25:21          Elf /root/zisk-runpod/elf/epoch.elf
+1795278321 16:25:21        Input inputs/epoch-72.input.bin
+1795278321 16:25:21  Proving Key /root/.zisk/provingKey
+1795278321 16:25:21    SNARK Key /root/.zisk/provingKeySnark
+1795278321 16:25:21 
+1795278322 16:25:22 2026-11-21T16:25:22.397872Z proofman_common::proof_ctx INFO: Creating proof context
+1795278322 16:25:22 2026-11-21T16:25:22.398002Z proofman_common::global_info DEBUG: ··· Loading GlobalInfo JSON /root/.zisk/provingKey
+1795278322 16:25:22 2026-11-21T16:25:22.398552Z proofman_common::proof_ctx INFO: Using hash function: blake3
+1795278322 16:25:22 2026-11-21T16:25:22.432740Z proofman::proofman INFO: >>> INITIALIZING_PROOFMAN
+1795278322 16:25:22 2026-11-21T16:25:22.593441Z proofman_common::setup_ctx INFO: Sharing GPU const pols: 35 basic airs reuse another air's fixed columns, saving 968 MB
+1795278326 16:25:26 2026-11-21T16:25:26.619889Z proofman_common::setup_ctx DEBUG: Recursive buffer requirement: compressor 9.78 GB, recursive1 7.17 GB, recursive2 7.17 GB, vadcop_final 12.32 GB, vadcop_final_compressed 16.09 GB
+1795278326 16:25:26 2026-11-21T16:25:26.620197Z proofman::proofman INFO: >>> FITTING_VIRTUAL_TABLES
+1795278327 16:25:27 2026-11-21T16:25:27.298912Z pil2_std_lib::std_virtual_table DEBUG: virtual table 133: exact map over 256 entries, 6 key columns, 237 slots (0 MB, 0 ms)
+1795278327 16:25:27 2026-11-21T16:25:27.299444Z pil2_std_lib::std_virtual_table DEBUG: virtual table 8002: exact map over 1152 entries, 6 key columns, 1440 slots (0 MB, 1 ms)
+1795278327 16:25:27 2026-11-21T16:25:27.304381Z pil2_std_lib::std_virtual_table DEBUG: virtual table 77: exact map over 16384 entries, 2 key columns, 20480 slots (0 MB, 6 ms)
+1795278327 16:25:27 2026-11-21T16:25:27.310293Z pil2_std_lib::std_virtual_table DEBUG: virtual table 331: exact map over 124 entries, 4 key columns, 155 slots (0 MB, 0 ms)
+1795278327 16:25:27 2026-11-21T16:25:27.336871Z pil2_std_lib::std_virtual_table DEBUG: virtual table 8003: exact map over 65280 entries, 3 key columns, 81600 slots (0 MB, 35 ms)
+1795278327 16:25:27 2026-11-21T16:25:27.337489Z pil2_std_lib::std_virtual_table DEBUG: virtual table 88: exact map over 65536 entries, 2 key columns, 81920 slots (0 MB, 39 ms)
+1795278327 16:25:27 2026-11-21T16:25:27.399286Z pil2_std_lib::std_virtual_table DEBUG: virtual table 129: exact map over 131072 entries, 5 key columns, 163840 slots (1 MB, 100 ms)
+1795278327 16:25:27 2026-11-21T16:25:27.467244Z pil2_std_lib::std_virtual_table DEBUG: virtual table 8102: exact map over 137974 entries, 4 key columns, 172468 slots (2 MB, 168 ms)
+1795278327 16:25:27 2026-11-21T16:25:27.483542Z pil2_std_lib::std_virtual_table DEBUG: virtual table 8001: exact map over 98304 entries, 7 key columns, 122880 slots (0 MB, 154 ms)
+1795278327 16:25:27 2026-11-21T16:25:27.488755Z pil2_std_lib::std_virtual_table DEBUG: virtual table 8101: exact map over 262144 entries, 2 key columns, 317440 slots (2 MB, 190 ms)
+1795278327 16:25:27 2026-11-21T16:25:27.548715Z pil2_std_lib::std_virtual_table DEBUG: virtual table 5002: exact map over 655360 entries, 2 key columns, 819195 slots (13 MB, 250 ms)
+1795278327 16:25:27 2026-11-21T16:25:27.613623Z pil2_std_lib::std_virtual_table DEBUG: virtual table 127: exact map over 1679616 entries, 5 key columns, 2099520 slots (16 MB, 315 ms)
+1795278327 16:25:27 2026-11-21T16:25:27.791047Z pil2_std_lib::std_virtual_table DEBUG: virtual table 126: exact map over 2097152 entries, 6 key columns, 2621440 slots (41 MB, 482 ms)
+1795278327 16:25:27 2026-11-21T16:25:27.792990Z pil2_std_lib::std_virtual_table DEBUG: virtual table 124: exact map over 2510848 entries, 6 key columns, 3138560 slots (50 MB, 494 ms)
+1795278327 16:25:27 2026-11-21T16:25:27.933983Z pil2_std_lib::std_virtual_table DEBUG: virtual table 330: exact map over 1572861 entries, 2 key columns, 1966077 slots (31 MB, 635 ms)
+1795278328 16:25:28 2026-11-21T16:25:28.324633Z pil2_std_lib::std_virtual_table DEBUG: virtual table 125: exact map over 9175040 entries, 7 key columns, 10977280 slots (175 MB, 1026 ms)
+1795278328 16:25:28 2026-11-21T16:25:28.814369Z proofman::proofman INFO: Virtual tables: 24/27 prover-owned in 1824 ms -- 8 range, 16 exact map (338 MB); 3 left to the std
+1795278328 16:25:28 2026-11-21T16:25:28.848078Z proofman::proofman INFO: <<< FITTING_VIRTUAL_TABLES (2227ms)
+1795278328 16:25:28 [INFO] PilStark: GPU assignment: node_rank=0 numa=0 GPUs=[0(numa0)]
+1795278329 16:25:29 [INFO] PilStark: Process rank 0 - GPU 0 [0/1]: 23.260803 GB free / 23.560730 GB total
+1795278329 16:25:29 [INFO] PilStark: Process rank 0: Using minimum memory across 1 GPUs: 23.260803 GB
+1795278329 16:25:29 [INFO] PilStark: Minimum free memory available for GPU usage: 23.260803 GB
+1795278329 16:25:29 2026-11-21T16:25:29.059506Z proofman_common::proof_ctx INFO: Max prover buffer size: 20.08 GB
+1795278329 16:25:29 2026-11-21T16:25:29.059535Z proofman_common::proof_ctx INFO: Max prover recursive buffer size: 16.09 GB
+1795278329 16:25:29 2026-11-21T16:25:29.059544Z proofman_common::proof_ctx INFO: Max prover recursive1/recursive2 buffer size: 7.17 GB (recursive2 map 7.10 GB + compact witness tail 72.00 MB)
+1795278329 16:25:29 2026-11-21T16:25:29.059597Z proofman_common::proof_ctx INFO: Reserving 1.50 GB of GPU memory for other device consumers
+1795278329 16:25:29 2026-11-21T16:25:29.059606Z proofman_common::proof_ctx WARN: GPU memory is short: the plan keeps 2 prefetch units, a 1-slot const cache and recursive2 through the LRU
+1795278329 16:25:29 2026-11-21T16:25:29.059615Z proofman_common::proof_ctx INFO: Buffer plan: basic fixed on host, 2 prefetch units (896.00 MB), 1 const cache LRU slots, 20.11 GB left for the streams
+1795278329 16:25:29 2026-11-21T16:25:29.059629Z proofman_common::proof_ctx INFO: Phase A alias not available: the stream (20.11 GB) does not hold the recursive class (7.17 GB) beside the largest basic (20.08 GB)
+1795278329 16:25:29 2026-11-21T16:25:29.059640Z proofman_common::proof_ctx INFO: Using 1 streams per GPU for basic proofs (1 x 20.11 GB) and 2 phase-B streams over the basic stream's halves (10.06 GB each, recursion + basics that fit). Using 100.00 MB for fixed pols, 1.47 MB unused
+1795278329 16:25:29 [INFO] PilStark: Memory allocation per GPU:
+1795278329 16:25:29 [INFO] PilStark:   - Constant polynomials: 0.000000 GB
+1795278329 16:25:29 [INFO] PilStark:   - Constant polynomials aggregation: 0.097657 GB
+1795278329 16:25:29 [INFO] PilStark:   - Snark floor padding: 0.000000 GB
+1795278329 16:25:29 [INFO] PilStark:   - Prefetch region: 0.875000 GB
+1795278329 16:25:29 [INFO] PilStark:   - Late region: 0.674410 GB
+1795278329 16:25:29 [INFO] PilStark:   - Auxiliary trace (1 streams): 20.111328 GB [1 x 20.111328 GB]
+1795278329 16:25:29 [INFO] PilStark:   - Auxiliary trace recursive (2 streams): 0.000000 GB (phase B: aliased over the basic stream)
+1795278329 16:25:29 [INFO] PilStark:   - Unified buffer per GPU: 21.758789 GB
+1795278329 16:25:29 [INFO] PilStark:   - Pinned host memory per GPU: 0.041770 GB
+1795278329 16:25:29 [INFO] PilStark: GPU 0: Available memory: 23.258850 GB / 23.560730 GB
+1795278329 16:25:29 [INFO] PilStark: GPU 0: Allocated 21.758789 GB unified (const pols and floor padding included)
+1795278329 16:25:29 [INFO] PilStark: GPU 0: CUDA graph budget 512 MB (headroom 1536 MB, min headroom 1024 MB)
+1795278329 16:25:29 [INFO] PilStark: Unified buffer carve (GB): basic 0 | late 0.000000 | prefetch 0.674410 | aux/slots 1.549805 | mops 6.489258 | agg 21.661133 | end 21.758789
+1795278329 16:25:29 [INFO] PilStark: All GPU memory allocations successful
+1795278329 16:25:29 [INFO] PilStark: Prefetch zone armed (896 MB of 896 MB region): 2 units x 448 MB, up to 2 per witness, on each of 1 GPUs
+1795278329 16:25:29 2026-11-21T16:25:29.158730Z proofman::proofman INFO: GPU witness kernels registered: 1
+1795278329 16:25:29 [INFO] PilStark: Streaming-commit slots: 2 per GPU x 2529 MB (derived), floor at 1.549805 GB (overlapping 1 basic + 1 recursive streams on each GPU; the layout is the same on all)
+1795278329 16:25:29 2026-11-21T16:25:29.185240Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.219172Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.224422Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.232725Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.238357Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.243481Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.248487Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.253274Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.258742Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.263501Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.268969Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.273972Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.278513Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.285670Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.291925Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.300396Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.315338Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.320088Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.325117Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.331235Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.335304Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.340823Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.347297Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.355092Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.361837Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.370128Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.378636Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.385962Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.391785Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.398193Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.405863Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.414143Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.422851Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.430068Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.438522Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.446657Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.455763Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.473282Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.477590Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.492266Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.504176Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.517202Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.527865Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.534964Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.540178Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.547421Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.554304Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.560752Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.567106Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.573302Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.581112Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.587263Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.593545Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.599792Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.604957Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.611557Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.639262Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.654994Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.673222Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.674816Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.676846Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.678186Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.679689Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.681203Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.682505Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.684009Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.685271Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.686749Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.688083Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.689403Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.690923Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.692250Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.693712Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.695039Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.696340Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.697793Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.699099Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.707850Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.709394Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.710973Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.712661Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.714055Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.715863Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.717156Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.718461Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.719864Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.721112Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.722830Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.724109Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.725360Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.726752Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.728044Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.729763Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.731052Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.732328Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.733714Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.734937Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.736389Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.737670Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.738930Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.740049Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.740993Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.742452Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.743425Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.744374Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.745540Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.746480Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.747884Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.748859Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.749827Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.750938Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.751921Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.753336Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.754349Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.766969Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.776758Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.796472Z proofman::proofman INFO: >>> LOADING_FIXED_POLS
+1795278329 16:25:29 2026-11-21T16:25:29.796491Z proofman::utils DEBUG: Loading const pols in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.843453Z proofman::utils DEBUG: Loading const pols in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.870059Z proofman::utils DEBUG: Loading const pols in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.870072Z proofman::utils DEBUG: Loading const pols in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.870078Z proofman::utils DEBUG: Loading const pols in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.870084Z proofman::utils DEBUG: Loading const pols in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.883782Z proofman::utils DEBUG: Loading const pols in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.941190Z proofman::utils DEBUG: Loading const pols in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.941205Z proofman::utils DEBUG: Loading const pols in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.941211Z proofman::utils DEBUG: Loading const pols in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.941216Z proofman::utils DEBUG: Loading const pols in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.941221Z proofman::utils DEBUG: Loading const pols in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.941227Z proofman::utils DEBUG: Loading const pols in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.941232Z proofman::utils DEBUG: Loading const pols in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.941237Z proofman::utils DEBUG: Loading const pols in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.941242Z proofman::utils DEBUG: Loading const pols in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.941247Z proofman::utils DEBUG: Loading const pols in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.941254Z proofman::utils DEBUG: Loading const pols in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.941259Z proofman::utils DEBUG: Loading const pols in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.941264Z proofman::utils DEBUG: Loading const pols in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.941268Z proofman::utils DEBUG: Loading const pols in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.941273Z proofman::utils DEBUG: Loading const pols in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.941278Z proofman::utils DEBUG: Loading const pols in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.941283Z proofman::utils DEBUG: Loading const pols in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.941289Z proofman::utils DEBUG: Loading const pols in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.948072Z proofman::utils DEBUG: Loading const pols in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.954855Z proofman::utils DEBUG: Loading const pols in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.968207Z proofman::utils DEBUG: Loading const pols in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.968220Z proofman::utils DEBUG: Loading const pols in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.968226Z proofman::utils DEBUG: Loading const pols in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.968231Z proofman::utils DEBUG: Loading const pols in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.968237Z proofman::utils DEBUG: Loading const pols in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.968241Z proofman::utils DEBUG: Loading const pols in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.968247Z proofman::utils DEBUG: Loading const pols in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.975329Z proofman::utils DEBUG: Loading const pols in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.988614Z proofman::utils DEBUG: Loading const pols in GPU
+1795278329 16:25:29 2026-11-21T16:25:29.990466Z proofman::utils DEBUG: Loading const pols in GPU
+1795278330 16:25:30 2026-11-21T16:25:30.003125Z proofman::utils DEBUG: Loading const pols in GPU
+1795278330 16:25:30 2026-11-21T16:25:30.009565Z proofman::utils DEBUG: Loading const pols in GPU
+1795278330 16:25:30 2026-11-21T16:25:30.011573Z proofman::utils DEBUG: Loading const pols in GPU
+1795278330 16:25:30 2026-11-21T16:25:30.018504Z proofman::utils DEBUG: Loading const pols in GPU
+1795278330 16:25:30 2026-11-21T16:25:30.025099Z proofman::utils DEBUG: Loading const pols in GPU
+1795278330 16:25:30 2026-11-21T16:25:30.031612Z proofman::utils DEBUG: Loading const pols in GPU
+1795278330 16:25:30 2026-11-21T16:25:30.038005Z proofman::utils DEBUG: Loading const pols in GPU
+1795278330 16:25:30 2026-11-21T16:25:30.038017Z proofman::utils DEBUG: Loading const pols in GPU
+1795278330 16:25:30 2026-11-21T16:25:30.038024Z proofman::utils DEBUG: Loading const pols in GPU
+1795278330 16:25:30 2026-11-21T16:25:30.038030Z proofman::utils DEBUG: Loading const pols in GPU
+1795278330 16:25:30 2026-11-21T16:25:30.038035Z proofman::utils DEBUG: Loading const pols in GPU
+1795278330 16:25:30 2026-11-21T16:25:30.038040Z proofman::utils DEBUG: Loading const pols in GPU
+1795278330 16:25:30 2026-11-21T16:25:30.038045Z proofman::utils DEBUG: Loading const pols in GPU
+1795278330 16:25:30 2026-11-21T16:25:30.038050Z proofman::utils DEBUG: Loading const pols in GPU
+1795278330 16:25:30 2026-11-21T16:25:30.038054Z proofman::utils DEBUG: Loading const pols in GPU
+1795278330 16:25:30 2026-11-21T16:25:30.038059Z proofman::utils DEBUG: Loading const pols in GPU
+1795278330 16:25:30 2026-11-21T16:25:30.054165Z proofman::utils DEBUG: Loading const pols in GPU
+1795278330 16:25:30 2026-11-21T16:25:30.309483Z proofman::utils DEBUG: Loading const pols in GPU
+1795278335 16:25:35 [INFO] PilStark: Const slot cache: 1 LRU slots (100 MB + 0 x 100 MB)
+1795278335 16:25:35 2026-11-21T16:25:35.356843Z proofman::proofman INFO: <<< LOADING_FIXED_POLS (5560ms)
+1795278335 16:25:35 2026-11-21T16:25:35.356871Z proofman::proofman INFO: <<< INITIALIZING_PROOFMAN (12924ms)
+1795278335 16:25:35 2026-11-21T16:25:35.356878Z proofman::proofman INFO: >>> INIT_PROOFMAN
+1795278335 16:25:35 2026-11-21T16:25:35.356927Z proofman::proofman INFO: <<< INIT_PROOFMAN (0ms)
+1795278335 16:25:35 2026-11-21T16:25:35.356972Z proofman::proofman INFO: GPU witness airs: 1 (0:36); host trace pool sized to 896.00 MB without them
+1795278336 16:25:36 2026-11-21T16:25:36.010435Z proofman_common::memory_handler INFO: MemoryHandler::Total memory for basic traces: 7.00 GB
+1795278336 16:25:36 2026-11-21T16:25:36.018519Z proofman_common::utils INFO: Node has 128 cores
+1795278336 16:25:36 2026-11-21T16:25:36.018537Z proofman_common::utils INFO: Using 31 threads per process based on RAYON_NUM_THREADS environment variable
+1795278336 16:25:36 2026-11-21T16:25:36.095744Z proofman_common::memory_handler INFO: MemoryHandlerRecursive::Total memory for recursive traces: 432.00 MB = 6 x trace 72.00 MB
+1795278336 16:25:36 2026-11-21T16:25:36.095795Z proofman_common::memory_handler INFO: SignalValuesPool: 2 x 193.72 MB = 387.44 MB
+1795278336 16:25:36 2026-11-21T16:25:36.095801Z proofman_common::memory_handler INFO: MemoryHandlerRecursive::circom solve threads per recursive witness: 15 (31 for outer aggregation)
+1795278336 16:25:36 2026-11-21T16:25:36.125902Z proofman::proofman INFO: Using 8 threads per witness computation
+1795278336 16:25:36 2026-11-21T16:25:36.662675Z zisk_prover_backend::prover::backend INFO: >>> WARMING_UP_PROOFMAN
+1795278336 16:25:36 [INFO] PilStark: Multiplicity coverage: 24/27 tables prover-owned across 2 airs; remaining: 5010(h=3576479) 5011(h=18643810) 5012(h=2945535)
+1795278336 16:25:36 [INFO] PilStark: Multiplicity: 690 MB GPU-resident on gpu 0
+1795278336 16:25:36 [INFO] PilStark: Late region gpu 0: 690 MB used of the planned 690 MB
+1795278336 16:25:36 2026-11-21T16:25:36.751252Z proofman::proofman INFO: Virtual tables: air(s) [(0, 54)] are produced and committed on the device
+1795278336 16:25:36 2026-11-21T16:25:36.795250Z zisk_prover_backend::prover::backend INFO: <<< WARMING_UP_PROOFMAN (132ms)
+1795278336 16:25:36 2026-11-21T16:25:36.938933Z zisk_prover_backend::prover::asm INFO: >>> ROM SETUP (one time only) - Generating assembly files for ELF: epoch
+1795278336 16:25:36 2026-11-21T16:25:36.938978Z zisk_prover_backend::prover::asm INFO: >>> ROM_SETUP
+1795278336 16:25:36 2026-11-21T16:25:36.953549Z zisk_rom_setup::asm_setup DEBUG: Using installed emulator-asm at /root/.zisk/zisk/emulator-asm (no workspace found)
+1795278336 16:25:36 2026-11-21T16:25:36.953591Z zisk_rom_setup::asm_setup DEBUG: Looking for ziskclib at: /root/.zisk/bin/libziskclib.a
+1795278336 16:25:36 2026-11-21T16:25:36.953607Z zisk_rom_setup::asm_setup DEBUG: Using existing ziskclib at: /root/.zisk/bin/libziskclib.a
+1795278337 16:25:37 rm -rf build
+1795278337 16:25:37 mkdir -p build
+1795278337 16:25:37 ld --verbose 2>/dev/null | \
+1795278337 16:25:37     awk '/^=+$/{found++; next} found==1{print}' | \
+1795278337 16:25:37     sed '/\/DISCARD\//i\  .zisk_region 0x0FF00000 (NOLOAD) : { . = . + 0x8C0100000; }' \
+1795278337 16:25:37     > build/zisk.ld
+1795278337 16:25:37 mkdir -p build
+1795278337 16:25:37 as --noexecstack --defsym TRACE_TARGET=1 -o build/emu.o /root/.zisk/cache/2afd5b4d7262e0b4b11b76d43e279cbddb72a9d1e92f3274019977ee19926a4a-mt.asm
+1795278342 16:25:42 mkdir -p build/dma
+1795278342 16:25:42 as --noexecstack --defsym TRACE_TARGET=1 -I./src/dma -o build/dma/fast_dma_encode.o src/dma/fast_dma_encode.asm
+1795278342 16:25:42 mkdir -p build/dma
+1795278342 16:25:42 as --noexecstack --defsym TRACE_TARGET=1 -I./src/dma -o build/dma/direct_memcpy_mops.o src/dma/direct_memcpy_mops.asm
+1795278342 16:25:42 mkdir -p build/dma
+1795278342 16:25:42 as --noexecstack --defsym TRACE_TARGET=1 -I./src/dma -o build/dma/direct_memcpy_mtrace.o src/dma/direct_memcpy_mtrace.asm
+1795278342 16:25:42 mkdir -p build/dma
+1795278342 16:25:42 as --noexecstack --defsym TRACE_TARGET=1 -I./src/dma -o build/dma/direct_inputcpy_mops.o src/dma/direct_inputcpy_mops.asm
+1795278342 16:25:42 mkdir -p build/dma
+1795278342 16:25:42 as --noexecstack --defsym TRACE_TARGET=1 -I./src/dma -o build/dma/direct_inputcpy_mtrace.o src/dma/direct_inputcpy_mtrace.asm
+1795278342 16:25:42 mkdir -p build/dma
+1795278342 16:25:42 as --noexecstack --defsym TRACE_TARGET=1 -I./src/dma -o build/dma/direct_memcmp_mops.o src/dma/direct_memcmp_mops.asm
+1795278342 16:25:42 mkdir -p build/dma
+1795278342 16:25:42 as --noexecstack --defsym TRACE_TARGET=1 -I./src/dma -o build/dma/direct_memcmp_mtrace.o src/dma/direct_memcmp_mtrace.asm
+1795278342 16:25:42 mkdir -p build/dma
+1795278342 16:25:42 as --noexecstack --defsym TRACE_TARGET=1 -I./src/dma -o build/dma/direct_memset_mops.o src/dma/direct_memset_mops.asm
+1795278342 16:25:42 mkdir -p build/dma
+1795278342 16:25:42 as --noexecstack --defsym TRACE_TARGET=1 -I./src/dma -o build/dma/direct_memset_mtrace.o src/dma/direct_memset_mtrace.asm
+1795278342 16:25:42 mkdir -p build/dma
+1795278342 16:25:42 as --noexecstack --defsym TRACE_TARGET=1 -I./src/dma -o build/dma/fast_memcmp.o src/dma/fast_memcmp.asm
+1795278342 16:25:42 mkdir -p build/dma
+1795278342 16:25:42 as --noexecstack --defsym TRACE_TARGET=1 -I./src/dma -o build/dma/fast_memcpy64.o src/dma/fast_memcpy64.asm
+1795278342 16:25:42 mkdir -p build/dma
+1795278342 16:25:42 as --noexecstack --defsym TRACE_TARGET=1 -I./src/dma -o build/dma/fast_memcpy.o src/dma/fast_memcpy.asm
+1795278342 16:25:42 mkdir -p build/dma
+1795278342 16:25:42 as --noexecstack --defsym TRACE_TARGET=1 -I./src/dma -o build/dma/fast_memset.o src/dma/fast_memset.asm
+1795278342 16:25:42 mkdir -p build/dma
+1795278342 16:25:42 as --noexecstack --defsym TRACE_TARGET=1 -I./src/dma -o build/dma/fast_inputcpy.o src/dma/fast_inputcpy.asm
+1795278342 16:25:42 mkdir -p build/dma
+1795278342 16:25:42 as --noexecstack --defsym TRACE_TARGET=1 -I./src/dma -o build/dma/memcpy_fast.o src/dma/memcpy_fast.asm
+1795278342 16:25:42 mkdir -p build/dma
+1795278342 16:25:42 as --noexecstack --defsym TRACE_TARGET=1 -I./src/dma -o build/dma/check_dynamic_mtrace.o src/dma/check_dynamic_mtrace.asm
+1795278342 16:25:42 ld -r build/dma/fast_dma_encode.o build/dma/direct_memcpy_mops.o build/dma/direct_memcpy_mtrace.o build/dma/direct_inputcpy_mops.o build/dma/direct_inputcpy_mtrace.o build/dma/direct_memcmp_mops.o build/dma/direct_memcmp_mtrace.o build/dma/direct_memset_mops.o build/dma/direct_memset_mtrace.o build/dma/fast_memcmp.o build/dma/fast_memcpy64.o build/dma/fast_memcpy.o build/dma/fast_memset.o build/dma/fast_inputcpy.o build/dma/memcpy_fast.o build/dma/check_dynamic_mtrace.o -o build/dma.o
+1795278342 16:25:42 mkdir -p build/arith_eq
+1795278342 16:25:42 as --noexecstack --defsym TRACE_TARGET=1 -I./src/arith_eq -o build/arith_eq/arith256_mod.o src/arith_eq/arith256_mod.asm
+1795278342 16:25:42 ld -r build/arith_eq/arith256_mod.o -o build/arith_eq.o
+1795278342 16:25:42 mkdir -p build/evm
+1795278342 16:25:42 as --noexecstack --defsym TRACE_TARGET=1 -I./src/evm -I./src/dma -o build/evm/jump_dest_fast.o src/evm/jump_dest_fast.asm
+1795278342 16:25:42 mkdir -p build/evm
+1795278342 16:25:42 as --noexecstack --defsym TRACE_TARGET=1 -I./src/evm -I./src/dma -o build/evm/direct_jump_dest_mtrace.o src/evm/direct_jump_dest_mtrace.asm
+1795278342 16:25:42 mkdir -p build/evm
+1795278342 16:25:42 as --noexecstack --defsym TRACE_TARGET=1 -I./src/evm -I./src/dma -o build/evm/direct_jump_dest_mops.o src/evm/direct_jump_dest_mops.asm
+1795278342 16:25:42 ld -r build/evm/jump_dest_fast.o build/evm/direct_jump_dest_mtrace.o build/evm/direct_jump_dest_mops.o -o build/evm.o
+1795278342 16:25:42 mkdir -p /root/.zisk/cache/
+1795278342 16:25:42 gcc -O3 -no-pie -fno-pie -DTRACE_TARGET_MT  -Wl,-T,build/zisk.ld src/main.c src/globals.c src/configuration.c src/trace_logs.c src/server.c src/client.c src/c_provided.c src/trace.c src/log.c src/emu.c -L../target/zisk-libs -L../target/release -L../target/debug -L../../bin -lc build/emu.o -lc build/dma.o build/arith_eq.o build/evm.o -lziskc -lziskclib -lgmp -lstdc++ -lgmpxx -o /root/.zisk/cache/2afd5b4d7262e0b4b11b76d43e279cbddb72a9d1e92f3274019977ee19926a4a-mt.bin
+1795278343 16:25:43 /usr/bin/ld: cannot find -lgmp: No such file or directory
+1795278343 16:25:43 /usr/bin/ld: cannot find -lgmpxx: No such file or directory
+1795278343 16:25:43 collect2: error: ld returned 1 exit status
+1795278343 16:25:43 make: *** [Makefile:100: /root/.zisk/cache/2afd5b4d7262e0b4b11b76d43e279cbddb72a9d1e92f3274019977ee19926a4a-mt.bin] Error 1
+1795278343 16:25:43 2026-11-21T16:25:43.985866Z zisk_prover_backend::prover::asm INFO: <<< ROM_SETUP (7046ms)
+1795278347 16:25:47 Error: 'make' failed with exit code: Some(2)
+1795278347 16:25:47 error: proving failed
+1795278347 16:25:47 Command exited with non-zero status 1
+1795278347 16:25:47 wall 26.44 s, largest resident process 20527132 KB, user 34.45 s, system 28.25 s

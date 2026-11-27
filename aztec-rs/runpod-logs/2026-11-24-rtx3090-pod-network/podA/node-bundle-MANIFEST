@@ -1,0 +1,23 @@
+bundle: /mnt/user-data/facundo/aztec-packages/aztec-rs/target/node-bundle
+created: 2026-11-24T20:15:43Z
+root commit: 9a842494cd3fb17e3ca2b05e489b620e07e36d44 clean
+labs commit: 24e75ba76efa95f1cd63f0912bcbf727bcc2c146 clean
+node: v26.12.0
+anvil: anvil Version: 1.8.5
+forge: forge Version: 1.8.5
+fnd-hashes: missing
+sha256: 00f97668e1ae0fcca118fd7d2d1b6d25c0496447a523ca6bc2dfd10958c99604  bin/anvil
+sha256: fff24c4abcd57fbbfd0e547d7b847090e2bdd9d20436d379c1fd74ed7701eee7  bin/aztec
+sha256: 1bb29669b855825ad513eedd8ea6b85a2c2d399c98214453a3a0c19ce846b2ee  bin/aztec-epoch-builder
+sha256: 0d71534bbfd1b6b49662aaa220391785239b68ff65a9bbf0b4fc48b7b565309c  bin/aztec-wallet
+sha256: 4579acb3e26a5ad7457dc08bd1eca1286594aef715cbf480ea7ebea2dc2d1133  bin/bb
+sha256: 1eb1eecfdadaad8da2173ccf0c7c0be86fe237b0a267042a40d7ca12d0fa2af7  bin/cast
+sha256: 06c477aee83d0996e57aa92b0841fdf06382cb172fd69bbb88920bb0054dfd7f  bin/forge
+sha256: caa24debe02770c92a70677e2a62ca98890150e7ac1c17bcfe31bcc98cc89943  bin/node
+sha256: 2fda81aa3d8ed6baa6c2d7bf46bb66fd5bb71b0149dcaec44273ef41d0f7837b  bin/noir-execute
+size, yarn-project files: 262 MB
+size, yarn-project node_modules: 766 MB
+size, portal targets: 380 MB
+size, ancestor node_modules: 356 MB
+size, bin: 478 MB
+size, total: 2243 MB

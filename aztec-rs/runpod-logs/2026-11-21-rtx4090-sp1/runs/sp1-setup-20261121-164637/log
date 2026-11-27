@@ -1,0 +1,88 @@
+installing time htop sysstat
+Hit:1 http://security.ubuntu.com/ubuntu noble-security InRelease
+Hit:2 http://archive.ubuntu.com/ubuntu noble InRelease
+Hit:3 https://ppa.launchpadcontent.net/deadsnakes/ppa/ubuntu noble InRelease
+Hit:4 https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64  InRelease
+Hit:5 http://archive.ubuntu.com/ubuntu noble-updates InRelease
+Hit:6 http://archive.ubuntu.com/ubuntu noble-backports InRelease
+Reading package lists...
+W: https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/InRelease: Key is stored in legacy trusted.gpg keyring (/etc/apt/trusted.gpg), see the DEPRECATION section in apt-key(8) for details.
+Reading package lists...
+Building dependency tree...
+Reading state information...
+The following package was automatically installed and is no longer required:
+  liblua5.1-0
+Use 'apt autoremove' to remove it.
+The following additional packages will be installed:
+  libnl-3-200 libnl-genl-3-200
+Suggested packages:
+  lm-sensors strace isag
+The following NEW packages will be installed:
+  htop libnl-3-200 libnl-genl-3-200 sysstat time
+0 upgraded, 5 newly installed, 0 to remove and 34 not upgraded.
+Need to get 773 kB of archives.
+After this operation, 2280 kB of additional disk space will be used.
+Get:1 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libnl-3-200 amd64 3.7.0-0.3build1.1 [55.7 kB]
+Get:2 http://archive.ubuntu.com/ubuntu noble/main amd64 sysstat amd64 12.6.1-2 [489 kB]
+Get:3 http://archive.ubuntu.com/ubuntu noble/main amd64 time amd64 1.9-0.2build1 [45.2 kB]
+Get:4 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libnl-genl-3-200 amd64 3.7.0-0.3build1.1 [12.2 kB]
+Get:5 http://archive.ubuntu.com/ubuntu noble/main amd64 htop amd64 3.3.0-4build1 [171 kB]
+debconf: delaying package configuration, since apt-utils is not installed
+Fetched 773 kB in 0s (2872 kB/s)
+Selecting previously unselected package libnl-3-200:amd64.
+(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 48128 files and directories currently installed.)
+Preparing to unpack .../libnl-3-200_3.7.0-0.3build1.1_amd64.deb ...
+Unpacking libnl-3-200:amd64 (3.7.0-0.3build1.1) ...
+Selecting previously unselected package sysstat.
+Preparing to unpack .../sysstat_12.6.1-2_amd64.deb ...
+Unpacking sysstat (12.6.1-2) ...
+Selecting previously unselected package time.
+Preparing to unpack .../time_1.9-0.2build1_amd64.deb ...
+Unpacking time (1.9-0.2build1) ...
+Selecting previously unselected package libnl-genl-3-200:amd64.
+Preparing to unpack .../libnl-genl-3-200_3.7.0-0.3build1.1_amd64.deb ...
+Unpacking libnl-genl-3-200:amd64 (3.7.0-0.3build1.1) ...
+Selecting previously unselected package htop.
+Preparing to unpack .../htop_3.3.0-4build1_amd64.deb ...
+Unpacking htop (3.3.0-4build1) ...
+Setting up time (1.9-0.2build1) ...
+Setting up libnl-3-200:amd64 (3.7.0-0.3build1.1) ...
+Setting up sysstat (12.6.1-2) ...
+
+Creating config file /etc/default/sysstat with new version
+update-alternatives: using /usr/bin/sar.sysstat to provide /usr/bin/sar (sar) in auto mode
+update-alternatives: warning: skip creation of /usr/share/man/man1/sar.1.gz because associated file /usr/share/man/man1/sar.sysstat.1.gz (of link group sar) doesn't exist
+Created symlink /etc/systemd/system/sysstat.service.wants/sysstat-collect.timer → /usr/lib/systemd/system/sysstat-collect.timer.
+Created symlink /etc/systemd/system/sysstat.service.wants/sysstat-summary.timer → /usr/lib/systemd/system/sysstat-summary.timer.
+Created symlink /etc/systemd/system/multi-user.target.wants/sysstat.service → /usr/lib/systemd/system/sysstat.service.
+Setting up libnl-genl-3-200:amd64 (3.7.0-0.3build1.1) ...
+Setting up htop (3.3.0-4build1) ...
+Processing triggers for hicolor-icon-theme (0.17-2) ...
+Processing triggers for libc-bin (2.39-0ubuntu8.9) ...
+downloading sp1-gpu-server 6.10.0
+##O=-#      #                                                                                                                                                                                           #=O#-   #      #                                                                                                                                                                                        -#O=#     #       #                                                                                                                                                                                                                                                                                                                                                                                         0.0%                                                                                                                                                                                                    0.1%#                                                                                                                                                                                                   0.7%######                                                                                                                                                                                              3.3%##############                                                                                                                                                                                      7.6%#######################                                                                                                                                                                            12.1%############################                                                                                                                                                                       14.9%###########################################                                                                                                                                                        22.3%###########################################                                                                                                                                                        22.6%######################################################                                                                                                                                             28.0%#########################################################                                                                                                                                          29.8%################################################################                                                                                                                                   33.4%######################################################################                                                                                                                             36.6%########################################################################                                                                                                                           37.5%###############################################################################                                                                                                                    41.2%####################################################################################                                                                                                               43.7%######################################################################################                                                                                                             44.6%######################################################################################                                                                                                             44.7%######################################################################################                                                                                                             44.9%#######################################################################################                                                                                                            45.3%#########################################################################################                                                                                                          46.2%#############################################################################################                                                                                                      48.2%#########################################################################################################                                                                                          54.5%#############################################################################################################                                                                                      56.9%##################################################################################################################                                                                                 59.6%#######################################################################################################################                                                                            62.0%###########################################################################################################################                                                                        64.2%###############################################################################################################################                                                                    66.0%#################################################################################################################################                                                                  67.0%#########################################################################################################################################                                                          71.4%###############################################################################################################################################                                                    74.4%#################################################################################################################################################                                                  75.5%######################################################################################################################################################                                             78.0%#############################################################################################################################################################                                      81.8%##################################################################################################################################################################                                 84.2%#####################################################################################################################################################################                              85.7%######################################################################################################################################################################                             86.5%############################################################################################################################################################################                       89.4%###################################################################################################################################################################################                93.1%##########################################################################################################################################################################################         96.7%################################################################################################################################################################################################   99.8%################################################################################################################################################################################################# 100.0%
+/tmp/tmp.suLlHcYfTH/server.tar.gz: OK
+16:46:52 downloading SP1's PLONK circuit artifacts v6.1.0
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+16:48:37 PLONK circuit artifacts: /root/.sp1/circuits/plonk/v6.1.0 (2.8G)
+setup: 120 s
+OS: Ubuntu 24.04.5 LTS
+glibc: 2.39
+CPU: AMD EPYC 7452 32-Core Processor, 128 CPUs visible, CPU quota: 17.9 (cgroup v2), threads: 17
+RAM: 1082.0 GB visible (the host's), 954.1 GB available
+container memory limit: 167.0 GB (the page cache and /dev/shm count)
+/dev/shm: 78G size, 78G free
+disk of /root: 100G size, 97G free
+GPU: NVIDIA GeForce RTX 4090, 595.112.07, 24564 MiB
+driver's CUDA version: 13.2
+libcudart.so.12 for the server: /usr/local/cuda/lib64/libcudart.so.12 (libcudart.so.12.9.79)
+sp1_* files in /dev/shm: 0
+sp1-gpu-server: 6.10.0
+PLONK circuit artifacts: /root/.sp1/circuits/plonk/v6.1.0

@@ -1,0 +1,278 @@
+cd ~/zisk-runpod-serve && ./zisk_runpod.sh info 2>&1 | tail -40
+Welcome to your vast.ai container! This session is running in `tmux`.
+To disconnect without closing your processes, press ctrl+b, release, then d.
+To disable auto-tmux, run `touch ~/.no_auto_tmux` and reconnect. See also https://tmuxcheatsheet.com/
+[32mActivated conda/uv virtual environment at [36m/venv/main[0m
+[?2004h(main) ]0;root@C.62223291: /workspace[01;34mroot[m[01m@[01;36mC.62223291[m[01m:[01;37m/workspace$[m cd ~/zisk-runpod-serve && ./zisk_runpod.sh info 2>&1 | tail -40
+[?2004lbundle: commit a6ba35cf51eaa0ee7be2db36b8a6207334cb99b3, dirty no, built 2026-11-23T18:59:06Z, lto fat, job epoch-32 chonk-epoch-default.elf, job epoch-72 chonk-epoch-default.elf
+OS: Ubuntu 24.04.5 LTS
+glibc: 2.39
+CPU: AMD Ryzen Threadripper PRO 9995WX 96-Cores, 192 CPUs visible, CPU quota: 92.2 (cgroup v2), threads: 92
+RAM: 201.9 GB visible (the host's), 180.8 GB available
+container memory limit: 137.0 GB (the page cache and /dev/shm count)
+/dev/shm: 47G size, 47G free
+transparent huge pages (the host's): madvise, defrag madvise
+disk of /root: 985G size, 589G free
+GPU: NVIDIA GeForce RTX 5090 D, 595.99.02, 32607 MiB
+ZisK: not installed (run setup)
+[?2004h(main) ]0;root@C.62223291: ~/zisk-runpod-serve[01;34mroot[m[01m@[01;36mC.62223291[m[01m:[01;37m~/zisk-runpod-serve$[m echo "=== setup $(date +%T)"; ./zisk_runpod.sh setup 2>&1 | tail -n 25; echo "--- end of setup"
+[?2004l=== setup 19:09:23
+19:10:40 apt: update-alternatives: using /usr/bin/mpicc.openmpi to provide /usr/bin/mpicc (mpi) in auto mode
+19:10:40 apt: Setting up libopenmpi-dev:amd64 (4.1.6-7ubuntu2) ...
+19:10:40 apt: update-alternatives: using /usr/lib/x86_64-linux-gnu/openmpi/include to provide /usr/include/x86_64-linux-gnu/mpi (mpi-x86_64-linux-gnu) in auto mode
+19:10:40 apt: Processing triggers for man-db (2.12.0-4build2) ...
+19:10:40 apt: Processing triggers for libc-bin (2.39-0ubuntu8.12) ...
+19:10:40 ziskup.sh: release 1.4.0-alpha: already installed
+19:10:40 ziskup.sh: provingKeySnark: zisk-provingkey-pilfflonk-1.4.0-alpha.tar.gz already installed
+19:10:40 ziskup.sh: provingKey: zisk-provingkey-1.4.0-alpha.tar.gz already installed
+19:10:47 ziskup.sh: provingKey: const trees: 7 s
+19:10:47 ziskup.sh: ZisK 1.4.0-alpha in /root/.zisk: 7 s
+setup: 84 s
+bundle: commit a6ba35cf51eaa0ee7be2db36b8a6207334cb99b3, dirty no, built 2026-11-23T18:59:06Z, lto fat, job epoch-32 chonk-epoch-default.elf, job epoch-72 chonk-epoch-default.elf
+OS: Ubuntu 24.04.5 LTS
+glibc: 2.39
+CPU: AMD Ryzen Threadripper PRO 9995WX 96-Cores, 192 CPUs visible, CPU quota: 92.2 (cgroup v2), threads: 92
+RAM: 201.9 GB visible (the host's), 181.8 GB available
+container memory limit: 137.0 GB (the page cache and /dev/shm count)
+/dev/shm: 47G size, 47G free
+transparent huge pages (the host's): madvise, defrag madvise
+disk of /root: 985G size, 561G free
+GPU: NVIDIA GeForce RTX 5090 D, 595.99.02, 32607 MiB
+ZisK: cargo-zisk-dev 1.4.0-alpha [gpu] (64a1f16 2026-10-29T14:23:33.493370803Z), GPU build
+provingKey: zisk-provingkey-1.4.0-alpha.tar.gz
+provingKey-poseidon1: not installed by ziskup.sh
+SNARK proving key: /root/.zisk/provingKeySnark
+--- end of setup
+[?2004h(main) ]0;root@C.62223291: ~/zisk-runpod-serve[01;34mroot[m[01m@[01;36mC.62223291[m[01m:[01;37m~/zisk-runpod-serve$[m echo "=== serve $(date +%T)"; ./zisk_runpod.sh serve -v 2>&1 | tail -n 40; echo "--- end of serve"
+[?2004l=== serve 19:11:10
+bundle: commit a6ba35cf51eaa0ee7be2db36b8a6207334cb99b3, dirty no, built 2026-11-23T18:59:06Z, lto fat, job epoch-32 chonk-epoch-default.elf, job epoch-72 chonk-epoch-default.elf
+OS: Ubuntu 24.04.5 LTS
+glibc: 2.39
+CPU: AMD Ryzen Threadripper PRO 9995WX 96-Cores, 192 CPUs visible, CPU quota: 92.2 (cgroup v2), threads: 92
+RAM: 201.9 GB visible (the host's), 181.3 GB available
+container memory limit: 137.0 GB (the page cache and /dev/shm count)
+/dev/shm: 47G size, 47G free
+transparent huge pages (the host's): madvise, defrag madvise
+disk of /root: 985G size, 561G free
+GPU: NVIDIA GeForce RTX 5090 D, 595.99.02, 32607 MiB
+ZisK: cargo-zisk-dev 1.4.0-alpha [gpu] (64a1f16 2026-10-29T14:23:33.493370803Z), GPU build
+provingKey: zisk-provingkey-1.4.0-alpha.tar.gz
+provingKey-poseidon1: not installed by ziskup.sh
+SNARK proving key: /root/.zisk/provingKeySnark
+asm-cache: 4 files (458M) of the bundle are in /root/.zisk/cache
+coordinator: listening, log /root/work/serve/coordinator.log
+transparent huge pages: disabled for the prover (--thp keeps them)
+worker-0: GPUs 0, 92 threads, log /root/work/serve/worker-0.log
+19:11:12 workers: worker-0 starting
+19:11:42 workers: worker-0 connected, no program set up
+workers ready: 32 s
+
+[38;2;10;191;131m   ZisK zkVM 1.4.0-alpha[0m
+      System Ubuntu 7.0.0-42-generic (Linux (Ubuntu 24.04))
+    Hostname 9e2da2c045c8
+     Command REMOTE Setup
+         Elf /root/zisk-runpod-serve/elf/chonk-epoch-default.elf
+
+2026-11-23T19:11:42.513587Z INFO: Program registered. Hash ID: 7d1ce0e5ea621d0cc0619180481bef997e9b01139d595ec9348cd0fff02e9195
+2026-11-23T19:11:45.319301Z INFO: --- SETUP SUMMARY -------------
+2026-11-23T19:11:45.319318Z INFO: Setup completed for Hash ID: 7d1ce0e5ea621d0cc0619180481bef997e9b01139d595ec9348cd0fff02e9195
+remote setup of chonk-epoch-default.elf: 3 s
+serving: 1 worker(s) on 1 GPU(s), ready in 35 s; logs in /root/work/serve
+prove with /root/zisk-runpod-serve/zisk_runpod.sh prove --remote --job <name> --pilfflonk (or --aggregate)
+stop with /root/zisk-runpod-serve/zisk_runpod.sh stop
+--- end of serve
+[?2004h(main) ]0;root@C.62223291: ~/zisk-runpod-serve[01;34mroot[m[01m@[01;36mC.62223291[m[01m:[01;37m~/zisk-runpod-serve$[m cat ~/work/queue-serve.sh; bash ~/work/queue-serve.sh
+[?2004lset -o pipefail
+cd ~/zisk-runpod-serve
+for j in epoch-32 epoch-72; do
+echo "=== remote $j --pilfflonk $(date +%T)"
+./zisk_runpod.sh prove --remote --job $j --pilfflonk -v 2>&1 \
+  | grep --line-buffered -E 'INFO: (>>>|<<<) |^(prove|prover process|wall|steps|container|GPU|exit|public|out-of-memory|whole run|verif)|Proof generated|rror|panick'
+echo "--- end of remote $j"
+done
+./zisk_runpod.sh status
+echo "--- end of queue"
+=== remote epoch-32 --pilfflonk 19:12:06
+prove --remote takes no -v: the prover's options go to serve
+--- end of remote epoch-32
+=== remote epoch-72 --pilfflonk 19:12:06
+prove --remote takes no -v: the prover's options go to serve
+--- end of remote epoch-72
+serve: /root/work/runs/zisk-serve-20261123-191111
+coordinator: running (pid 4781), started 1 time(s), log /root/work/serve/coordinator.log
+worker-0: running (pid 4913), started 1 time(s), log /root/work/serve/worker-0.log
+coordinator: worker-0 ready
+--- end of queue
+[?2004h(main) ]0;root@C.62223291: ~/zisk-runpod-serve[01;34mroot[m[01m@[01;36mC.62223291[m[01m:[01;37m~/zisk-runpod-serve$[m clear_marker=1; echo; bash ~/work/queue-serve.sh
+[?2004l
+=== remote epoch-32 --pilfflonk 19:12:19
+container memory limit: 137.0 GB (the page cache and /dev/shm count)
+GPU: NVIDIA GeForce RTX 5090 D, 595.99.02, 32607 MiB
+2026-11-23T19:12:19.741614Z [rank=0] proofman::proofman INFO: >>> EXECUTE
+2026-11-23T19:12:19.751311Z [rank=0] zisk_executor::executor INFO: >>> COMPUTE_MINIMAL_TRACE
+2026-11-23T19:12:21.092303Z [rank=0] zisk_executor::executor INFO: <<< COMPUTE_MINIMAL_TRACE (1340ms)
+2026-11-23T19:12:21.092319Z [rank=0] zisk_executor::plan INFO: >>> PLAN_SECONDARY
+2026-11-23T19:12:21.094898Z [rank=0] zisk_executor::plan INFO: <<< PLAN_SECONDARY (2ms)
+2026-11-23T19:12:21.095251Z [rank=0] zisk_executor::plan INFO: >>> WAIT_PLAN_MEM_CPP
+2026-11-23T19:12:21.302145Z [rank=0] zisk_asm_runner::asm_mo_runner INFO: >>> GPU_MOPS_TIME
+2026-11-23T19:12:21.441526Z [rank=0] zisk_asm_runner::asm_mo_runner INFO: <<< GPU_MOPS_TIME (139ms)
+2026-11-23T19:12:21.444444Z [rank=0] zisk_sm_mem_planner::mem_planner INFO: >>> COLLECT_MEM_PLANS
+2026-11-23T19:12:21.451832Z [rank=0] zisk_sm_mem_planner::mem_planner INFO: <<< COLLECT_MEM_PLANS (7ms)
+2026-11-23T19:12:21.452068Z [rank=0] zisk_executor::plan INFO: <<< WAIT_PLAN_MEM_CPP (356ms)
+2026-11-23T19:12:21.452148Z [rank=0] zisk_asm_runner::asm_mo_runner INFO: >>> GPU_MEM_WITNESS_PREPARE
+2026-11-23T19:12:21.458362Z [rank=0] zisk_asm_runner::asm_mo_runner INFO: <<< GPU_MEM_WITNESS_PREPARE (6ms)
+2026-11-23T19:12:21.609745Z [rank=0] proofman::proofman INFO: <<< EXECUTE (1868ms)
+2026-11-23T19:12:21.609763Z [rank=0] proofman::proofman INFO: >>> CALCULATING_CONTRIBUTIONS
+2026-11-23T19:12:22.679112Z [rank=0] proofman::proofman INFO: <<< CALCULATING_CONTRIBUTIONS (1069ms)
+2026-11-23T19:12:22.680555Z [rank=0] proofman::proofman INFO: >>> GENERATING_PROOFS
+2026-11-23T19:12:22.680556Z [rank=0] proofman::proofman INFO: >>> GENERATING_INNER_PROOFS
+2026-11-23T19:12:50.140451Z [rank=0] proofman::proofman INFO: <<< GENERATING_INNER_PROOFS (27459ms)
+2026-11-23T19:12:50.141152Z [rank=0] proofman::proofman INFO: <<< GENERATING_PROOFS (27460ms)
+2026-11-23T19:12:50.186570Z [rank=0] proofman::recursion INFO: >>> GENERATE_VADCOP_FINAL_PROOF
+2026-11-23T19:12:50.357144Z [rank=0] proofman::recursion INFO: <<< GENERATE_VADCOP_FINAL_PROOF (170ms)
+2026-11-23T19:12:50.361901Z [rank=0] proofman::recursion INFO: >>> GENERATE_RECURSIVEF_PROOF
+2026-11-23T19:12:50.504929Z [rank=0] proofman::recursion INFO: <<< GENERATE_RECURSIVEF_PROOF (143ms)
+2026-11-23T19:12:50.504970Z [rank=0] proofman::snark_wrapper INFO: >>> GENERATING_WRAPPER_SNARK_PROOF
+2026-11-23T19:12:50.507955Z [rank=0] proofman::pilfflonk_wrap INFO: >>> CALCULATE_FINAL_WITNESS
+2026-11-23T19:12:50.885878Z [rank=0] proofman::pilfflonk_wrap INFO: <<< CALCULATE_FINAL_WITNESS (377ms)
+2026-11-23T19:12:50.885897Z [rank=0] proofman::pilfflonk_wrap INFO: >>> CALCULATE_FINAL_PROOF
+2026-11-23T19:12:52.192789Z INFO: Proof generated in 32.495s, steps: 138805830
+2026-11-23T19:12:52.184221Z [rank=0] proofman::pilfflonk_wrap INFO: <<< CALCULATE_FINAL_PROOF (1298ms)
+2026-11-23T19:12:52.187345Z [rank=0] proofman::snark_wrapper INFO: <<< GENERATING_WRAPPER_SNARK_PROOF (1682ms)
+wall 33.62 s, largest resident process 115560 KB, user 0.03 s, system 0.14 s
+container peak memory: 39.8 GB anonymous and shared, 14.0 GB shared alone, 92.5 GB with the page cache (68 samples)
+GPU: 1 of them; per GPU, peak memory 30834 MiB, mean utilization 89%, under 5% in 8% of 66 samples
+exit status: 0
+out-of-memory kills in the container during the run: 0
+whole run                           34    39.8   14.0     92.5     30.1    91   374    5.3     0.9      0.0    461.1
+Error: pilfflonk verification could not run: Invalid configuration: Failed to run the pilfflonk verifier: JS verifier: /github/home/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/proofman-pilfflonk-1.4.0-alpha/js is not the pilfflonk verifier, which has bin/verify.js and package.json: set PILFFLONK_JS to a copy of pilfflonk/js
+steps: equal to BUILD_INFO's (138805830)
+--- end of remote epoch-32
+=== remote epoch-72 --pilfflonk 19:12:53
+container memory limit: 137.0 GB (the page cache and /dev/shm count)
+GPU: NVIDIA GeForce RTX 5090 D, 595.99.02, 32607 MiB
+2026-11-23T19:12:54.375546Z [rank=0] proofman::proofman INFO: >>> EXECUTE
+2026-11-23T19:12:54.382412Z [rank=0] zisk_executor::executor INFO: >>> COMPUTE_MINIMAL_TRACE
+2026-11-23T19:12:56.472702Z [rank=0] zisk_executor::executor INFO: <<< COMPUTE_MINIMAL_TRACE (2090ms)
+2026-11-23T19:12:56.472721Z [rank=0] zisk_executor::plan INFO: >>> PLAN_SECONDARY
+2026-11-23T19:12:56.474916Z [rank=0] zisk_executor::plan INFO: <<< PLAN_SECONDARY (2ms)
+2026-11-23T19:12:56.475220Z [rank=0] zisk_executor::plan INFO: >>> WAIT_PLAN_MEM_CPP
+2026-11-23T19:12:56.748399Z [rank=0] zisk_asm_runner::asm_mo_runner INFO: >>> GPU_MOPS_TIME
+2026-11-23T19:12:56.789347Z [rank=0] zisk_asm_runner::asm_mo_runner INFO: <<< GPU_MOPS_TIME (40ms)
+2026-11-23T19:12:56.793519Z [rank=0] zisk_sm_mem_planner::mem_planner INFO: >>> COLLECT_MEM_PLANS
+2026-11-23T19:12:56.798339Z [rank=0] zisk_sm_mem_planner::mem_planner INFO: <<< COLLECT_MEM_PLANS (4ms)
+2026-11-23T19:12:56.798568Z [rank=0] zisk_executor::plan INFO: <<< WAIT_PLAN_MEM_CPP (323ms)
+2026-11-23T19:12:56.798624Z [rank=0] zisk_asm_runner::asm_mo_runner INFO: >>> GPU_MEM_WITNESS_PREPARE
+2026-11-23T19:12:56.806827Z [rank=0] zisk_asm_runner::asm_mo_runner INFO: <<< GPU_MEM_WITNESS_PREPARE (8ms)
+2026-11-23T19:12:57.108646Z [rank=0] proofman::proofman INFO: <<< EXECUTE (2733ms)
+2026-11-23T19:12:57.108662Z [rank=0] proofman::proofman INFO: >>> CALCULATING_CONTRIBUTIONS
+2026-11-23T19:12:59.018648Z [rank=0] proofman::proofman INFO: <<< CALCULATING_CONTRIBUTIONS (1909ms)
+2026-11-23T19:12:59.020526Z [rank=0] proofman::proofman INFO: >>> GENERATING_PROOFS
+2026-11-23T19:12:59.020527Z [rank=0] proofman::proofman INFO: >>> GENERATING_INNER_PROOFS
+2026-11-23T19:13:44.970588Z [rank=0] proofman::proofman INFO: <<< GENERATING_INNER_PROOFS (45950ms)
+2026-11-23T19:13:44.971211Z [rank=0] proofman::proofman INFO: <<< GENERATING_PROOFS (45950ms)
+2026-11-23T19:13:44.977956Z [rank=0] proofman::recursion INFO: >>> GENERATE_VADCOP_FINAL_PROOF
+2026-11-23T19:13:45.103099Z [rank=0] proofman::recursion INFO: <<< GENERATE_VADCOP_FINAL_PROOF (125ms)
+2026-11-23T19:13:45.105116Z [rank=0] proofman::recursion INFO: >>> GENERATE_RECURSIVEF_PROOF
+2026-11-23T19:13:45.258342Z [rank=0] proofman::recursion INFO: <<< GENERATE_RECURSIVEF_PROOF (153ms)
+2026-11-23T19:13:45.258366Z [rank=0] proofman::snark_wrapper INFO: >>> GENERATING_WRAPPER_SNARK_PROOF
+2026-11-23T19:13:45.260167Z [rank=0] proofman::pilfflonk_wrap INFO: >>> CALCULATE_FINAL_WITNESS
+2026-11-23T19:13:45.630504Z [rank=0] proofman::pilfflonk_wrap INFO: <<< CALCULATE_FINAL_WITNESS (370ms)
+2026-11-23T19:13:45.630519Z [rank=0] proofman::pilfflonk_wrap INFO: >>> CALCULATE_FINAL_PROOF
+2026-11-23T19:13:46.949231Z INFO: Proof generated in 52.607s, steps: 259789751
+2026-11-23T19:13:46.941405Z [rank=0] proofman::pilfflonk_wrap INFO: <<< CALCULATE_FINAL_PROOF (1310ms)
+2026-11-23T19:13:46.945076Z [rank=0] proofman::snark_wrapper INFO: <<< GENERATING_WRAPPER_SNARK_PROOF (1686ms)
+wall 53.73 s, largest resident process 127744 KB, user 0.05 s, system 0.15 s
+container peak memory: 46.5 GB anonymous and shared, 16.6 GB shared alone, 99.6 GB with the page cache (107 samples)
+GPU: 1 of them; per GPU, peak memory 31514 MiB, mean utilization 94%, under 5% in 5% of 104 samples
+exit status: 0
+out-of-memory kills in the container during the run: 0
+whole run                           54    46.5   16.6     99.6     30.8    94   385    5.9     0.1      0.0    461.1
+Error: pilfflonk verification could not run: Invalid configuration: Failed to run the pilfflonk verifier: JS verifier: /github/home/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/proofman-pilfflonk-1.4.0-alpha/js is not the pilfflonk verifier, which has bin/verify.js and package.json: set PILFFLONK_JS to a copy of pilfflonk/js
+steps: equal to BUILD_INFO's (259789751)
+--- end of remote epoch-72
+serve: /root/work/runs/zisk-serve-20261123-191111
+coordinator: running (pid 4781), started 1 time(s), log /root/work/serve/coordinator.log
+worker-0: running (pid 4913), started 1 time(s), log /root/work/serve/worker-0.log
+coordinator: worker-0 ready
+--- end of queue
+[?2004h(main) ]0;root@C.62223291: ~/zisk-runpod-serve[01;34mroot[m[01m@[01;36mC.62223291[m[01m:[01;37m~/zisk-runpod-serve$[m echo; bash ~/work/queue-4x72.sh
+[?2004l
+=== remote epoch-72 run 1 --pilfflonk 19:19:02
+container memory limit: 137.0 GB (the page cache and /dev/shm count)
+GPU: NVIDIA GeForce RTX 5090 D, 595.99.02, 32607 MiB
+2026-11-23T19:19:02.636983Z [rank=0] proofman::proofman INFO: >>> EXECUTE
+2026-11-23T19:19:05.933397Z [rank=0] proofman::proofman INFO: <<< EXECUTE (3296ms)
+2026-11-23T19:19:05.933409Z [rank=0] proofman::proofman INFO: >>> CALCULATING_CONTRIBUTIONS
+2026-11-23T19:19:07.103891Z [rank=0] proofman::proofman INFO: <<< CALCULATING_CONTRIBUTIONS (1170ms)
+2026-11-23T19:19:07.104640Z [rank=0] proofman::proofman INFO: >>> GENERATING_INNER_PROOFS
+2026-11-23T19:19:52.371578Z [rank=0] proofman::proofman INFO: <<< GENERATING_INNER_PROOFS (45266ms)
+2026-11-23T19:19:54.327658Z INFO: Proof generated in 51.769s, steps: 259789751
+wall 52.88 s, largest resident process 129484 KB, user 0.04 s, system 0.17 s
+container peak memory: 47.0 GB anonymous and shared, 16.6 GB shared alone, 102.3 GB with the page cache (105 samples)
+GPU: 1 of them; per GPU, peak memory 31526 MiB, mean utilization 97%, under 5% in 2% of 102 samples
+exit status: 0
+out-of-memory kills in the container during the run: 0
+whole run                           53    47.0   16.6    102.3     30.8    98   387    5.9     0.0      0.0    461.1
+steps: equal to BUILD_INFO's (259789751)
+--- end of remote epoch-72 run 1
+=== remote epoch-72 run 2 --pilfflonk 19:19:55
+container memory limit: 137.0 GB (the page cache and /dev/shm count)
+GPU: NVIDIA GeForce RTX 5090 D, 595.99.02, 32607 MiB
+2026-11-23T19:19:56.017753Z [rank=0] proofman::proofman INFO: >>> EXECUTE
+2026-11-23T19:19:59.040591Z [rank=0] proofman::proofman INFO: <<< EXECUTE (3022ms)
+2026-11-23T19:19:59.040603Z [rank=0] proofman::proofman INFO: >>> CALCULATING_CONTRIBUTIONS
+2026-11-23T19:20:00.293112Z [rank=0] proofman::proofman INFO: <<< CALCULATING_CONTRIBUTIONS (1252ms)
+2026-11-23T19:20:00.293941Z [rank=0] proofman::proofman INFO: >>> GENERATING_INNER_PROOFS
+2026-11-23T19:20:46.972926Z [rank=0] proofman::proofman INFO: <<< GENERATING_INNER_PROOFS (46678ms)
+2026-11-23T19:20:48.939924Z INFO: Proof generated in 52.949s, steps: 259789751
+wall 54.06 s, largest resident process 129460 KB, user 0.06 s, system 0.13 s
+container peak memory: 47.7 GB anonymous and shared, 16.6 GB shared alone, 102.5 GB with the page cache (109 samples)
+GPU: 1 of them; per GPU, peak memory 30860 MiB, mean utilization 95%, under 5% in 4% of 106 samples
+exit status: 0
+out-of-memory kills in the container during the run: 0
+whole run                           55    47.7   16.6    102.5     30.1    97   390    5.8     0.0      0.0    461.1
+steps: equal to BUILD_INFO's (259789751)
+--- end of remote epoch-72 run 2
+=== remote epoch-72 run 3 --pilfflonk 19:20:51
+container memory limit: 137.0 GB (the page cache and /dev/shm count)
+GPU: NVIDIA GeForce RTX 5090 D, 595.99.02, 32607 MiB
+2026-11-23T19:20:51.589344Z [rank=0] proofman::proofman INFO: >>> EXECUTE
+2026-11-23T19:20:55.020579Z [rank=0] proofman::proofman INFO: <<< EXECUTE (3431ms)
+2026-11-23T19:20:55.020591Z [rank=0] proofman::proofman INFO: >>> CALCULATING_CONTRIBUTIONS
+2026-11-23T19:20:56.216238Z [rank=0] proofman::proofman INFO: <<< CALCULATING_CONTRIBUTIONS (1195ms)
+2026-11-23T19:20:56.217066Z [rank=0] proofman::proofman INFO: >>> GENERATING_INNER_PROOFS
+2026-11-23T19:21:43.505667Z [rank=0] proofman::proofman INFO: <<< GENERATING_INNER_PROOFS (47288ms)
+2026-11-23T19:21:45.466139Z INFO: Proof generated in 53.907s, steps: 259789751
+wall 55.03 s, largest resident process 124932 KB, user 0.03 s, system 0.16 s
+container peak memory: 47.8 GB anonymous and shared, 16.6 GB shared alone, 102.6 GB with the page cache (111 samples)
+GPU: 1 of them; per GPU, peak memory 31532 MiB, mean utilization 94%, under 5% in 5% of 108 samples
+exit status: 0
+out-of-memory kills in the container during the run: 0
+whole run                           56    47.8   16.6    102.6     30.8    95   386    5.8     0.0      0.0    461.1
+steps: equal to BUILD_INFO's (259789751)
+--- end of remote epoch-72 run 3
+=== remote epoch-72 run 4 --pilfflonk 19:21:47
+container memory limit: 137.0 GB (the page cache and /dev/shm count)
+GPU: NVIDIA GeForce RTX 5090 D, 595.99.02, 32607 MiB
+2026-11-23T19:21:48.245413Z [rank=0] proofman::proofman INFO: >>> EXECUTE
+2026-11-23T19:21:51.536790Z [rank=0] proofman::proofman INFO: <<< EXECUTE (3291ms)
+2026-11-23T19:21:51.536802Z [rank=0] proofman::proofman INFO: >>> CALCULATING_CONTRIBUTIONS
+2026-11-23T19:21:52.871046Z [rank=0] proofman::proofman INFO: <<< CALCULATING_CONTRIBUTIONS (1334ms)
+2026-11-23T19:21:52.871901Z [rank=0] proofman::proofman INFO: >>> GENERATING_INNER_PROOFS
+2026-11-23T19:22:40.264903Z [rank=0] proofman::proofman INFO: <<< GENERATING_INNER_PROOFS (47393ms)
+2026-11-23T19:22:42.228650Z INFO: Proof generated in 54.057s, steps: 259789751
+wall 55.18 s, largest resident process 126176 KB, user 0.06 s, system 0.14 s
+container peak memory: 48.7 GB anonymous and shared, 16.6 GB shared alone, 103.4 GB with the page cache (111 samples)
+GPU: 1 of them; per GPU, peak memory 30990 MiB, mean utilization 94%, under 5% in 5% of 108 samples
+exit status: 0
+out-of-memory kills in the container during the run: 0
+whole run                           57    48.7   16.6    103.4     30.3    94   385    5.6     0.0      0.0    461.2
+steps: equal to BUILD_INFO's (259789751)
+--- end of remote epoch-72 run 4
+serve: /root/work/runs/zisk-serve-20261123-191111
+coordinator: running (pid 4781), started 1 time(s), log /root/work/serve/coordinator.log
+worker-0: running (pid 4913), started 1 time(s), log /root/work/serve/worker-0.log
+coordinator: worker-0 ready
+--- end of runs4
+[?2004h(main) ]0;root@C.62223291: ~/zisk-runpod-serve[01;34mroot[m[01m@[01;36mC.62223291[m[01m:[01;37m~/zisk-runpod-serve$[m 

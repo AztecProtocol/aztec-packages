@@ -1,0 +1,1150 @@
+1795457858 18:17:38 command: perl -e syscall(157, 41, 1, 0, 0, 0) == 0 or die "prctl(PR_SET_THP_DISABLE): $!\n"; exec @ARGV or die "exec $ARGV[0]: $!\n" -- env LD_PRELOAD=/root/zisk-runpod-fflonk-72/lib/cuda_peer_shim.so CUDA_SHIM_NO_P2P=1 CUDA_SHIM_LOG_PEER=1 /root/zisk-runpod-fflonk-72/bin/aztec-zisk prove --elf /root/zisk-runpod-fflonk-72/elf/pilfflonk-default.elf --input /root/zisk-runpod-fflonk-72/inputs/pilfflonk-verifier.input.bin --work-dir /root/work/zisk-pilfflonk-verifier --gpu --pilfflonk -v --asm --unlock-mapped-memory
+1795457858 18:17:38 input: /root/zisk-runpod-fflonk-72/inputs/pilfflonk-verifier.input.bin
+1795457858 18:17:38 running "cargo-zisk-dev" "prove" "--pilfflonk" "-e" "/root/zisk-runpod-fflonk-72/elf/pilfflonk-default.elf" "-i" "/root/zisk-runpod-fflonk-72/inputs/pilfflonk-verifier.input.bin" "-o" "/root/work/zisk-pilfflonk-verifier/proof" "-y" "--gpu" "--asm" "--unlock-mapped-memory" "-v"
+1795457858 18:17:38 
+1795457858 18:17:38 [38;2;10;191;131m   ZisK zkVM 1.4.0-alpha[0m
+1795457858 18:17:38       System Ubuntu 7.0.0-43-generic (Linux (Ubuntu 24.04))
+1795457858 18:17:38     Hostname 25f127b6edf5
+1795457858 18:17:38      Command Prove
+1795457858 18:17:38          Elf /root/zisk-runpod-fflonk-72/elf/pilfflonk-default.elf
+1795457858 18:17:38        Input /root/zisk-runpod-fflonk-72/inputs/pilfflonk-verifier.input.bin
+1795457858 18:17:38  Proving Key /root/.zisk/provingKey
+1795457858 18:17:38    SNARK Key /root/.zisk/provingKeySnark
+1795457858 18:17:38 
+1795457860 18:17:40 2026-11-23T18:17:40.102723Z proofman_common::proof_ctx INFO: Creating proof context
+1795457860 18:17:40 2026-11-23T18:17:40.102766Z proofman_common::global_info DEBUG: ··· Loading GlobalInfo JSON /root/.zisk/provingKey
+1795457860 18:17:40 2026-11-23T18:17:40.103057Z proofman_common::proof_ctx INFO: Using hash function: blake3
+1795457860 18:17:40 2026-11-23T18:17:40.120509Z proofman::proofman INFO: >>> INITIALIZING_PROOFMAN
+1795457860 18:17:40 2026-11-23T18:17:40.209405Z proofman_common::setup_ctx INFO: Sharing GPU const pols: 35 basic airs reuse another air's fixed columns, saving 968 MB
+1795457871 18:17:51 2026-11-23T18:17:51.856631Z proofman_common::setup_ctx DEBUG: Recursive buffer requirement: compressor 9.78 GB, recursive1 7.17 GB, recursive2 7.17 GB, vadcop_final 12.32 GB, vadcop_final_compressed 16.09 GB
+1795457871 18:17:51 2026-11-23T18:17:51.856789Z proofman::proofman INFO: >>> FITTING_VIRTUAL_TABLES
+1795457872 18:17:52 2026-11-23T18:17:52.739961Z pil2_std_lib::std_virtual_table DEBUG: virtual table 133: exact map over 256 entries, 6 key columns, 237 slots (0 MB, 1 ms)
+1795457872 18:17:52 2026-11-23T18:17:52.740736Z pil2_std_lib::std_virtual_table DEBUG: virtual table 8002: exact map over 1152 entries, 6 key columns, 1440 slots (0 MB, 2 ms)
+1795457872 18:17:52 2026-11-23T18:17:52.742874Z pil2_std_lib::std_virtual_table DEBUG: virtual table 331: exact map over 124 entries, 4 key columns, 155 slots (0 MB, 0 ms)
+1795457872 18:17:52 2026-11-23T18:17:52.769927Z pil2_std_lib::std_virtual_table DEBUG: virtual table 8003: exact map over 65280 entries, 3 key columns, 81600 slots (0 MB, 31 ms)
+1795457872 18:17:52 2026-11-23T18:17:52.924562Z pil2_std_lib::std_virtual_table DEBUG: virtual table 8102: exact map over 137974 entries, 4 key columns, 172468 slots (2 MB, 185 ms)
+1795457872 18:17:52 2026-11-23T18:17:52.926101Z pil2_std_lib::std_virtual_table DEBUG: virtual table 8101: exact map over 262144 entries, 2 key columns, 317440 slots (2 MB, 187 ms)
+1795457872 18:17:52 2026-11-23T18:17:52.926671Z pil2_std_lib::std_virtual_table DEBUG: virtual table 88: exact map over 65536 entries, 2 key columns, 81920 slots (0 MB, 187 ms)
+1795457872 18:17:52 2026-11-23T18:17:52.929230Z pil2_std_lib::std_virtual_table DEBUG: virtual table 77: exact map over 16384 entries, 2 key columns, 20480 slots (0 MB, 190 ms)
+1795457872 18:17:52 2026-11-23T18:17:52.987738Z pil2_std_lib::std_virtual_table DEBUG: virtual table 129: exact map over 131072 entries, 5 key columns, 163840 slots (1 MB, 248 ms)
+1795457872 18:17:52 2026-11-23T18:17:52.988551Z pil2_std_lib::std_virtual_table DEBUG: virtual table 8001: exact map over 98304 entries, 7 key columns, 122880 slots (0 MB, 236 ms)
+1795457873 18:17:53 2026-11-23T18:17:53.012631Z pil2_std_lib::std_virtual_table DEBUG: virtual table 5002: exact map over 655360 entries, 2 key columns, 819195 slots (13 MB, 274 ms)
+1795457873 18:17:53 2026-11-23T18:17:53.133859Z pil2_std_lib::std_virtual_table DEBUG: virtual table 126: exact map over 2097152 entries, 6 key columns, 2621440 slots (41 MB, 395 ms)
+1795457873 18:17:53 2026-11-23T18:17:53.149339Z pil2_std_lib::std_virtual_table DEBUG: virtual table 127: exact map over 1679616 entries, 5 key columns, 2099520 slots (16 MB, 410 ms)
+1795457873 18:17:53 2026-11-23T18:17:53.150312Z pil2_std_lib::std_virtual_table DEBUG: virtual table 330: exact map over 1572861 entries, 2 key columns, 1966077 slots (31 MB, 411 ms)
+1795457873 18:17:53 2026-11-23T18:17:53.151546Z pil2_std_lib::std_virtual_table DEBUG: virtual table 124: exact map over 2510848 entries, 6 key columns, 3138560 slots (50 MB, 412 ms)
+1795457873 18:17:53 2026-11-23T18:17:53.479406Z pil2_std_lib::std_virtual_table DEBUG: virtual table 125: exact map over 9175040 entries, 7 key columns, 10977280 slots (175 MB, 740 ms)
+1795457873 18:17:53 2026-11-23T18:17:53.876194Z proofman::proofman INFO: Virtual tables: 24/27 prover-owned in 1675 ms -- 8 range, 16 exact map (338 MB); 3 left to the std
+1795457873 18:17:53 2026-11-23T18:17:53.903714Z proofman::proofman INFO: <<< FITTING_VIRTUAL_TABLES (2046ms)
+1795457873 18:17:53 [cuda-shim] active: no_p2p=1 log_peer=1
+1795457873 18:17:53 [INFO] PilStark: GPU assignment: node_rank=0 numa=0 GPUs=[1(numa0) 0(numa0)]
+1795457874 18:17:54 [INFO] PilStark: Process rank 0 - GPU 0 [0/2]: 30.753540 GB free / 31.358337 GB total
+1795457874 18:17:54 [INFO] PilStark: Process rank 0 - GPU 1 [1/2]: 30.753540 GB free / 31.358337 GB total
+1795457874 18:17:54 [INFO] PilStark: Process rank 0: Using minimum memory across 2 GPUs: 30.753540 GB
+1795457874 18:17:54 [INFO] PilStark: Minimum free memory available for GPU usage: 30.753540 GB
+1795457874 18:17:54 2026-11-23T18:17:54.241491Z proofman_common::proof_ctx INFO: Max prover buffer size: 20.08 GB
+1795457874 18:17:54 2026-11-23T18:17:54.241503Z proofman_common::proof_ctx INFO: Max prover recursive buffer size: 16.09 GB
+1795457874 18:17:54 2026-11-23T18:17:54.241510Z proofman_common::proof_ctx INFO: Max prover recursive1/recursive2 buffer size: 7.17 GB (recursive2 map 7.10 GB + compact witness tail 72.00 MB)
+1795457874 18:17:54 2026-11-23T18:17:54.241539Z proofman_common::proof_ctx INFO: Reserving 1.50 GB of GPU memory for other device consumers
+1795457874 18:17:54 2026-11-23T18:17:54.241543Z proofman_common::proof_ctx INFO: Buffer plan: basic fixed resident, 6 prefetch units (2.62 GB), 10 const cache LRU slots, finals pinned, 23.48 GB left for the streams
+1795457874 18:17:54 2026-11-23T18:17:54.241559Z proofman_common::proof_ctx INFO: Phase A alias not available: the stream (23.48 GB) does not hold the recursive class (7.17 GB) beside the largest basic (20.08 GB)
+1795457874 18:17:54 2026-11-23T18:17:54.241566Z proofman_common::proof_ctx INFO: Using 1 streams per GPU for basic proofs (1 x 23.48 GB) and 2 phase-B streams over the basic stream's halves (11.74 GB each, recursion + basics that fit). Using 2.41 GB for fixed pols, 1.02 MB unused
+1795457874 18:17:54 [INFO] PilStark: Memory allocation per GPU:
+1795457874 18:17:54 [INFO] PilStark:   - Constant polynomials: 1.186525 GB
+1795457874 18:17:54 [INFO] PilStark:   - Constant polynomials aggregation: 1.220708 GB
+1795457874 18:17:54 [INFO] PilStark:   - Snark floor padding: 0.000000 GB
+1795457874 18:17:54 [INFO] PilStark:   - Prefetch region: 2.625000 GB
+1795457874 18:17:54 [INFO] PilStark:   - Late region: 0.736910 GB
+1795457874 18:17:54 [INFO] PilStark:   - Auxiliary trace (1 streams): 23.482422 GB [1 x 23.482422 GB]
+1795457874 18:17:54 [INFO] PilStark:   - Auxiliary trace recursive (2 streams): 0.000000 GB (phase B: aliased over the basic stream)
+1795457874 18:17:54 [INFO] PilStark:   - Unified buffer per GPU: 29.251958 GB
+1795457874 18:17:54 [INFO] PilStark:   - Pinned host memory per GPU: 0.041770 GB
+1795457874 18:17:54 [INFO] PilStark: GPU 1: Available memory: 30.745728 GB / 31.358337 GB
+1795457874 18:17:54 [INFO] PilStark: GPU 1: Allocated 29.251958 GB unified (const pols and floor padding included)
+1795457874 18:17:54 [INFO] PilStark: GPU 1: CUDA graph budget 512 MB (headroom 1536 MB, min headroom 1024 MB)
+1795457874 18:17:54 [INFO] PilStark: Unified buffer carve (GB): basic 0 | late 1.186525 | prefetch 1.923434 | aux/slots 4.548828 | mops 9.488281 | agg 28.031250 | end 29.251958
+1795457874 18:17:54 [INFO] PilStark: GPU 0: Available memory: 30.745728 GB / 31.358337 GB
+1795457874 18:17:54 [INFO] PilStark: GPU 0: Allocated 29.251958 GB unified (const pols and floor padding included)
+1795457874 18:17:54 [INFO] PilStark: GPU 0: CUDA graph budget 512 MB (headroom 1536 MB, min headroom 1024 MB)
+1795457874 18:17:54 [INFO] PilStark: All GPU memory allocations successful
+1795457874 18:17:54 [INFO] PilStark: Prefetch zone armed (2688 MB of 2688 MB region): 6 units x 448 MB, up to 2 per witness, on each of 2 GPUs
+1795457874 18:17:54 2026-11-23T18:17:54.406232Z proofman::proofman INFO: GPU witness kernels registered: 1
+1795457874 18:17:54 [INFO] PilStark: Streaming-commit slots: 2 per GPU x 2529 MB (derived), floor at 4.548828 GB (overlapping 1 basic + 1 recursive streams on each GPU; the layout is the same on all)
+1795457874 18:17:54 2026-11-23T18:17:54.451619Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.485237Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.492731Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.504215Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.512646Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.520729Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.528637Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.536433Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.545316Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.552614Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.560566Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.568470Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.575916Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.586251Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.595927Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.610352Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.625301Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.632689Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.640777Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.650496Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.658329Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.667142Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.677492Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.686532Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.696611Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.708165Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.720306Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.732054Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.741676Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.751031Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.761937Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.772333Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.783660Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.794542Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.806975Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.819075Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.832016Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.857018Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.865461Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.885508Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.903816Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.920503Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.937246Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.949015Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.958250Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.969505Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.980973Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457874 18:17:54 2026-11-23T18:17:54.991974Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.002306Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.012864Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.024391Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.034544Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.045129Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.054897Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.063236Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.073102Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.107867Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.130888Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.156582Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.159450Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.162801Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.165547Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.168297Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.171650Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.174467Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.177704Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.180494Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.183687Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.186488Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.189291Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.192559Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.195367Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.198591Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.201436Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.204200Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.207457Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.210275Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.214198Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.217030Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.219799Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.223098Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.225896Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.229736Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.232573Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.235589Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.238892Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.241666Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.245556Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.248347Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.251117Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.254442Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.257241Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.261154Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.263991Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.266749Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.270085Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.272947Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.276258Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.279154Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.281943Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.285329Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.288180Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.292220Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.295180Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.298088Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.301475Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.304323Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.308305Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.311202Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.314061Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.317475Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.320333Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.324356Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.327331Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.346111Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.362325Z proofman::utils DEBUG: Loading expressions setup in GPU
+1795457875 18:17:55 2026-11-23T18:17:55.379313Z proofman::utils DEBUG: Vadcop compressor const pols regeneration needed for [0:36]
+1795457875 18:17:55 2026-11-23T18:17:55.379333Z proofman::utils DEBUG: Vadcop compressor const pols regeneration needed for [0:39]
+1795457875 18:17:55 2026-11-23T18:17:55.379341Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:0]
+1795457875 18:17:55 2026-11-23T18:17:55.379348Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:1]
+1795457875 18:17:55 2026-11-23T18:17:55.379352Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:2]
+1795457875 18:17:55 2026-11-23T18:17:55.379357Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:3]
+1795457875 18:17:55 2026-11-23T18:17:55.379364Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:4]
+1795457875 18:17:55 2026-11-23T18:17:55.379370Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:5]
+1795457875 18:17:55 2026-11-23T18:17:55.379375Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:6]
+1795457875 18:17:55 2026-11-23T18:17:55.379379Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:7]
+1795457875 18:17:55 2026-11-23T18:17:55.379384Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:8]
+1795457875 18:17:55 2026-11-23T18:17:55.379388Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:9]
+1795457875 18:17:55 2026-11-23T18:17:55.379393Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:10]
+1795457875 18:17:55 2026-11-23T18:17:55.379398Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:11]
+1795457875 18:17:55 2026-11-23T18:17:55.379403Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:12]
+1795457875 18:17:55 2026-11-23T18:17:55.379408Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:13]
+1795457875 18:17:55 2026-11-23T18:17:55.379412Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:14]
+1795457875 18:17:55 2026-11-23T18:17:55.379417Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:15]
+1795457875 18:17:55 2026-11-23T18:17:55.379422Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:16]
+1795457875 18:17:55 2026-11-23T18:17:55.379427Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:17]
+1795457875 18:17:55 2026-11-23T18:17:55.379432Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:18]
+1795457875 18:17:55 2026-11-23T18:17:55.379437Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:19]
+1795457875 18:17:55 2026-11-23T18:17:55.379442Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:20]
+1795457875 18:17:55 2026-11-23T18:17:55.379447Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:21]
+1795457875 18:17:55 2026-11-23T18:17:55.379452Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:22]
+1795457875 18:17:55 2026-11-23T18:17:55.379457Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:23]
+1795457875 18:17:55 2026-11-23T18:17:55.379462Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:24]
+1795457875 18:17:55 2026-11-23T18:17:55.379466Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:25]
+1795457875 18:17:55 2026-11-23T18:17:55.379472Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:26]
+1795457875 18:17:55 2026-11-23T18:17:55.379476Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:27]
+1795457875 18:17:55 2026-11-23T18:17:55.379482Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:28]
+1795457875 18:17:55 2026-11-23T18:17:55.379487Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:29]
+1795457875 18:17:55 2026-11-23T18:17:55.379492Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:30]
+1795457875 18:17:55 2026-11-23T18:17:55.379497Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:31]
+1795457875 18:17:55 2026-11-23T18:17:55.379501Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:32]
+1795457875 18:17:55 2026-11-23T18:17:55.379506Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:33]
+1795457875 18:17:55 2026-11-23T18:17:55.379511Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:34]
+1795457875 18:17:55 2026-11-23T18:17:55.379516Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:35]
+1795457875 18:17:55 2026-11-23T18:17:55.379521Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:36]
+1795457875 18:17:55 2026-11-23T18:17:55.379526Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:37]
+1795457875 18:17:55 2026-11-23T18:17:55.379531Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:38]
+1795457875 18:17:55 2026-11-23T18:17:55.379537Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:39]
+1795457875 18:17:55 2026-11-23T18:17:55.379541Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:40]
+1795457875 18:17:55 2026-11-23T18:17:55.379546Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:41]
+1795457875 18:17:55 2026-11-23T18:17:55.379551Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:42]
+1795457875 18:17:55 2026-11-23T18:17:55.379556Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:43]
+1795457875 18:17:55 2026-11-23T18:17:55.379561Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:44]
+1795457875 18:17:55 2026-11-23T18:17:55.379566Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:45]
+1795457875 18:17:55 2026-11-23T18:17:55.379572Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:46]
+1795457875 18:17:55 2026-11-23T18:17:55.379579Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:47]
+1795457875 18:17:55 2026-11-23T18:17:55.379584Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:48]
+1795457875 18:17:55 2026-11-23T18:17:55.379589Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:49]
+1795457875 18:17:55 2026-11-23T18:17:55.379605Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:50]
+1795457875 18:17:55 2026-11-23T18:17:55.379610Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:51]
+1795457875 18:17:55 2026-11-23T18:17:55.379614Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:52]
+1795457875 18:17:55 2026-11-23T18:17:55.379619Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:53]
+1795457875 18:17:55 2026-11-23T18:17:55.379625Z proofman::utils DEBUG: Vadcop recursive1 const pols regeneration needed for [0:54]
+1795457875 18:17:55 2026-11-23T18:17:55.379633Z proofman::utils DEBUG: Vadcop recursive2 const pols regeneration needed for airgroup 0
+1795457875 18:17:55 2026-11-23T18:17:55.379638Z proofman::utils DEBUG: Vadcop final const pols regeneration needed
+1795457875 18:17:55 2026-11-23T18:17:55.379645Z proofman::utils DEBUG: Vadcop final compressed const pols regeneration needed
+1795457875 18:17:55 2026-11-23T18:17:55.379652Z proofman::utils DEBUG: Recursivef const pols regeneration needed
+1795457875 18:17:55 2026-11-23T18:17:55.379655Z proofman::proofman INFO: Regenerating Vadcop constant polynomials (one-time setup)...
+1795457875 18:17:55 2026-11-23T18:17:55.379661Z proofman::proofman INFO: >>> REGENERATING_VADCOP_CONST_POLS
+1795457889 18:18:09 2026-11-23T18:18:09.212449Z proofman::proofman INFO: <<< REGENERATING_VADCOP_CONST_POLS (13832ms)
+1795457889 18:18:09 2026-11-23T18:18:09.212500Z proofman::proofman INFO: >>> LOADING_FIXED_POLS
+1795457889 18:18:09 2026-11-23T18:18:09.212510Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.227864Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.240249Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.240263Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.240274Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.240279Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.246493Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.270516Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.270531Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.270538Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.270542Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.270546Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.270552Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.270557Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.270561Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.270566Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.270570Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.270578Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.270581Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.270585Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.270589Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.270594Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.270598Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.270602Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.270606Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.274518Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.276152Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.280895Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.280902Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.280907Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.280910Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.280915Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.280918Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.280924Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.282544Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.285748Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.286213Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.289381Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.290245Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.290514Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.292134Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.293771Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.295398Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.297027Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.297033Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.297040Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.297044Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.297049Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.297052Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.297056Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.297060Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.297064Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.297066Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.300233Z proofman::utils DEBUG: Loading const pols in GPU
+1795457889 18:18:09 2026-11-23T18:18:09.418965Z proofman::utils DEBUG: Loading const pols in GPU
+1795457891 18:18:11 [INFO] PilStark: Const slot cache: 10 LRU slots (100 MB + 9 x 100 MB)
+1795457891 18:18:11 2026-11-23T18:18:11.644312Z proofman::proofman INFO: <<< LOADING_FIXED_POLS (2431ms)
+1795457891 18:18:11 2026-11-23T18:18:11.644331Z proofman::proofman INFO: <<< INITIALIZING_PROOFMAN (31523ms)
+1795457891 18:18:11 2026-11-23T18:18:11.644348Z proofman::proofman INFO: >>> INIT_PROOFMAN
+1795457891 18:18:11 2026-11-23T18:18:11.644375Z proofman::proofman INFO: <<< INIT_PROOFMAN (0ms)
+1795457891 18:18:11 2026-11-23T18:18:11.644451Z proofman::proofman INFO: GPU witness airs: 1 (0:36); host trace pool sized to 896.00 MB without them
+1795457893 18:18:13 2026-11-23T18:18:13.383890Z proofman_common::memory_handler INFO: MemoryHandler::Total memory for basic traces: 14.00 GB
+1795457893 18:18:13 2026-11-23T18:18:13.386041Z proofman_common::utils INFO: Node has 64 cores
+1795457893 18:18:13 2026-11-23T18:18:13.386059Z proofman_common::utils INFO: Using 30 threads per process based on RAYON_NUM_THREADS environment variable
+1795457893 18:18:13 2026-11-23T18:18:13.471195Z proofman_common::memory_handler INFO: MemoryHandlerRecursive::Total memory for recursive traces: 720.00 MB = 10 x trace 72.00 MB
+1795457893 18:18:13 2026-11-23T18:18:13.471230Z proofman_common::memory_handler INFO: SignalValuesPool: 4 x 193.72 MB = 774.88 MB
+1795457893 18:18:13 2026-11-23T18:18:13.471248Z proofman_common::memory_handler INFO: MemoryHandlerRecursive::circom solve threads per recursive witness: 7 (30 for outer aggregation)
+1795457893 18:18:13 2026-11-23T18:18:13.488146Z proofman::proofman INFO: Using 8 threads per witness computation
+1795457893 18:18:13 2026-11-23T18:18:13.790791Z zisk_prover_backend::prover::backend INFO: >>> WARMING_UP_PROOFMAN
+1795457893 18:18:13 [cuda-shim] 1795457893.882 cuDeviceCanAccessPeer(1, 0) = 0, reported as 0
+1795457893 18:18:13 [cuda-shim] 1795457893.882 cuDeviceCanAccessPeer(0, 1) = 0, reported as 0
+1795457893 18:18:13 [INFO] PilStark: Multiplicity coverage: 24/27 tables prover-owned across 2 airs; remaining: 5010(h=3576479) 5011(h=18643810) 5012(h=2945535)
+1795457893 18:18:13 [INFO] PilStark: Multiplicity: 754 MB GPU-resident on gpu 1
+1795457893 18:18:13 [INFO] PilStark: Multiplicity: 754 MB GPU-resident on gpu 0
+1795457893 18:18:13 [INFO] PilStark: Late region gpu 1: 754 MB used of the planned 754 MB
+1795457893 18:18:13 [INFO] PilStark: Late region gpu 0: 754 MB used of the planned 754 MB
+1795457893 18:18:13 2026-11-23T18:18:13.937929Z proofman::proofman INFO: Virtual tables: air(s) [(0, 54)] are produced and committed on the device
+1795457893 18:18:13 2026-11-23T18:18:13.959794Z zisk_prover_backend::prover::backend INFO: <<< WARMING_UP_PROOFMAN (169ms)
+1795457893 18:18:13 2026-11-23T18:18:13.960060Z zisk_sm_rom::custom_rom INFO: Computing custom trace ROM
+1795457894 18:18:14 2026-11-23T18:18:14.484343Z zisk_rom_setup::rom_merkle INFO: Root hash: [440934409374723319, 11862107583547388156, 4780012044054593686, 16678040385995779621]
+1795457894 18:18:14 2026-11-23T18:18:14.520734Z zisk_prover_backend::prover::asm INFO: >>> STARTING_ASM_MICROSERVICES
+1795457894 18:18:14 2026-11-23T18:18:14.520765Z zisk_asm_runner::asm_services::services DEBUG: >>> [0] Creating shmem for service (stdio): mo
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528240] ziskemuasm configuration:
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528284] 	gen_method=7
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528288] 	shm_prefix=ZISK_4660_0_h0
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528290] 	sem_prefix=ZISK_4660_ead297e965f22eccb5ea35be8e54a7a4_0_h0
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528292] 	file_lock_name=/tmp/ZISK_4660_0_h0.lock
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528294] 	log_name=ZISK_4660_0_h0_MO
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528296] 	port=23117
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528298] 	call_chunk_done=1
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528300] 	chunk_size=262144
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528302] 	shmem_control_input=ZISK_4660_0_h0_control_input
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528304] 	shmem_control_output=ZISK_4660_0_h0_MO_control_output
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528306] 	shmem_input=ZISK_4660_0_h0_input
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528308] 	shmem_precompile=
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528310] 	shmem_output=ZISK_4660_0_h0_MO_output
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528312] 	shmem_rom=ZISK_4660_0_h0_MO_rom
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528314] 	shmem_ram=ZISK_4660_0_h0_MO_ram
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528315] 	sem_chunk_done=ZISK_4660_ead297e965f22eccb5ea35be8e54a7a4_0_h0_MO_chunk_done
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528317] 	sem_shutdown_done=ZISK_4660_ead297e965f22eccb5ea35be8e54a7a4_0_h0_MO_shutdown_done
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528319] 	sem_prec_avail=
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528321] 	sem_prec_read=
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528323] 	sem_input_avail=ZISK_4660_ead297e965f22eccb5ea35be8e54a7a4_0_h0_MO_input_avail
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528325] 	map_locked_flag=0
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528327] 	output=0
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528329] 	precompile_results_enabled=0
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528331] 	output_riscof=0
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528333] 	silent=0
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528334] 	metrics=1
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528336] 	create_input_shm=1
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528338] 	create_internal_shm=1
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528340] 	create_output_shm=1
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528342] 	create_semaphores=0
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528344] 	delete_input_shm=0
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528346] 	delete_internal_shm=0
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528347] 	delete_output_shm=0
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528349] 	delete_semaphores=0
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528351] 	stdio=0
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528884] mmap(rom) mapped 134217728 B and returned address 0x90000000 in 531 us
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528905] mmap(input) mapped 2147483648 B and returned address 0x18000000 in 17 us
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528918] mmap(control_input) mapped 4096 B and returned address 0xff00000 in 10 us
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528927] Created control output shmem ZISK_4660_0_h0_MO_control_output with size 4096 B in 6 us
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528931] mmap(control_output) mapped 4096 B and returned address 0xff01000 in 10 us
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528943] Reserved guard region 0x98000000-0x9fffffff (128 MB) as PROT_NONE
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528946] mmap(ram) mapped 536870912 B and returned address 0xa0000000 in 13 us
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528950] trace_map_next_chunk() mapping chunk id=0 size=6442450944 B address=0xd0000000
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.528987] sem_open(ZISK_4660_ead297e965f22eccb5ea35be8e54a7a4_0_h0_MO_chunk_done) succeeded in 29 us
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.529005] sem_open(ZISK_4660_ead297e965f22eccb5ea35be8e54a7a4_0_h0_MO_shutdown_done) succeeded in 15 us
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MO 2026-11-23 18:18:14.529033] sem_open(ZISK_4660_ead297e965f22eccb5ea35be8e54a7a4_0_h0_MO_input_avail) succeeded in 24 us
+1795457894 18:18:14 2026-11-23T18:18:14.529404Z zisk_asm_runner::asm_services::services DEBUG: >>> [0] Creating shmem for service (stdio): mt
+1795457894 18:18:14 2026-11-23T18:18:14.530598Z zisk_asm_runner::asm_services::services DEBUG: >>> [0] Creating shmem for service (stdio): rh
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.534956] ziskemuasm configuration:
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.534989] 	gen_method=2
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.534993] 	shm_prefix=ZISK_4660_0_h0
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.534995] 	sem_prefix=ZISK_4660_ead297e965f22eccb5ea35be8e54a7a4_0_h0
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.534997] 	file_lock_name=/tmp/ZISK_4660_0_h0.lock
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.534999] 	log_name=ZISK_4660_0_h0_RH
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.535001] 	port=23116
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.535003] 	call_chunk_done=1
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.535005] 	chunk_size=262144
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.535007] 	shmem_control_input=ZISK_4660_0_h0_control_input
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.535009] 	shmem_control_output=ZISK_4660_0_h0_RH_control_output
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.535011] 	shmem_input=ZISK_4660_0_h0_input
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.535013] 	shmem_precompile=
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.535015] 	shmem_output=ZISK_4660_0_h0_RH_output
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.535017] 	shmem_rom=ZISK_4660_0_h0_RH_rom
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.535019] 	shmem_ram=ZISK_4660_0_h0_RH_ram
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.535021] 	sem_chunk_done=ZISK_4660_ead297e965f22eccb5ea35be8e54a7a4_0_h0_RH_chunk_done
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.535023] 	sem_shutdown_done=ZISK_4660_ead297e965f22eccb5ea35be8e54a7a4_0_h0_RH_shutdown_done
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.535025] 	sem_prec_avail=
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.535027] 	sem_prec_read=
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.535029] 	sem_input_avail=ZISK_4660_ead297e965f22eccb5ea35be8e54a7a4_0_h0_RH_input_avail
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.535030] 	map_locked_flag=0
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.535032] 	output=0
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.535034] 	precompile_results_enabled=0
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.535036] 	output_riscof=0
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.535038] 	silent=0
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.535040] 	metrics=1
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.535042] 	create_input_shm=0
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.535044] 	create_internal_shm=1
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.535046] 	create_output_shm=1
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.535048] 	create_semaphores=0
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.535050] 	delete_input_shm=0
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.535052] 	delete_internal_shm=0
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.535053] 	delete_output_shm=0
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.535055] 	delete_semaphores=0
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.535057] 	stdio=0
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.535621] ziskemuasm configuration:
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.535668] 	gen_method=1
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.535672] 	shm_prefix=ZISK_4660_0_h0
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.535674] 	sem_prefix=ZISK_4660_ead297e965f22eccb5ea35be8e54a7a4_0_h0
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.535676] 	file_lock_name=/tmp/ZISK_4660_0_h0.lock
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.535678] 	log_name=ZISK_4660_0_h0_MT
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.535680] 	port=23115
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.535682] 	call_chunk_done=1
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.535684] 	chunk_size=262144
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.535686] 	shmem_control_input=ZISK_4660_0_h0_control_input
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.535689] 	shmem_control_output=ZISK_4660_0_h0_MT_control_output
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.535692] 	shmem_input=ZISK_4660_0_h0_input
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.535695] 	shmem_precompile=
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.535698] 	shmem_output=ZISK_4660_0_h0_MT_output
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.535699] 	shmem_rom=ZISK_4660_0_h0_MT_rom
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.535701] 	shmem_ram=ZISK_4660_0_h0_MT_ram
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.535703] 	sem_chunk_done=ZISK_4660_ead297e965f22eccb5ea35be8e54a7a4_0_h0_MT_chunk_done
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.535705] 	sem_shutdown_done=ZISK_4660_ead297e965f22eccb5ea35be8e54a7a4_0_h0_MT_shutdown_done
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.535707] 	sem_prec_avail=
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.535709] 	sem_prec_read=
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.535711] 	sem_input_avail=ZISK_4660_ead297e965f22eccb5ea35be8e54a7a4_0_h0_MT_input_avail
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.535713] 	map_locked_flag=0
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.535715] 	output=0
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.535718] 	precompile_results_enabled=0
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.535718] mmap(rom) mapped 134217728 B and returned address 0x90000000 in 659 us
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.535720] 	output_riscof=0
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.535723] 	silent=0
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.535725] 	metrics=1
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.535727] 	create_input_shm=0
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.535729] 	create_internal_shm=1
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.535731] 	create_output_shm=1
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.535733] 	create_semaphores=0
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.535735] 	delete_input_shm=0
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.535737] 	delete_internal_shm=0
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.535737] mmap(input) mapped 2147483648 B and returned address 0x18000000 in 15 us
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.535738] 	delete_output_shm=0
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.535741] 	delete_semaphores=0
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.535743] 	stdio=0
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.535744] mmap(control_input) mapped 4096 B and returned address 0xff00000 in 3 us
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.535756] Created control output shmem ZISK_4660_0_h0_RH_control_output with size 4096 B in 9 us
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.535761] mmap(control_output) mapped 4096 B and returned address 0xff01000 in 14 us
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.535779] Reserved guard region 0x98000000-0x9fffffff (128 MB) as PROT_NONE
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.535782] mmap(ram) mapped 536870912 B and returned address 0xa0000000 in 17 us
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.535786] trace_map_next_chunk() mapping chunk id=0 size=188159868 B address=0xd0000000
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.535817] sem_open(ZISK_4660_ead297e965f22eccb5ea35be8e54a7a4_0_h0_RH_chunk_done) succeeded in 22 us
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.535839] sem_open(ZISK_4660_ead297e965f22eccb5ea35be8e54a7a4_0_h0_RH_shutdown_done) succeeded in 18 us
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_RH 2026-11-23 18:18:14.535858] sem_open(ZISK_4660_ead297e965f22eccb5ea35be8e54a7a4_0_h0_RH_input_avail) succeeded in 16 us
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.536128] mmap(rom) mapped 134217728 B and returned address 0x90000000 in 383 us
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.536147] mmap(input) mapped 2147483648 B and returned address 0x18000000 in 15 us
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.536155] mmap(control_input) mapped 4096 B and returned address 0xff00000 in 4 us
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.536167] Created control output shmem ZISK_4660_0_h0_MT_control_output with size 4096 B in 10 us
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.536172] mmap(control_output) mapped 4096 B and returned address 0xff01000 in 15 us
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.536186] Reserved guard region 0x98000000-0x9fffffff (128 MB) as PROT_NONE
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.536188] mmap(ram) mapped 536870912 B and returned address 0xa0000000 in 14 us
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.536193] trace_map_next_chunk() mapping chunk id=0 size=6442450944 B address=0xd0000000
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.536238] sem_open(ZISK_4660_ead297e965f22eccb5ea35be8e54a7a4_0_h0_MT_chunk_done) succeeded in 37 us
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.536256] sem_open(ZISK_4660_ead297e965f22eccb5ea35be8e54a7a4_0_h0_MT_shutdown_done) succeeded in 15 us
+1795457894 18:18:14 [ASM ZISK_4660_0_h0_MT 2026-11-23 18:18:14.536277] sem_open(ZISK_4660_ead297e965f22eccb5ea35be8e54a7a4_0_h0_MT_input_avail) succeeded in 17 us
+1795457894 18:18:14 2026-11-23T18:18:14.536690Z zisk_asm_runner::asm_services::stdio DEBUG: >>> [0] Starting ASM service (stdio): mo
+1795457894 18:18:14 2026-11-23T18:18:14.536715Z zisk_asm_runner::asm_services::services DEBUG: Spawning ASM service mo binary: /root/.zisk/cache/ead297e965f22eccb5ea35be8e54a7a4c90ba8400ec4f01180d6a3ea880731a7-moh.bin
+1795457894 18:18:14 2026-11-23T18:18:14.912473Z zisk_asm_runner::asm_services::stdio DEBUG: >>> [0] Starting ASM service (stdio): mt
+1795457894 18:18:14 2026-11-23T18:18:14.912527Z zisk_asm_runner::asm_services::services DEBUG: Spawning ASM service mt binary: /root/.zisk/cache/ead297e965f22eccb5ea35be8e54a7a4c90ba8400ec4f01180d6a3ea880731a7-mt.bin
+1795457895 18:18:15 2026-11-23T18:18:15.287474Z zisk_asm_runner::asm_services::stdio DEBUG: >>> [0] Starting ASM service (stdio): rh
+1795457895 18:18:15 2026-11-23T18:18:15.287527Z zisk_asm_runner::asm_services::services DEBUG: Spawning ASM service rh binary: /root/.zisk/cache/ead297e965f22eccb5ea35be8e54a7a4c90ba8400ec4f01180d6a3ea880731a7-rh.bin
+1795457895 18:18:15 2026-11-23T18:18:15.714927Z zisk_asm_runner::asm_services::stdio DEBUG: Sending request to stdio service mo
+1795457895 18:18:15 2026-11-23T18:18:15.714983Z zisk_asm_runner::asm_services::stdio DEBUG: Sending request to stdio service mo
+1795457895 18:18:15 2026-11-23T18:18:15.714990Z zisk_asm_runner::asm_services::stdio DEBUG: Encoded request for service mo: 40 bytes
+1795457895 18:18:15 2026-11-23T18:18:15.715007Z zisk_asm_runner::asm_services::stdio DEBUG: Request sent to stdio service mo, waiting for response...
+1795457895 18:18:15 2026-11-23T18:18:15.715445Z zisk_asm_runner::asm_services::stdio DEBUG: Received response from stdio service mo: 40 bytes
+1795457895 18:18:15 2026-11-23T18:18:15.715485Z zisk_asm_runner::asm_services::stdio DEBUG: Raw response bytes from service mo: [2, 0, 0, 0, 0, 0, 0, 0, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+1795457895 18:18:15 2026-11-23T18:18:15.715530Z zisk_asm_runner::asm_services::stdio DEBUG: Sending request to stdio service mt
+1795457895 18:18:15 2026-11-23T18:18:15.715535Z zisk_asm_runner::asm_services::stdio DEBUG: Sending request to stdio service mt
+1795457895 18:18:15 2026-11-23T18:18:15.715540Z zisk_asm_runner::asm_services::stdio DEBUG: Encoded request for service mt: 40 bytes
+1795457895 18:18:15 2026-11-23T18:18:15.715554Z zisk_asm_runner::asm_services::stdio DEBUG: Request sent to stdio service mt, waiting for response...
+1795457895 18:18:15 2026-11-23T18:18:15.750733Z zisk_asm_runner::asm_services::stdio DEBUG: Received response from stdio service mt: 40 bytes
+1795457895 18:18:15 2026-11-23T18:18:15.750772Z zisk_asm_runner::asm_services::stdio DEBUG: Raw response bytes from service mt: [2, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+1795457895 18:18:15 2026-11-23T18:18:15.750788Z zisk_asm_runner::asm_services::stdio DEBUG: Sending request to stdio service rh
+1795457895 18:18:15 2026-11-23T18:18:15.750792Z zisk_asm_runner::asm_services::stdio DEBUG: Sending request to stdio service rh
+1795457895 18:18:15 2026-11-23T18:18:15.750796Z zisk_asm_runner::asm_services::stdio DEBUG: Encoded request for service rh: 40 bytes
+1795457895 18:18:15 2026-11-23T18:18:15.750812Z zisk_asm_runner::asm_services::stdio DEBUG: Request sent to stdio service rh, waiting for response...
+1795457896 18:18:16 2026-11-23T18:18:16.240403Z zisk_asm_runner::asm_services::stdio DEBUG: Received response from stdio service rh: 40 bytes
+1795457896 18:18:16 2026-11-23T18:18:16.240464Z zisk_asm_runner::asm_services::stdio DEBUG: Raw response bytes from service rh: [2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 124, 23, 55, 11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+1795457896 18:18:16 2026-11-23T18:18:16.240570Z zisk_asm_runner::multi_shmem DEBUG: Reserved 68719476736 bytes at 0x7dfe70000000 for multi-shmem 'ZISK_4660_0_h0_MT_output'
+1795457896 18:18:16 2026-11-23T18:18:16.240684Z zisk_asm_runner::multi_shmem DEBUG: Mapped 'ZISK_4660_0_h0_MT_output_0' (6442450944 bytes) at 0x7dfe70000000 (offset 0)
+1795457896 18:18:16 2026-11-23T18:18:16.240711Z zisk_asm_runner::multi_shmem DEBUG: Reserved 68719476736 bytes at 0x7dee70000000 for multi-shmem 'ZISK_4660_0_h0_MO_output'
+1795457896 18:18:16 2026-11-23T18:18:16.240752Z zisk_asm_runner::multi_shmem DEBUG: Mapped 'ZISK_4660_0_h0_MO_output_0' (6442450944 bytes) at 0x7dee70000000 (offset 0)
+1795457896 18:18:16 [mops] arena 18988 MB: fixed 2368 MB, 14059 MB shared by the ops pool and the retained RAM accesses
+1795457896 18:18:16 [mops-pool] enabled (4 stream workers, device 1)
+1795457896 18:18:16 2026-11-23T18:18:16.705488Z zisk_asm_runner::asm_mo_runner INFO: [gpu] GpuCountAndPlan set up (borrowed 18.543 GB)
+1795457896 18:18:16 2026-11-23T18:18:16.707243Z zisk_prover_backend::prover::asm INFO: <<< STARTING_ASM_MICROSERVICES (2186ms)
+1795457896 18:18:16 2026-11-23T18:18:16.707615Z zisk_asm_runner::asm_services::stdio DEBUG: Sending request to stdio service rh
+1795457896 18:18:16 2026-11-23T18:18:16.708347Z zisk_asm_runner::asm_services::stdio DEBUG: Sending request to stdio service rh
+1795457896 18:18:16 2026-11-23T18:18:16.708356Z zisk_asm_runner::asm_services::stdio DEBUG: Encoded request for service rh: 40 bytes
+1795457896 18:18:16 2026-11-23T18:18:16.708407Z zisk_asm_runner::asm_services::stdio DEBUG: Request sent to stdio service rh, waiting for response...
+1795457896 18:18:16 2026-11-23T18:18:16.707730Z zisk_asm_runner::asm_services::stdio DEBUG: Sending request to stdio service mt
+1795457896 18:18:16 2026-11-23T18:18:16.708469Z zisk_asm_runner::asm_services::stdio DEBUG: Sending request to stdio service mt
+1795457896 18:18:16 2026-11-23T18:18:16.708478Z zisk_asm_runner::asm_services::stdio DEBUG: Encoded request for service mt: 40 bytes
+1795457896 18:18:16 2026-11-23T18:18:16.708523Z zisk_asm_runner::asm_services::stdio DEBUG: Request sent to stdio service mt, waiting for response...
+1795457896 18:18:16 2026-11-23T18:18:16.707714Z zisk_asm_runner::asm_services::stdio DEBUG: Sending request to stdio service mo
+1795457896 18:18:16 2026-11-23T18:18:16.708708Z zisk_asm_runner::asm_services::stdio DEBUG: Sending request to stdio service mo
+1795457896 18:18:16 2026-11-23T18:18:16.708724Z zisk_asm_runner::asm_services::stdio DEBUG: Encoded request for service mo: 40 bytes
+1795457896 18:18:16 2026-11-23T18:18:16.708755Z zisk_asm_runner::asm_services::stdio DEBUG: Request sent to stdio service mo, waiting for response...
+1795457896 18:18:16 2026-11-23T18:18:16.786477Z zisk_asm_runner::asm_services::stdio DEBUG: Received response from stdio service rh: 40 bytes
+1795457896 18:18:16 2026-11-23T18:18:16.786509Z zisk_asm_runner::asm_services::stdio DEBUG: Raw response bytes from service rh: [20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+1795457896 18:18:16 2026-11-23T18:18:16.796376Z zisk_asm_runner::asm_services::stdio DEBUG: Received response from stdio service mt: 40 bytes
+1795457896 18:18:16 2026-11-23T18:18:16.796410Z zisk_asm_runner::asm_services::stdio DEBUG: Received response from stdio service mo: 40 bytes
+1795457896 18:18:16 2026-11-23T18:18:16.796407Z zisk_asm_runner::asm_services::stdio DEBUG: Raw response bytes from service mt: [20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+1795457896 18:18:16 2026-11-23T18:18:16.796438Z zisk_asm_runner::asm_services::stdio DEBUG: Raw response bytes from service mo: [20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+1795457896 18:18:16 2026-11-23T18:18:16.796989Z zisk_prover_backend::prover::asm INFO: >>> REGISTERING_PROGRAM
+1795457896 18:18:16 2026-11-23T18:18:16.805183Z zisk_prover_backend::prover::backend INFO: Main indexed packing: compact rows + 51802-entry instruction table (2.9 MB)
+1795457896 18:18:16 2026-11-23T18:18:16.806037Z proofman_common::proof_ctx INFO: Initializing publics custom_commits
+1795457896 18:18:16 2026-11-23T18:18:16.895340Z zisk_prover_backend::prover::asm INFO: <<< REGISTERING_PROGRAM (98ms)
+1795457896 18:18:16 2026-11-23T18:18:16.924733Z proofman::proofman INFO: >>> EXECUTE
+1795457896 18:18:16 2026-11-23T18:18:16.953739Z zisk_executor::executor INFO: >>> COMPUTE_MINIMAL_TRACE
+1795457896 18:18:16 2026-11-23T18:18:16.953758Z zisk_executor::executor INFO: Random seed: b07970222996d72017d6a942034d49619f0057293f17aeec1a92f5d4f1d13ddd
+1795457896 18:18:16 2026-11-23T18:18:16.955065Z zisk_asm_runner::asm_rh_runner DEBUG: [RH] Sending histogram request...
+1795457896 18:18:16 2026-11-23T18:18:16.955143Z zisk_asm_runner::asm_services::stdio DEBUG: Sending request to stdio service rh
+1795457896 18:18:16 2026-11-23T18:18:16.955158Z zisk_asm_runner::asm_services::stdio DEBUG: Sending request to stdio service rh
+1795457896 18:18:16 2026-11-23T18:18:16.955163Z zisk_asm_runner::asm_services::stdio DEBUG: Encoded request for service rh: 40 bytes
+1795457896 18:18:16 2026-11-23T18:18:16.955190Z zisk_asm_runner::asm_services::stdio DEBUG: Request sent to stdio service rh, waiting for response...
+1795457896 18:18:16 2026-11-23T18:18:16.955038Z zisk_asm_runner::asm_services::stdio DEBUG: Sending request to stdio service mo
+1795457896 18:18:16 2026-11-23T18:18:16.955513Z zisk_asm_runner::asm_services::stdio DEBUG: Sending request to stdio service mo
+1795457896 18:18:16 2026-11-23T18:18:16.955520Z zisk_asm_runner::asm_services::stdio DEBUG: Encoded request for service mo: 40 bytes
+1795457896 18:18:16 2026-11-23T18:18:16.955553Z zisk_asm_runner::asm_services::stdio DEBUG: Request sent to stdio service mo, waiting for response...
+1795457896 18:18:16 2026-11-23T18:18:16.955063Z zisk_asm_runner::asm_services::stdio DEBUG: Sending request to stdio service mt
+1795457896 18:18:16 2026-11-23T18:18:16.955867Z zisk_asm_runner::asm_services::stdio DEBUG: Sending request to stdio service mt
+1795457896 18:18:16 2026-11-23T18:18:16.955875Z zisk_asm_runner::asm_services::stdio DEBUG: Encoded request for service mt: 40 bytes
+1795457896 18:18:16 2026-11-23T18:18:16.955903Z zisk_asm_runner::asm_services::stdio DEBUG: Request sent to stdio service mt, waiting for response...
+1795457896 18:18:16 2026-11-23T18:18:16.972635Z zisk_asm_runner::asm_services::stdio DEBUG: Received response from stdio service mt: 40 bytes
+1795457896 18:18:16 2026-11-23T18:18:16.972666Z zisk_asm_runner::asm_services::stdio DEBUG: Raw response bytes from service mt: [4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 1, 0, 0, 0, 184, 13, 105, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+1795457896 18:18:16 2026-11-23T18:18:16.972879Z zisk_asm_runner::asm_mt_runner INFO: ··· Assembly execution speed: 14MHz (17.679022ms)
+1795457896 18:18:16 2026-11-23T18:18:16.973312Z proofman::proofman DEBUG: >>> GENERATING_WC_1 [0:0]
+1795457896 18:18:16 2026-11-23T18:18:16.975742Z zisk_sm_main::main_sm DEBUG: ··· Creating Main segment #0 [253894 / 16777216 steps filled 1.51%]
+1795457896 18:18:16 2026-11-23T18:18:16.984466Z zisk_executor::executor INFO: <<< COMPUTE_MINIMAL_TRACE (30ms)
+1795457896 18:18:16 2026-11-23T18:18:16.984497Z zisk_executor::plan INFO: >>> PLAN_SECONDARY
+1795457896 18:18:16 2026-11-23T18:18:16.984572Z zisk_sm_binary::binary_planner DEBUG: ··· Binary instances: add_hi_large=0 add_hi=0 add_large=0 add=0 basic_large=0 basic=0 ext_large=0 ext=1
+1795457896 18:18:16 2026-11-23T18:18:16.985190Z zisk_executor::plan INFO: <<< PLAN_SECONDARY (0ms)
+1795457896 18:18:16 2026-11-23T18:18:16.985500Z zisk_executor::plan INFO: >>> WAIT_PLAN_MEM_CPP
+1795457896 18:18:16 2026-11-23T18:18:16.991024Z zisk_asm_runner::asm_mo_runner INFO: >>> GPU_MOPS_TIME
+1795457896 18:18:16 2026-11-23T18:18:16.991067Z zisk_asm_runner::asm_services::stdio DEBUG: Received response from stdio service mo: 40 bytes
+1795457896 18:18:16 2026-11-23T18:18:16.991094Z zisk_asm_runner::asm_services::stdio DEBUG: Raw response bytes from service mo: [8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 1, 0, 0, 0, 232, 130, 153, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+1795457897 18:18:17 2026-11-23T18:18:17.006424Z zisk_asm_runner::asm_mo_runner INFO: <<< GPU_MOPS_TIME (15ms)
+1795457897 18:18:17 2026-11-23T18:18:17.009750Z zisk_sm_mem_common::mem_align_planner DEBUG: ··· MemAlign instances: read_byte_large=0 read_byte=0 write_byte=0 byte_large=0 byte=0 full_large=0 full=1
+1795457897 18:18:17 2026-11-23T18:18:17.009797Z zisk_sm_mem_planner::mem_planner INFO: >>> COLLECT_MEM_PLANS
+1795457897 18:18:17 2026-11-23T18:18:17.011188Z zisk_sm_mem_planner::mem_planner INFO: <<< COLLECT_MEM_PLANS (1ms)
+1795457897 18:18:17 2026-11-23T18:18:17.011680Z zisk_executor::plan INFO: <<< WAIT_PLAN_MEM_CPP (26ms)
+1795457897 18:18:17 2026-11-23T18:18:17.011739Z zisk_asm_runner::asm_mo_runner INFO: >>> GPU_MEM_WITNESS_PREPARE
+1795457897 18:18:17 2026-11-23T18:18:17.012213Z zisk_asm_runner::asm_mo_runner INFO: <<< GPU_MEM_WITNESS_PREPARE (0ms)
+1795457897 18:18:17 2026-11-23T18:18:17.012222Z zisk_asm_runner::asm_mo_runner INFO: [gpu] memory witness on the device: 4 owned instances, preparing
+1795457897 18:18:17 2026-11-23T18:18:17.012234Z proofman_common::proof_ctx INFO: GPU mops used 2.34 GB of 18.54 GB (window from 9.49 GB)
+1795457897 18:18:17 2026-11-23T18:18:17.013550Z proofman::proofman DEBUG: >>> GENERATING_WC_2 [0:36]
+1795457897 18:18:17 2026-11-23T18:18:17.013596Z proofman::proofman DEBUG: >>> GENERATING_WC_3 [0:13]
+1795457897 18:18:17 2026-11-23T18:18:17.013712Z proofman::proofman DEBUG: >>> GENERATING_WC_4 [0:22]
+1795457897 18:18:17 2026-11-23T18:18:17.014057Z proofman::utils INFO: --- TOTAL PROOF INSTANCES SUMMARY ------------------------
+1795457897 18:18:17 2026-11-23T18:18:17.014082Z proofman::utils INFO:     ► 18 Air instances found:
+1795457897 18:18:17 2026-11-23T18:18:17.014095Z proofman::utils INFO:       Air Group [Zisk]
+1795457897 18:18:17 2026-11-23T18:18:17.014105Z proofman::utils INFO:       · 1 x Air [Arith] (97 x 2^21)
+1795457897 18:18:17 2026-11-23T18:18:17.014110Z proofman::utils INFO:       · 1 x Air [ArithEq] (90 x 2^20)
+1795457897 18:18:17 2026-11-23T18:18:17.014112Z proofman::proofman DEBUG: <<< GENERATING_WC_2 [0:36] (0ms) [waited 0ms]
+1795457897 18:18:17 2026-11-23T18:18:17.014145Z proofman::utils INFO:       · 1 x Air [Binary] (60 x 2^22)
+1795457897 18:18:17 2026-11-23T18:18:17.014153Z proofman::utils INFO:       · 1 x Air [BinaryExtension] (58 x 2^22)
+1795457897 18:18:17 2026-11-23T18:18:17.014158Z proofman::utils INFO:       · 1 x Air [Dma] (63 x 2^21)
+1795457897 18:18:17 2026-11-23T18:18:17.014163Z proofman::utils INFO:       · 1 x Air [Dma64AlignedMem] (50 x 2^21)
+1795457897 18:18:17 2026-11-23T18:18:17.014168Z proofman::utils INFO:       · 1 x Air [DmaPrePost] (104 x 2^21)
+1795457897 18:18:17 2026-11-23T18:18:17.014173Z proofman::utils INFO:       · 1 x Air [DmaUnaligned] (42 x 2^21)
+1795457897 18:18:17 2026-11-23T18:18:17.014177Z proofman::utils INFO:       · 1 x Air [InputData] (29 x 2^22)
+1795457897 18:18:17 2026-11-23T18:18:17.014182Z proofman::utils INFO:       · 1 x Air [Keccakf] (615 x 2^21)
+1795457897 18:18:17 2026-11-23T18:18:17.014186Z proofman::utils INFO:       · 1 x Air [Main] (245 x 2^22)
+1795457897 18:18:17 2026-11-23T18:18:17.014190Z proofman::utils INFO:       · 1 x Air [Mem] (87 x 2^22)
+1795457897 18:18:17 2026-11-23T18:18:17.014199Z proofman::utils INFO:       · 1 x Air [MemAlign] (50 x 2^21)
+1795457897 18:18:17 2026-11-23T18:18:17.014205Z proofman::utils INFO:       · 1 x Air [Rom] (28 x 2^22)
+1795457897 18:18:17 2026-11-23T18:18:17.014216Z proofman::utils INFO:       · 1 x Air [RomData] (22 x 2^22)
+1795457897 18:18:17 2026-11-23T18:18:17.014220Z proofman::utils INFO:       · 1 x Air [Sha256f] (122 x 2^19)
+1795457897 18:18:17 2026-11-23T18:18:17.014225Z proofman::utils INFO:       · 1 x Air [VirtualTableZisk0] (39 x 2^21)
+1795457897 18:18:17 2026-11-23T18:18:17.014230Z proofman::utils INFO:       · 1 x Air [VirtualTableZisk1] (65 x 2^21)
+1795457897 18:18:17 2026-11-23T18:18:17.014237Z proofman::utils INFO: --- TOTAL PROVER MEMORY USAGE ----------------------------
+1795457897 18:18:17 2026-11-23T18:18:17.014253Z proofman::utils INFO:       · Arith: 3.79 GB GPU per each of 1 instance | Witness CPU: 272.00 MB
+1795457897 18:18:17 2026-11-23T18:18:17.014266Z proofman::utils INFO:       · ArithEq: 1.82 GB GPU per each of 1 instance | Witness CPU: 104.00 MB
+1795457897 18:18:17 2026-11-23T18:18:17.014273Z proofman::utils INFO:       · Binary: 5.24 GB GPU per each of 1 instance | Witness CPU: 128.00 MB
+1795457897 18:18:17 2026-11-23T18:18:17.014280Z proofman::utils INFO:       · BinaryExtension: 5.12 GB GPU per each of 1 instance | Witness CPU: 352.00 MB
+1795457897 18:18:17 2026-11-23T18:18:17.014287Z proofman::utils INFO:       · Dma: 2.73 GB GPU per each of 1 instance | Witness CPU: 128.00 MB
+1795457897 18:18:17 2026-11-23T18:18:17.014295Z proofman::utils INFO:       · Dma64AlignedMem: 2.32 GB GPU per each of 1 instance | Witness CPU: 112.00 MB
+1795457897 18:18:17 2026-11-23T18:18:17.014304Z proofman::utils INFO:       · DmaPrePost: 4.01 GB GPU per each of 1 instance | Witness CPU: 176.00 MB
+1795457897 18:18:17 2026-11-23T18:18:17.014311Z proofman::utils INFO:       · DmaUnaligned: 2.07 GB GPU per each of 1 instance | Witness CPU: 80.00 MB
+1795457897 18:18:17 2026-11-23T18:18:17.014319Z proofman::utils INFO:       · InputData: 3.31 GB GPU per each of 1 instance | Witness CPU: 96.00 MB
+1795457897 18:18:17 2026-11-23T18:18:17.014327Z proofman::utils INFO:       · Keccakf: 20.08 GB GPU per each of 1 instance | Witness CPU: 912.00 MB
+1795457897 18:18:17 2026-11-23T18:18:17.014334Z proofman::utils INFO:       · Main: 16.90 GB GPU per each of 1 instance | Witness CPU: 896.00 MB
+1795457897 18:18:17 2026-11-23T18:18:17.014342Z proofman::utils INFO:       · Mem: 6.93 GB GPU per each of 1 instance | Witness CPU: 512.00 MB
+1795457897 18:18:17 2026-11-23T18:18:17.014348Z proofman::utils INFO:       · MemAlign: 2.32 GB GPU per each of 1 instance | Witness CPU: 80.00 MB
+1795457897 18:18:17 2026-11-23T18:18:17.014355Z proofman::utils INFO:       · Rom: 4.12 GB GPU per each of 1 instance | Witness CPU: 32.00 MB
+1795457897 18:18:17 2026-11-23T18:18:17.014362Z proofman::utils INFO:       · RomData: 2.87 GB GPU per each of 1 instance | Witness CPU: 160.00 MB
+1795457897 18:18:17 2026-11-23T18:18:17.014369Z proofman::utils INFO:       · Sha256f: 1.23 GB GPU per each of 1 instance | Witness CPU: 12.00 MB
+1795457897 18:18:17 2026-11-23T18:18:17.014375Z proofman::utils INFO:       · VirtualTableZisk0: 4.51 GB GPU per each of 1 instance | Witness CPU: 192.00 MB
+1795457897 18:18:17 2026-11-23T18:18:17.014384Z proofman::utils INFO:       · VirtualTableZisk1: 5.51 GB GPU per each of 1 instance | Witness CPU: 368.00 MB
+1795457897 18:18:17 2026-11-23T18:18:17.014396Z proofman::utils INFO:       Total memory required by proofman: 20.08 GB
+1795457897 18:18:17 2026-11-23T18:18:17.014402Z proofman::utils INFO: ----------------------------------------------------------
+1795457897 18:18:17 2026-11-23T18:18:17.014408Z proofman::utils INFO:       Extra memory tables (CPU): 560.00 MB
+1795457897 18:18:17 2026-11-23T18:18:17.014412Z proofman::utils INFO: ----------------------------------------------------------
+1795457897 18:18:17 2026-11-23T18:18:17.014372Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_2 [0:36]
+1795457897 18:18:17 2026-11-23T18:18:17.014470Z proofman::proofman INFO: <<< EXECUTE (89ms)
+1795457897 18:18:17 2026-11-23T18:18:17.014479Z proofman::proofman DEBUG: Initializing publics custom_commits
+1795457897 18:18:17 2026-11-23T18:18:17.014500Z proofman::proofman INFO: >>> CALCULATING_CONTRIBUTIONS
+1795457897 18:18:17 2026-11-23T18:18:17.014506Z proofman::proofman DEBUG: >>> CALCULATING_INNER_CONTRIBUTIONS
+1795457897 18:18:17 2026-11-23T18:18:17.014511Z proofman::proofman DEBUG: >>> PREPARING_CONTRIBUTIONS
+1795457897 18:18:17 2026-11-23T18:18:17.014516Z proofman::proofman DEBUG: <<< PREPARING_CONTRIBUTIONS (0ms)
+1795457897 18:18:17 2026-11-23T18:18:17.014530Z proofman::proofman DEBUG: >>> CALCULATING_WITNESS
+1795457897 18:18:17 2026-11-23T18:18:17.014540Z proofman::proofman DEBUG: >>> PRE_CALCULATE_WC
+1795457897 18:18:17 2026-11-23T18:18:17.018169Z zisk_sm_binary::binary_basic DEBUG: ··· Creating Binary instance [37021 / 4194304 slots filled 0.88%]
+1795457897 18:18:17 2026-11-23T18:18:17.019807Z zisk_sm_binary::binary_extension DEBUG: ··· Creating Binary Extension instance [1919 / 4194304 slots filled 0.05%]
+1795457897 18:18:17 2026-11-23T18:18:17.020518Z proofman::proofman DEBUG: >>> GENERATING_WC_5 [0:51]
+1795457897 18:18:17 2026-11-23T18:18:17.028239Z zisk_precomp_dma::dma_common DEBUG: ··· Creating DmaPrePost instance [139 / 2097152 rows filled 0.01%]
+1795457897 18:18:17 2026-11-23T18:18:17.028548Z proofman::proofman DEBUG: >>> GENERATING_WC_6 [0:12]
+1795457897 18:18:17 2026-11-23T18:18:17.028773Z zisk_sm_arith::arith_full DEBUG: ··· Creating Arith instance [9 / 2097152 rows filled 0.00%]
+1795457897 18:18:17 2026-11-23T18:18:17.028786Z proofman::proofman DEBUG: >>> GENERATING_WC_12 [0:2]
+1795457897 18:18:17 2026-11-23T18:18:17.032081Z proofman::proofman DEBUG: <<< GENERATING_WC_3 [0:13] (18ms) [waited 0ms]
+1795457897 18:18:17 2026-11-23T18:18:17.032216Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_3 [0:13]
+1795457897 18:18:17 2026-11-23T18:18:17.037477Z proofman::proofman DEBUG: <<< PRE_CALCULATE_WC (22ms)
+1795457897 18:18:17 2026-11-23T18:18:17.038400Z proofman::proofman DEBUG: >>> GENERATING_WC_9 [0:43]
+1795457897 18:18:17 2026-11-23T18:18:17.040875Z proofman::proofman DEBUG: >>> GENERATING_WC_15 [0:5]
+1795457897 18:18:17 2026-11-23T18:18:17.041404Z zisk_precomp_dma::dma_common DEBUG: ··· Creating Dma instance [142 / 2097152 rows filled 0.01%]
+1795457897 18:18:17 2026-11-23T18:18:17.042298Z proofman::proofman DEBUG: <<< GENERATING_WC_5 [0:51] (21ms) [waited 0ms]
+1795457897 18:18:17 2026-11-23T18:18:17.042377Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_5 [0:51]
+1795457897 18:18:17 2026-11-23T18:18:17.045399Z proofman::proofman DEBUG: >>> GENERATING_WC_10 [0:47]
+1795457897 18:18:17 2026-11-23T18:18:17.048234Z zisk_precomp_dma::dma_common DEBUG: ··· Creating Dma64AlignedMem instance [118097 / 2097152 rows filled 5.63%]
+1795457897 18:18:17 2026-11-23T18:18:17.056930Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_3 [0:13] (24ms)
+1795457897 18:18:17 2026-11-23T18:18:17.056942Z proofman::proofman INFO: First GPU contribution queued
+1795457897 18:18:17 2026-11-23T18:18:17.062361Z proofman::proofman DEBUG: >>> GENERATING_WC_7 [0:37]
+1795457897 18:18:17 2026-11-23T18:18:17.063070Z zisk_precomp_sha256f::sha256f DEBUG: ··· Creating Sha256f instance [1368 / 524288 rows filled 0.26%]
+1795457897 18:18:17 2026-11-23T18:18:17.064679Z proofman::proofman DEBUG: <<< GENERATING_WC_4 [0:22] (51ms) [waited 0ms]
+1795457897 18:18:17 2026-11-23T18:18:17.064698Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_4 [0:22]
+1795457897 18:18:17 2026-11-23T18:18:17.065270Z proofman::proofman DEBUG: >>> GENERATING_WC_11 [0:50]
+1795457897 18:18:17 2026-11-23T18:18:17.067945Z zisk_precomp_dma::dma_common DEBUG: ··· Creating DmaUnaligned instance [7 / 2097152 rows filled 0.00%]
+1795457897 18:18:17 2026-11-23T18:18:17.068410Z proofman::proofman DEBUG: <<< GENERATING_WC_9 [0:43] (30ms) [waited 0ms]
+1795457897 18:18:17 2026-11-23T18:18:17.068448Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_9 [0:43]
+1795457897 18:18:17 2026-11-23T18:18:17.071410Z proofman::proofman DEBUG: <<< GENERATING_WC_10 [0:47] (26ms) [waited 0ms]
+1795457897 18:18:17 2026-11-23T18:18:17.071509Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_10 [0:47]
+1795457897 18:18:17 2026-11-23T18:18:17.071699Z proofman::proofman DEBUG: <<< GENERATING_WC_7 [0:37] (9ms) [waited 0ms]
+1795457897 18:18:17 2026-11-23T18:18:17.071828Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_7 [0:37]
+1795457897 18:18:17 2026-11-23T18:18:17.078984Z proofman::proofman DEBUG: >>> GENERATING_WC_8 [0:25]
+1795457897 18:18:17 2026-11-23T18:18:17.079181Z zisk_precomp_arith_eq::arith_eq DEBUG: ··· Creating ArithEqTrace instance [269088 / 1048576 rows filled 25.66%]
+1795457897 18:18:17 2026-11-23T18:18:17.090673Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_4 [0:22] (25ms)
+1795457897 18:18:17 2026-11-23T18:18:17.090707Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_5 [0:51] (48ms)
+1795457897 18:18:17 2026-11-23T18:18:17.098493Z zisk_asm_runner::asm_services::stdio DEBUG: Received response from stdio service rh: 40 bytes
+1795457897 18:18:17 2026-11-23T18:18:17.098525Z zisk_asm_runner::asm_services::stdio DEBUG: Raw response bytes from service rh: [6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 124, 23, 55, 11, 0, 0, 0, 0, 32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+1795457897 18:18:17 2026-11-23T18:18:17.098584Z zisk_asm_runner::asm_rh_runner DEBUG: [RH] Histogram request sent, waiting for completion...
+1795457897 18:18:17 2026-11-23T18:18:17.098591Z zisk_asm_runner::asm_rh_runner DEBUG: [RH] Histogram computation completed, reading results from shared memory...
+1795457897 18:18:17 2026-11-23T18:18:17.098693Z zisk_asm_runner::asm_rh_runner DEBUG: [RH] Shared memory mapped, processing results...
+1795457897 18:18:17 2026-11-23T18:18:17.098719Z zisk_asm_runner::asm_rh_runner DEBUG: [RH] Results processed successfully.
+1795457897 18:18:17 2026-11-23T18:18:17.101387Z proofman::proofman DEBUG: >>> GENERATING_WC_14 [0:4]
+1795457897 18:18:17 2026-11-23T18:18:17.102286Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_10 [0:47] (30ms)
+1795457897 18:18:17 2026-11-23T18:18:17.103689Z proofman::proofman DEBUG: <<< GENERATING_WC_8 [0:25] (24ms) [waited 0ms]
+1795457897 18:18:17 2026-11-23T18:18:17.103688Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_8 [0:25]
+1795457897 18:18:17 2026-11-23T18:18:17.105005Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_9 [0:43] (36ms)
+1795457897 18:18:17 2026-11-23T18:18:17.116472Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_8 [0:25] (12ms)
+1795457897 18:18:17 2026-11-23T18:18:17.117032Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_7 [0:37] (45ms)
+1795457897 18:18:17 2026-11-23T18:18:17.138559Z zisk_sm_mem::mem_sm DEBUG: Mem[0] rows from the device: 691321 lanes
+1795457897 18:18:17 2026-11-23T18:18:17.138788Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_2 [0:36] (124ms)
+1795457897 18:18:17 2026-11-23T18:18:17.139597Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_1 [0:0]
+1795457897 18:18:17 2026-11-23T18:18:17.139597Z proofman::proofman DEBUG: <<< GENERATING_WC_1 [0:0] (166ms) [waited 0ms]
+1795457897 18:18:17 2026-11-23T18:18:17.139608Z proofman::proofman DEBUG: >>> GENERATING_WC_13 [0:3]
+1795457897 18:18:17 2026-11-23T18:18:17.149416Z proofman::proofman DEBUG: <<< GENERATING_WC_12 [0:2] (120ms) [waited 0ms]
+1795457897 18:18:17 2026-11-23T18:18:17.149566Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_12 [0:2]
+1795457897 18:18:17 2026-11-23T18:18:17.155364Z proofman::proofman DEBUG: <<< GENERATING_WC_14 [0:4] (54ms) [waited 0ms]
+1795457897 18:18:17 2026-11-23T18:18:17.155485Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_14 [0:4]
+1795457897 18:18:17 2026-11-23T18:18:17.166876Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_14 [0:4] (11ms)
+1795457897 18:18:17 2026-11-23T18:18:17.179217Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_12 [0:2] (29ms)
+1795457897 18:18:17 2026-11-23T18:18:17.205039Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_1 [0:0] (65ms)
+1795457897 18:18:17 2026-11-23T18:18:17.206533Z proofman::proofman DEBUG: <<< GENERATING_WC_6 [0:12] (178ms) [waited 0ms]
+1795457897 18:18:17 2026-11-23T18:18:17.206654Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_6 [0:12]
+1795457897 18:18:17 2026-11-23T18:18:17.210957Z proofman::proofman DEBUG: <<< GENERATING_WC_11 [0:50] (145ms) [waited 0ms]
+1795457897 18:18:17 2026-11-23T18:18:17.211068Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_11 [0:50]
+1795457897 18:18:17 mem_fill: 4 of 4 instances staged (848 MB), 658 MB kept for the largest fill; retained 1355666 RAM + 35843 ROM/input accesses (26 MB), 212 MemAlign records of 67108864 (0 MB), ops pool 5 MB
+1795457897 18:18:17 2026-11-23T18:18:17.213410Z zisk_sm_mem_planner::gpu_mem_witness DEBUG: [gpu] memory witness prepared on the device: 1391509 accesses resolved, 4 instances
+1795457897 18:18:17 2026-11-23T18:18:17.217114Z proofman::proofman DEBUG: <<< GENERATING_WC_13 [0:3] (77ms) [waited 0ms]
+1795457897 18:18:17 2026-11-23T18:18:17.217116Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_13 [0:3]
+1795457897 18:18:17 2026-11-23T18:18:17.224339Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_11 [0:50] (13ms)
+1795457897 18:18:17 2026-11-23T18:18:17.231829Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_13 [0:3] (14ms)
+1795457897 18:18:17 2026-11-23T18:18:17.233155Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_6 [0:12] (26ms)
+1795457897 18:18:17 2026-11-23T18:18:17.234935Z proofman::proofman DEBUG: <<< GENERATING_WC_15 [0:5] (194ms) [waited 0ms]
+1795457897 18:18:17 2026-11-23T18:18:17.235044Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_15 [0:5]
+1795457897 18:18:17 2026-11-23T18:18:17.235539Z proofman::proofman DEBUG: >>> GENERATING_WC_0 [0:1]
+1795457897 18:18:17 2026-11-23T18:18:17.235744Z zisk_sm_rom::rom_instance DEBUG: ··· Creating Rom instance [4194304 rows]
+1795457897 18:18:17 2026-11-23T18:18:17.242589Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_15 [0:5] (7ms)
+1795457897 18:18:17 2026-11-23T18:18:17.243212Z zisk_executor::sm INFO: FROPS multiplicity published from the assembly (23353078 rows); the collectors do not accumulate it
+1795457897 18:18:17 2026-11-23T18:18:17.254241Z proofman::proofman DEBUG: <<< GENERATING_WC_0 [0:1] (18ms) [waited 0ms]
+1795457897 18:18:17 2026-11-23T18:18:17.254253Z proofman::proofman DEBUG: <<< CALCULATING_WITNESS (239ms)
+1795457897 18:18:17 2026-11-23T18:18:17.254364Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_0 [0:1]
+1795457897 18:18:17 2026-11-23T18:18:17.255984Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_0 [0:1] (1ms)
+1795457897 18:18:17 2026-11-23T18:18:17.257430Z proofman::proofman DEBUG: >>> CALCULATING_TABLES
+1795457897 18:18:17 2026-11-23T18:18:17.264016Z proofman::proofman DEBUG: <<< CALCULATING_TABLES (6ms)
+1795457897 18:18:17 2026-11-23T18:18:17.264058Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_17 [0:54]
+1795457897 18:18:17 [cuda-shim] 1795457897.264 cuMemcpyPeerAsync 33554432 bytes gpu 0 -> gpu 1
+1795457897 18:18:17 [cuda-shim] 1795457897.265 cuMemcpyPeerAsync 33554432 bytes gpu 0 -> gpu 1
+1795457897 18:18:17 [cuda-shim] 1795457897.265 cuMemcpyPeerAsync 33554432 bytes gpu 0 -> gpu 1
+1795457897 18:18:17 [cuda-shim] 1795457897.265 cuMemcpyPeerAsync 33554432 bytes gpu 0 -> gpu 1
+1795457897 18:18:17 [cuda-shim] 1795457897.265 cuMemcpyPeerAsync 33554432 bytes gpu 0 -> gpu 1
+1795457897 18:18:17 [cuda-shim] 1795457897.266 cuMemcpyPeerAsync 33554432 bytes gpu 0 -> gpu 1
+1795457897 18:18:17 [cuda-shim] 1795457897.266 cuMemcpyPeerAsync 33554432 bytes gpu 0 -> gpu 1
+1795457897 18:18:17 [cuda-shim] 1795457897.266 cuMemcpyPeerAsync 33554432 bytes gpu 0 -> gpu 1
+1795457897 18:18:17 [cuda-shim] 1795457897.266 cuMemcpyPeerAsync 33554432 bytes gpu 0 -> gpu 1
+1795457897 18:18:17 [cuda-shim] 1795457897.267 cuMemcpyPeerAsync 33554432 bytes gpu 0 -> gpu 1
+1795457897 18:18:17 [cuda-shim] 1795457897.267 cuMemcpyPeerAsync 33554432 bytes gpu 0 -> gpu 1
+1795457897 18:18:17 [cuda-shim] 1795457897.267 cuMemcpyPeerAsync 16777216 bytes gpu 0 -> gpu 1
+1795457897 18:18:17 2026-11-23T18:18:17.267370Z proofman::proofman DEBUG: >>> GET_CONTRIBUTION_AIR_16 [0:53]
+1795457897 18:18:17 2026-11-23T18:18:17.271141Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_16 [0:53] (3ms)
+1795457897 18:18:17 2026-11-23T18:18:17.279758Z proofman::proofman DEBUG: <<< GET_CONTRIBUTION_AIR_17 [0:54] (15ms)
+1795457897 18:18:17 2026-11-23T18:18:17.280168Z proofman::proofman DEBUG: <<< CALCULATING_INNER_CONTRIBUTIONS (265ms)
+1795457897 18:18:17 2026-11-23T18:18:17.280206Z proofman::challenge_accumulation DEBUG: >>> CALCULATE_INTERNAL_CONTRIBUTION
+1795457897 18:18:17 2026-11-23T18:18:17.281566Z proofman::challenge_accumulation DEBUG: <<< CALCULATE_INTERNAL_CONTRIBUTION (1ms)
+1795457897 18:18:17 2026-11-23T18:18:17.281596Z proofman::proofman INFO: Streaming slots: 18 of 18 contributions committed on a slot (tables included)
+1795457897 18:18:17 2026-11-23T18:18:17.281605Z proofman::proofman INFO: <<< CALCULATING_CONTRIBUTIONS (267ms)
+1795457897 18:18:17 2026-11-23T18:18:17.281687Z proofman::proofman DEBUG: Worker contribution received: worker_index=0, airgroup_id=0, challenge(first 10)=[1781279377185984092, 1438436189934729012, 2177376615516261934, 4903755723256955602, 1504181716642259493, 13081949653570970402, 224404458087785896, 1140923147381016983, 2972767294010469835, 18148181131536402436]
+1795457897 18:18:17 2026-11-23T18:18:17.281738Z proofman::proofman INFO: ··· Global challenge: [13668601821672174683, 10723163940071851760, 2611628808945364800]
+1795457897 18:18:17 2026-11-23T18:18:17.281750Z proofman::proofman INFO: >>> GENERATING_PROOFS
+1795457897 18:18:17 2026-11-23T18:18:17.281756Z proofman::proofman INFO: >>> GENERATING_INNER_PROOFS
+1795457897 18:18:17 2026-11-23T18:18:17.281768Z proofman::proofman INFO: ··· Witness reuse: 0 traces reclaimed, 0 re-armed for the proofs phase, 8 duplicate dispatches refused, 0 recomputed over a live trace
+1795457897 18:18:17 2026-11-23T18:18:17.281843Z proofman::proofman DEBUG: Phase B armed: 2 phase-A completions expected
+1795457897 18:18:17 2026-11-23T18:18:17.282736Z proofman::proofman DEBUG: >>> CALCULATING_WITNESS
+1795457897 18:18:17 2026-11-23T18:18:17.282753Z proofman::proofman DEBUG: <<< CALCULATING_WITNESS (0ms)
+1795457897 18:18:17 2026-11-23T18:18:17.283000Z proofman::proofman DEBUG: >>> GEN_PROOF_2 [0:36]
+1795457897 18:18:17 2026-11-23T18:18:17.283392Z proofman::proofman DEBUG: >>> GEN_PROOF_1 [0:0]
+1795457897 18:18:17 2026-11-23T18:18:17.508112Z proofman::proofman DEBUG: <<< GEN_PROOF_1 [0:0] (224ms)
+1795457897 18:18:17 2026-11-23T18:18:17.510662Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_1 [0:0]
+1795457897 18:18:17 2026-11-23T18:18:17.511530Z proofman::proofman DEBUG: >>> GEN_PROOF_0 [0:1]
+1795457897 18:18:17 2026-11-23T18:18:17.512954Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+1795457897 18:18:17 2026-11-23T18:18:17.512967Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (0ms)
+1795457897 18:18:17 2026-11-23T18:18:17.513022Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+1795457897 18:18:17 2026-11-23T18:18:17.527841Z proofman::proofman DEBUG: <<< GEN_PROOF_0 [0:1] (16ms)
+1795457897 18:18:17 2026-11-23T18:18:17.537234Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_0 [0:1]
+1795457897 18:18:17 2026-11-23T18:18:17.538028Z proofman::proofman DEBUG: >>> GEN_PROOF_12 [0:2]
+1795457897 18:18:17 2026-11-23T18:18:17.539080Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+1795457897 18:18:17 2026-11-23T18:18:17.539091Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (0ms)
+1795457897 18:18:17 2026-11-23T18:18:17.539143Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+1795457897 18:18:17 2026-11-23T18:18:17.562515Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (49ms)
+1795457897 18:18:17 2026-11-23T18:18:17.562530Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_1 [0:0] (51ms) [waited 0ms]
+1795457897 18:18:17 2026-11-23T18:18:17.581634Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (42ms)
+1795457897 18:18:17 2026-11-23T18:18:17.581650Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_0 [0:1] (44ms) [waited 0ms]
+1795457897 18:18:17 2026-11-23T18:18:17.592106Z proofman::proofman DEBUG: <<< GEN_PROOF_12 [0:2] (54ms)
+1795457897 18:18:17 2026-11-23T18:18:17.592719Z proofman::proofman DEBUG: <<< GEN_PROOF_2 [0:36] (309ms)
+1795457897 18:18:17 2026-11-23T18:18:17.595495Z proofman::proofman INFO: Phase B requested: every phase-A-only instance completed (rc=0)
+1795457897 18:18:17 2026-11-23T18:18:17.595592Z proofman::recursion DEBUG: >>> GENERATING_COMPRESSOR_WITNESS_2 [0:36]
+1795457897 18:18:17 2026-11-23T18:18:17.598480Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Compressor
+1795457897 18:18:17 2026-11-23T18:18:17.598491Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Compressor (0ms)
+1795457897 18:18:17 2026-11-23T18:18:17.598545Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Compressor
+1795457897 18:18:17 [INFO] PilStark: Phase B open: recursion and the remaining basics continue on the two halves
+1795457897 18:18:17 2026-11-23T18:18:17.603601Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:1]
+1795457897 18:18:17 2026-11-23T18:18:17.603791Z proofman::proofman DEBUG: >>> GEN_PROOF_13 [0:3]
+1795457897 18:18:17 2026-11-23T18:18:17.604098Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:0]
+1795457897 18:18:17 2026-11-23T18:18:17.604338Z proofman::proofman DEBUG: >>> GEN_PROOF_14 [0:4]
+1795457897 18:18:17 2026-11-23T18:18:17.604629Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_12 [0:2]
+1795457897 18:18:17 2026-11-23T18:18:17.606508Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+1795457897 18:18:17 2026-11-23T18:18:17.606520Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (0ms)
+1795457897 18:18:17 2026-11-23T18:18:17.606560Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+1795457897 18:18:17 2026-11-23T18:18:17.628074Z proofman::proofman DEBUG: <<< GEN_PROOF_13 [0:3] (24ms)
+1795457897 18:18:17 2026-11-23T18:18:17.635609Z proofman::proofman DEBUG: <<< GEN_PROOF_14 [0:4] (31ms)
+1795457897 18:18:17 2026-11-23T18:18:17.643535Z proofman::proofman DEBUG: >>> GEN_PROOF_15 [0:5]
+1795457897 18:18:17 2026-11-23T18:18:17.643546Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_13 [0:3]
+1795457897 18:18:17 2026-11-23T18:18:17.645544Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+1795457897 18:18:17 2026-11-23T18:18:17.645560Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (0ms)
+1795457897 18:18:17 2026-11-23T18:18:17.645572Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+1795457897 18:18:17 2026-11-23T18:18:17.645860Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (39ms)
+1795457897 18:18:17 2026-11-23T18:18:17.645875Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_12 [0:2] (41ms) [waited 0ms]
+1795457897 18:18:17 2026-11-23T18:18:17.648996Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_14 [0:4]
+1795457897 18:18:17 2026-11-23T18:18:17.649515Z proofman::proofman DEBUG: >>> GEN_PROOF_6 [0:12]
+1795457897 18:18:17 2026-11-23T18:18:17.650890Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+1795457897 18:18:17 2026-11-23T18:18:17.650902Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (0ms)
+1795457897 18:18:17 2026-11-23T18:18:17.650918Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+1795457897 18:18:17 2026-11-23T18:18:17.671095Z proofman::proofman DEBUG: <<< GEN_PROOF_15 [0:5] (27ms)
+1795457897 18:18:17 2026-11-23T18:18:17.678713Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_15 [0:5]
+1795457897 18:18:17 2026-11-23T18:18:17.678937Z proofman::proofman DEBUG: >>> GEN_PROOF_3 [0:13]
+1795457897 18:18:17 2026-11-23T18:18:17.680734Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+1795457897 18:18:17 2026-11-23T18:18:17.680747Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (0ms)
+1795457897 18:18:17 2026-11-23T18:18:17.680772Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+1795457897 18:18:17 2026-11-23T18:18:17.692793Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (47ms)
+1795457897 18:18:17 2026-11-23T18:18:17.692810Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_13 [0:3] (49ms) [waited 0ms]
+1795457897 18:18:17 2026-11-23T18:18:17.701267Z proofman::proofman DEBUG: <<< GEN_PROOF_6 [0:12] (51ms)
+1795457897 18:18:17 2026-11-23T18:18:17.705721Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (54ms)
+1795457897 18:18:17 2026-11-23T18:18:17.705738Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_14 [0:4] (56ms) [waited 0ms]
+1795457897 18:18:17 2026-11-23T18:18:17.713685Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Compressor (115ms)
+1795457897 18:18:17 2026-11-23T18:18:17.713704Z proofman::recursion DEBUG: <<< GENERATING_COMPRESSOR_WITNESS_2 [0:36] (118ms) [waited 0ms]
+1795457897 18:18:17 2026-11-23T18:18:17.713756Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (32ms)
+1795457897 18:18:17 2026-11-23T18:18:17.713771Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_15 [0:5] (35ms) [waited 0ms]
+1795457897 18:18:17 2026-11-23T18:18:17.713788Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_6 [0:12]
+1795457897 18:18:17 2026-11-23T18:18:17.713785Z proofman::proofman DEBUG: >>> GEN_PROOF_4 [0:22]
+1795457897 18:18:17 2026-11-23T18:18:17.714543Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+1795457897 18:18:17 2026-11-23T18:18:17.714549Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (0ms)
+1795457897 18:18:17 2026-11-23T18:18:17.714556Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+1795457897 18:18:17 2026-11-23T18:18:17.732788Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:1] (129ms)
+1795457897 18:18:17 2026-11-23T18:18:17.733079Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:0] (129ms)
+1795457897 18:18:17 2026-11-23T18:18:17.737998Z proofman::proofman DEBUG: <<< GEN_PROOF_3 [0:13] (59ms)
+1795457897 18:18:17 2026-11-23T18:18:17.744577Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (30ms)
+1795457897 18:18:17 2026-11-23T18:18:17.744594Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_6 [0:12] (30ms) [waited 0ms]
+1795457897 18:18:17 2026-11-23T18:18:17.748089Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Compressor [0:36]
+1795457897 18:18:17 2026-11-23T18:18:17.753728Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:3]
+1795457897 18:18:17 2026-11-23T18:18:17.753830Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_3 [0:13]
+1795457897 18:18:17 2026-11-23T18:18:17.755632Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+1795457897 18:18:17 2026-11-23T18:18:17.755649Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (0ms)
+1795457897 18:18:17 2026-11-23T18:18:17.755665Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+1795457897 18:18:17 2026-11-23T18:18:17.763439Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+1795457897 18:18:17 2026-11-23T18:18:17.764009Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:2]
+1795457897 18:18:17 2026-11-23T18:18:17.765542Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+1795457897 18:18:17 2026-11-23T18:18:17.765550Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (0ms)
+1795457897 18:18:17 2026-11-23T18:18:17.765556Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+1795457897 18:18:17 2026-11-23T18:18:17.777380Z proofman::proofman DEBUG: <<< GEN_PROOF_4 [0:22] (63ms)
+1795457897 18:18:17 2026-11-23T18:18:17.785830Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (30ms)
+1795457897 18:18:17 2026-11-23T18:18:17.785846Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_3 [0:13] (32ms) [waited 0ms]
+1795457897 18:18:17 2026-11-23T18:18:17.793807Z proofman::proofman DEBUG: >>> GEN_PROOF_8 [0:25]
+1795457897 18:18:17 2026-11-23T18:18:17.793804Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_4 [0:22]
+1795457897 18:18:17 2026-11-23T18:18:17.795818Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+1795457897 18:18:17 2026-11-23T18:18:17.795834Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (0ms)
+1795457897 18:18:17 2026-11-23T18:18:17.795849Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+1795457897 18:18:17 2026-11-23T18:18:17.832348Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (66ms)
+1795457897 18:18:17 2026-11-23T18:18:17.832365Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (68ms) [waited 0ms]
+1795457897 18:18:17 2026-11-23T18:18:17.841234Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (45ms)
+1795457897 18:18:17 2026-11-23T18:18:17.841250Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_4 [0:22] (47ms) [waited 0ms]
+1795457897 18:18:17 2026-11-23T18:18:17.883455Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:3] (129ms)
+1795457897 18:18:17 2026-11-23T18:18:17.884601Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+1795457897 18:18:17 2026-11-23T18:18:17.915075Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:2] (151ms)
+1795457897 18:18:17 2026-11-23T18:18:17.916438Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+1795457897 18:18:17 2026-11-23T18:18:17.917330Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:4]
+1795457897 18:18:17 2026-11-23T18:18:17.918811Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+1795457897 18:18:17 2026-11-23T18:18:17.918825Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (0ms)
+1795457897 18:18:17 2026-11-23T18:18:17.918843Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+1795457897 18:18:17 2026-11-23T18:18:17.937136Z proofman::proofman DEBUG: <<< GEN_PROOF_8 [0:25] (143ms)
+1795457897 18:18:17 2026-11-23T18:18:17.943482Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Compressor [0:36] (195ms)
+1795457897 18:18:17 2026-11-23T18:18:17.946262Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (27ms)
+1795457897 18:18:17 2026-11-23T18:18:17.946277Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (29ms) [waited 0ms]
+1795457897 18:18:17 2026-11-23T18:18:17.946670Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+1795457897 18:18:17 2026-11-23T18:18:17.946670Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_8 [0:25]
+1795457897 18:18:17 2026-11-23T18:18:17.947485Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+1795457897 18:18:17 2026-11-23T18:18:17.947493Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (0ms)
+1795457897 18:18:17 2026-11-23T18:18:17.947499Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+1795457897 18:18:17 2026-11-23T18:18:17.968440Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_2 [0:36]
+1795457897 18:18:17 2026-11-23T18:18:17.968698Z proofman::proofman DEBUG: >>> GEN_PROOF_7 [0:37]
+1795457897 18:18:17 2026-11-23T18:18:17.970003Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+1795457897 18:18:17 2026-11-23T18:18:17.970016Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (0ms)
+1795457897 18:18:17 2026-11-23T18:18:17.970032Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+1795457897 18:18:17 2026-11-23T18:18:17.977082Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (92ms)
+1795457897 18:18:17 2026-11-23T18:18:17.982295Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (35ms)
+1795457897 18:18:17 2026-11-23T18:18:17.984505Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (37ms)
+1795457897 18:18:17 2026-11-23T18:18:17.984521Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_8 [0:25] (37ms) [waited 0ms]
+1795457897 18:18:17 2026-11-23T18:18:17.997821Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:5]
+1795457898 18:18:18 2026-11-23T18:18:18.014062Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:4] (96ms)
+1795457898 18:18:18 2026-11-23T18:18:18.015237Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (45ms)
+1795457898 18:18:18 2026-11-23T18:18:18.015252Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_2 [0:36] (46ms) [waited 0ms]
+1795457898 18:18:18 2026-11-23T18:18:18.027074Z proofman::proofman DEBUG: >>> GEN_PROOF_9 [0:43]
+1795457898 18:18:18 2026-11-23T18:18:18.027205Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+1795457898 18:18:18 2026-11-23T18:18:18.029497Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+1795457898 18:18:18 2026-11-23T18:18:18.029506Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (0ms)
+1795457898 18:18:18 2026-11-23T18:18:18.029516Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+1795457898 18:18:18 2026-11-23T18:18:18.052343Z proofman::proofman DEBUG: <<< GEN_PROOF_7 [0:37] (83ms)
+1795457898 18:18:18 2026-11-23T18:18:18.061651Z proofman::proofman DEBUG: >>> GEN_PROOF_10 [0:47]
+1795457898 18:18:18 2026-11-23T18:18:18.061670Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_7 [0:37]
+1795457898 18:18:18 2026-11-23T18:18:18.061848Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (32ms)
+1795457898 18:18:18 2026-11-23T18:18:18.061864Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (34ms) [waited 0ms]
+1795457898 18:18:18 2026-11-23T18:18:18.062605Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+1795457898 18:18:18 2026-11-23T18:18:18.062613Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (0ms)
+1795457898 18:18:18 2026-11-23T18:18:18.062619Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+1795457898 18:18:18 2026-11-23T18:18:18.069736Z proofman::proofman DEBUG: <<< GEN_PROOF_9 [0:43] (42ms)
+1795457898 18:18:18 2026-11-23T18:18:18.076483Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_9 [0:43]
+1795457898 18:18:18 2026-11-23T18:18:18.076590Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+1795457898 18:18:18 2026-11-23T18:18:18.078230Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+1795457898 18:18:18 2026-11-23T18:18:18.078244Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (0ms)
+1795457898 18:18:18 2026-11-23T18:18:18.078259Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+1795457898 18:18:18 2026-11-23T18:18:18.087375Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:12]
+1795457898 18:18:18 2026-11-23T18:18:18.093639Z proofman::proofman DEBUG: <<< GEN_PROOF_10 [0:47] (31ms)
+1795457898 18:18:18 2026-11-23T18:18:18.102848Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_10 [0:47]
+1795457898 18:18:18 2026-11-23T18:18:18.103692Z proofman::proofman DEBUG: >>> GEN_PROOF_11 [0:50]
+1795457898 18:18:18 2026-11-23T18:18:18.104576Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+1795457898 18:18:18 2026-11-23T18:18:18.104589Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (0ms)
+1795457898 18:18:18 2026-11-23T18:18:18.104605Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+1795457898 18:18:18 2026-11-23T18:18:18.107525Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (44ms)
+1795457898 18:18:18 2026-11-23T18:18:18.107541Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_7 [0:37] (45ms) [waited 0ms]
+1795457898 18:18:18 2026-11-23T18:18:18.113163Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (34ms)
+1795457898 18:18:18 2026-11-23T18:18:18.113190Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_9 [0:43] (36ms) [waited 0ms]
+1795457898 18:18:18 2026-11-23T18:18:18.120386Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:5] (122ms)
+1795457898 18:18:18 2026-11-23T18:18:18.133498Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (28ms)
+1795457898 18:18:18 2026-11-23T18:18:18.133515Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_10 [0:47] (30ms) [waited 0ms]
+1795457898 18:18:18 2026-11-23T18:18:18.139328Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+1795457898 18:18:18 2026-11-23T18:18:18.140130Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:13]
+1795457898 18:18:18 2026-11-23T18:18:18.141544Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+1795457898 18:18:18 2026-11-23T18:18:18.141556Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (0ms)
+1795457898 18:18:18 2026-11-23T18:18:18.141574Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+1795457898 18:18:18 2026-11-23T18:18:18.151840Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (75ms)
+1795457898 18:18:18 2026-11-23T18:18:18.168706Z proofman::proofman DEBUG: >>> GEN_PROOF_5 [0:51]
+1795457898 18:18:18 2026-11-23T18:18:18.170756Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (29ms)
+1795457898 18:18:18 2026-11-23T18:18:18.170770Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (31ms) [waited 0ms]
+1795457898 18:18:18 2026-11-23T18:18:18.176419Z proofman::proofman DEBUG: <<< GEN_PROOF_11 [0:50] (72ms)
+1795457898 18:18:18 2026-11-23T18:18:18.187094Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_11 [0:50]
+1795457898 18:18:18 2026-11-23T18:18:18.187535Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+1795457898 18:18:18 2026-11-23T18:18:18.188870Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+1795457898 18:18:18 2026-11-23T18:18:18.188885Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (0ms)
+1795457898 18:18:18 2026-11-23T18:18:18.188902Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+1795457898 18:18:18 2026-11-23T18:18:18.206774Z proofman::proofman DEBUG: <<< GEN_PROOF_5 [0:51] (38ms)
+1795457898 18:18:18 2026-11-23T18:18:18.207607Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:12] (120ms)
+1795457898 18:18:18 2026-11-23T18:18:18.207772Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (20ms)
+1795457898 18:18:18 2026-11-23T18:18:18.217755Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (28ms)
+1795457898 18:18:18 2026-11-23T18:18:18.217767Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_11 [0:50] (30ms) [waited 0ms]
+1795457898 18:18:18 2026-11-23T18:18:18.222738Z proofman::proofman DEBUG: >>> GEN_PROOF_16 [0:53]
+1795457898 18:18:18 2026-11-23T18:18:18.222776Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_5 [0:51]
+1795457898 18:18:18 2026-11-23T18:18:18.224478Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+1795457898 18:18:18 2026-11-23T18:18:18.224493Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (0ms)
+1795457898 18:18:18 2026-11-23T18:18:18.224507Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+1795457898 18:18:18 2026-11-23T18:18:18.228407Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+1795457898 18:18:18 2026-11-23T18:18:18.229006Z proofman::proofman DEBUG: >>> GEN_PROOF_17 [0:54]
+1795457898 18:18:18 2026-11-23T18:18:18.230804Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+1795457898 18:18:18 2026-11-23T18:18:18.230818Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (0ms)
+1795457898 18:18:18 2026-11-23T18:18:18.230829Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+1795457898 18:18:18 [cuda-shim] 1795457898.231 cuMemcpyPeerAsync 385875968 bytes gpu 1 -> gpu 0
+1795457898 18:18:18 2026-11-23T18:18:18.255772Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (31ms)
+1795457898 18:18:18 2026-11-23T18:18:18.255792Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_5 [0:51] (33ms) [waited 0ms]
+1795457898 18:18:18 2026-11-23T18:18:18.257761Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (26ms)
+1795457898 18:18:18 2026-11-23T18:18:18.257776Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (29ms) [waited 0ms]
+1795457898 18:18:18 2026-11-23T18:18:18.259896Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:13] (119ms)
+1795457898 18:18:18 2026-11-23T18:18:18.280324Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:22]
+1795457898 18:18:18 2026-11-23T18:18:18.293717Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+1795457898 18:18:18 2026-11-23T18:18:18.293850Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+1795457898 18:18:18 2026-11-23T18:18:18.297916Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (4ms)
+1795457898 18:18:18 2026-11-23T18:18:18.298378Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+1795457898 18:18:18 2026-11-23T18:18:18.298383Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (0ms)
+1795457898 18:18:18 2026-11-23T18:18:18.298389Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+1795457898 18:18:18 2026-11-23T18:18:18.315055Z proofman::proofman DEBUG: <<< GEN_PROOF_16 [0:53] (92ms)
+1795457898 18:18:18 2026-11-23T18:18:18.325448Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_16 [0:53]
+1795457898 18:18:18 2026-11-23T18:18:18.325885Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:25]
+1795457898 18:18:18 2026-11-23T18:18:18.327327Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+1795457898 18:18:18 2026-11-23T18:18:18.327341Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (0ms)
+1795457898 18:18:18 2026-11-23T18:18:18.327357Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+1795457898 18:18:18 2026-11-23T18:18:18.328612Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (30ms)
+1795457898 18:18:18 2026-11-23T18:18:18.328623Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (34ms) [waited 0ms]
+1795457898 18:18:18 2026-11-23T18:18:18.346711Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:22] (66ms)
+1795457898 18:18:18 2026-11-23T18:18:18.357452Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (30ms)
+1795457898 18:18:18 2026-11-23T18:18:18.357468Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_16 [0:53] (32ms) [waited 0ms]
+1795457898 18:18:18 2026-11-23T18:18:18.364011Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+1795457898 18:18:18 2026-11-23T18:18:18.368983Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (4ms)
+1795457898 18:18:18 2026-11-23T18:18:18.391440Z proofman::proofman DEBUG: <<< GEN_PROOF_17 [0:54] (162ms)
+1795457898 18:18:18 2026-11-23T18:18:18.402349Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+1795457898 18:18:18 2026-11-23T18:18:18.402519Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:36]
+1795457898 18:18:18 2026-11-23T18:18:18.402743Z proofman::recursion DEBUG: >>> GENERATING_RECURSIVE1_WITNESS_17 [0:54]
+1795457898 18:18:18 2026-11-23T18:18:18.402929Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:37]
+1795457898 18:18:18 2026-11-23T18:18:18.404517Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive1
+1795457898 18:18:18 2026-11-23T18:18:18.404520Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+1795457898 18:18:18 2026-11-23T18:18:18.404524Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive1 (0ms)
+1795457898 18:18:18 2026-11-23T18:18:18.404527Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (0ms)
+1795457898 18:18:18 2026-11-23T18:18:18.404534Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive1
+1795457898 18:18:18 2026-11-23T18:18:18.404536Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+1795457898 18:18:18 2026-11-23T18:18:18.436035Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (31ms)
+1795457898 18:18:18 2026-11-23T18:18:18.436051Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (33ms) [waited 0ms]
+1795457898 18:18:18 2026-11-23T18:18:18.440397Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive1 (35ms)
+1795457898 18:18:18 2026-11-23T18:18:18.440413Z proofman::recursion DEBUG: <<< GENERATING_RECURSIVE1_WITNESS_17 [0:54] (37ms) [waited 0ms]
+1795457898 18:18:18 2026-11-23T18:18:18.449525Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:25] (123ms)
+1795457898 18:18:18 2026-11-23T18:18:18.468096Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:43]
+1795457898 18:18:18 2026-11-23T18:18:18.479606Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:54]
+1795457898 18:18:18 2026-11-23T18:18:18.479737Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+1795457898 18:18:18 2026-11-23T18:18:18.482108Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+1795457898 18:18:18 2026-11-23T18:18:18.482133Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (0ms)
+1795457898 18:18:18 2026-11-23T18:18:18.482145Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+1795457898 18:18:18 2026-11-23T18:18:18.508637Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (26ms)
+1795457898 18:18:18 2026-11-23T18:18:18.508652Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (28ms) [waited 0ms]
+1795457898 18:18:18 2026-11-23T18:18:18.523267Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:36] (120ms)
+1795457898 18:18:18 2026-11-23T18:18:18.529386Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:37] (126ms)
+1795457898 18:18:18 2026-11-23T18:18:18.542924Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+1795457898 18:18:18 2026-11-23T18:18:18.547260Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+1795457898 18:18:18 2026-11-23T18:18:18.547799Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+1795457898 18:18:18 2026-11-23T18:18:18.547806Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (4ms)
+1795457898 18:18:18 2026-11-23T18:18:18.549598Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+1795457898 18:18:18 2026-11-23T18:18:18.549611Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (0ms)
+1795457898 18:18:18 2026-11-23T18:18:18.549628Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+1795457898 18:18:18 2026-11-23T18:18:18.552217Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (4ms)
+1795457898 18:18:18 2026-11-23T18:18:18.578588Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (28ms)
+1795457898 18:18:18 2026-11-23T18:18:18.578603Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (31ms) [waited 0ms]
+1795457898 18:18:18 2026-11-23T18:18:18.592089Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:43] (123ms)
+1795457898 18:18:18 2026-11-23T18:18:18.603655Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:54] (124ms)
+1795457898 18:18:18 2026-11-23T18:18:18.610351Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+1795457898 18:18:18 2026-11-23T18:18:18.615122Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (4ms)
+1795457898 18:18:18 2026-11-23T18:18:18.625058Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:47]
+1795457898 18:18:18 2026-11-23T18:18:18.625189Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+1795457898 18:18:18 2026-11-23T18:18:18.627591Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+1795457898 18:18:18 2026-11-23T18:18:18.627607Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (0ms)
+1795457898 18:18:18 2026-11-23T18:18:18.627618Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+1795457898 18:18:18 2026-11-23T18:18:18.656744Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (29ms)
+1795457898 18:18:18 2026-11-23T18:18:18.656759Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (31ms) [waited 0ms]
+1795457898 18:18:18 2026-11-23T18:18:18.686303Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+1795457898 18:18:18 2026-11-23T18:18:18.691543Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (5ms)
+1795457898 18:18:18 2026-11-23T18:18:18.693353Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+1795457898 18:18:18 2026-11-23T18:18:18.693674Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:50]
+1795457898 18:18:18 2026-11-23T18:18:18.695803Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+1795457898 18:18:18 2026-11-23T18:18:18.695816Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (0ms)
+1795457898 18:18:18 2026-11-23T18:18:18.695833Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+1795457898 18:18:18 2026-11-23T18:18:18.728621Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (32ms)
+1795457898 18:18:18 2026-11-23T18:18:18.728636Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (35ms) [waited 0ms]
+1795457898 18:18:18 2026-11-23T18:18:18.750117Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:47] (125ms)
+1795457898 18:18:18 2026-11-23T18:18:18.752188Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+1795457898 18:18:18 2026-11-23T18:18:18.757546Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (5ms)
+1795457898 18:18:18 2026-11-23T18:18:18.771467Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:51]
+1795457898 18:18:18 2026-11-23T18:18:18.771491Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+1795457898 18:18:18 2026-11-23T18:18:18.773870Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+1795457898 18:18:18 2026-11-23T18:18:18.773886Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (0ms)
+1795457898 18:18:18 2026-11-23T18:18:18.773897Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+1795457898 18:18:18 2026-11-23T18:18:18.802881Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (28ms)
+1795457898 18:18:18 2026-11-23T18:18:18.802896Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (31ms) [waited 0ms]
+1795457898 18:18:18 2026-11-23T18:18:18.821402Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:50] (127ms)
+1795457898 18:18:18 2026-11-23T18:18:18.822872Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+1795457898 18:18:18 2026-11-23T18:18:18.827217Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (4ms)
+1795457898 18:18:18 2026-11-23T18:18:18.839038Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+1795457898 18:18:18 2026-11-23T18:18:18.839074Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive1 [0:53]
+1795457898 18:18:18 2026-11-23T18:18:18.841375Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+1795457898 18:18:18 2026-11-23T18:18:18.841389Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (0ms)
+1795457898 18:18:18 2026-11-23T18:18:18.841406Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+1795457898 18:18:18 2026-11-23T18:18:18.869678Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (28ms)
+1795457898 18:18:18 2026-11-23T18:18:18.869694Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (30ms) [waited 0ms]
+1795457898 18:18:18 2026-11-23T18:18:18.888319Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+1795457898 18:18:18 2026-11-23T18:18:18.893457Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (5ms)
+1795457898 18:18:18 2026-11-23T18:18:18.895226Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:51] (123ms)
+1795457898 18:18:18 2026-11-23T18:18:18.916641Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+1795457898 18:18:18 2026-11-23T18:18:18.919017Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+1795457898 18:18:18 2026-11-23T18:18:18.919031Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (0ms)
+1795457898 18:18:18 2026-11-23T18:18:18.919042Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+1795457898 18:18:18 2026-11-23T18:18:18.946388Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (27ms)
+1795457898 18:18:18 2026-11-23T18:18:18.946403Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (29ms) [waited 0ms]
+1795457898 18:18:18 2026-11-23T18:18:18.946467Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+1795457898 18:18:18 2026-11-23T18:18:18.950849Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (4ms)
+1795457898 18:18:18 2026-11-23T18:18:18.954192Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive1 [0:53] (115ms)
+1795457898 18:18:18 2026-11-23T18:18:18.976070Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+1795457898 18:18:18 2026-11-23T18:18:18.978374Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+1795457898 18:18:18 2026-11-23T18:18:18.978387Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (0ms)
+1795457898 18:18:18 2026-11-23T18:18:18.978405Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+1795457899 18:18:19 2026-11-23T18:18:19.010579Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (32ms)
+1795457899 18:18:19 2026-11-23T18:18:19.010595Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (34ms) [waited 0ms]
+1795457899 18:18:19 2026-11-23T18:18:19.010667Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+1795457899 18:18:19 2026-11-23T18:18:19.014216Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (3ms)
+1795457899 18:18:19 2026-11-23T18:18:19.038944Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+1795457899 18:18:19 2026-11-23T18:18:19.041144Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+1795457899 18:18:19 2026-11-23T18:18:19.041150Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (0ms)
+1795457899 18:18:19 2026-11-23T18:18:19.041169Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+1795457899 18:18:19 2026-11-23T18:18:19.070081Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (28ms)
+1795457899 18:18:19 2026-11-23T18:18:19.070097Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (31ms) [waited 0ms]
+1795457899 18:18:19 2026-11-23T18:18:19.070168Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+1795457899 18:18:19 2026-11-23T18:18:19.073831Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (3ms)
+1795457899 18:18:19 2026-11-23T18:18:19.140251Z proofman::recursion DEBUG: >>> GENERATE_WITNESS_AGGREGATION
+1795457899 18:18:19 2026-11-23T18:18:19.142615Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_Recursive2
+1795457899 18:18:19 2026-11-23T18:18:19.142628Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_Recursive2 (0ms)
+1795457899 18:18:19 2026-11-23T18:18:19.142645Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_Recursive2
+1795457899 18:18:19 2026-11-23T18:18:19.175618Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_Recursive2 (32ms)
+1795457899 18:18:19 2026-11-23T18:18:19.175632Z proofman::recursion DEBUG: <<< GENERATE_WITNESS_AGGREGATION (35ms) [waited 0ms]
+1795457899 18:18:19 2026-11-23T18:18:19.175733Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_Recursive2 [0:0]
+1795457899 18:18:19 2026-11-23T18:18:19.179733Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_Recursive2 [0:0] (4ms)
+1795457899 18:18:19 2026-11-23T18:18:19.248621Z proofman::proofman INFO: <<< GENERATING_INNER_PROOFS (1966ms)
+1795457899 18:18:19 2026-11-23T18:18:19.248646Z proofman::proofman DEBUG: >>> GET_OUTER_RANK
+1795457899 18:18:19 2026-11-23T18:18:19.248656Z proofman::proofman DEBUG: <<< GET_OUTER_RANK (0ms)
+1795457899 18:18:19 2026-11-23T18:18:19.248661Z proofman::proofman DEBUG: >>> GENERATING_WORKER_RMA_COMPRESSED_PROOFS
+1795457899 18:18:19 2026-11-23T18:18:19.251115Z proofman::proofman DEBUG: <<< GENERATING_WORKER_RMA_COMPRESSED_PROOFS (2ms)
+1795457899 18:18:19 2026-11-23T18:18:19.251967Z proofman::recursion INFO: >>> GENERATE_VADCOP_FINAL_PROOF
+1795457899 18:18:19 2026-11-23T18:18:19.252773Z proofman::recursion DEBUG: >>> GENERATE_VADCOP_FINAL_PROOF_WITNESS
+1795457899 18:18:19 2026-11-23T18:18:19.252784Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_VadcopFinal
+1795457899 18:18:19 2026-11-23T18:18:19.252790Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_VadcopFinal (0ms)
+1795457899 18:18:19 2026-11-23T18:18:19.252798Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_VadcopFinal
+1795457899 18:18:19 2026-11-23T18:18:19.293703Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_VadcopFinal (40ms)
+1795457899 18:18:19 2026-11-23T18:18:19.293721Z proofman::recursion DEBUG: <<< GENERATE_VADCOP_FINAL_PROOF_WITNESS (40ms)
+1795457899 18:18:19 2026-11-23T18:18:19.293731Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_VadcopFinal [0:0]
+1795457899 18:18:19 2026-11-23T18:18:19.368404Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_VadcopFinal [0:0] (74ms)
+1795457899 18:18:19 2026-11-23T18:18:19.389743Z proofman::recursion INFO: <<< GENERATE_VADCOP_FINAL_PROOF (137ms)
+1795457899 18:18:19 2026-11-23T18:18:19.389939Z proofman::proofman INFO: >>> VERIFYING_VADCOP_FINAL_PROOF
+1795457899 18:18:19 2026-11-23T18:18:19.450551Z proofman::proofman INFO: <<< VERIFYING_VADCOP_FINAL_PROOF (60ms)
+1795457899 18:18:19 2026-11-23T18:18:19.450567Z proofman::proofman INFO: ··· ✓ Vadcop Final proof was verified
+1795457899 18:18:19 2026-11-23T18:18:19.450961Z proofman_common::global_info DEBUG: ··· Loading GlobalInfo JSON /root/.zisk/provingKey
+1795457899 18:18:19 2026-11-23T18:18:19.453694Z proofman::recursion INFO: >>> GENERATE_RECURSIVEF_PROOF
+1795457899 18:18:19 2026-11-23T18:18:19.453784Z proofman::recursion DEBUG: >>> GENERATE_FINAL_LAYER_WITNESS
+1795457899 18:18:19 2026-11-23T18:18:19.453792Z proofman::recursion DEBUG: >>> POOL_WAIT_WITNESS_RecursiveF
+1795457899 18:18:19 2026-11-23T18:18:19.453796Z proofman::recursion DEBUG: <<< POOL_WAIT_WITNESS_RecursiveF (0ms)
+1795457899 18:18:19 2026-11-23T18:18:19.453803Z proofman::recursion DEBUG: >>> CIRCOM_WITNESS_RecursiveF
+1795457899 18:18:19 2026-11-23T18:18:19.481988Z proofman::recursion DEBUG: <<< CIRCOM_WITNESS_RecursiveF (28ms)
+1795457899 18:18:19 2026-11-23T18:18:19.482005Z proofman::recursion DEBUG: <<< GENERATE_FINAL_LAYER_WITNESS (28ms)
+1795457899 18:18:19 2026-11-23T18:18:19.482018Z proofman::recursion DEBUG: >>> GEN_RECURSIVE_PROOF_RecursiveF [0:0]
+1795457899 18:18:19 2026-11-23T18:18:19.556597Z proofman::recursion DEBUG: <<< GEN_RECURSIVE_PROOF_RecursiveF [0:0] (74ms)
+1795457899 18:18:19 2026-11-23T18:18:19.588587Z proofman::recursion INFO: <<< GENERATE_RECURSIVEF_PROOF (134ms)
+1795457899 18:18:19 2026-11-23T18:18:19.588628Z proofman::snark_wrapper INFO: >>> GENERATING_WRAPPER_SNARK_PROOF
+1795457899 18:18:19 2026-11-23T18:18:19.607610Z proofman::pilfflonk_wrap INFO: >>> INITIALIZING_FINAL_SNARK_PROVER
+1795457900 18:18:20 2026-11-23T18:18:20.029221Z proofman::pilfflonk_wrap DEBUG: pilfflonk: 4143 MB of the key's files prefetched in 0.575 s
+1795457900 18:18:20 [INFO] PilStark: pilfflonk: generated expression kernels from /root/.zisk/provingKeySnark/final/provingKey/final/Wrap/airs/Wrap/air/Wrap.exps.so
+1795457900 18:18:20 2026-11-23T18:18:20.140069Z proofman::pilfflonk_wrap INFO: >>> CALCULATE_FINAL_WITNESS
+1795457900 18:18:20 2026-11-23T18:18:20.156269Z pilfflonk_wrap_witness::witness DEBUG: >>> PILFFLONK_WRAP_CIRCOM_WITNESS
+1795457900 18:18:20 2026-11-23T18:18:20.754945Z pilfflonk_wrap_witness::witness DEBUG: <<< PILFFLONK_WRAP_CIRCOM_WITNESS (598ms)
+1795457900 18:18:20 2026-11-23T18:18:20.754992Z pilfflonk_wrap_witness::witness DEBUG: >>> PILFFLONK_WRAP_DEVICE_PARTS
+1795457900 18:18:20 2026-11-23T18:18:20.810569Z pilfflonk_wrap_witness::witness DEBUG: <<< PILFFLONK_WRAP_DEVICE_PARTS (55ms)
+1795457900 18:18:20 2026-11-23T18:18:20.815038Z proofman::pilfflonk_wrap INFO: <<< CALCULATE_FINAL_WITNESS (674ms)
+1795457900 18:18:20 2026-11-23T18:18:20.871924Z proofman::pilfflonk_wrap INFO: <<< INITIALIZING_FINAL_SNARK_PROVER (1264ms)
+1795457900 18:18:20 2026-11-23T18:18:20.871945Z proofman::pilfflonk_wrap INFO: >>> CALCULATE_FINAL_PROOF
+1795457900 18:18:20 2026-11-23T18:18:20.871951Z proofman_pilfflonk::prover INFO: ··· Building the witness on the device
+1795457900 18:18:20 2026-11-23T18:18:20.902131Z proofman_pilfflonk::prover INFO: ··· Committing stage 1
+1795457901 18:18:21 2026-11-23T18:18:21.230007Z proofman_pilfflonk::prover INFO: ··· Committing stage 2
+1795457901 18:18:21 2026-11-23T18:18:21.337143Z proofman_pilfflonk::prover INFO: ··· Committing Q
+1795457901 18:18:21 2026-11-23T18:18:21.798857Z proofman_pilfflonk::prover INFO: ··· Evaluating at ξ
+1795457901 18:18:21 2026-11-23T18:18:21.804793Z proofman_pilfflonk::prover INFO: ··· Opening with SHPLONK
+1795457902 18:18:22 2026-11-23T18:18:22.103117Z proofman::pilfflonk_wrap INFO: <<< CALCULATE_FINAL_PROOF (1231ms)
+1795457902 18:18:22 2026-11-23T18:18:22.141970Z proofman::snark_wrapper INFO: <<< GENERATING_WRAPPER_SNARK_PROOF (2553ms)
+1795457902 18:18:22 [INFO] PilStark: const slot cache (gpu 0): 3 hits / 11 misses
+1795457902 18:18:22 [INFO] PilStark: const slot cache (gpu 1): 4 hits / 12 misses
+1795457905 18:18:25 2026-11-23T18:18:25.931137Z zisk_asm_runner::asm_services::services INFO: >>> [0] Stopping ASM microservices.
+1795457905 18:18:25 2026-11-23T18:18:25.931194Z zisk_asm_runner::asm_services::services INFO: Shutting down stdio service mo.
+1795457905 18:18:25 2026-11-23T18:18:25.931271Z zisk_asm_runner::asm_services::stdio DEBUG: Sending request to stdio service mo
+1795457905 18:18:25 2026-11-23T18:18:25.931275Z zisk_asm_runner::asm_services::stdio DEBUG: Sending request to stdio service mo
+1795457905 18:18:25 2026-11-23T18:18:25.931278Z zisk_asm_runner::asm_services::stdio DEBUG: Encoded request for service mo: 40 bytes
+1795457905 18:18:25 2026-11-23T18:18:25.931288Z zisk_asm_runner::asm_services::stdio DEBUG: Request sent to stdio service mo, waiting for response...
+1795457905 18:18:25 2026-11-23T18:18:25.931563Z zisk_asm_runner::asm_services::stdio DEBUG: Received response from stdio service mo: 40 bytes
+1795457905 18:18:25 2026-11-23T18:18:25.931568Z zisk_asm_runner::asm_services::stdio DEBUG: Raw response bytes from service mo: [65, 66, 15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+1795457905 18:18:25 2026-11-23T18:18:25.945057Z zisk_asm_runner::asm_services::services INFO: Shutting down stdio service mt.
+1795457905 18:18:25 2026-11-23T18:18:25.945207Z zisk_asm_runner::asm_services::stdio DEBUG: Sending request to stdio service mt
+1795457905 18:18:25 2026-11-23T18:18:25.945215Z zisk_asm_runner::asm_services::stdio DEBUG: Sending request to stdio service mt
+1795457905 18:18:25 2026-11-23T18:18:25.945220Z zisk_asm_runner::asm_services::stdio DEBUG: Encoded request for service mt: 40 bytes
+1795457905 18:18:25 2026-11-23T18:18:25.945232Z zisk_asm_runner::asm_services::stdio DEBUG: Request sent to stdio service mt, waiting for response...
+1795457905 18:18:25 2026-11-23T18:18:25.945528Z zisk_asm_runner::asm_services::stdio DEBUG: Received response from stdio service mt: 40 bytes
+1795457905 18:18:25 2026-11-23T18:18:25.945568Z zisk_asm_runner::asm_services::stdio DEBUG: Raw response bytes from service mt: [65, 66, 15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+1795457905 18:18:25 2026-11-23T18:18:25.957732Z zisk_asm_runner::asm_services::services INFO: Shutting down stdio service rh.
+1795457905 18:18:25 2026-11-23T18:18:25.957870Z zisk_asm_runner::asm_services::stdio DEBUG: Sending request to stdio service rh
+1795457905 18:18:25 2026-11-23T18:18:25.957878Z zisk_asm_runner::asm_services::stdio DEBUG: Sending request to stdio service rh
+1795457905 18:18:25 2026-11-23T18:18:25.957882Z zisk_asm_runner::asm_services::stdio DEBUG: Encoded request for service rh: 40 bytes
+1795457905 18:18:25 2026-11-23T18:18:25.957898Z zisk_asm_runner::asm_services::stdio DEBUG: Request sent to stdio service rh, waiting for response...
+1795457905 18:18:25 2026-11-23T18:18:25.958409Z zisk_asm_runner::asm_services::stdio DEBUG: Received response from stdio service rh: 40 bytes
+1795457905 18:18:25 2026-11-23T18:18:25.958447Z zisk_asm_runner::asm_services::stdio DEBUG: Raw response bytes from service rh: [65, 66, 15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+1795457906 18:18:26 2026-11-23T18:18:26.200783Z zisk_asm_runner::asm_services::segments DEBUG: Last owner of the shared segments ZISK_4660_0_h0 gone; unlinking them
+1795457906 18:18:26 2026-11-23T18:18:26.411302Z cargo_zisk::commands::dev::prove INFO: --- PROVE SUMMARY ------------------------
+1795457906 18:18:26 2026-11-23T18:18:26.412808Z cargo_zisk::commands::dev::prove INFO: Proof Time: 5.248 seconds
+1795457906 18:18:26 2026-11-23T18:18:26.412824Z cargo_zisk::ux INFO: Execution completed in 5248ms, steps: 253894
+1795457906 18:18:26 2026-11-23T18:18:26.412827Z cargo_zisk::ux INFO: Random seed: b07970222996d72017d6a942034d49619f0057293f17aeec1a92f5d4f1d13ddd
+1795457906 18:18:26 2026-11-23T18:18:26.412833Z cargo_zisk::ux INFO: Execution summary: Proofman 5188ms + Execution 30ms + Count&Plan 0ms + Count&Plan MO 26ms
+1795457906 18:18:26 prove: 5.2 s (as ZisK reports it)
+1795457906 18:18:26 prover process: 47.9 s
+1795457906 18:18:26 proofs: /root/work/zisk-pilfflonk-verifier/proof
+1795457906 18:18:26 public output: not checked (no --expected-output)
+1795457906 18:18:26 wall 47.87 s, largest resident process 31945384 KB, user 62.47 s, system 62.83 s

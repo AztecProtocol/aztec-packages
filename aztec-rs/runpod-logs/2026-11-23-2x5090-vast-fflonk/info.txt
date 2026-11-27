@@ -1,0 +1,12 @@
+bundle: commit f9586cc954cdb8e70bdc9d2d9dcc5182bc0ce296, dirty no, built 2026-11-23T18:03:36Z, lto fat, job epoch-32 chonk-epoch-default.elf, job epoch-72 chonk-epoch-default.elf, job pilfflonk-verifier pilfflonk-default.elf, job zisk-final-verifier zisk-final-default.elf
+OS: Ubuntu 24.04.5 LTS
+glibc: 2.39
+CPU: INTEL(R) XEON(R) GOLD 6530, 128 CPUs visible, CPU quota: 30.7 (cgroup v2), threads: 30
+RAM: 540.6 GB visible (the host's), 523.6 GB available
+container memory limit: 259.5 GB (the page cache and /dev/shm count)
+/dev/shm: 62G size, 62G free
+transparent huge pages (the host's): madvise, defrag madvise
+disk of /root: 100G size, 99G free
+GPU: NVIDIA GeForce RTX 5090, 595.99.02, 32607 MiB
+GPU: NVIDIA GeForce RTX 5090, 595.99.02, 32607 MiB
+ZisK: not installed (run setup)

@@ -1,0 +1,61 @@
+	[4mGPU0	GPU1	NIC0	NIC1	CPU Affinity	NUMA Affinity	GPU NUMA ID[0m
+GPU0	 X 	SYS	SYS	SYS	0-23,48-71	0		N/A
+GPU1	SYS	 X 	NODE	NODE	24-47,72-95	1		N/A
+NIC0	SYS	NODE	 X 	PIX				
+NIC1	SYS	NODE	PIX	 X 				
+
+Legend:
+
+  X    = Self
+  SYS  = Connection traversing PCIe as well as the SMP interconnect between NUMA nodes (e.g., QPI/UPI)
+  NODE = Connection traversing PCIe as well as the interconnect between PCIe Host Bridges within a NUMA node
+  PHB  = Connection traversing PCIe as well as a PCIe Host Bridge (typically the CPU)
+  PXB  = Connection traversing multiple PCIe bridges (without traversing the PCIe Host Bridge)
+  PIX  = Connection traversing at most a single PCIe bridge
+  NV#  = Connection traversing a bonded set of # NVLinks
+
+NIC Legend:
+
+  NIC0: rocep177s0f0
+  NIC1: rocep177s0f1
+
+ 	[4mGPU0	GPU1	[0m
+ GPU0	X	OK	
+ GPU1	OK	X	
+
+Legend:
+
+  X    = Self
+  OK   = Status Ok
+  CNS  = Chipset not supported
+  GNS  = GPU not supported
+  TNS  = Topology not supported
+  NS   = Not supported
+  U    = Unknown
+ 	[4mGPU0	GPU1	[0m
+ GPU0	X	OK	
+ GPU1	OK	X	
+
+Legend:
+
+  X    = Self
+  OK   = Status Ok
+  CNS  = Chipset not supported
+  GNS  = GPU not supported
+  TNS  = Topology not supported
+  NS   = Not supported
+  U    = Unknown
+cudaDeviceCanAccessPeer(0, 1) = 1
+gpu 1 -> gpu 0, peer access not enabled: ok
+gpu 1 -> gpu 0, peer access enabled: CORRUPT: 33554432 of 33554432 bytes wrong
+cudaDeviceCanAccessPeer(1, 0) = 1
+gpu 0 -> gpu 1, peer access not enabled: ok
+gpu 0 -> gpu 1, peer access enabled: CORRUPT: 33554432 of 33554432 bytes wrong
+--- with CUDA_SHIM_NO_P2P=1
+[cuda-shim] active: no_p2p=1 log_peer=1
+cudaDeviceCanAccessPeer(0, 1) = 1
+gpu 1 -> gpu 0, peer access not enabled: ok
+gpu 1 -> gpu 0, peer access enabled: CORRUPT: 33554432 of 33554432 bytes wrong
+cudaDeviceCanAccessPeer(1, 0) = 1
+gpu 0 -> gpu 1, peer access not enabled: ok
+gpu 0 -> gpu 1, peer access enabled: CORRUPT: 33554432 of 33554432 bytes wrong

@@ -1,0 +1,287 @@
+== 2026-11-24T20:30:34Z start: zisk-coordinator --config /root/work/runs/zisk-serve-20261124-203033/coordinator.toml
+2026-11-24T20:30:34.323096Z INFO: cluster coordinator listening on 0.0.0.0:50051
+2026-11-24T20:30:34.323280Z INFO: metrics server listening on http://127.0.0.1:9090/metrics
+2026-11-24T20:30:34.323311Z INFO: zisk-coordinator listening on 127.0.0.1:7000
+2026-11-24T20:31:48.291145Z INFO: Registered worker: WorkerId(worker-0) (total: 1 CC: 10CU ACC: 0CU)
+2026-11-24T20:31:48.291275Z INFO: WorkerId(worker-0) registered successfully
+2026-11-24T20:31:55.937573Z INFO: [Setup] Worker WorkerId(worker-0) completed setup for job_id 613e0384-7b73-48bd-80e8-e1a68ab76277 hash_id a90572b37d2e45e2c868192e7b662a29fac113dc1bb6982684a1612c93f215c5
+2026-11-24T20:31:55.937676Z INFO: [Setup] Worker WorkerId(worker-0) finished setup, now Ready
+2026-11-24T20:31:55.937711Z INFO: [Setup] All workers acknowledged setup for job_id 613e0384-7b73-48bd-80e8-e1a68ab76277
+2026-11-24T20:38:46.242853Z INFO: [Job] Started JobId(ffd849e3…) successfully Capacity: 10CU Workers: 1 Random seed: 1f1736b80530cddcc45ac485a2e8f316f1dc742ed3f323ea83d022dca4e37c51
+2026-11-24T20:38:46.243012Z INFO: Job JobId(ffd849e3…) using inline input data (2736 bytes)
+2026-11-24T20:38:46.243056Z INFO: [Phase1] Started with 1 workers for JobId(ffd849e3…)
+2026-11-24T20:38:47.483529Z INFO: [Phase1] WorkerId(worker-0) finished phase 1 for JobId(ffd849e3…) (1/1 workers done, Phase: 1.240s, Delay: 0.000s, Witness: 1.105s, Asm Execution: 0.025s at 54.562084 MHz)
+2026-11-24T20:38:47.483630Z INFO: Execution Summary: Arith: 1 | Arith256X: 1 | ArithEq384: 1 | Binary: 1 | BinaryExtension: 1 | Dma: 1 | Dma64AlignedMem: 1 | DmaPrePost: 1 | DmaUnaligned: 1 | InputData: 1 | Keccakf: 1 | Main: 1 | Mem: 1 | MemAlign: 1 | Rom: 1 | RomData: 1 | Sha256f: 1 | VirtualTableZisk0: 1 | VirtualTableZisk1: 1 | Total global instances: 19
+2026-11-24T20:38:47.483731Z INFO: [Phase2] Started with 1 workers for JobId(ffd849e3…)
+2026-11-24T20:39:00.820953Z INFO: [Phase3] Aggregation started for JobId(ffd849e3…) (arity 2, distributed true)
+2026-11-24T20:39:00.821023Z INFO: [Phase2] WorkerId(worker-0) finished phase 2 for JobId(ffd849e3…) (1 / 1 workers done, 13.337s)
+2026-11-24T20:39:00.821054Z INFO: [Phase3] JobId(ffd849e3…) WorkerId(worker-0) fold+final: 0 proof(s) in, now covers {0}
+2026-11-24T20:39:05.884523Z INFO: [Phase3] WorkerId WorkerId(worker-0) done, phase 3 completed for JobId(ffd849e3…) (5.063s)
+2026-11-24T20:39:05.884642Z INFO: [Job] Finished JobId(ffd849e3…) successfully ✔ Duration: 19.641s (1.241s+13.337s+5.063s) Steps: 1.368.676 Instances: 19 Capacity: 10CU
+2026-11-24T20:39:05.884685Z INFO: [Coordinator] Started at 2026-11-24 20:30:34 UTC — Uptime: 8m 31s
+2026-11-24T20:39:05.884700Z INFO: [Coordinator] Registrations: 1 Reconnections: 0
+2026-11-24T20:39:59.214203Z INFO: [Job] Started JobId(36cec1e8…) successfully Capacity: 10CU Workers: 1 Random seed: b3a145d629a1f5aa3759cfcb094d9f5c1d94ce038802cb578bab8343283a1f3b
+2026-11-24T20:39:59.214376Z INFO: Job JobId(36cec1e8…) using inline input data (4592 bytes)
+2026-11-24T20:39:59.214401Z INFO: [Phase1] Started with 1 workers for JobId(36cec1e8…)
+2026-11-24T20:40:00.357105Z INFO: [Phase1] WorkerId(worker-0) finished phase 1 for JobId(36cec1e8…) (1/1 workers done, Phase: 1.142s, Delay: 0.000s, Witness: 1.036s, Asm Execution: 0.044s at 72.34333 MHz)
+2026-11-24T20:40:00.357180Z INFO: Execution Summary: Arith: 1 | Arith256X: 1 | Arith256XLarge: 1 | ArithEq384: 1 | Binary: 1 | BinaryExtension: 1 | Dma: 1 | Dma64AlignedMem: 1 | DmaPrePost: 1 | DmaUnaligned: 1 | InputData: 1 | Keccakf: 1 | Main: 1 | Mem: 1 | MemAlign: 1 | Rom: 1 | RomData: 1 | Sha256f: 1 | VirtualTableZisk0: 1 | VirtualTableZisk1: 1 | Total global instances: 20
+2026-11-24T20:40:00.357299Z INFO: [Phase2] Started with 1 workers for JobId(36cec1e8…)
+2026-11-24T20:40:14.376723Z INFO: [Phase3] Aggregation started for JobId(36cec1e8…) (arity 2, distributed true)
+2026-11-24T20:40:14.376821Z INFO: [Phase2] WorkerId(worker-0) finished phase 2 for JobId(36cec1e8…) (1 / 1 workers done, 14.019s)
+2026-11-24T20:40:14.376893Z INFO: [Phase3] JobId(36cec1e8…) WorkerId(worker-0) fold+final: 0 proof(s) in, now covers {0}
+2026-11-24T20:40:19.608829Z INFO: [Phase3] WorkerId WorkerId(worker-0) done, phase 3 completed for JobId(36cec1e8…) (5.232s)
+2026-11-24T20:40:19.608974Z INFO: [Job] Finished JobId(36cec1e8…) successfully ✔ Duration: 20.394s (1.143s+14.020s+5.232s) Steps: 3.171.344 Instances: 20 Capacity: 10CU
+2026-11-24T20:40:19.609003Z INFO: [Coordinator] Started at 2026-11-24 20:30:34 UTC — Uptime: 9m 45s
+2026-11-24T20:40:19.609030Z INFO: [Coordinator] Registrations: 1 Reconnections: 0
+2026-11-24T20:41:10.298118Z INFO: [Job] Started JobId(7d0d2cee…) successfully Capacity: 10CU Workers: 1 Random seed: 27c749877a93fc01ae6a65a60639399e7086b5c46e697b50696b4476f2cdac88
+2026-11-24T20:41:10.298314Z INFO: Job JobId(7d0d2cee…) using inline input data (4592 bytes)
+2026-11-24T20:41:10.298349Z INFO: [Phase1] Started with 1 workers for JobId(7d0d2cee…)
+2026-11-24T20:41:11.403483Z INFO: [Phase1] WorkerId(worker-0) finished phase 1 for JobId(7d0d2cee…) (1/1 workers done, Phase: 1.105s, Delay: 0.000s, Witness: 1.036s, Asm Execution: 0.029s at 110.19861 MHz)
+2026-11-24T20:41:11.403578Z INFO: Execution Summary: Arith: 1 | Arith256X: 1 | Arith256XLarge: 1 | ArithEq384: 1 | Binary: 1 | BinaryExtension: 1 | Dma: 1 | Dma64AlignedMem: 1 | DmaPrePost: 1 | DmaUnaligned: 1 | InputData: 1 | Keccakf: 1 | Main: 1 | Mem: 1 | MemAlign: 1 | Rom: 1 | RomData: 1 | Sha256f: 1 | VirtualTableZisk0: 1 | VirtualTableZisk1: 1 | Total global instances: 20
+2026-11-24T20:41:11.403669Z INFO: [Phase2] Started with 1 workers for JobId(7d0d2cee…)
+2026-11-24T20:41:25.295092Z INFO: [Phase3] Aggregation started for JobId(7d0d2cee…) (arity 2, distributed true)
+2026-11-24T20:41:25.295154Z INFO: [Phase2] WorkerId(worker-0) finished phase 2 for JobId(7d0d2cee…) (1 / 1 workers done, 13.891s)
+2026-11-24T20:41:25.295185Z INFO: [Phase3] JobId(7d0d2cee…) WorkerId(worker-0) fold+final: 0 proof(s) in, now covers {0}
+2026-11-24T20:41:30.346045Z INFO: [Phase3] WorkerId WorkerId(worker-0) done, phase 3 completed for JobId(7d0d2cee…) (5.051s)
+2026-11-24T20:41:30.346167Z INFO: [Job] Finished JobId(7d0d2cee…) successfully ✔ Duration: 20.047s (1.105s+13.892s+5.051s) Steps: 3.174.582 Instances: 20 Capacity: 10CU
+2026-11-24T20:41:30.346188Z INFO: [Coordinator] Started at 2026-11-24 20:30:34 UTC — Uptime: 10m 56s
+2026-11-24T20:41:30.346204Z INFO: [Coordinator] Registrations: 1 Reconnections: 0
+2026-11-24T20:42:22.729615Z INFO: [Job] Started JobId(107b6ed2…) successfully Capacity: 10CU Workers: 1 Random seed: 190e06af0abaa95837785d3eff12bb396fd82a2438fd636c759c75f93e7e2946
+2026-11-24T20:42:22.729745Z INFO: Job JobId(107b6ed2…) using inline input data (4592 bytes)
+2026-11-24T20:42:22.729788Z INFO: [Phase1] Started with 1 workers for JobId(107b6ed2…)
+2026-11-24T20:42:23.882490Z INFO: [Phase1] WorkerId(worker-0) finished phase 1 for JobId(107b6ed2…) (1/1 workers done, Phase: 1.152s, Delay: 0.000s, Witness: 1.046s, Asm Execution: 0.030s at 107.12428 MHz)
+2026-11-24T20:42:23.882564Z INFO: Execution Summary: Arith: 1 | Arith256X: 1 | Arith256XLarge: 1 | ArithEq384: 1 | Binary: 1 | BinaryExtension: 1 | Dma: 1 | Dma64AlignedMem: 1 | DmaPrePost: 1 | DmaUnaligned: 1 | InputData: 1 | Keccakf: 1 | Main: 1 | Mem: 1 | MemAlign: 1 | Rom: 1 | RomData: 1 | Sha256f: 1 | VirtualTableZisk0: 1 | VirtualTableZisk1: 1 | Total global instances: 20
+2026-11-24T20:42:23.882659Z INFO: [Phase2] Started with 1 workers for JobId(107b6ed2…)
+2026-11-24T20:42:37.632276Z INFO: [Phase3] Aggregation started for JobId(107b6ed2…) (arity 2, distributed true)
+2026-11-24T20:42:37.632379Z INFO: [Phase2] WorkerId(worker-0) finished phase 2 for JobId(107b6ed2…) (1 / 1 workers done, 13.749s)
+2026-11-24T20:42:37.632423Z INFO: [Phase3] JobId(107b6ed2…) WorkerId(worker-0) fold+final: 0 proof(s) in, now covers {0}
+2026-11-24T20:42:42.647012Z INFO: [Phase3] WorkerId WorkerId(worker-0) done, phase 3 completed for JobId(107b6ed2…) (5.015s)
+2026-11-24T20:42:42.647174Z INFO: [Job] Finished JobId(107b6ed2…) successfully ✔ Duration: 19.917s (1.153s+13.750s+5.015s) Steps: 3.172.464 Instances: 20 Capacity: 10CU
+2026-11-24T20:42:42.647232Z INFO: [Coordinator] Started at 2026-11-24 20:30:34 UTC — Uptime: 12m 8s
+2026-11-24T20:42:42.647257Z INFO: [Coordinator] Registrations: 1 Reconnections: 0
+2026-11-24T20:43:34.763756Z INFO: [Job] Started JobId(3d682383…) successfully Capacity: 10CU Workers: 1 Random seed: 56968aff4b663f62bb26ecd97a363266670949776b69dd318272718693a6ebdf
+2026-11-24T20:43:34.763873Z INFO: Job JobId(3d682383…) using inline input data (4592 bytes)
+2026-11-24T20:43:34.763913Z INFO: [Phase1] Started with 1 workers for JobId(3d682383…)
+2026-11-24T20:43:35.894435Z INFO: [Phase1] WorkerId(worker-0) finished phase 1 for JobId(3d682383…) (1/1 workers done, Phase: 1.130s, Delay: 0.000s, Witness: 1.043s, Asm Execution: 0.029s at 108.823166 MHz)
+2026-11-24T20:43:35.894537Z INFO: Execution Summary: Arith: 1 | Arith256X: 1 | Arith256XLarge: 1 | ArithEq384: 1 | Binary: 1 | BinaryExtension: 1 | Dma: 1 | Dma64AlignedMem: 1 | DmaPrePost: 1 | DmaUnaligned: 1 | InputData: 1 | Keccakf: 1 | Main: 1 | Mem: 1 | MemAlign: 1 | Rom: 1 | RomData: 1 | Sha256f: 1 | VirtualTableZisk0: 1 | VirtualTableZisk1: 1 | Total global instances: 20
+2026-11-24T20:43:35.894603Z INFO: [Phase2] Started with 1 workers for JobId(3d682383…)
+2026-11-24T20:43:49.920281Z INFO: [Phase3] Aggregation started for JobId(3d682383…) (arity 2, distributed true)
+2026-11-24T20:43:49.920374Z INFO: [Phase2] WorkerId(worker-0) finished phase 2 for JobId(3d682383…) (1 / 1 workers done, 14.025s)
+2026-11-24T20:43:49.920423Z INFO: [Phase3] JobId(3d682383…) WorkerId(worker-0) fold+final: 0 proof(s) in, now covers {0}
+2026-11-24T20:43:54.897727Z INFO: [Phase3] WorkerId WorkerId(worker-0) done, phase 3 completed for JobId(3d682383…) (4.977s)
+2026-11-24T20:43:54.897862Z INFO: [Job] Finished JobId(3d682383…) successfully ✔ Duration: 20.133s (1.131s+14.026s+4.977s) Steps: 3.170.772 Instances: 20 Capacity: 10CU
+2026-11-24T20:43:54.897892Z INFO: [Coordinator] Started at 2026-11-24 20:30:34 UTC — Uptime: 13m 20s
+2026-11-24T20:43:54.897919Z INFO: [Coordinator] Registrations: 1 Reconnections: 0
+2026-11-24T20:44:46.027545Z INFO: [Job] Started JobId(8e858e5f…) successfully Capacity: 10CU Workers: 1 Random seed: e19906990ab85bf3fc29307799f384073883497aea070b83ebfad645936f7e8e
+2026-11-24T20:44:46.027668Z INFO: Job JobId(8e858e5f…) using inline input data (4592 bytes)
+2026-11-24T20:44:46.027707Z INFO: [Phase1] Started with 1 workers for JobId(8e858e5f…)
+2026-11-24T20:44:47.158979Z INFO: [Phase1] WorkerId(worker-0) finished phase 1 for JobId(8e858e5f…) (1/1 workers done, Phase: 1.131s, Delay: 0.000s, Witness: 1.058s, Asm Execution: 0.030s at 106.80412 MHz)
+2026-11-24T20:44:47.159078Z INFO: Execution Summary: Arith: 1 | Arith256X: 1 | Arith256XLarge: 1 | ArithEq384: 1 | Binary: 1 | BinaryExtension: 1 | Dma: 1 | Dma64AlignedMem: 1 | DmaPrePost: 1 | DmaUnaligned: 1 | InputData: 1 | Keccakf: 1 | Main: 1 | Mem: 1 | MemAlign: 1 | Rom: 1 | RomData: 1 | Sha256f: 1 | VirtualTableZisk0: 1 | VirtualTableZisk1: 1 | Total global instances: 20
+2026-11-24T20:44:47.159147Z INFO: [Phase2] Started with 1 workers for JobId(8e858e5f…)
+2026-11-24T20:45:01.077052Z INFO: [Phase3] Aggregation started for JobId(8e858e5f…) (arity 2, distributed true)
+2026-11-24T20:45:01.077145Z INFO: [Phase2] WorkerId(worker-0) finished phase 2 for JobId(8e858e5f…) (1 / 1 workers done, 13.918s)
+2026-11-24T20:45:01.077194Z INFO: [Phase3] JobId(8e858e5f…) WorkerId(worker-0) fold+final: 0 proof(s) in, now covers {0}
+2026-11-24T20:45:06.231532Z INFO: [Phase3] WorkerId WorkerId(worker-0) done, phase 3 completed for JobId(8e858e5f…) (5.154s)
+2026-11-24T20:45:06.231678Z INFO: [Job] Finished JobId(8e858e5f…) successfully ✔ Duration: 20.203s (1.131s+13.918s+5.154s) Steps: 3.175.123 Instances: 20 Capacity: 10CU
+2026-11-24T20:45:06.231710Z INFO: [Coordinator] Started at 2026-11-24 20:30:34 UTC — Uptime: 14m 31s
+2026-11-24T20:45:06.231738Z INFO: [Coordinator] Registrations: 1 Reconnections: 0
+2026-11-24T20:46:04.895178Z INFO: [Job] Started JobId(fac62381…) successfully Capacity: 10CU Workers: 1 Random seed: d62eaffb527e36dd001ff9cacd0cd03e628cd248add76876d2bbede7a1bb9071
+2026-11-24T20:46:04.895341Z INFO: Job JobId(fac62381…) using inline input data (18963768 bytes)
+2026-11-24T20:46:04.895375Z INFO: [Phase1] Started with 1 workers for JobId(fac62381…)
+2026-11-24T20:46:09.024066Z INFO: [Phase1] WorkerId(worker-0) finished phase 1 for JobId(fac62381…) (1/1 workers done, Phase: 4.128s, Delay: 0.039s, Witness: 3.733s, Asm Execution: 1.420s at 37.915382 MHz)
+2026-11-24T20:46:09.024159Z INFO: Execution Summary: Arith: 1 | Arith256XLarge: 35 | ArithBn254: 1 | ArithEq384: 1 | BinaryAddHiLarge: 1 | BinaryExtension: 1 | BinaryLarge: 1 | Dma: 1 | Dma64AlignedMem: 1 | DmaPrePost: 1 | DmaUnaligned: 1 | InputData: 1 | Keccakf: 1 | Main: 4 | Mem: 4 | MemAlignLarge: 1 | Rom: 1 | RomData: 6 | Sha256f: 1 | VirtualTableZisk0: 1 | VirtualTableZisk1: 1 | Total global instances: 66
+2026-11-24T20:46:09.024338Z INFO: [Phase2] Started with 1 workers for JobId(fac62381…)
+2026-11-24T20:46:52.210454Z INFO: [Phase3] Aggregation started for JobId(fac62381…) (arity 2, distributed true)
+2026-11-24T20:46:52.210544Z INFO: [Phase2] WorkerId(worker-0) finished phase 2 for JobId(fac62381…) (1 / 1 workers done, 43.186s)
+2026-11-24T20:46:52.210586Z INFO: [Phase3] JobId(fac62381…) WorkerId(worker-0) fold+final: 0 proof(s) in, now covers {0}
+2026-11-24T20:46:57.233172Z INFO: [Phase3] WorkerId WorkerId(worker-0) done, phase 3 completed for JobId(fac62381…) (5.023s)
+2026-11-24T20:46:57.233287Z INFO: [Job] Finished JobId(fac62381…) successfully ✔ Duration: 52.337s (4.129s+43.186s+5.023s) Steps: 53.846.885 Instances: 66 Capacity: 10CU
+2026-11-24T20:46:57.233303Z INFO: [Coordinator] Started at 2026-11-24 20:30:34 UTC — Uptime: 16m 22s
+2026-11-24T20:46:57.233317Z INFO: [Coordinator] Registrations: 1 Reconnections: 0
+2026-11-24T20:47:18.728536Z INFO: [Job] Started JobId(408a9356…) successfully Capacity: 10CU Workers: 1 Random seed: 0af94449fda86906cea865b3e4071f4b196211b9fae480b42eb7b35ff5ba3b49
+2026-11-24T20:47:18.728685Z INFO: Job JobId(408a9356…) using inline input data (19049192 bytes)
+2026-11-24T20:47:18.728718Z INFO: [Phase1] Started with 1 workers for JobId(408a9356…)
+2026-11-24T20:47:22.532796Z INFO: [Phase1] WorkerId(worker-0) finished phase 1 for JobId(408a9356…) (1/1 workers done, Phase: 3.804s, Delay: 0.093s, Witness: 3.488s, Asm Execution: 0.731s at 78.53481 MHz)
+2026-11-24T20:47:22.532875Z INFO: Execution Summary: Arith: 1 | Arith256XLarge: 35 | ArithEq384: 1 | ArithEqLarge: 1 | BinaryAddHuge: 1 | BinaryExtension: 1 | BinaryLarge: 1 | Dma: 1 | Dma64AlignedMem: 1 | DmaPrePost: 1 | DmaUnaligned: 1 | InputData: 1 | Keccakf: 1 | Main: 4 | Mem: 4 | MemAlignLarge: 1 | Rom: 1 | RomData: 6 | Sha256f: 1 | VirtualTableZisk0: 1 | VirtualTableZisk1: 1 | Total global instances: 66
+2026-11-24T20:47:22.532947Z INFO: [Phase2] Started with 1 workers for JobId(408a9356…)
+2026-11-24T20:48:06.219241Z INFO: [Phase3] Aggregation started for JobId(408a9356…) (arity 2, distributed true)
+2026-11-24T20:48:06.219339Z INFO: [Phase2] WorkerId(worker-0) finished phase 2 for JobId(408a9356…) (1 / 1 workers done, 43.686s)
+2026-11-24T20:48:06.219389Z INFO: [Phase3] JobId(408a9356…) WorkerId(worker-0) fold+final: 0 proof(s) in, now covers {0}
+2026-11-24T20:48:11.333229Z INFO: [Phase3] WorkerId WorkerId(worker-0) done, phase 3 completed for JobId(408a9356…) (5.114s)
+2026-11-24T20:48:11.333375Z INFO: [Job] Finished JobId(408a9356…) successfully ✔ Duration: 52.604s (3.804s+43.686s+5.114s) Steps: 57.389.494 Instances: 66 Capacity: 10CU
+2026-11-24T20:48:11.333410Z INFO: [Coordinator] Started at 2026-11-24 20:30:34 UTC — Uptime: 17m 37s
+2026-11-24T20:48:11.333439Z INFO: [Coordinator] Registrations: 1 Reconnections: 0
+2026-11-24T20:48:29.740063Z INFO: [Job] Started JobId(64f6a67f…) successfully Capacity: 10CU Workers: 1 Random seed: e23216ca4d9c8aa012a6d72d360b5746aa2aa45617a3beb30d9635ad81ea5834
+2026-11-24T20:48:29.740188Z INFO: Job JobId(64f6a67f…) using inline input data (19029816 bytes)
+2026-11-24T20:48:29.740231Z INFO: [Phase1] Started with 1 workers for JobId(64f6a67f…)
+2026-11-24T20:48:33.187352Z INFO: [Phase1] WorkerId(worker-0) finished phase 1 for JobId(64f6a67f…) (1/1 workers done, Phase: 3.447s, Delay: 0.082s, Witness: 3.121s, Asm Execution: 0.660s at 81.82225 MHz)
+2026-11-24T20:48:33.187432Z INFO: Execution Summary: Arith: 1 | Arith256XLarge: 35 | ArithBn254: 1 | ArithEq384: 1 | BinaryAddHiLarge: 1 | BinaryExtension: 1 | BinaryLarge: 1 | Dma: 1 | Dma64AlignedMem: 1 | DmaPrePost: 1 | DmaUnaligned: 1 | InputData: 1 | Keccakf: 1 | Main: 4 | Mem: 4 | MemAlignLarge: 1 | Rom: 1 | RomData: 6 | Sha256f: 1 | VirtualTableZisk0: 1 | VirtualTableZisk1: 1 | Total global instances: 66
+2026-11-24T20:48:33.187765Z INFO: [Phase2] Started with 1 workers for JobId(64f6a67f…)
+2026-11-24T20:49:16.976144Z INFO: [Phase3] Aggregation started for JobId(64f6a67f…) (arity 2, distributed true)
+2026-11-24T20:49:16.976262Z INFO: [Phase2] WorkerId(worker-0) finished phase 2 for JobId(64f6a67f…) (1 / 1 workers done, 43.788s)
+2026-11-24T20:49:16.976318Z INFO: [Phase3] JobId(64f6a67f…) WorkerId(worker-0) fold+final: 0 proof(s) in, now covers {0}
+2026-11-24T20:49:22.021062Z INFO: [Phase3] WorkerId WorkerId(worker-0) done, phase 3 completed for JobId(64f6a67f…) (5.045s)
+2026-11-24T20:49:22.021203Z INFO: [Job] Finished JobId(64f6a67f…) successfully ✔ Duration: 52.280s (3.448s+43.789s+5.045s) Steps: 54.024.956 Instances: 66 Capacity: 10CU
+2026-11-24T20:49:22.021252Z INFO: [Coordinator] Started at 2026-11-24 20:30:34 UTC — Uptime: 18m 47s
+2026-11-24T20:49:22.021279Z INFO: [Coordinator] Registrations: 1 Reconnections: 0
+2026-11-24T20:49:39.262610Z INFO: [Job] Started JobId(840c517d…) successfully Capacity: 10CU Workers: 1 Random seed: 02505f3221ca4bb02c1b6dd9fd116f5dc0fc721c6ef4996ead6eae4dab21eac3
+2026-11-24T20:49:39.262715Z INFO: Job JobId(840c517d…) using inline input data (19030568 bytes)
+2026-11-24T20:49:39.262742Z INFO: [Phase1] Started with 1 workers for JobId(840c517d…)
+2026-11-24T20:49:42.851600Z INFO: [Phase1] WorkerId(worker-0) finished phase 1 for JobId(840c517d…) (1/1 workers done, Phase: 3.588s, Delay: 0.080s, Witness: 3.270s, Asm Execution: 0.665s at 81.56256 MHz)
+2026-11-24T20:49:42.851679Z INFO: Execution Summary: Arith: 1 | Arith256XLarge: 35 | ArithBn254: 1 | ArithEq384: 1 | BinaryAddHiLarge: 1 | BinaryExtension: 1 | BinaryLarge: 1 | Dma: 1 | Dma64AlignedMem: 1 | DmaPrePost: 1 | DmaUnaligned: 1 | InputData: 1 | Keccakf: 1 | Main: 4 | Mem: 4 | MemAlignLarge: 1 | Rom: 1 | RomData: 6 | Sha256f: 1 | VirtualTableZisk0: 1 | VirtualTableZisk1: 1 | Total global instances: 66
+2026-11-24T20:49:42.851724Z INFO: [Phase2] Started with 1 workers for JobId(840c517d…)
+2026-11-24T20:50:26.430461Z INFO: [Phase3] Aggregation started for JobId(840c517d…) (arity 2, distributed true)
+2026-11-24T20:50:26.430565Z INFO: [Phase2] WorkerId(worker-0) finished phase 2 for JobId(840c517d…) (1 / 1 workers done, 43.578s)
+2026-11-24T20:50:26.430614Z INFO: [Phase3] JobId(840c517d…) WorkerId(worker-0) fold+final: 0 proof(s) in, now covers {0}
+2026-11-24T20:50:31.428257Z INFO: [Phase3] WorkerId WorkerId(worker-0) done, phase 3 completed for JobId(840c517d…) (4.998s)
+2026-11-24T20:50:31.428402Z INFO: [Job] Finished JobId(840c517d…) successfully ✔ Duration: 52.165s (3.589s+43.579s+4.998s) Steps: 54.261.503 Instances: 66 Capacity: 10CU
+2026-11-24T20:50:31.428431Z INFO: [Coordinator] Started at 2026-11-24 20:30:34 UTC — Uptime: 19m 57s
+2026-11-24T20:50:31.428458Z INFO: [Coordinator] Registrations: 1 Reconnections: 0
+2026-11-24T20:50:46.219245Z INFO: [Job] Started JobId(8c0353c4…) successfully Capacity: 10CU Workers: 1 Random seed: efe4963003fb7431e9b50bfb162075a606797916ffb6b8da49ce2b97ab4154cf
+2026-11-24T20:50:46.219352Z INFO: Job JobId(8c0353c4…) using inline input data (4592 bytes)
+2026-11-24T20:50:46.219398Z INFO: [Phase1] Started with 1 workers for JobId(8c0353c4…)
+2026-11-24T20:50:47.360122Z INFO: [Phase1] WorkerId(worker-0) finished phase 1 for JobId(8c0353c4…) (1/1 workers done, Phase: 1.140s, Delay: 0.000s, Witness: 1.044s, Asm Execution: 0.030s at 107.576584 MHz)
+2026-11-24T20:50:47.360341Z INFO: Execution Summary: Arith: 1 | Arith256X: 1 | Arith256XLarge: 1 | ArithEq384: 1 | Binary: 1 | BinaryExtension: 1 | Dma: 1 | Dma64AlignedMem: 1 | DmaPrePost: 1 | DmaUnaligned: 1 | InputData: 1 | Keccakf: 1 | Main: 1 | Mem: 1 | MemAlign: 1 | Rom: 1 | RomData: 1 | Sha256f: 1 | VirtualTableZisk0: 1 | VirtualTableZisk1: 1 | Total global instances: 20
+2026-11-24T20:50:47.360442Z INFO: [Phase2] Started with 1 workers for JobId(8c0353c4…)
+2026-11-24T20:51:01.364278Z INFO: [Phase3] Aggregation started for JobId(8c0353c4…) (arity 2, distributed true)
+2026-11-24T20:51:01.364382Z INFO: [Phase2] WorkerId(worker-0) finished phase 2 for JobId(8c0353c4…) (1 / 1 workers done, 14.003s)
+2026-11-24T20:51:01.364432Z INFO: [Phase3] JobId(8c0353c4…) WorkerId(worker-0) fold+final: 0 proof(s) in, now covers {0}
+2026-11-24T20:51:06.395783Z INFO: [Phase3] WorkerId WorkerId(worker-0) done, phase 3 completed for JobId(8c0353c4…) (5.031s)
+2026-11-24T20:51:06.395926Z INFO: [Job] Finished JobId(8c0353c4…) successfully ✔ Duration: 20.176s (1.141s+14.004s+5.031s) Steps: 3.175.991 Instances: 20 Capacity: 10CU
+2026-11-24T20:51:06.395955Z INFO: [Coordinator] Started at 2026-11-24 20:30:34 UTC — Uptime: 20m 32s
+2026-11-24T20:51:06.395982Z INFO: [Coordinator] Registrations: 1 Reconnections: 0
+2026-11-24T20:52:01.521345Z INFO: [Job] Started JobId(b22ce6f7…) successfully Capacity: 10CU Workers: 1 Random seed: fa6aa4261848022f0feb561c8b53d9d62fef4c79c10f60c140f9be6421177f5d
+2026-11-24T20:52:01.521482Z INFO: Job JobId(b22ce6f7…) using inline input data (19813536 bytes)
+2026-11-24T20:52:01.521522Z INFO: [Phase1] Started with 1 workers for JobId(b22ce6f7…)
+2026-11-24T20:52:05.769058Z INFO: [Phase1] WorkerId(worker-0) finished phase 1 for JobId(b22ce6f7…) (1/1 workers done, Phase: 4.247s, Delay: 0.048s, Witness: 3.992s, Asm Execution: 1.111s at 67.277374 MHz)
+2026-11-24T20:52:05.769134Z INFO: Execution Summary: Arith: 1 | Arith256XLarge: 41 | ArithEq384: 1 | ArithEqLarge: 1 | BinaryAddHiLarge: 1 | BinaryExtension: 1 | BinaryHuge: 1 | Dma: 1 | Dma64AlignedMemLarge: 1 | DmaPrePost: 1 | DmaUnaligned: 1 | InputData: 1 | Keccakf: 1 | Main: 5 | Mem: 5 | MemAlignLarge: 1 | Rom: 1 | RomData: 7 | Sha256f: 4 | VirtualTableZisk0: 1 | VirtualTableZisk1: 1 | Total global instances: 78
+2026-11-24T20:52:05.769207Z INFO: [Phase2] Started with 1 workers for JobId(b22ce6f7…)
+2026-11-24T20:52:57.224344Z INFO: [Phase3] Aggregation started for JobId(b22ce6f7…) (arity 2, distributed true)
+2026-11-24T20:52:57.224454Z INFO: [Phase2] WorkerId(worker-0) finished phase 2 for JobId(b22ce6f7…) (1 / 1 workers done, 51.455s)
+2026-11-24T20:52:57.224502Z INFO: [Phase3] JobId(b22ce6f7…) WorkerId(worker-0) fold+final: 0 proof(s) in, now covers {0}
+2026-11-24T20:53:02.238880Z INFO: [Phase3] WorkerId WorkerId(worker-0) done, phase 3 completed for JobId(b22ce6f7…) (5.014s)
+2026-11-24T20:53:02.239032Z INFO: [Job] Finished JobId(b22ce6f7…) successfully ✔ Duration: 60.717s (4.248s+51.455s+5.014s) Steps: 74.773.810 Instances: 78 Capacity: 10CU
+2026-11-24T20:53:02.239061Z INFO: [Coordinator] Started at 2026-11-24 20:30:34 UTC — Uptime: 22m 27s
+2026-11-24T20:53:02.239088Z INFO: [Coordinator] Registrations: 1 Reconnections: 0
+2026-11-24T20:53:14.101706Z INFO: [Job] Started JobId(0db6aeb2…) successfully Capacity: 10CU Workers: 1 Random seed: c3c0c534b3aa253167879a3be1fee0d1e8ac24d86c63d9a489665241de1cf95c
+2026-11-24T20:53:14.101811Z INFO: Job JobId(0db6aeb2…) using inline input data (19030728 bytes)
+2026-11-24T20:53:14.101839Z INFO: [Phase1] Started with 1 workers for JobId(0db6aeb2…)
+2026-11-24T20:53:17.607188Z INFO: [Phase1] WorkerId(worker-0) finished phase 1 for JobId(0db6aeb2…) (1/1 workers done, Phase: 3.505s, Delay: 0.046s, Witness: 3.229s, Asm Execution: 0.669s at 81.12055 MHz)
+2026-11-24T20:53:17.607422Z INFO: Execution Summary: Arith: 1 | Arith256XLarge: 35 | ArithBn254: 1 | ArithEq384: 1 | BinaryAddHiLarge: 1 | BinaryExtension: 1 | BinaryLarge: 1 | Dma: 1 | Dma64AlignedMem: 1 | DmaPrePost: 1 | DmaUnaligned: 1 | InputData: 1 | Keccakf: 1 | Main: 4 | Mem: 4 | MemAlignLarge: 1 | Rom: 1 | RomData: 6 | Sha256f: 1 | VirtualTableZisk0: 1 | VirtualTableZisk1: 1 | Total global instances: 66
+2026-11-24T20:53:17.607513Z INFO: [Phase2] Started with 1 workers for JobId(0db6aeb2…)
+2026-11-24T20:54:01.330300Z INFO: [Phase3] Aggregation started for JobId(0db6aeb2…) (arity 2, distributed true)
+2026-11-24T20:54:01.330400Z INFO: [Phase2] WorkerId(worker-0) finished phase 2 for JobId(0db6aeb2…) (1 / 1 workers done, 43.722s)
+2026-11-24T20:54:01.330447Z INFO: [Phase3] JobId(0db6aeb2…) WorkerId(worker-0) fold+final: 0 proof(s) in, now covers {0}
+2026-11-24T20:54:06.355424Z INFO: [Phase3] WorkerId WorkerId(worker-0) done, phase 3 completed for JobId(0db6aeb2…) (5.025s)
+2026-11-24T20:54:06.355574Z INFO: [Job] Finished JobId(0db6aeb2…) successfully ✔ Duration: 52.253s (3.506s+43.723s+5.025s) Steps: 54.287.650 Instances: 66 Capacity: 10CU
+2026-11-24T20:54:06.355608Z INFO: [Coordinator] Started at 2026-11-24 20:30:34 UTC — Uptime: 23m 32s
+2026-11-24T20:54:06.355637Z INFO: [Coordinator] Registrations: 1 Reconnections: 0
+2026-11-24T20:54:22.185941Z INFO: [Job] Started JobId(3372f7bf…) successfully Capacity: 10CU Workers: 1 Random seed: 244d31cc1497b3d791f44a74bce046407a6ac96adfa0d8be8efa6b5dbdfd8dda
+2026-11-24T20:54:22.186072Z INFO: Job JobId(3372f7bf…) using inline input data (4592 bytes)
+2026-11-24T20:54:22.186101Z INFO: [Phase1] Started with 1 workers for JobId(3372f7bf…)
+2026-11-24T20:54:23.303090Z INFO: [Phase1] WorkerId(worker-0) finished phase 1 for JobId(3372f7bf…) (1/1 workers done, Phase: 1.117s, Delay: 0.000s, Witness: 1.032s, Asm Execution: 0.037s at 85.849915 MHz)
+2026-11-24T20:54:23.303342Z INFO: Execution Summary: Arith: 1 | Arith256X: 1 | Arith256XLarge: 1 | ArithEq384: 1 | Binary: 1 | BinaryExtension: 1 | Dma: 1 | Dma64AlignedMem: 1 | DmaPrePost: 1 | DmaUnaligned: 1 | InputData: 1 | Keccakf: 1 | Main: 1 | Mem: 1 | MemAlign: 1 | Rom: 1 | RomData: 1 | Sha256f: 1 | VirtualTableZisk0: 1 | VirtualTableZisk1: 1 | Total global instances: 20
+2026-11-24T20:54:23.303425Z INFO: [Phase2] Started with 1 workers for JobId(3372f7bf…)
+2026-11-24T20:54:37.476832Z INFO: [Phase3] Aggregation started for JobId(3372f7bf…) (arity 2, distributed true)
+2026-11-24T20:54:37.476940Z INFO: [Phase2] WorkerId(worker-0) finished phase 2 for JobId(3372f7bf…) (1 / 1 workers done, 14.173s)
+2026-11-24T20:54:37.476995Z INFO: [Phase3] JobId(3372f7bf…) WorkerId(worker-0) fold+final: 0 proof(s) in, now covers {0}
+2026-11-24T20:54:42.534578Z INFO: [Phase3] WorkerId WorkerId(worker-0) done, phase 3 completed for JobId(3372f7bf…) (5.058s)
+2026-11-24T20:54:42.534718Z INFO: [Job] Finished JobId(3372f7bf…) successfully ✔ Duration: 20.348s (1.117s+14.174s+5.058s) Steps: 3.172.644 Instances: 20 Capacity: 10CU
+2026-11-24T20:54:42.534750Z INFO: [Coordinator] Started at 2026-11-24 20:30:34 UTC — Uptime: 24m 8s
+2026-11-24T20:54:42.534776Z INFO: [Coordinator] Registrations: 1 Reconnections: 0
+2026-11-24T20:55:34.161636Z INFO: [Job] Started JobId(72928463…) successfully Capacity: 10CU Workers: 1 Random seed: a3beda9cfcef4d29b7ee9d9d921473b3561b4c4761de323fb3b1e2bd872296f0
+2026-11-24T20:55:34.161771Z INFO: Job JobId(72928463…) using inline input data (4592 bytes)
+2026-11-24T20:55:34.161815Z INFO: [Phase1] Started with 1 workers for JobId(72928463…)
+2026-11-24T20:55:35.285669Z INFO: [Phase1] WorkerId(worker-0) finished phase 1 for JobId(72928463…) (1/1 workers done, Phase: 1.123s, Delay: 0.000s, Witness: 1.032s, Asm Execution: 0.029s at 108.33707 MHz)
+2026-11-24T20:55:35.285779Z INFO: Execution Summary: Arith: 1 | Arith256X: 1 | Arith256XLarge: 1 | ArithEq384: 1 | Binary: 1 | BinaryExtension: 1 | Dma: 1 | Dma64AlignedMem: 1 | DmaPrePost: 1 | DmaUnaligned: 1 | InputData: 1 | Keccakf: 1 | Main: 1 | Mem: 1 | MemAlign: 1 | Rom: 1 | RomData: 1 | Sha256f: 1 | VirtualTableZisk0: 1 | VirtualTableZisk1: 1 | Total global instances: 20
+2026-11-24T20:55:35.285901Z INFO: [Phase2] Started with 1 workers for JobId(72928463…)
+2026-11-24T20:55:49.370511Z INFO: [Phase3] Aggregation started for JobId(72928463…) (arity 2, distributed true)
+2026-11-24T20:55:49.370614Z INFO: [Phase2] WorkerId(worker-0) finished phase 2 for JobId(72928463…) (1 / 1 workers done, 14.084s)
+2026-11-24T20:55:49.370672Z INFO: [Phase3] JobId(72928463…) WorkerId(worker-0) fold+final: 0 proof(s) in, now covers {0}
+2026-11-24T20:55:54.464547Z INFO: [Phase3] WorkerId WorkerId(worker-0) done, phase 3 completed for JobId(72928463…) (5.094s)
+2026-11-24T20:55:54.464713Z INFO: [Job] Finished JobId(72928463…) successfully ✔ Duration: 20.302s (1.124s+14.085s+5.094s) Steps: 3.174.158 Instances: 20 Capacity: 10CU
+2026-11-24T20:55:54.464744Z INFO: [Coordinator] Started at 2026-11-24 20:30:34 UTC — Uptime: 25m 20s
+2026-11-24T20:55:54.464771Z INFO: [Coordinator] Registrations: 1 Reconnections: 0
+2026-11-24T20:56:52.143083Z INFO: [Job] Started JobId(7129b689…) successfully Capacity: 10CU Workers: 1 Random seed: 6aa9b0d153c356268d5bb152d96974568a955b67e19e792f092774787beec015
+2026-11-24T20:56:52.143246Z INFO: Job JobId(7129b689…) using inline input data (19208944 bytes)
+2026-11-24T20:56:52.143288Z INFO: [Phase1] Started with 1 workers for JobId(7129b689…)
+2026-11-24T20:56:56.086586Z INFO: [Phase1] WorkerId(worker-0) finished phase 1 for JobId(7129b689…) (1/1 workers done, Phase: 3.943s, Delay: 0.040s, Witness: 3.676s, Asm Execution: 0.818s at 81.25936 MHz)
+2026-11-24T20:56:56.086663Z INFO: Execution Summary: Arith: 1 | Arith256XLarge: 39 | ArithEq384: 1 | ArithEqLarge: 1 | BinaryAddHi: 1 | BinaryExtension: 1 | BinaryHuge: 1 | Dma: 1 | Dma64AlignedMemLarge: 1 | DmaPrePost: 1 | DmaUnaligned: 1 | InputData: 1 | Keccakf: 1 | Main: 4 | Mem: 5 | MemAlignLarge: 1 | Rom: 1 | RomData: 6 | Sha256f: 2 | VirtualTableZisk0: 1 | VirtualTableZisk1: 1 | Total global instances: 72
+2026-11-24T20:56:56.086766Z INFO: [Phase2] Started with 1 workers for JobId(7129b689…)
+2026-11-24T20:57:43.648352Z INFO: [Phase3] Aggregation started for JobId(7129b689…) (arity 2, distributed true)
+2026-11-24T20:57:43.648477Z INFO: [Phase2] WorkerId(worker-0) finished phase 2 for JobId(7129b689…) (1 / 1 workers done, 47.561s)
+2026-11-24T20:57:43.648539Z INFO: [Phase3] JobId(7129b689…) WorkerId(worker-0) fold+final: 0 proof(s) in, now covers {0}
+2026-11-24T20:57:48.665992Z INFO: [Phase3] WorkerId WorkerId(worker-0) done, phase 3 completed for JobId(7129b689…) (5.017s)
+2026-11-24T20:57:48.666141Z INFO: [Job] Finished JobId(7129b689…) successfully ✔ Duration: 56.522s (3.944s+47.562s+5.017s) Steps: 66.433.421 Instances: 72 Capacity: 10CU
+2026-11-24T20:57:48.666171Z INFO: [Coordinator] Started at 2026-11-24 20:30:34 UTC — Uptime: 27m 14s
+2026-11-24T20:57:48.666197Z INFO: [Coordinator] Registrations: 1 Reconnections: 0
+2026-11-24T20:58:05.538828Z INFO: [Job] Started JobId(2bef31b9…) successfully Capacity: 10CU Workers: 1 Random seed: 509e9cedf5a4eb75f6b7e2c420d58f060589a2fa02b438e19db1f9aa38e5fc37
+2026-11-24T20:58:05.539155Z INFO: Job JobId(2bef31b9…) using inline input data (20260840 bytes)
+2026-11-24T20:58:05.539193Z INFO: [Phase1] Started with 1 workers for JobId(2bef31b9…)
+2026-11-24T20:58:10.961877Z INFO: [Phase1] WorkerId(worker-0) finished phase 1 for JobId(2bef31b9…) (1/1 workers done, Phase: 5.422s, Delay: 0.048s, Witness: 5.163s, Asm Execution: 1.759s at 65.107994 MHz)
+2026-11-24T20:58:10.961964Z INFO: Execution Summary: Arith: 1 | Arith256XLarge: 55 | ArithEq384: 1 | ArithEqLarge: 1 | BinaryAddHiLarge: 1 | BinaryAddLarge: 1 | BinaryExtension: 1 | BinaryHuge: 1 | Dma: 1 | Dma64AlignedMemLarge: 1 | DmaPrePost: 1 | DmaUnaligned: 1 | InputData: 1 | Keccakf: 1 | Main: 7 | Mem: 7 | MemAlignLarge: 1 | Rom: 1 | RomData: 9 | Sha256f: 5 | VirtualTableZisk0: 1 | VirtualTableZisk1: 1 | Total global instances: 100
+2026-11-24T20:58:10.962027Z INFO: [Phase2] Started with 1 workers for JobId(2bef31b9…)
+2026-11-24T20:59:17.233270Z INFO: [Phase3] Aggregation started for JobId(2bef31b9…) (arity 2, distributed true)
+2026-11-24T20:59:17.233411Z INFO: [Phase2] WorkerId(worker-0) finished phase 2 for JobId(2bef31b9…) (1 / 1 workers done, 66.271s)
+2026-11-24T20:59:17.233473Z INFO: [Phase3] JobId(2bef31b9…) WorkerId(worker-0) fold+final: 0 proof(s) in, now covers {0}
+2026-11-24T20:59:22.408576Z INFO: [Phase3] WorkerId WorkerId(worker-0) done, phase 3 completed for JobId(2bef31b9…) (5.175s)
+2026-11-24T20:59:22.408713Z INFO: [Job] Finished JobId(2bef31b9…) successfully ✔ Duration: 76.869s (5.423s+66.271s+5.175s) Steps: 114.518.039 Instances: 100 Capacity: 10CU
+2026-11-24T20:59:22.408746Z INFO: [Coordinator] Started at 2026-11-24 20:30:34 UTC — Uptime: 28m 48s
+2026-11-24T20:59:22.408773Z INFO: [Coordinator] Registrations: 1 Reconnections: 0
+2026-11-24T21:00:26.035348Z INFO: [Job] Started JobId(ddfb5719…) successfully Capacity: 10CU Workers: 1 Random seed: d8ab428806671506f88b4e2455882258159c6e78fd1aae9dd715337f330c2b31
+2026-11-24T21:00:26.035469Z INFO: Job JobId(ddfb5719…) using inline input data (19290200 bytes)
+2026-11-24T21:00:26.035504Z INFO: [Phase1] Started with 1 workers for JobId(ddfb5719…)
+2026-11-24T21:00:30.241379Z INFO: [Phase1] WorkerId(worker-0) finished phase 1 for JobId(ddfb5719…) (1/1 workers done, Phase: 4.205s, Delay: 0.043s, Witness: 3.939s, Asm Execution: 0.845s at 82.28972 MHz)
+2026-11-24T21:00:30.241475Z INFO: Execution Summary: Arith: 1 | Arith256XLarge: 40 | ArithEq384: 1 | ArithEqLarge: 1 | BinaryAddHiLarge: 1 | BinaryExtension: 1 | BinaryHuge: 1 | Dma: 1 | Dma64AlignedMemLarge: 1 | DmaPrePost: 1 | DmaUnaligned: 1 | InputData: 1 | Keccakf: 1 | Main: 5 | Mem: 5 | MemAlignLarge: 1 | Rom: 1 | RomData: 7 | Sha256f: 2 | VirtualTableZisk0: 1 | VirtualTableZisk1: 1 | Total global instances: 75
+2026-11-24T21:00:30.241556Z INFO: [Phase2] Started with 1 workers for JobId(ddfb5719…)
+2026-11-24T21:01:20.113217Z INFO: [Phase3] Aggregation started for JobId(ddfb5719…) (arity 2, distributed true)
+2026-11-24T21:01:20.113327Z INFO: [Phase2] WorkerId(worker-0) finished phase 2 for JobId(ddfb5719…) (1 / 1 workers done, 49.871s)
+2026-11-24T21:01:20.113378Z INFO: [Phase3] JobId(ddfb5719…) WorkerId(worker-0) fold+final: 0 proof(s) in, now covers {0}
+2026-11-24T21:01:25.181656Z INFO: [Phase3] WorkerId WorkerId(worker-0) done, phase 3 completed for JobId(ddfb5719…) (5.068s)
+2026-11-24T21:01:25.181805Z INFO: [Job] Finished JobId(ddfb5719…) successfully ✔ Duration: 59.146s (4.206s+49.872s+5.068s) Steps: 69.573.411 Instances: 75 Capacity: 10CU
+2026-11-24T21:01:25.181834Z INFO: [Coordinator] Started at 2026-11-24 20:30:34 UTC — Uptime: 30m 50s
+2026-11-24T21:01:25.181861Z INFO: [Coordinator] Registrations: 1 Reconnections: 0
+2026-11-24T21:01:34.084847Z INFO: [Job] Started JobId(7c40cc9f…) successfully Capacity: 10CU Workers: 1 Random seed: cf9638ac6213e09e7a4c3ac2f85ac852bacd15fbb996f22f2ae58e55574cf42b
+2026-11-24T21:01:34.084951Z INFO: Job JobId(7c40cc9f…) using inline input data (4592 bytes)
+2026-11-24T21:01:34.084990Z INFO: [Phase1] Started with 1 workers for JobId(7c40cc9f…)
+2026-11-24T21:01:35.218900Z INFO: [Phase1] WorkerId(worker-0) finished phase 1 for JobId(7c40cc9f…) (1/1 workers done, Phase: 1.133s, Delay: 0.000s, Witness: 1.046s, Asm Execution: 0.030s at 107.30967 MHz)
+2026-11-24T21:01:35.218990Z INFO: Execution Summary: Arith: 1 | Arith256X: 1 | Arith256XLarge: 1 | ArithEq384: 1 | Binary: 1 | BinaryExtension: 1 | Dma: 1 | Dma64AlignedMem: 1 | DmaPrePost: 1 | DmaUnaligned: 1 | InputData: 1 | Keccakf: 1 | Main: 1 | Mem: 1 | MemAlign: 1 | Rom: 1 | RomData: 1 | Sha256f: 1 | VirtualTableZisk0: 1 | VirtualTableZisk1: 1 | Total global instances: 20
+2026-11-24T21:01:35.219053Z INFO: [Phase2] Started with 1 workers for JobId(7c40cc9f…)
+2026-11-24T21:01:49.056080Z INFO: [Phase3] Aggregation started for JobId(7c40cc9f…) (arity 2, distributed true)
+2026-11-24T21:01:49.056186Z INFO: [Phase2] WorkerId(worker-0) finished phase 2 for JobId(7c40cc9f…) (1 / 1 workers done, 13.837s)
+2026-11-24T21:01:49.056254Z INFO: [Phase3] JobId(7c40cc9f…) WorkerId(worker-0) fold+final: 0 proof(s) in, now covers {0}
+2026-11-24T21:01:54.181517Z INFO: [Phase3] WorkerId WorkerId(worker-0) done, phase 3 completed for JobId(7c40cc9f…) (5.125s)
+2026-11-24T21:01:54.181656Z INFO: [Job] Finished JobId(7c40cc9f…) successfully ✔ Duration: 20.096s (1.134s+13.837s+5.125s) Steps: 3.173.326 Instances: 20 Capacity: 10CU
+2026-11-24T21:01:54.181686Z INFO: [Coordinator] Started at 2026-11-24 20:30:34 UTC — Uptime: 31m 19s
+2026-11-24T21:01:54.181714Z INFO: [Coordinator] Registrations: 1 Reconnections: 0
+2026-11-24T21:02:46.667155Z INFO: [Job] Started JobId(3980acd8…) successfully Capacity: 10CU Workers: 1 Random seed: 36660c5d9430d2f93755c2bf2a05b31d6ab90be1e2ec4cf4fa39bf3d0514c575
+2026-11-24T21:02:46.667317Z INFO: Job JobId(3980acd8…) using inline input data (4592 bytes)
+2026-11-24T21:02:46.667370Z INFO: [Phase1] Started with 1 workers for JobId(3980acd8…)
+2026-11-24T21:02:47.797190Z INFO: [Phase1] WorkerId(worker-0) finished phase 1 for JobId(3980acd8…) (1/1 workers done, Phase: 1.129s, Delay: 0.000s, Witness: 1.042s, Asm Execution: 0.030s at 104.72245 MHz)
+2026-11-24T21:02:47.797352Z INFO: Execution Summary: Arith: 1 | Arith256X: 1 | Arith256XLarge: 1 | ArithEq384: 1 | Binary: 1 | BinaryExtension: 1 | Dma: 1 | Dma64AlignedMem: 1 | DmaPrePost: 1 | DmaUnaligned: 1 | InputData: 1 | Keccakf: 1 | Main: 1 | Mem: 1 | MemAlign: 1 | Rom: 1 | RomData: 1 | Sha256f: 1 | VirtualTableZisk0: 1 | VirtualTableZisk1: 1 | Total global instances: 20
+2026-11-24T21:02:47.797409Z INFO: [Phase2] Started with 1 workers for JobId(3980acd8…)
+2026-11-24T21:03:01.643930Z INFO: [Phase3] Aggregation started for JobId(3980acd8…) (arity 2, distributed true)
+2026-11-24T21:03:01.644017Z INFO: [Phase2] WorkerId(worker-0) finished phase 2 for JobId(3980acd8…) (1 / 1 workers done, 13.846s)
+2026-11-24T21:03:01.644067Z INFO: [Phase3] JobId(3980acd8…) WorkerId(worker-0) fold+final: 0 proof(s) in, now covers {0}
+2026-11-24T21:03:06.654671Z INFO: [Phase3] WorkerId WorkerId(worker-0) done, phase 3 completed for JobId(3980acd8…) (5.011s)
+2026-11-24T21:03:06.654815Z INFO: [Job] Finished JobId(3980acd8…) successfully ✔ Duration: 19.987s (1.130s+13.847s+5.011s) Steps: 3.167.685 Instances: 20 Capacity: 10CU
+2026-11-24T21:03:06.654835Z INFO: [Coordinator] Started at 2026-11-24 20:30:34 UTC — Uptime: 32m 32s
+2026-11-24T21:03:06.654854Z INFO: [Coordinator] Registrations: 1 Reconnections: 0
+2026-11-24T21:03:58.324696Z INFO: [Job] Started JobId(280c79d8…) successfully Capacity: 10CU Workers: 1 Random seed: c41cf3b7d0ecd3988f99ca5f0ee341d111fdf7a84eaf371fb2de8565646a9664
+2026-11-24T21:03:58.324800Z INFO: Job JobId(280c79d8…) using inline input data (4592 bytes)
+2026-11-24T21:03:58.324830Z INFO: [Phase1] Started with 1 workers for JobId(280c79d8…)
+2026-11-24T21:03:59.440503Z INFO: [Phase1] WorkerId(worker-0) finished phase 1 for JobId(280c79d8…) (1/1 workers done, Phase: 1.115s, Delay: 0.000s, Witness: 1.042s, Asm Execution: 0.030s at 104.49855 MHz)
+2026-11-24T21:03:59.440610Z INFO: Execution Summary: Arith: 1 | Arith256X: 1 | Arith256XLarge: 1 | ArithEq384: 1 | Binary: 1 | BinaryExtension: 1 | Dma: 1 | Dma64AlignedMem: 1 | DmaPrePost: 1 | DmaUnaligned: 1 | InputData: 1 | Keccakf: 1 | Main: 1 | Mem: 1 | MemAlign: 1 | Rom: 1 | RomData: 1 | Sha256f: 1 | VirtualTableZisk0: 1 | VirtualTableZisk1: 1 | Total global instances: 20
+2026-11-24T21:03:59.440675Z INFO: [Phase2] Started with 1 workers for JobId(280c79d8…)
+2026-11-24T21:04:13.316091Z INFO: [Phase3] Aggregation started for JobId(280c79d8…) (arity 2, distributed true)
+2026-11-24T21:04:13.316180Z INFO: [Phase2] WorkerId(worker-0) finished phase 2 for JobId(280c79d8…) (1 / 1 workers done, 13.875s)
+2026-11-24T21:04:13.316239Z INFO: [Phase3] JobId(280c79d8…) WorkerId(worker-0) fold+final: 0 proof(s) in, now covers {0}
+2026-11-24T21:04:18.333541Z INFO: [Phase3] WorkerId WorkerId(worker-0) done, phase 3 completed for JobId(280c79d8…) (5.017s)
+2026-11-24T21:04:18.333698Z INFO: [Job] Finished JobId(280c79d8…) successfully ✔ Duration: 20.008s (1.116s+13.876s+5.017s) Steps: 3.170.172 Instances: 20 Capacity: 10CU
+2026-11-24T21:04:18.333749Z INFO: [Coordinator] Started at 2026-11-24 20:30:34 UTC — Uptime: 33m 44s
+2026-11-24T21:04:18.333777Z INFO: [Coordinator] Registrations: 1 Reconnections: 0
+2026-11-24T21:04:20.175748Z INFO: Disconnected worker: WorkerId(worker-0) (total: 0 CC: 0CU ACC: 0CU)
+2026-11-24T21:04:28.463023Z INFO: received SIGTERM — initiating graceful shutdown
+2026-11-24T21:04:28.463123Z INFO: shutdown signal received — draining in-flight requests
+2026-11-24T21:04:28.463192Z INFO: zisk-coordinator stopped gracefully
+== 2026-11-24T21:04:28Z exit status 0

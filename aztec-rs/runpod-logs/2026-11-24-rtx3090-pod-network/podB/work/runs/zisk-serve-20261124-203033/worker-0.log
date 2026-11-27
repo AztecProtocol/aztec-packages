@@ -1,0 +1,1397 @@
+== 2026-11-24T20:30:35Z start: perl -e syscall(157, 41, 1, 0, 0, 0) == 0 or die "prctl(PR_SET_THP_DISABLE): $!\n"; exec @ARGV or die "exec $ARGV[0]: $!\n" -- env RAYON_NUM_THREADS=31 OMP_NUM_THREADS=31 zisk-worker --gpu --snark --preload-snark --unlock-mapped-memory --coordinator-url http://127.0.0.1:50051 --worker-id worker-0 --compute-capacity 10
+ZisK Worker v1.4.0-alpha
+     Command zisk-worker (ZisK Distributed Worker 1.4.0-alpha)
+   Worker ID WorkerId(worker-0)
+ Compute Cap 10CU
+ Coordinator http://127.0.0.1:50051
+ Environment development
+     Logging info/pretty 
+ Proving Key /root/.zisk/provingKey
+         STD Standard mode
+
+ Proving Key /root/.zisk/provingKey
+   SNARK Key /root/.zisk/provingKeySnark
+
+2026-11-24T20:30:36.787915Z INFO: Creating proof context
+2026-11-24T20:30:36.788352Z INFO: Using hash function: blake3
+2026-11-24T20:30:36.820171Z INFO: >>> INITIALIZING_PROOFMAN
+2026-11-24T20:30:36.997767Z INFO: Sharing GPU const pols: 35 basic airs reuse another air's fixed columns, saving 968 MB
+2026-11-24T20:31:05.322034Z INFO: >>> FITTING_VIRTUAL_TABLES
+2026-11-24T20:31:07.478934Z INFO: Virtual tables: 24/27 prover-owned in 1798 ms -- 8 range, 16 exact map (338 MB); 3 left to the std
+2026-11-24T20:31:07.516971Z INFO: <<< FITTING_VIRTUAL_TABLES (2194ms)
+[INFO] PilStark: GPU assignment: node_rank=0 numa=0 GPUs=[0(numa1)]
+[ALARM]: GPU NUMA affinity: node_rank=0 on NUMA 0 got 0/1 NUMA-local GPUs: [0(numa1)]
+[INFO] PilStark: Process rank 0 - GPU 0 [0/1]: 23.260803 GB free / 23.560730 GB total
+[INFO] PilStark: Process rank 0: Using minimum memory across 1 GPUs: 23.260803 GB
+[INFO] PilStark: Minimum free memory available for GPU usage: 23.260803 GB
+2026-11-24T20:31:07.722007Z INFO: Max prover buffer size: 20.08 GB
+2026-11-24T20:31:07.722033Z INFO: Max prover recursive buffer size: 16.09 GB
+2026-11-24T20:31:07.722053Z INFO: Max prover recursive1/recursive2 buffer size: 7.17 GB (recursive2 map 7.10 GB + compact witness tail 72.00 MB)
+2026-11-24T20:31:07.722087Z INFO: Reserving 1.50 GB of GPU memory for other device consumers
+2026-11-24T20:31:07.722098Z WARN: GPU memory is short: the plan keeps 2 prefetch units, a 1-slot const cache and recursive2 through the LRU
+2026-11-24T20:31:07.722111Z INFO: Buffer plan: basic fixed on host, 2 prefetch units (896.00 MB), 1 const cache LRU slots, 20.11 GB left for the streams
+2026-11-24T20:31:07.722125Z INFO: Phase A alias not available: the stream (20.11 GB) does not hold the recursive class (7.17 GB) beside the largest basic (20.08 GB)
+2026-11-24T20:31:07.722138Z INFO: Using 1 streams per GPU for basic proofs (1 x 20.11 GB) and 2 phase-B streams over the basic stream's halves (10.06 GB each, recursion + basics that fit). Using 100.00 MB for fixed pols, 1.47 MB unused
+[INFO] PilStark: Memory allocation per GPU:
+[INFO] PilStark:   - Constant polynomials: 0.000000 GB
+[INFO] PilStark:   - Constant polynomials aggregation: 0.097657 GB
+[INFO] PilStark:   - Snark floor padding: 0.000000 GB
+[INFO] PilStark:   - Prefetch region: 0.875000 GB
+[INFO] PilStark:   - Late region: 0.674410 GB
+[INFO] PilStark:   - Auxiliary trace (1 streams): 20.111328 GB [1 x 20.111328 GB]
+[INFO] PilStark:   - Auxiliary trace recursive (2 streams): 0.000000 GB (phase B: aliased over the basic stream)
+[INFO] PilStark:   - Unified buffer per GPU: 21.758789 GB
+[INFO] PilStark:   - Pinned host memory per GPU: 0.041770 GB
+[INFO] PilStark: GPU 0: Available memory: 23.258850 GB / 23.560730 GB
+[INFO] PilStark: GPU 0: Allocated 21.758789 GB unified (const pols and floor padding included)
+[INFO] PilStark: GPU 0: CUDA graph budget 512 MB (headroom 1536 MB, min headroom 1024 MB)
+[INFO] PilStark: Unified buffer carve (GB): basic 0 | late 0.000000 | prefetch 0.674410 | aux/slots 1.549805 | mops 6.489258 | agg 21.661133 | end 21.758789
+[INFO] PilStark: All GPU memory allocations successful
+[INFO] PilStark: Prefetch zone armed (896 MB of 896 MB region): 2 units x 448 MB, up to 2 per witness, on each of 1 GPUs
+2026-11-24T20:31:07.843999Z INFO: GPU witness kernels registered: 1
+[INFO] PilStark: Streaming-commit slots: 2 per GPU x 2529 MB (derived), floor at 1.549805 GB (overlapping 1 basic + 1 recursive streams on each GPU; the layout is the same on all)
+2026-11-24T20:31:08.421046Z INFO: Regenerating Vadcop constant polynomials (one-time setup)...
+2026-11-24T20:31:08.421105Z INFO: >>> REGENERATING_VADCOP_CONST_POLS
+2026-11-24T20:31:39.261631Z INFO: <<< REGENERATING_VADCOP_CONST_POLS (30840ms)
+2026-11-24T20:31:39.261713Z INFO: >>> LOADING_FIXED_POLS
+[INFO] PilStark: Const slot cache: 1 LRU slots (100 MB + 0 x 100 MB)
+2026-11-24T20:31:45.273220Z INFO: <<< LOADING_FIXED_POLS (6011ms)
+2026-11-24T20:31:45.273257Z INFO: <<< INITIALIZING_PROOFMAN (68453ms)
+2026-11-24T20:31:45.273272Z INFO: >>> INIT_PROOFMAN
+2026-11-24T20:31:45.273315Z INFO: <<< INIT_PROOFMAN (0ms)
+2026-11-24T20:31:45.273370Z INFO: GPU witness airs: 1 (0:36); host trace pool sized to 896.00 MB without them
+2026-11-24T20:31:46.397400Z INFO: MemoryHandler::Total memory for basic traces: 7.00 GB
+2026-11-24T20:31:46.406500Z INFO: Node has 128 cores
+2026-11-24T20:31:46.406520Z INFO: Using 31 threads per process based on RAYON_NUM_THREADS environment variable
+2026-11-24T20:31:46.492695Z INFO: MemoryHandlerRecursive::Total memory for recursive traces: 432.00 MB = 6 x trace 72.00 MB
+2026-11-24T20:31:46.492801Z INFO: SignalValuesPool: 2 x 193.72 MB = 387.44 MB
+2026-11-24T20:31:46.492815Z INFO: MemoryHandlerRecursive::circom solve threads per recursive witness: 15 (31 for outer aggregation)
+2026-11-24T20:31:46.524175Z INFO: Using 8 threads per witness computation
+2026-11-24T20:31:46.570262Z [rank=0] INFO: >>> INITIALIZING_FINAL_SNARK_PROVER
+[INFO] PilStark: pilfflonk: generated expression kernels from /root/.zisk/provingKeySnark/final/provingKey/final/Wrap/airs/Wrap/air/Wrap.exps.so
+2026-11-24T20:31:47.714765Z [rank=0] INFO: <<< INITIALIZING_FINAL_SNARK_PROVER (1144ms)
+2026-11-24T20:31:48.168009Z [rank=0] INFO: >>> WARMING_UP_PROOFMAN
+[INFO] PilStark: Multiplicity coverage: 24/27 tables prover-owned across 2 airs; remaining: 5010(h=3576479) 5011(h=18643810) 5012(h=2945535)
+[INFO] PilStark: Multiplicity: 690 MB GPU-resident on gpu 0
+[INFO] PilStark: Late region gpu 0: 690 MB used of the planned 690 MB
+2026-11-24T20:31:48.258336Z [rank=0] INFO: Virtual tables: air(s) [(0, 54)] are produced and committed on the device
+2026-11-24T20:31:48.288812Z [rank=0] INFO: <<< WARMING_UP_PROOFMAN (120ms)
+2026-11-24T20:31:48.289148Z [rank=0] INFO: Connecting to coordinator at http://127.0.0.1:50051
+2026-11-24T20:31:48.291412Z [rank=0] INFO: Registration accepted: Registration successful
+2026-11-24T20:31:49.519275Z [rank=0] INFO: [Setup] job_id 613e0384-7b73-48bd-80e8-e1a68ab76277 Starting setup for hash_id a90572b37d2e45e2c868192e7b662a29fac113dc1bb6982684a1612c93f215c5
+2026-11-24T20:31:49.558673Z [rank=0] INFO: Computing custom trace ROM
+2026-11-24T20:31:50.684870Z [rank=0] INFO: Root hash: [16491148277898865832, 18124641987314449910, 6077966352795600041, 4766717826594516976]
+2026-11-24T20:31:51.071331Z [rank=0] INFO: >>> STARTING_ASM_MICROSERVICES
+[mops] arena 15536 MB: fixed 2369 MB, 10606 MB shared by the ops pool and the retained RAM accesses
+[mops-pool] enabled (4 stream workers, device 0)
+2026-11-24T20:31:55.479261Z [rank=0] INFO: [gpu] GpuCountAndPlan set up (borrowed 15.172 GB)
+2026-11-24T20:31:55.482784Z [rank=0] INFO: <<< STARTING_ASM_MICROSERVICES (4411ms)
+2026-11-24T20:31:55.572760Z [rank=0] INFO: >>> REGISTERING_PROGRAM
+2026-11-24T20:31:55.612415Z [rank=0] INFO: Main indexed packing: compact rows + 249933-entry instruction table (14.0 MB)
+2026-11-24T20:31:55.615817Z [rank=0] INFO: Initializing publics custom_commits
+2026-11-24T20:31:55.934626Z [rank=0] INFO: <<< REGISTERING_PROGRAM (361ms)
+2026-11-24T20:31:55.936944Z [rank=0] INFO: [Setup] job_id JobId(613e0384…) Completed setup for hash_id a90572b37d2e45e2c868192e7b662a29fac113dc1bb6982684a1612c93f215c5
+2026-11-24T20:38:46.243617Z [rank=0] INFO: Starting Partial Contribution for ffd849e3-1a7b-4d2e-b04e-8daf5ff74b64
+2026-11-24T20:38:46.244513Z [rank=0] INFO: Computing Contribution for JobId(ffd849e3…)
+2026-11-24T20:38:46.299661Z [rank=0] INFO: >>> EXECUTE
+2026-11-24T20:38:46.350559Z [rank=0] INFO: >>> COMPUTE_MINIMAL_TRACE
+2026-11-24T20:38:46.350605Z [rank=0] INFO: Random seed: 1f1736b80530cddcc45ac485a2e8f316f1dc742ed3f323ea83d022dca4e37c51
+2026-11-24T20:38:46.376707Z [rank=0] INFO: ··· Assembly execution speed: 55MHz (25.084745ms)
+2026-11-24T20:38:46.390956Z [rank=0] INFO: <<< COMPUTE_MINIMAL_TRACE (40ms)
+2026-11-24T20:38:46.391014Z [rank=0] INFO: >>> PLAN_SECONDARY
+2026-11-24T20:38:46.391294Z [rank=0] INFO: <<< PLAN_SECONDARY (0ms)
+2026-11-24T20:38:46.391707Z [rank=0] INFO: >>> WAIT_PLAN_MEM_CPP
+2026-11-24T20:38:46.418334Z [rank=0] INFO: >>> GPU_MOPS_TIME
+2026-11-24T20:38:46.603614Z [rank=0] INFO: First GPU contribution queued
+2026-11-24T20:38:46.810356Z [rank=0] INFO: <<< GPU_MOPS_TIME (392ms)
+2026-11-24T20:38:46.813614Z [rank=0] INFO: >>> COLLECT_MEM_PLANS
+2026-11-24T20:38:46.820476Z [rank=0] INFO: <<< COLLECT_MEM_PLANS (6ms)
+2026-11-24T20:38:46.821269Z [rank=0] INFO: <<< WAIT_PLAN_MEM_CPP (429ms)
+2026-11-24T20:38:46.821366Z [rank=0] INFO: >>> GPU_MEM_WITNESS_PREPARE
+2026-11-24T20:38:46.821834Z [rank=0] INFO: <<< GPU_MEM_WITNESS_PREPARE (0ms)
+2026-11-24T20:38:46.821863Z [rank=0] INFO: [gpu] memory witness on the device: 4 owned instances, preparing
+2026-11-24T20:38:46.821894Z [rank=0] INFO: GPU mops used 2.41 GB of 15.17 GB (window from 6.49 GB)
+2026-11-24T20:38:46.834836Z [rank=0] INFO: --- PROOF INSTANCES SUMMARY [Process 0/1] ---
+2026-11-24T20:38:46.834917Z [rank=0] INFO: Zisk | Arith: 1 | Arith256X: 1 | ArithEq384: 1 | Binary: 1 | BinaryExtension: 1 | Dma: 1 | Dma64AlignedMem: 1 | DmaPrePost: 1 | DmaUnaligned: 1 | InputData: 1 | Keccakf: 1 | Main: 1 | Mem: 1 | MemAlign: 1 | Rom: 1 | RomData: 1 | Sha256f: 1 | VirtualTableZisk0: 1 | VirtualTableZisk1: 1 | Total process instances: 19 | Total weight: 13226737664
+2026-11-24T20:38:46.834940Z [rank=0] INFO: Total weight [Process 0/1]: 13226737664
+2026-11-24T20:38:46.834962Z [rank=0] INFO: --------------------------------
+2026-11-24T20:38:46.834989Z [rank=0] INFO: <<< EXECUTE (535ms)
+2026-11-24T20:38:46.835027Z [rank=0] INFO: >>> CALCULATING_CONTRIBUTIONS
+mem_fill: 4 of 4 instances staged (848 MB), 678 MB kept for the largest fill; retained 1664870 RAM + 2648436 ROM/input accesses (82 MB), 5692 MemAlign records of 67108864 (0 MB), ops pool 16 MB
+2026-11-24T20:38:47.371153Z [rank=0] INFO: FROPS multiplicity published from the assembly (23353078 rows); the collectors do not accumulate it
+2026-11-24T20:38:47.482135Z [rank=0] INFO: Streaming slots: 19 of 19 contributions committed on a slot (tables included)
+2026-11-24T20:38:47.482238Z [rank=0] INFO: <<< CALCULATING_CONTRIBUTIONS (647ms)
+2026-11-24T20:38:47.482745Z [rank=0] INFO: Contribution computation successful for JobId(ffd849e3…)
+2026-11-24T20:38:47.484043Z [rank=0] INFO: Starting Prove for JobId(ffd849e3…)
+2026-11-24T20:38:47.484160Z [rank=0] INFO: Computing Prove for JobId(ffd849e3…)
+2026-11-24T20:38:47.484447Z [rank=0] INFO: ··· Global challenge: [8765751854967191024, 15648907013101950101, 11941141440476691071]
+2026-11-24T20:38:47.484483Z [rank=0] INFO: >>> GENERATING_PROOFS
+2026-11-24T20:38:47.484506Z [rank=0] INFO: >>> GENERATING_INNER_PROOFS
+2026-11-24T20:38:47.484531Z [rank=0] INFO: ··· Witness reuse: 8 traces reclaimed, 8 re-armed for the proofs phase, 1 duplicate dispatches refused, 0 recomputed over a live trace
+2026-11-24T20:38:49.479074Z [rank=0] INFO: Phase B requested: every phase-A-only instance completed (rc=0)
+[INFO] PilStark: Phase B open: recursion and the remaining basics continue on the two halves
+2026-11-24T20:39:00.808019Z [rank=0] INFO: <<< GENERATING_INNER_PROOFS (13323ms)
+2026-11-24T20:39:00.809541Z [rank=0] INFO: <<< GENERATING_PROOFS (13325ms)
+2026-11-24T20:39:00.809710Z [rank=0] INFO: Prove computation successful for JobId(ffd849e3…)
+2026-11-24T20:39:00.821188Z [rank=0] INFO: Starting aggregation step for JobId(ffd849e3…)
+2026-11-24T20:39:00.821257Z [rank=0] INFO: >>> GENERATE_VADCOP_FINAL_PROOF
+2026-11-24T20:39:01.239807Z [rank=0] INFO: <<< GENERATE_VADCOP_FINAL_PROOF (418ms)
+2026-11-24T20:39:01.247828Z [rank=0] INFO: >>> GENERATE_RECURSIVEF_PROOF
+2026-11-24T20:39:01.664170Z [rank=0] INFO: <<< GENERATE_RECURSIVEF_PROOF (416ms)
+2026-11-24T20:39:01.664284Z [rank=0] INFO: >>> GENERATING_WRAPPER_SNARK_PROOF
+2026-11-24T20:39:01.668015Z [rank=0] INFO: >>> CALCULATE_FINAL_WITNESS
+2026-11-24T20:39:02.442388Z [rank=0] INFO: <<< CALCULATE_FINAL_WITNESS (774ms)
+2026-11-24T20:39:02.442485Z [rank=0] INFO: >>> CALCULATE_FINAL_PROOF
+2026-11-24T20:39:02.442498Z [rank=0] INFO: ··· Building the witness on the device
+2026-11-24T20:39:02.463856Z [rank=0] INFO: ··· Committing stage 1
+2026-11-24T20:39:03.392308Z [rank=0] INFO: ··· Committing stage 2
+2026-11-24T20:39:03.682144Z [rank=0] INFO: ··· Committing Q
+2026-11-24T20:39:05.074912Z [rank=0] INFO: ··· Evaluating at ξ
+2026-11-24T20:39:05.088715Z [rank=0] INFO: ··· Opening with SHPLONK
+2026-11-24T20:39:05.869880Z [rank=0] INFO: <<< CALCULATE_FINAL_PROOF (3427ms)
+2026-11-24T20:39:05.880265Z [rank=0] INFO: <<< GENERATING_WRAPPER_SNARK_PROOF (4215ms)
+2026-11-24T20:39:05.882512Z [rank=0] INFO: Aggregation task completed for JobId(ffd849e3…)
+2026-11-24T20:39:59.214681Z [rank=0] INFO: Starting Partial Contribution for 36cec1e8-1cfa-426c-a291-0ebf64dae5ab
+2026-11-24T20:39:59.215471Z [rank=0] INFO: Computing Contribution for JobId(36cec1e8…)
+[INFO] PilStark: const slot cache (gpu 0): 1 hits / 30 misses
+2026-11-24T20:39:59.259517Z [rank=0] INFO: >>> EXECUTE
+2026-11-24T20:39:59.275287Z [rank=0] INFO: >>> COMPUTE_MINIMAL_TRACE
+2026-11-24T20:39:59.275361Z [rank=0] INFO: Random seed: b3a145d629a1f5aa3759cfcb094d9f5c1d94ce038802cb578bab8343283a1f3b
+2026-11-24T20:39:59.320397Z [rank=0] INFO: ··· Assembly execution speed: 72MHz (43.837407ms)
+2026-11-24T20:39:59.327581Z [rank=0] INFO: >>> GPU_MOPS_TIME
+2026-11-24T20:39:59.335905Z [rank=0] INFO: <<< COMPUTE_MINIMAL_TRACE (60ms)
+2026-11-24T20:39:59.335932Z [rank=0] INFO: >>> PLAN_SECONDARY
+2026-11-24T20:39:59.336053Z [rank=0] INFO: <<< PLAN_SECONDARY (0ms)
+2026-11-24T20:39:59.336257Z [rank=0] INFO: >>> WAIT_PLAN_MEM_CPP
+2026-11-24T20:39:59.343127Z [rank=0] INFO: <<< GPU_MOPS_TIME (15ms)
+2026-11-24T20:39:59.345672Z [rank=0] INFO: >>> COLLECT_MEM_PLANS
+2026-11-24T20:39:59.354176Z [rank=0] INFO: <<< COLLECT_MEM_PLANS (8ms)
+2026-11-24T20:39:59.355281Z [rank=0] INFO: <<< WAIT_PLAN_MEM_CPP (19ms)
+2026-11-24T20:39:59.355322Z [rank=0] INFO: >>> GPU_MEM_WITNESS_PREPARE
+2026-11-24T20:39:59.355690Z [rank=0] INFO: <<< GPU_MEM_WITNESS_PREPARE (0ms)
+2026-11-24T20:39:59.355704Z [rank=0] INFO: [gpu] memory witness on the device: 4 owned instances, preparing
+2026-11-24T20:39:59.355721Z [rank=0] INFO: GPU mops used 2.48 GB of 15.17 GB (window from 6.49 GB)
+mem_fill: 4 of 4 instances staged (848 MB), 813 MB kept for the largest fill; retained 3871182 RAM + 3345649 ROM/input accesses (137 MB), 15106 MemAlign records of 67108864 (0 MB), ops pool 27 MB
+2026-11-24T20:39:59.380165Z [rank=0] INFO: --- PROOF INSTANCES SUMMARY [Process 0/1] ---
+2026-11-24T20:39:59.380376Z [rank=0] INFO: Zisk | Arith: 1 | Arith256X: 1 | Arith256XLarge: 1 | ArithEq384: 1 | Binary: 1 | BinaryExtension: 1 | Dma: 1 | Dma64AlignedMem: 1 | DmaPrePost: 1 | DmaUnaligned: 1 | InputData: 1 | Keccakf: 1 | Main: 1 | Mem: 1 | MemAlign: 1 | Rom: 1 | RomData: 1 | Sha256f: 1 | VirtualTableZisk0: 1 | VirtualTableZisk1: 1 | Total process instances: 20 | Total weight: 13855883264
+2026-11-24T20:39:59.380402Z [rank=0] INFO: Total weight [Process 0/1]: 13855883264
+2026-11-24T20:39:59.380420Z [rank=0] INFO: --------------------------------
+2026-11-24T20:39:59.380443Z [rank=0] INFO: <<< EXECUTE (120ms)
+2026-11-24T20:39:59.380489Z [rank=0] INFO: >>> CALCULATING_CONTRIBUTIONS
+2026-11-24T20:39:59.449092Z [rank=0] INFO: First GPU contribution queued
+2026-11-24T20:40:00.241262Z [rank=0] INFO: FROPS multiplicity published from the assembly (23353078 rows); the collectors do not accumulate it
+2026-11-24T20:40:00.356141Z [rank=0] INFO: Streaming slots: 20 of 20 contributions committed on a slot (tables included)
+2026-11-24T20:40:00.356234Z [rank=0] INFO: <<< CALCULATING_CONTRIBUTIONS (975ms)
+2026-11-24T20:40:00.356502Z [rank=0] INFO: Contribution computation successful for JobId(36cec1e8…)
+2026-11-24T20:40:00.357492Z [rank=0] INFO: Starting Prove for JobId(36cec1e8…)
+2026-11-24T20:40:00.357586Z [rank=0] INFO: Computing Prove for JobId(36cec1e8…)
+2026-11-24T20:40:00.357826Z [rank=0] INFO: ··· Global challenge: [2528191067469952968, 16143982932712238051, 1383045002800859885]
+2026-11-24T20:40:00.357854Z [rank=0] INFO: >>> GENERATING_PROOFS
+2026-11-24T20:40:00.357876Z [rank=0] INFO: >>> GENERATING_INNER_PROOFS
+2026-11-24T20:40:00.357899Z [rank=0] INFO: ··· Witness reuse: 17 traces reclaimed, 9 re-armed for the proofs phase, 10 duplicate dispatches refused, 0 recomputed over a live trace
+2026-11-24T20:40:06.061702Z [rank=0] INFO: Phase B requested: every phase-A-only instance completed (rc=0)
+[INFO] PilStark: Phase B open: recursion and the remaining basics continue on the two halves
+2026-11-24T20:40:14.352566Z [rank=0] INFO: <<< GENERATING_INNER_PROOFS (13994ms)
+2026-11-24T20:40:14.354887Z [rank=0] INFO: <<< GENERATING_PROOFS (13997ms)
+2026-11-24T20:40:14.355109Z [rank=0] INFO: Prove computation successful for JobId(36cec1e8…)
+2026-11-24T20:40:14.377202Z [rank=0] INFO: Starting aggregation step for JobId(36cec1e8…)
+2026-11-24T20:40:14.377325Z [rank=0] INFO: >>> GENERATE_VADCOP_FINAL_PROOF
+2026-11-24T20:40:14.767216Z [rank=0] INFO: <<< GENERATE_VADCOP_FINAL_PROOF (389ms)
+2026-11-24T20:40:14.775219Z [rank=0] INFO: >>> GENERATE_RECURSIVEF_PROOF
+2026-11-24T20:40:15.182937Z [rank=0] INFO: <<< GENERATE_RECURSIVEF_PROOF (407ms)
+2026-11-24T20:40:15.183052Z [rank=0] INFO: >>> GENERATING_WRAPPER_SNARK_PROOF
+2026-11-24T20:40:15.186622Z [rank=0] INFO: >>> CALCULATE_FINAL_WITNESS
+2026-11-24T20:40:16.087581Z [rank=0] INFO: <<< CALCULATE_FINAL_WITNESS (900ms)
+2026-11-24T20:40:16.087690Z [rank=0] INFO: >>> CALCULATE_FINAL_PROOF
+2026-11-24T20:40:16.087702Z [rank=0] INFO: ··· Building the witness on the device
+2026-11-24T20:40:16.110792Z [rank=0] INFO: ··· Committing stage 1
+2026-11-24T20:40:17.039914Z [rank=0] INFO: ··· Committing stage 2
+2026-11-24T20:40:17.329724Z [rank=0] INFO: ··· Committing Q
+2026-11-24T20:40:18.718328Z [rank=0] INFO: ··· Evaluating at ξ
+2026-11-24T20:40:18.731918Z [rank=0] INFO: ··· Opening with SHPLONK
+2026-11-24T20:40:19.592286Z [rank=0] INFO: <<< CALCULATE_FINAL_PROOF (3504ms)
+2026-11-24T20:40:19.602549Z [rank=0] INFO: <<< GENERATING_WRAPPER_SNARK_PROOF (4419ms)
+2026-11-24T20:40:19.605262Z [rank=0] INFO: Aggregation task completed for JobId(36cec1e8…)
+2026-11-24T20:41:10.298743Z [rank=0] INFO: Starting Partial Contribution for 7d0d2cee-0409-4d4c-8d2e-c2c811d6f4c4
+2026-11-24T20:41:10.299388Z [rank=0] INFO: Computing Contribution for JobId(7d0d2cee…)
+[INFO] PilStark: const slot cache (gpu 0): 2 hits / 33 misses
+2026-11-24T20:41:10.325310Z [rank=0] INFO: >>> EXECUTE
+2026-11-24T20:41:10.336499Z [rank=0] INFO: >>> COMPUTE_MINIMAL_TRACE
+2026-11-24T20:41:10.336518Z [rank=0] INFO: Random seed: 27c749877a93fc01ae6a65a60639399e7086b5c46e697b50696b4476f2cdac88
+2026-11-24T20:41:10.366256Z [rank=0] INFO: ··· Assembly execution speed: 110MHz (28.807823ms)
+2026-11-24T20:41:10.370529Z [rank=0] INFO: >>> GPU_MOPS_TIME
+2026-11-24T20:41:10.382438Z [rank=0] INFO: <<< COMPUTE_MINIMAL_TRACE (45ms)
+2026-11-24T20:41:10.382548Z [rank=0] INFO: >>> PLAN_SECONDARY
+2026-11-24T20:41:10.382740Z [rank=0] INFO: <<< PLAN_SECONDARY (0ms)
+2026-11-24T20:41:10.383053Z [rank=0] INFO: >>> WAIT_PLAN_MEM_CPP
+2026-11-24T20:41:10.391189Z [rank=0] INFO: <<< GPU_MOPS_TIME (20ms)
+2026-11-24T20:41:10.393805Z [rank=0] INFO: >>> COLLECT_MEM_PLANS
+2026-11-24T20:41:10.399872Z [rank=0] INFO: <<< COLLECT_MEM_PLANS (6ms)
+2026-11-24T20:41:10.408113Z [rank=0] INFO: <<< WAIT_PLAN_MEM_CPP (25ms)
+2026-11-24T20:41:10.408305Z [rank=0] INFO: >>> GPU_MEM_WITNESS_PREPARE
+2026-11-24T20:41:10.408987Z [rank=0] INFO: <<< GPU_MEM_WITNESS_PREPARE (0ms)
+2026-11-24T20:41:10.409013Z [rank=0] INFO: [gpu] memory witness on the device: 4 owned instances, preparing
+2026-11-24T20:41:10.409038Z [rank=0] INFO: GPU mops used 2.48 GB of 15.17 GB (window from 6.49 GB)
+2026-11-24T20:41:10.423187Z [rank=0] INFO: --- PROOF INSTANCES SUMMARY [Process 0/1] ---
+mem_fill: 4 of 4 instances staged (848 MB), 813 MB kept for the largest fill; retained 3872360 RAM + 3345847 ROM/input accesses 2026-11-24T20:41:10.423375Z [rank=0] INFO: Zisk | Arith: 1 | Arith256X: 1 | Arith256XLarge: 1 | ArithEq384: 1 | Binary: 1 | BinaryExtension: 1 | Dma: 1 | Dma64AlignedMem: 1 | DmaPrePost: 1 | DmaUnaligned: 1 | InputData: 1 | Keccakf: 1 | Main: 1 | Mem: 1 | MemAlign: 1 | Rom: 1 | RomData: 1 | Sha256f: 1 | VirtualTableZisk0: 1 | VirtualTableZisk1: 1 | Total process instances: 20 | Total weight: 13855883264
+(137 MB), 15270 MemAlign records of 67108864 (0 MB), ops pool 27 MB
+2026-11-24T20:41:10.423440Z [rank=0] INFO: Total weight [Process 0/1]: 13855883264
+2026-11-24T20:41:10.423468Z [rank=0] INFO: --------------------------------
+2026-11-24T20:41:10.423501Z [rank=0] INFO: <<< EXECUTE (98ms)
+2026-11-24T20:41:10.423555Z [rank=0] INFO: >>> CALCULATING_CONTRIBUTIONS
+2026-11-24T20:41:10.494458Z [rank=0] INFO: First GPU contribution queued
+2026-11-24T20:41:11.028465Z [rank=0] INFO: FROPS multiplicity published from the assembly (23353078 rows); the collectors do not accumulate it
+2026-11-24T20:41:11.402490Z [rank=0] INFO: Streaming slots: 20 of 20 contributions committed on a slot (tables included)
+2026-11-24T20:41:11.402543Z [rank=0] INFO: <<< CALCULATING_CONTRIBUTIONS (978ms)
+2026-11-24T20:41:11.402767Z [rank=0] INFO: Contribution computation successful for JobId(7d0d2cee…)
+2026-11-24T20:41:11.404002Z [rank=0] INFO: Starting Prove for JobId(7d0d2cee…)
+2026-11-24T20:41:11.404092Z [rank=0] INFO: Computing Prove for JobId(7d0d2cee…)
+2026-11-24T20:41:11.404378Z [rank=0] INFO: ··· Global challenge: [4172709768027735210, 16328387260284230549, 18359311192746083511]
+2026-11-24T20:41:11.404416Z [rank=0] INFO: >>> GENERATING_PROOFS
+2026-11-24T20:41:11.404439Z [rank=0] INFO: >>> GENERATING_INNER_PROOFS
+2026-11-24T20:41:11.404465Z [rank=0] INFO: ··· Witness reuse: 26 traces reclaimed, 9 re-armed for the proofs phase, 19 duplicate dispatches refused, 0 recomputed over a live trace
+2026-11-24T20:41:15.620470Z [rank=0] INFO: Phase B requested: every phase-A-only instance completed (rc=0)
+[INFO] PilStark: Phase B open: recursion and the remaining basics continue on the two halves
+2026-11-24T20:41:25.281613Z [rank=0] INFO: <<< GENERATING_INNER_PROOFS (13877ms)
+2026-11-24T20:41:25.283656Z [rank=0] INFO: <<< GENERATING_PROOFS (13879ms)
+2026-11-24T20:41:25.283761Z [rank=0] INFO: Prove computation successful for JobId(7d0d2cee…)
+2026-11-24T20:41:25.295480Z [rank=0] INFO: Starting aggregation step for JobId(7d0d2cee…)
+2026-11-24T20:41:25.295603Z [rank=0] INFO: >>> GENERATE_VADCOP_FINAL_PROOF
+2026-11-24T20:41:25.680643Z [rank=0] INFO: <<< GENERATE_VADCOP_FINAL_PROOF (385ms)
+2026-11-24T20:41:25.685151Z [rank=0] INFO: >>> GENERATE_RECURSIVEF_PROOF
+2026-11-24T20:41:26.110579Z [rank=0] INFO: <<< GENERATE_RECURSIVEF_PROOF (425ms)
+2026-11-24T20:41:26.110728Z [rank=0] INFO: >>> GENERATING_WRAPPER_SNARK_PROOF
+2026-11-24T20:41:26.114831Z [rank=0] INFO: >>> CALCULATE_FINAL_WITNESS
+2026-11-24T20:41:26.930800Z [rank=0] INFO: <<< CALCULATE_FINAL_WITNESS (815ms)
+2026-11-24T20:41:26.930899Z [rank=0] INFO: >>> CALCULATE_FINAL_PROOF
+2026-11-24T20:41:26.930912Z [rank=0] INFO: ··· Building the witness on the device
+2026-11-24T20:41:26.951228Z [rank=0] INFO: ··· Committing stage 1
+2026-11-24T20:41:27.859696Z [rank=0] INFO: ··· Committing stage 2
+2026-11-24T20:41:28.145466Z [rank=0] INFO: ··· Committing Q
+2026-11-24T20:41:29.518800Z [rank=0] INFO: ··· Evaluating at ξ
+2026-11-24T20:41:29.532359Z [rank=0] INFO: ··· Opening with SHPLONK
+2026-11-24T20:41:30.330681Z [rank=0] INFO: <<< CALCULATE_FINAL_PROOF (3399ms)
+2026-11-24T20:41:30.340771Z [rank=0] INFO: <<< GENERATING_WRAPPER_SNARK_PROOF (4230ms)
+2026-11-24T20:41:30.343825Z [rank=0] INFO: Aggregation task completed for JobId(7d0d2cee…)
+2026-11-24T20:42:22.730490Z [rank=0] INFO: Starting Partial Contribution for 107b6ed2-360e-4132-a0c8-edccf38ff08c
+2026-11-24T20:42:22.731519Z [rank=0] INFO: Computing Contribution for JobId(107b6ed2…)
+[INFO] PilStark: const slot cache (gpu 0): 1 hits / 32 misses
+2026-11-24T20:42:22.766144Z [rank=0] INFO: >>> EXECUTE
+2026-11-24T20:42:22.804932Z [rank=0] INFO: >>> COMPUTE_MINIMAL_TRACE
+2026-11-24T20:42:22.804958Z [rank=0] INFO: Random seed: 190e06af0abaa95837785d3eff12bb396fd82a2438fd636c759c75f93e7e2946
+2026-11-24T20:42:22.835538Z [rank=0] INFO: ··· Assembly execution speed: 107MHz (29.614799ms)
+2026-11-24T20:42:22.840371Z [rank=0] INFO: >>> GPU_MOPS_TIME
+2026-11-24T20:42:22.848921Z [rank=0] INFO: <<< COMPUTE_MINIMAL_TRACE (43ms)
+2026-11-24T20:42:22.849003Z [rank=0] INFO: >>> PLAN_SECONDARY
+2026-11-24T20:42:22.849276Z [rank=0] INFO: <<< PLAN_SECONDARY (0ms)
+2026-11-24T20:42:22.849693Z [rank=0] INFO: >>> WAIT_PLAN_MEM_CPP
+2026-11-24T20:42:22.857863Z [rank=0] INFO: <<< GPU_MOPS_TIME (17ms)
+2026-11-24T20:42:22.862134Z [rank=0] INFO: >>> COLLECT_MEM_PLANS
+2026-11-24T20:42:22.867879Z [rank=0] INFO: <<< COLLECT_MEM_PLANS (5ms)
+2026-11-24T20:42:22.868674Z [rank=0] INFO: <<< WAIT_PLAN_MEM_CPP (18ms)
+2026-11-24T20:42:22.868842Z [rank=0] INFO: >>> GPU_MEM_WITNESS_PREPARE
+2026-11-24T20:42:22.869762Z [rank=0] INFO: <<< GPU_MEM_WITNESS_PREPARE (0ms)
+2026-11-24T20:42:22.869821Z [rank=0] INFO: [gpu] memory witness on the device: 4 owned instances, preparing
+2026-11-24T20:42:22.869861Z [rank=0] INFO: GPU mops used 2.48 GB of 15.17 GB (window from 6.49 GB)
+mem_fill: 4 of 4 instances staged (848 MB), 813 MB kept for the largest fill; retained 3871894 RAM + 3345649 ROM/input accesses (137 MB), 15215 MemAlign records of 67108864 (0 MB), ops pool 27 MB
+2026-11-24T20:42:22.911501Z [rank=0] INFO: --- PROOF INSTANCES SUMMARY [Process 0/1] ---
+2026-11-24T20:42:22.911635Z [rank=0] INFO: Zisk | Arith: 1 | Arith256X: 1 | Arith256XLarge: 1 | ArithEq384: 1 | Binary: 1 | BinaryExtension: 1 | Dma: 1 | Dma64AlignedMem: 1 | DmaPrePost: 1 | DmaUnaligned: 1 | InputData: 1 | Keccakf: 1 | Main: 1 | Mem: 1 | MemAlign: 1 | Rom: 1 | RomData: 1 | Sha256f: 1 | VirtualTableZisk0: 1 | VirtualTableZisk1: 1 | Total process instances: 20 | Total weight: 13855883264
+2026-11-24T20:42:22.911662Z [rank=0] INFO: Total weight [Process 0/1]: 13855883264
+2026-11-24T20:42:22.911688Z [rank=0] INFO: --------------------------------
+2026-11-24T20:42:22.911720Z [rank=0] INFO: <<< EXECUTE (145ms)
+2026-11-24T20:42:22.911766Z [rank=0] INFO: >>> CALCULATING_CONTRIBUTIONS
+2026-11-24T20:42:22.977587Z [rank=0] INFO: First GPU contribution queued
+2026-11-24T20:42:23.775356Z [rank=0] INFO: FROPS multiplicity published from the assembly (23353078 rows); the collectors do not accumulate it
+2026-11-24T20:42:23.881335Z [rank=0] INFO: Streaming slots: 20 of 20 contributions committed on a slot (tables included)
+2026-11-24T20:42:23.881436Z [rank=0] INFO: <<< CALCULATING_CONTRIBUTIONS (969ms)
+2026-11-24T20:42:23.881762Z [rank=0] INFO: Contribution computation successful for JobId(107b6ed2…)
+2026-11-24T20:42:23.882982Z [rank=0] INFO: Starting Prove for JobId(107b6ed2…)
+2026-11-24T20:42:23.883060Z [rank=0] INFO: Computing Prove for JobId(107b6ed2…)
+2026-11-24T20:42:23.883366Z [rank=0] INFO: ··· Global challenge: [13995055296461491935, 13566219171289482397, 2268938561325465244]
+2026-11-24T20:42:23.883405Z [rank=0] INFO: >>> GENERATING_PROOFS
+2026-11-24T20:42:23.883430Z [rank=0] INFO: >>> GENERATING_INNER_PROOFS
+2026-11-24T20:42:23.883457Z [rank=0] INFO: ··· Witness reuse: 35 traces reclaimed, 9 re-armed for the proofs phase, 29 duplicate dispatches refused, 0 recomputed over a live trace
+2026-11-24T20:42:25.944683Z [rank=0] INFO: Phase B requested: every phase-A-only instance completed (rc=0)
+[INFO] PilStark: Phase B open: recursion and the remaining basics continue on the two halves
+2026-11-24T20:42:37.610244Z [rank=0] INFO: <<< GENERATING_INNER_PROOFS (13726ms)
+2026-11-24T20:42:37.612738Z [rank=0] INFO: <<< GENERATING_PROOFS (13729ms)
+2026-11-24T20:42:37.612867Z [rank=0] INFO: Prove computation successful for JobId(107b6ed2…)
+2026-11-24T20:42:37.632691Z [rank=0] INFO: Starting aggregation step for JobId(107b6ed2…)
+2026-11-24T20:42:37.632802Z [rank=0] INFO: >>> GENERATE_VADCOP_FINAL_PROOF
+2026-11-24T20:42:38.041438Z [rank=0] INFO: <<< GENERATE_VADCOP_FINAL_PROOF (408ms)
+2026-11-24T20:42:38.050623Z [rank=0] INFO: >>> GENERATE_RECURSIVEF_PROOF
+2026-11-24T20:42:38.467869Z [rank=0] INFO: <<< GENERATE_RECURSIVEF_PROOF (417ms)
+2026-11-24T20:42:38.467988Z [rank=0] INFO: >>> GENERATING_WRAPPER_SNARK_PROOF
+2026-11-24T20:42:38.471822Z [rank=0] INFO: >>> CALCULATE_FINAL_WITNESS
+2026-11-24T20:42:39.245286Z [rank=0] INFO: <<< CALCULATE_FINAL_WITNESS (773ms)
+2026-11-24T20:42:39.245383Z [rank=0] INFO: >>> CALCULATE_FINAL_PROOF
+2026-11-24T20:42:39.245395Z [rank=0] INFO: ··· Building the witness on the device
+2026-11-24T20:42:39.266911Z [rank=0] INFO: ··· Committing stage 1
+2026-11-24T20:42:40.178574Z [rank=0] INFO: ··· Committing stage 2
+2026-11-24T20:42:40.464534Z [rank=0] INFO: ··· Committing Q
+2026-11-24T20:42:41.837708Z [rank=0] INFO: ··· Evaluating at ξ
+2026-11-24T20:42:41.851271Z [rank=0] INFO: ··· Opening with SHPLONK
+2026-11-24T20:42:42.629926Z [rank=0] INFO: <<< CALCULATE_FINAL_PROOF (3384ms)
+2026-11-24T20:42:42.641860Z [rank=0] INFO: <<< GENERATING_WRAPPER_SNARK_PROOF (4173ms)
+2026-11-24T20:42:42.644421Z [rank=0] INFO: Aggregation task completed for JobId(107b6ed2…)
+2026-11-24T20:43:34.764439Z [rank=0] INFO: Starting Partial Contribution for 3d682383-2db8-4f75-80ae-12b68d878a17
+2026-11-24T20:43:34.765129Z [rank=0] INFO: Computing Contribution for JobId(3d682383…)
+[INFO] PilStark: const slot cache (gpu 0): 0 hits / 28 misses
+2026-11-24T20:43:34.806892Z [rank=0] INFO: >>> EXECUTE
+2026-11-24T20:43:34.819310Z [rank=0] INFO: >>> COMPUTE_MINIMAL_TRACE
+2026-11-24T20:43:34.819392Z [rank=0] INFO: Random seed: 56968aff4b663f62bb26ecd97a363266670949776b69dd318272718693a6ebdf
+2026-11-24T20:43:34.849537Z [rank=0] INFO: ··· Assembly execution speed: 109MHz (29.136922ms)
+2026-11-24T20:43:34.852823Z [rank=0] INFO: >>> GPU_MOPS_TIME
+2026-11-24T20:43:34.864590Z [rank=0] INFO: <<< COMPUTE_MINIMAL_TRACE (45ms)
+2026-11-24T20:43:34.864643Z [rank=0] INFO: >>> PLAN_SECONDARY
+2026-11-24T20:43:34.864859Z [rank=0] INFO: <<< PLAN_SECONDARY (0ms)
+2026-11-24T20:43:34.865139Z [rank=0] INFO: >>> WAIT_PLAN_MEM_CPP
+2026-11-24T20:43:34.886827Z [rank=0] INFO: <<< GPU_MOPS_TIME (34ms)
+2026-11-24T20:43:34.890992Z [rank=0] INFO: >>> COLLECT_MEM_PLANS
+2026-11-24T20:43:34.906339Z [rank=0] INFO: <<< COLLECT_MEM_PLANS (15ms)
+2026-11-24T20:43:34.907488Z [rank=0] INFO: <<< WAIT_PLAN_MEM_CPP (42ms)
+2026-11-24T20:43:34.907616Z [rank=0] INFO: >>> GPU_MEM_WITNESS_PREPARE
+2026-11-24T20:43:34.908365Z [rank=0] INFO: <<< GPU_MEM_WITNESS_PREPARE (0ms)
+2026-11-24T20:43:34.908403Z [rank=0] INFO: [gpu] memory witness on the device: 4 owned instances, preparing
+2026-11-24T20:43:34.908435Z [rank=0] INFO: GPU mops used 2.48 GB of 15.17 GB (window from 6.49 GB)
+mem_fill: 4 of 4 instances staged (848 MB), 813 MB kept for the largest fill; retained 3870696 RAM + 3345655 ROM/input accesses (137 MB), 15125 MemAlign records of 67108864 (0 MB), ops pool 27 MB
+2026-11-24T20:43:34.944128Z [rank=0] INFO: --- PROOF INSTANCES SUMMARY [Process 0/1] ---
+2026-11-24T20:43:34.944243Z [rank=0] INFO: Zisk | Arith: 1 | Arith256X: 1 | Arith256XLarge: 1 | ArithEq384: 1 | Binary: 1 | BinaryExtension: 1 | Dma: 1 | Dma64AlignedMem: 1 | DmaPrePost: 1 | DmaUnaligned: 1 | InputData: 1 | Keccakf: 1 | Main: 1 | Mem: 1 | MemAlign: 1 | Rom: 1 | RomData: 1 | Sha256f: 1 | VirtualTableZisk0: 1 | VirtualTableZisk1: 1 | Total process instances: 20 | Total weight: 13855883264
+2026-11-24T20:43:34.944276Z [rank=0] INFO: Total weight [Process 0/1]: 13855883264
+2026-11-24T20:43:34.944300Z [rank=0] INFO: --------------------------------
+2026-11-24T20:43:34.944329Z [rank=0] INFO: <<< EXECUTE (137ms)
+2026-11-24T20:43:34.944375Z [rank=0] INFO: >>> CALCULATING_CONTRIBUTIONS
+2026-11-24T20:43:35.260791Z [rank=0] INFO: First GPU contribution queued
+2026-11-24T20:43:35.634912Z [rank=0] INFO: FROPS multiplicity published from the assembly (23353078 rows); the collectors do not accumulate it
+2026-11-24T20:43:35.893231Z [rank=0] INFO: Streaming slots: 20 of 20 contributions committed on a slot (tables included)
+2026-11-24T20:43:35.893373Z [rank=0] INFO: <<< CALCULATING_CONTRIBUTIONS (948ms)
+2026-11-24T20:43:35.893635Z [rank=0] INFO: Contribution computation successful for JobId(3d682383…)
+2026-11-24T20:43:35.894949Z [rank=0] INFO: Starting Prove for JobId(3d682383…)
+2026-11-24T20:43:35.895083Z [rank=0] INFO: Computing Prove for JobId(3d682383…)
+2026-11-24T20:43:35.895369Z [rank=0] INFO: ··· Global challenge: [15396996802285169487, 5169326305092214671, 1131544559284654834]
+2026-11-24T20:43:35.895405Z [rank=0] INFO: >>> GENERATING_PROOFS
+2026-11-24T20:43:35.895427Z [rank=0] INFO: >>> GENERATING_INNER_PROOFS
+2026-11-24T20:43:35.895452Z [rank=0] INFO: ··· Witness reuse: 44 traces reclaimed, 9 re-armed for the proofs phase, 35 duplicate dispatches refused, 0 recomputed over a live trace
+2026-11-24T20:43:41.447991Z [rank=0] INFO: Phase B requested: every phase-A-only instance completed (rc=0)
+[INFO] PilStark: Phase B open: recursion and the remaining basics continue on the two halves
+2026-11-24T20:43:49.897153Z [rank=0] INFO: <<< GENERATING_INNER_PROOFS (14001ms)
+2026-11-24T20:43:49.899469Z [rank=0] INFO: <<< GENERATING_PROOFS (14004ms)
+2026-11-24T20:43:49.899658Z [rank=0] INFO: Prove computation successful for JobId(3d682383…)
+2026-11-24T20:43:49.920708Z [rank=0] INFO: Starting aggregation step for JobId(3d682383…)
+2026-11-24T20:43:49.920850Z [rank=0] INFO: >>> GENERATE_VADCOP_FINAL_PROOF
+2026-11-24T20:43:50.320711Z [rank=0] INFO: <<< GENERATE_VADCOP_FINAL_PROOF (399ms)
+2026-11-24T20:43:50.328787Z [rank=0] INFO: >>> GENERATE_RECURSIVEF_PROOF
+2026-11-24T20:43:50.739430Z [rank=0] INFO: <<< GENERATE_RECURSIVEF_PROOF (410ms)
+2026-11-24T20:43:50.739543Z [rank=0] INFO: >>> GENERATING_WRAPPER_SNARK_PROOF
+2026-11-24T20:43:50.743502Z [rank=0] INFO: >>> CALCULATE_FINAL_WITNESS
+2026-11-24T20:43:51.463009Z [rank=0] INFO: <<< CALCULATE_FINAL_WITNESS (719ms)
+2026-11-24T20:43:51.463114Z [rank=0] INFO: >>> CALCULATE_FINAL_PROOF
+2026-11-24T20:43:51.463127Z [rank=0] INFO: ··· Building the witness on the device
+2026-11-24T20:43:51.485318Z [rank=0] INFO: ··· Committing stage 1
+2026-11-24T20:43:52.427298Z [rank=0] INFO: ··· Committing stage 2
+2026-11-24T20:43:52.716610Z [rank=0] INFO: ··· Committing Q
+2026-11-24T20:43:54.089318Z [rank=0] INFO: ··· Evaluating at ξ
+2026-11-24T20:43:54.102835Z [rank=0] INFO: ··· Opening with SHPLONK
+2026-11-24T20:43:54.883100Z [rank=0] INFO: <<< CALCULATE_FINAL_PROOF (3419ms)
+2026-11-24T20:43:54.892802Z [rank=0] INFO: <<< GENERATING_WRAPPER_SNARK_PROOF (4153ms)
+2026-11-24T20:43:54.895294Z [rank=0] INFO: Aggregation task completed for JobId(3d682383…)
+2026-11-24T20:44:46.028188Z [rank=0] INFO: Starting Partial Contribution for 8e858e5f-7827-4759-b2a1-98beb57af05b
+2026-11-24T20:44:46.028987Z [rank=0] INFO: Computing Contribution for JobId(8e858e5f…)
+[INFO] PilStark: const slot cache (gpu 0): 2 hits / 33 misses
+2026-11-24T20:44:46.054721Z [rank=0] INFO: >>> EXECUTE
+2026-11-24T20:44:46.068026Z [rank=0] INFO: >>> COMPUTE_MINIMAL_TRACE
+2026-11-24T20:44:46.068107Z [rank=0] INFO: Random seed: e19906990ab85bf3fc29307799f384073883497aea070b83ebfad645936f7e8e
+2026-11-24T20:44:46.099290Z [rank=0] INFO: ··· Assembly execution speed: 107MHz (29.728468ms)
+2026-11-24T20:44:46.102262Z [rank=0] INFO: >>> GPU_MOPS_TIME
+2026-11-24T20:44:46.113828Z [rank=0] INFO: <<< COMPUTE_MINIMAL_TRACE (45ms)
+2026-11-24T20:44:46.113863Z [rank=0] INFO: >>> PLAN_SECONDARY
+2026-11-24T20:44:46.114028Z [rank=0] INFO: <<< PLAN_SECONDARY (0ms)
+2026-11-24T20:44:46.114326Z [rank=0] INFO: >>> WAIT_PLAN_MEM_CPP
+2026-11-24T20:44:46.117373Z [rank=0] INFO: <<< GPU_MOPS_TIME (15ms)
+2026-11-24T20:44:46.119429Z [rank=0] INFO: >>> COLLECT_MEM_PLANS
+2026-11-24T20:44:46.125833Z [rank=0] INFO: <<< COLLECT_MEM_PLANS (6ms)
+2026-11-24T20:44:46.126818Z [rank=0] INFO: <<< WAIT_PLAN_MEM_CPP (12ms)
+2026-11-24T20:44:46.126858Z [rank=0] INFO: >>> GPU_MEM_WITNESS_PREPARE
+2026-11-24T20:44:46.127268Z [rank=0] INFO: <<< GPU_MEM_WITNESS_PREPARE (0ms)
+2026-11-24T20:44:46.127294Z [rank=0] INFO: [gpu] memory witness on the device: 4 owned instances, preparing
+2026-11-24T20:44:46.127329Z [rank=0] INFO: GPU mops used 2.48 GB of 15.17 GB (window from 6.49 GB)
+mem_fill: 4 of 4 instances staged (848 MB), 813 MB kept for the largest fill; retained 3872902 RAM + 3345862 ROM/input accesses (137 MB), 15232 MemAlign records of 67108864 (0 MB), ops pool 27 MB
+2026-11-24T20:44:46.172186Z [rank=0] INFO: --- PROOF INSTANCES SUMMARY [Process 0/1] ---
+2026-11-24T20:44:46.172329Z [rank=0] INFO: Zisk | Arith: 1 | Arith256X: 1 | Arith256XLarge: 1 | ArithEq384: 1 | Binary: 1 | BinaryExtension: 1 | Dma: 1 | Dma64AlignedMem: 1 | DmaPrePost: 1 | DmaUnaligned: 1 | InputData: 1 | Keccakf: 1 | Main: 1 | Mem: 1 | MemAlign: 1 | Rom: 1 | RomData: 1 | Sha256f: 1 | VirtualTableZisk0: 1 | VirtualTableZisk1: 1 | Total process instances: 20 | Total weight: 13855883264
+2026-11-24T20:44:46.172353Z [rank=0] INFO: Total weight [Process 0/1]: 13855883264
+2026-11-24T20:44:46.172375Z [rank=0] INFO: --------------------------------
+2026-11-24T20:44:46.172403Z [rank=0] INFO: <<< EXECUTE (117ms)
+2026-11-24T20:44:46.172442Z [rank=0] INFO: >>> CALCULATING_CONTRIBUTIONS
+2026-11-24T20:44:46.240102Z [rank=0] INFO: First GPU contribution queued
+2026-11-24T20:44:46.793883Z [rank=0] INFO: FROPS multiplicity published from the assembly (23353078 rows); the collectors do not accumulate it
+2026-11-24T20:44:47.157755Z [rank=0] INFO: Streaming slots: 20 of 20 contributions committed on a slot (tables included)
+2026-11-24T20:44:47.157870Z [rank=0] INFO: <<< CALCULATING_CONTRIBUTIONS (985ms)
+2026-11-24T20:44:47.158299Z [rank=0] INFO: Contribution computation successful for JobId(8e858e5f…)
+2026-11-24T20:44:47.159562Z [rank=0] INFO: Starting Prove for JobId(8e858e5f…)
+2026-11-24T20:44:47.159670Z [rank=0] INFO: Computing Prove for JobId(8e858e5f…)
+2026-11-24T20:44:47.159932Z [rank=0] INFO: ··· Global challenge: [2233641881954608622, 16207066161659331124, 10740651635820270854]
+2026-11-24T20:44:47.159961Z [rank=0] INFO: >>> GENERATING_PROOFS
+2026-11-24T20:44:47.159983Z [rank=0] INFO: >>> GENERATING_INNER_PROOFS
+2026-11-24T20:44:47.160009Z [rank=0] INFO: ··· Witness reuse: 53 traces reclaimed, 9 re-armed for the proofs phase, 44 duplicate dispatches refused, 0 recomputed over a live trace
+2026-11-24T20:44:51.682083Z [rank=0] INFO: Phase B requested: every phase-A-only instance completed (rc=0)
+[INFO] PilStark: Phase B open: recursion and the remaining basics continue on the two halves
+2026-11-24T20:45:01.053728Z [rank=0] INFO: <<< GENERATING_INNER_PROOFS (13893ms)
+2026-11-24T20:45:01.056141Z [rank=0] INFO: <<< GENERATING_PROOFS (13896ms)
+2026-11-24T20:45:01.056385Z [rank=0] INFO: Prove computation successful for JobId(8e858e5f…)
+2026-11-24T20:45:01.077499Z [rank=0] INFO: Starting aggregation step for JobId(8e858e5f…)
+2026-11-24T20:45:01.077632Z [rank=0] INFO: >>> GENERATE_VADCOP_FINAL_PROOF
+2026-11-24T20:45:01.467812Z [rank=0] INFO: <<< GENERATE_VADCOP_FINAL_PROOF (390ms)
+2026-11-24T20:45:01.476589Z [rank=0] INFO: >>> GENERATE_RECURSIVEF_PROOF
+2026-11-24T20:45:01.886628Z [rank=0] INFO: <<< GENERATE_RECURSIVEF_PROOF (410ms)
+2026-11-24T20:45:01.886917Z [rank=0] INFO: >>> GENERATING_WRAPPER_SNARK_PROOF
+2026-11-24T20:45:01.890733Z [rank=0] INFO: >>> CALCULATE_FINAL_WITNESS
+2026-11-24T20:45:02.671914Z [rank=0] INFO: <<< CALCULATE_FINAL_WITNESS (781ms)
+2026-11-24T20:45:02.672006Z [rank=0] INFO: >>> CALCULATE_FINAL_PROOF
+2026-11-24T20:45:02.672018Z [rank=0] INFO: ··· Building the witness on the device
+2026-11-24T20:45:02.694020Z [rank=0] INFO: ··· Committing stage 1
+2026-11-24T20:45:03.619556Z [rank=0] INFO: ··· Committing stage 2
+2026-11-24T20:45:03.907949Z [rank=0] INFO: ··· Committing Q
+2026-11-24T20:45:05.280710Z [rank=0] INFO: ··· Evaluating at ξ
+2026-11-24T20:45:05.294337Z [rank=0] INFO: ··· Opening with SHPLONK
+2026-11-24T20:45:06.216517Z [rank=0] INFO: <<< CALCULATE_FINAL_PROOF (3544ms)
+2026-11-24T20:45:06.226373Z [rank=0] INFO: <<< GENERATING_WRAPPER_SNARK_PROOF (4339ms)
+2026-11-24T20:45:06.229172Z [rank=0] INFO: Aggregation task completed for JobId(8e858e5f…)
+2026-11-24T20:46:04.935538Z [rank=0] INFO: Starting Partial Contribution for fac62381-2418-4f76-9c3d-4b479a8bd33f
+2026-11-24T20:46:04.936470Z [rank=0] INFO: Computing Contribution for JobId(fac62381…)
+[INFO] PilStark: const slot cache (gpu 0): 2 hits / 30 misses
+2026-11-24T20:46:04.981529Z [rank=0] INFO: >>> EXECUTE
+2026-11-24T20:46:04.992932Z [rank=0] INFO: >>> COMPUTE_MINIMAL_TRACE
+2026-11-24T20:46:04.992956Z [rank=0] INFO: Random seed: d62eaffb527e36dd001ff9cacd0cd03e628cd248add76876d2bbede7a1bb9071
+2026-11-24T20:46:05.677445Z [rank=0] INFO: First GPU contribution queued
+2026-11-24T20:46:06.432037Z [rank=0] INFO: ··· Assembly execution speed: 38MHz (1.420185785s)
+2026-11-24T20:46:06.447375Z [rank=0] INFO: <<< COMPUTE_MINIMAL_TRACE (1454ms)
+2026-11-24T20:46:06.447471Z [rank=0] INFO: >>> PLAN_SECONDARY
+2026-11-24T20:46:06.448924Z [rank=0] INFO: <<< PLAN_SECONDARY (1ms)
+2026-11-24T20:46:06.449375Z [rank=0] INFO: >>> WAIT_PLAN_MEM_CPP
+2026-11-24T20:46:06.495040Z [rank=0] INFO: >>> GPU_MOPS_TIME
+2026-11-24T20:46:06.530280Z [rank=0] INFO: <<< GPU_MOPS_TIME (35ms)
+2026-11-24T20:46:06.537866Z [rank=0] INFO: >>> COLLECT_MEM_PLANS
+2026-11-24T20:46:06.567279Z [rank=0] INFO: <<< COLLECT_MEM_PLANS (29ms)
+2026-11-24T20:46:06.569244Z [rank=0] INFO: <<< WAIT_PLAN_MEM_CPP (119ms)
+2026-11-24T20:46:06.569340Z [rank=0] INFO: >>> GPU_MEM_WITNESS_PREPARE
+2026-11-24T20:46:06.629271Z [rank=0] INFO: <<< GPU_MEM_WITNESS_PREPARE (59ms)
+2026-11-24T20:46:06.629351Z [rank=0] INFO: [gpu] memory witness on the device: 12 owned instances, preparing
+2026-11-24T20:46:06.629377Z [rank=0] INFO: GPU mops used 5.71 GB of 15.17 GB (window from 6.49 GB)
+2026-11-24T20:46:06.772431Z [rank=0] INFO: --- PROOF INSTANCES SUMMARY [Process 0/1] ---
+2026-11-24T20:46:06.772518Z [rank=0] INFO: Zisk | Arith: 1 | Arith256XLarge: 35 | ArithBn254: 1 | ArithEq384: 1 | BinaryAddHiLarge: 1 | BinaryExtension: 1 | BinaryLarge: 1 | Dma: 1 | Dma64AlignedMem: 1 | DmaPrePost: 1 | DmaUnaligned: 1 | InputData: 1 | Keccakf: 1 | Main: 4 | Mem: 4 | MemAlignLarge: 1 | Rom: 1 | RomData: 6 | Sha256f: 1 | VirtualTableZisk0: 1 | VirtualTableZisk1: 1 | Total process instances: 66 | Total weight: 47431286784
+2026-11-24T20:46:06.772531Z [rank=0] INFO: Total weight [Process 0/1]: 47431286784
+2026-11-24T20:46:06.772542Z [rank=0] INFO: --------------------------------
+2026-11-24T20:46:06.772557Z [rank=0] INFO: <<< EXECUTE (1791ms)
+2026-11-24T20:46:06.772580Z [rank=0] INFO: >>> CALCULATING_CONTRIBUTIONS
+mem_fill: 12 of 12 instances staged (3424 MB), 2046 MB kept for the largest fill; retained 104768808 RAM + 47049099 ROM/input accesses (2895 MB), 1118518 MemAlign records of 67108864 (42 MB), ops pool 579 MB
+2026-11-24T20:46:07.636003Z [rank=0] INFO: BinaryAddHi inputs: 12462107 | flatten 82.1ms of 14ms total (581.5%)
+2026-11-24T20:46:08.862096Z [rank=0] INFO: FROPS multiplicity published from the assembly (23353078 rows); the collectors do not accumulate it
+2026-11-24T20:46:09.023296Z [rank=0] INFO: Streaming slots: 66 of 66 contributions committed on a slot (tables included)
+2026-11-24T20:46:09.023383Z [rank=0] INFO: <<< CALCULATING_CONTRIBUTIONS (2250ms)
+2026-11-24T20:46:09.023549Z [rank=0] INFO: Contribution computation successful for JobId(fac62381…)
+2026-11-24T20:46:09.024656Z [rank=0] INFO: Starting Prove for JobId(fac62381…)
+2026-11-24T20:46:09.024759Z [rank=0] INFO: Computing Prove for JobId(fac62381…)
+2026-11-24T20:46:09.025051Z [rank=0] INFO: ··· Global challenge: [15133034463584329891, 11346712308068391804, 606613493850139932]
+2026-11-24T20:46:09.025081Z [rank=0] INFO: >>> GENERATING_PROOFS
+2026-11-24T20:46:09.025103Z [rank=0] INFO: >>> GENERATING_INNER_PROOFS
+2026-11-24T20:46:09.025131Z [rank=0] INFO: ··· Witness reuse: 108 traces reclaimed, 55 re-armed for the proofs phase, 83 duplicate dispatches refused, 0 recomputed over a live trace
+2026-11-24T20:46:15.677969Z [rank=0] INFO: BinaryAddHi inputs: 12462107 | flatten 97.2ms of 8ms total (1198.0%)
+2026-11-24T20:46:16.452077Z [rank=0] INFO: Phase B requested: every phase-A-only instance completed (rc=0)
+[INFO] PilStark: Phase B open: recursion and the remaining basics continue on the two halves
+2026-11-24T20:46:52.196013Z [rank=0] INFO: <<< GENERATING_INNER_PROOFS (43170ms)
+2026-11-24T20:46:52.198607Z [rank=0] INFO: <<< GENERATING_PROOFS (43173ms)
+2026-11-24T20:46:52.198926Z [rank=0] INFO: Prove computation successful for JobId(fac62381…)
+2026-11-24T20:46:52.210783Z [rank=0] INFO: Starting aggregation step for JobId(fac62381…)
+2026-11-24T20:46:52.210996Z [rank=0] INFO: >>> GENERATE_VADCOP_FINAL_PROOF
+2026-11-24T20:46:52.600445Z [rank=0] INFO: <<< GENERATE_VADCOP_FINAL_PROOF (389ms)
+2026-11-24T20:46:52.609930Z [rank=0] INFO: >>> GENERATE_RECURSIVEF_PROOF
+2026-11-24T20:46:53.057131Z [rank=0] INFO: <<< GENERATE_RECURSIVEF_PROOF (447ms)
+2026-11-24T20:46:53.057278Z [rank=0] INFO: >>> GENERATING_WRAPPER_SNARK_PROOF
+2026-11-24T20:46:53.062075Z [rank=0] INFO: >>> CALCULATE_FINAL_WITNESS
+2026-11-24T20:46:53.797867Z [rank=0] INFO: <<< CALCULATE_FINAL_WITNESS (735ms)
+2026-11-24T20:46:53.797967Z [rank=0] INFO: >>> CALCULATE_FINAL_PROOF
+2026-11-24T20:46:53.797981Z [rank=0] INFO: ··· Building the witness on the device
+2026-11-24T20:46:53.819769Z [rank=0] INFO: ··· Committing stage 1
+2026-11-24T20:46:54.739371Z [rank=0] INFO: ··· Committing stage 2
+2026-11-24T20:46:55.028417Z [rank=0] INFO: ··· Committing Q
+2026-11-24T20:46:56.422193Z [rank=0] INFO: ··· Evaluating at ξ
+2026-11-24T20:46:56.435909Z [rank=0] INFO: ··· Opening with SHPLONK
+2026-11-24T20:46:57.219129Z [rank=0] INFO: <<< CALCULATE_FINAL_PROOF (3421ms)
+2026-11-24T20:46:57.228642Z [rank=0] INFO: <<< GENERATING_WRAPPER_SNARK_PROOF (4171ms)
+2026-11-24T20:46:57.231025Z [rank=0] INFO: Aggregation task completed for JobId(fac62381…)
+2026-11-24T20:47:18.822437Z [rank=0] INFO: Starting Partial Contribution for 408a9356-8cd4-4171-aaf3-133aa1aa7390
+2026-11-24T20:47:18.824139Z [rank=0] INFO: Computing Contribution for JobId(408a9356…)
+[INFO] PilStark: const slot cache (gpu 0): 3 hits / 51 misses
+2026-11-24T20:47:18.887629Z [rank=0] INFO: >>> EXECUTE
+2026-11-24T20:47:18.901318Z [rank=0] INFO: >>> COMPUTE_MINIMAL_TRACE
+2026-11-24T20:47:18.901403Z [rank=0] INFO: Random seed: 0af94449fda86906cea865b3e4071f4b196211b9fae480b42eb7b35ff5ba3b49
+2026-11-24T20:47:19.423167Z [rank=0] INFO: First GPU contribution queued
+2026-11-24T20:47:19.634888Z [rank=0] INFO: ··· Assembly execution speed: 79MHz (730.752263ms)
+2026-11-24T20:47:19.643356Z [rank=0] INFO: <<< COMPUTE_MINIMAL_TRACE (742ms)
+2026-11-24T20:47:19.643451Z [rank=0] INFO: >>> PLAN_SECONDARY
+2026-11-24T20:47:19.647840Z [rank=0] INFO: <<< PLAN_SECONDARY (4ms)
+2026-11-24T20:47:19.648782Z [rank=0] INFO: >>> WAIT_PLAN_MEM_CPP
+2026-11-24T20:47:19.653853Z [rank=0] INFO: >>> GPU_MOPS_TIME
+2026-11-24T20:47:20.469228Z [rank=0] INFO: BinaryAdd inputs: 14437095 | flatten 85.5ms of 39ms total (217.0%)
+2026-11-24T20:47:20.992028Z [rank=0] INFO: <<< GPU_MOPS_TIME (1338ms)
+2026-11-24T20:47:20.998618Z [rank=0] INFO: >>> COLLECT_MEM_PLANS
+2026-11-24T20:47:21.013416Z [rank=0] INFO: <<< COLLECT_MEM_PLANS (14ms)
+2026-11-24T20:47:21.015042Z [rank=0] INFO: <<< WAIT_PLAN_MEM_CPP (1366ms)
+2026-11-24T20:47:21.015230Z [rank=0] INFO: >>> GPU_MEM_WITNESS_PREPARE
+2026-11-24T20:47:21.050984Z [rank=0] INFO: <<< GPU_MEM_WITNESS_PREPARE (35ms)
+2026-11-24T20:47:21.051109Z [rank=0] INFO: [gpu] memory witness on the device: 12 owned instances, preparing
+2026-11-24T20:47:21.051147Z [rank=0] INFO: GPU mops used 5.78 GB of 15.17 GB (window from 6.49 GB)
+mem_fill: 12 of 12 instances staged (3424 MB), 2043 MB kept for the largest fill; retained 107503065 RAM + 47513600 ROM/input accesses (2956 MB), 1461416 MemAlign records of 67108864 (55 MB), ops pool 591 MB
+2026-11-24T20:47:21.324319Z [rank=0] INFO: --- PROOF INSTANCES SUMMARY [Process 0/1] ---
+2026-11-24T20:47:21.324499Z [rank=0] INFO: Zisk | Arith: 1 | Arith256XLarge: 35 | ArithEq384: 1 | ArithEqLarge: 1 | BinaryAddHuge: 1 | BinaryExtension: 1 | BinaryLarge: 1 | Dma: 1 | Dma64AlignedMem: 1 | DmaPrePost: 1 | DmaUnaligned: 1 | InputData: 1 | Keccakf: 1 | Main: 4 | Mem: 4 | MemAlignLarge: 1 | Rom: 1 | RomData: 6 | Sha256f: 1 | VirtualTableZisk0: 1 | VirtualTableZisk1: 1 | Total process instances: 66 | Total weight: 48127541248
+2026-11-24T20:47:21.324560Z [rank=0] INFO: Total weight [Process 0/1]: 48127541248
+2026-11-24T20:47:21.324587Z [rank=0] INFO: --------------------------------
+2026-11-24T20:47:21.324632Z [rank=0] INFO: <<< EXECUTE (2437ms)
+2026-11-24T20:47:21.324686Z [rank=0] INFO: >>> CALCULATING_CONTRIBUTIONS
+2026-11-24T20:47:22.394117Z [rank=0] INFO: FROPS multiplicity published from the assembly (23353078 rows); the collectors do not accumulate it
+2026-11-24T20:47:22.531694Z [rank=0] INFO: Streaming slots: 66 of 66 contributions committed on a slot (tables included)
+2026-11-24T20:47:22.531794Z [rank=0] INFO: <<< CALCULATING_CONTRIBUTIONS (1207ms)
+2026-11-24T20:47:22.532146Z [rank=0] INFO: Contribution computation successful for JobId(408a9356…)
+2026-11-24T20:47:22.533196Z [rank=0] INFO: Starting Prove for JobId(408a9356…)
+2026-11-24T20:47:22.533378Z [rank=0] INFO: Computing Prove for JobId(408a9356…)
+2026-11-24T20:47:22.533787Z [rank=0] INFO: ··· Global challenge: [5206255186894177943, 11231724236254728215, 14523219503778681225]
+2026-11-24T20:47:22.533817Z [rank=0] INFO: >>> GENERATING_PROOFS
+2026-11-24T20:47:22.533840Z [rank=0] INFO: >>> GENERATING_INNER_PROOFS
+2026-11-24T20:47:22.533870Z [rank=0] INFO: ··· Witness reuse: 163 traces reclaimed, 55 re-armed for the proofs phase, 97 duplicate dispatches refused, 0 recomputed over a live trace
+2026-11-24T20:47:28.082018Z [rank=0] INFO: Phase B requested: every phase-A-only instance completed (rc=0)
+[INFO] PilStark: Phase B open: recursion and the remaining basics continue on the two halves
+2026-11-24T20:47:28.512970Z [rank=0] INFO: BinaryAdd inputs: 14437095 | flatten 108.2ms of 40ms total (273.5%)
+2026-11-24T20:48:06.194697Z [rank=0] INFO: <<< GENERATING_INNER_PROOFS (43660ms)
+2026-11-24T20:48:06.196291Z [rank=0] INFO: <<< GENERATING_PROOFS (43662ms)
+2026-11-24T20:48:06.196606Z [rank=0] INFO: Prove computation successful for JobId(408a9356…)
+2026-11-24T20:48:06.255472Z [rank=0] INFO: Starting aggregation step for JobId(408a9356…)
+2026-11-24T20:48:06.255695Z [rank=0] INFO: >>> GENERATE_VADCOP_FINAL_PROOF
+2026-11-24T20:48:06.649726Z [rank=0] INFO: <<< GENERATE_VADCOP_FINAL_PROOF (394ms)
+2026-11-24T20:48:06.658938Z [rank=0] INFO: >>> GENERATE_RECURSIVEF_PROOF
+2026-11-24T20:48:07.070552Z [rank=0] INFO: <<< GENERATE_RECURSIVEF_PROOF (411ms)
+2026-11-24T20:48:07.070666Z [rank=0] INFO: >>> GENERATING_WRAPPER_SNARK_PROOF
+2026-11-24T20:48:07.075343Z [rank=0] INFO: >>> CALCULATE_FINAL_WITNESS
+2026-11-24T20:48:07.869325Z [rank=0] INFO: <<< CALCULATE_FINAL_WITNESS (793ms)
+2026-11-24T20:48:07.869425Z [rank=0] INFO: >>> CALCULATE_FINAL_PROOF
+2026-11-24T20:48:07.869438Z [rank=0] INFO: ··· Building the witness on the device
+2026-11-24T20:48:07.890934Z [rank=0] INFO: ··· Committing stage 1
+2026-11-24T20:48:08.810598Z [rank=0] INFO: ··· Committing stage 2
+2026-11-24T20:48:09.100937Z [rank=0] INFO: ··· Committing Q
+2026-11-24T20:48:10.491730Z [rank=0] INFO: ··· Evaluating at ξ
+2026-11-24T20:48:10.505488Z [rank=0] INFO: ··· Opening with SHPLONK
+2026-11-24T20:48:11.318627Z [rank=0] INFO: <<< CALCULATE_FINAL_PROOF (3449ms)
+2026-11-24T20:48:11.328377Z [rank=0] INFO: <<< GENERATING_WRAPPER_SNARK_PROOF (4257ms)
+2026-11-24T20:48:11.330536Z [rank=0] INFO: Aggregation task completed for JobId(408a9356…)
+2026-11-24T20:48:29.823388Z [rank=0] INFO: Starting Partial Contribution for 64f6a67f-b6c2-4447-8f05-ab492381e39d
+2026-11-24T20:48:29.824185Z [rank=0] INFO: Computing Contribution for JobId(64f6a67f…)
+[INFO] PilStark: const slot cache (gpu 0): 2 hits / 52 misses
+2026-11-24T20:48:29.888482Z [rank=0] INFO: >>> EXECUTE
+2026-11-24T20:48:29.901234Z [rank=0] INFO: >>> COMPUTE_MINIMAL_TRACE
+2026-11-24T20:48:29.901318Z [rank=0] INFO: Random seed: e23216ca4d9c8aa012a6d72d360b5746aa2aa45617a3beb30d9635ad81ea5834
+2026-11-24T20:48:30.420816Z [rank=0] INFO: First GPU contribution queued
+2026-11-24T20:48:30.564514Z [rank=0] INFO: ··· Assembly execution speed: 82MHz (660.272211ms)
+2026-11-24T20:48:30.575487Z [rank=0] INFO: <<< COMPUTE_MINIMAL_TRACE (674ms)
+2026-11-24T20:48:30.575559Z [rank=0] INFO: >>> PLAN_SECONDARY
+2026-11-24T20:48:30.576472Z [rank=0] INFO: <<< PLAN_SECONDARY (0ms)
+2026-11-24T20:48:30.576874Z [rank=0] INFO: >>> WAIT_PLAN_MEM_CPP
+2026-11-24T20:48:30.607287Z [rank=0] INFO: >>> GPU_MOPS_TIME
+2026-11-24T20:48:31.521359Z [rank=0] INFO: BinaryAddHi inputs: 12524353 | flatten 93.6ms of 14ms total (690.0%)
+2026-11-24T20:48:31.524305Z [rank=0] INFO: <<< GPU_MOPS_TIME (917ms)
+2026-11-24T20:48:31.537837Z [rank=0] INFO: >>> COLLECT_MEM_PLANS
+2026-11-24T20:48:31.564519Z [rank=0] INFO: <<< COLLECT_MEM_PLANS (26ms)
+2026-11-24T20:48:31.566453Z [rank=0] INFO: <<< WAIT_PLAN_MEM_CPP (989ms)
+2026-11-24T20:48:31.566524Z [rank=0] INFO: >>> GPU_MEM_WITNESS_PREPARE
+2026-11-24T20:48:31.583001Z [rank=0] INFO: <<< GPU_MEM_WITNESS_PREPARE (16ms)
+2026-11-24T20:48:31.583066Z [rank=0] INFO: [gpu] memory witness on the device: 12 owned instances, preparing
+2026-11-24T20:48:31.583083Z [rank=0] INFO: GPU mops used 5.71 GB of 15.17 GB (window from 6.49 GB)
+2026-11-24T20:48:31.690971Z [rank=0] INFO: --- PROOF INSTANCES SUMMARY [Process 0/1] ---
+2026-11-24T20:48:31.691081Z [rank=0] INFO: Zisk | Arith: 1 | Arith256XLarge: 35 | ArithBn254: 1 | ArithEq384: 1 | BinaryAddHiLarge: 1 | BinaryExtension: 1 | BinaryLarge: 1 | Dma: 1 | Dma64AlignedMem: 1 | DmaPrePost: 1 | DmaUnaligned: 1 | InputData: 1 | Keccakf: 1 | Main: 4 | Mem: 4 | MemAlignLarge: 1 | Rom: 1 | RomData: 6 | Sha256f: 1 | VirtualTableZisk0: 1 | VirtualTableZisk1: 1 | Total process instances: 66 | Total weight: 47431286784
+2026-11-24T20:48:31.691105Z [rank=0] INFO: Total weight [Process 0/1]: 47431286784
+2026-11-24T20:48:31.691127Z [rank=0] INFO: --------------------------------
+2026-11-24T20:48:31.691159Z [rank=0] INFO: <<< EXECUTE (1802ms)
+2026-11-24T20:48:31.691200Z [rank=0] INFO: >>> CALCULATING_CONTRIBUTIONS
+mem_fill: 12 of 12 instances staged (3424 MB), 2047 MB kept for the largest fill; retained 104874159 RAM + 46997192 ROM/input accesses (2896 MB), 1148221 MemAlign records of 67108864 (43 MB), ops pool 579 MB
+2026-11-24T20:48:32.993577Z [rank=0] INFO: FROPS multiplicity published from the assembly (23353078 rows); the collectors do not accumulate it
+2026-11-24T20:48:33.186433Z [rank=0] INFO: Streaming slots: 66 of 66 contributions committed on a slot (tables included)
+2026-11-24T20:48:33.186545Z [rank=0] INFO: <<< CALCULATING_CONTRIBUTIONS (1495ms)
+2026-11-24T20:48:33.186817Z [rank=0] INFO: Contribution computation successful for JobId(64f6a67f…)
+2026-11-24T20:48:33.188126Z [rank=0] INFO: Starting Prove for JobId(64f6a67f…)
+2026-11-24T20:48:33.188231Z [rank=0] INFO: Computing Prove for JobId(64f6a67f…)
+2026-11-24T20:48:33.188541Z [rank=0] INFO: ··· Global challenge: [14691217726498781987, 13996924713497470362, 6144842532506887455]
+2026-11-24T20:48:33.188573Z [rank=0] INFO: >>> GENERATING_PROOFS
+2026-11-24T20:48:33.188598Z [rank=0] INFO: >>> GENERATING_INNER_PROOFS
+2026-11-24T20:48:33.188630Z [rank=0] INFO: ··· Witness reuse: 218 traces reclaimed, 55 re-armed for the proofs phase, 122 duplicate dispatches refused, 0 recomputed over a live trace
+2026-11-24T20:48:41.912616Z [rank=0] INFO: Phase B requested: every phase-A-only instance completed (rc=0)
+[INFO] PilStark: Phase B open: recursion and the remaining basics continue on the two halves
+2026-11-24T20:48:42.891518Z [rank=0] INFO: BinaryAddHi inputs: 12524353 | flatten 91.5ms of 8ms total (1095.2%)
+2026-11-24T20:49:16.952857Z [rank=0] INFO: <<< GENERATING_INNER_PROOFS (43764ms)
+2026-11-24T20:49:16.954448Z [rank=0] INFO: <<< GENERATING_PROOFS (43765ms)
+2026-11-24T20:49:16.954636Z [rank=0] INFO: Prove computation successful for JobId(64f6a67f…)
+2026-11-24T20:49:16.976592Z [rank=0] INFO: Starting aggregation step for JobId(64f6a67f…)
+2026-11-24T20:49:16.976787Z [rank=0] INFO: >>> GENERATE_VADCOP_FINAL_PROOF
+2026-11-24T20:49:17.370063Z [rank=0] INFO: <<< GENERATE_VADCOP_FINAL_PROOF (393ms)
+2026-11-24T20:49:17.378739Z [rank=0] INFO: >>> GENERATE_RECURSIVEF_PROOF
+2026-11-24T20:49:17.787809Z [rank=0] INFO: <<< GENERATE_RECURSIVEF_PROOF (409ms)
+2026-11-24T20:49:17.787926Z [rank=0] INFO: >>> GENERATING_WRAPPER_SNARK_PROOF
+2026-11-24T20:49:17.792035Z [rank=0] INFO: >>> CALCULATE_FINAL_WITNESS
+2026-11-24T20:49:18.582120Z [rank=0] INFO: <<< CALCULATE_FINAL_WITNESS (790ms)
+2026-11-24T20:49:18.582223Z [rank=0] INFO: >>> CALCULATE_FINAL_PROOF
+2026-11-24T20:49:18.582239Z [rank=0] INFO: ··· Building the witness on the device
+2026-11-24T20:49:18.603140Z [rank=0] INFO: ··· Committing stage 1
+2026-11-24T20:49:19.523204Z [rank=0] INFO: ··· Committing stage 2
+2026-11-24T20:49:19.814998Z [rank=0] INFO: ··· Committing Q
+2026-11-24T20:49:21.207054Z [rank=0] INFO: ··· Evaluating at ξ
+2026-11-24T20:49:21.220807Z [rank=0] INFO: ··· Opening with SHPLONK
+2026-11-24T20:49:22.007081Z [rank=0] INFO: <<< CALCULATE_FINAL_PROOF (3424ms)
+2026-11-24T20:49:22.016386Z [rank=0] INFO: <<< GENERATING_WRAPPER_SNARK_PROOF (4228ms)
+2026-11-24T20:49:22.018689Z [rank=0] INFO: Aggregation task completed for JobId(64f6a67f…)
+2026-11-24T20:49:39.343338Z [rank=0] INFO: Starting Partial Contribution for 840c517d-8ded-4b68-8194-a8d2515a1c3c
+2026-11-24T20:49:39.344424Z [rank=0] INFO: Computing Contribution for JobId(840c517d…)
+[INFO] PilStark: const slot cache (gpu 0): 7 hits / 63 misses
+2026-11-24T20:49:39.409412Z [rank=0] INFO: >>> EXECUTE
+2026-11-24T20:49:39.421342Z [rank=0] INFO: >>> COMPUTE_MINIMAL_TRACE
+2026-11-24T20:49:39.421363Z [rank=0] INFO: Random seed: 02505f3221ca4bb02c1b6dd9fd116f5dc0fc721c6ef4996ead6eae4dab21eac3
+2026-11-24T20:49:39.948929Z [rank=0] INFO: First GPU contribution queued
+2026-11-24T20:49:40.089386Z [rank=0] INFO: ··· Assembly execution speed: 82MHz (665.274622ms)
+2026-11-24T20:49:40.099676Z [rank=0] INFO: <<< COMPUTE_MINIMAL_TRACE (678ms)
+2026-11-24T20:49:40.099727Z [rank=0] INFO: >>> PLAN_SECONDARY
+2026-11-24T20:49:40.102357Z [rank=0] INFO: <<< PLAN_SECONDARY (2ms)
+2026-11-24T20:49:40.102810Z [rank=0] INFO: >>> WAIT_PLAN_MEM_CPP
+2026-11-24T20:49:40.160931Z [rank=0] INFO: >>> GPU_MOPS_TIME
+2026-11-24T20:49:41.070159Z [rank=0] INFO: <<< GPU_MOPS_TIME (909ms)
+2026-11-24T20:49:41.076910Z [rank=0] INFO: >>> COLLECT_MEM_PLANS
+2026-11-24T20:49:41.095565Z [rank=0] INFO: <<< COLLECT_MEM_PLANS (18ms)
+2026-11-24T20:49:41.097709Z [rank=0] INFO: <<< WAIT_PLAN_MEM_CPP (994ms)
+2026-11-24T20:49:41.097853Z [rank=0] INFO: >>> GPU_MEM_WITNESS_PREPARE
+2026-11-24T20:49:41.110834Z [rank=0] INFO: BinaryAddHi inputs: 12527576 | flatten 95.5ms of 27ms total (351.1%)
+2026-11-24T20:49:41.130320Z [rank=0] INFO: <<< GPU_MEM_WITNESS_PREPARE (32ms)
+2026-11-24T20:49:41.130413Z [rank=0] INFO: [gpu] memory witness on the device: 12 owned instances, preparing
+2026-11-24T20:49:41.130444Z [rank=0] INFO: GPU mops used 5.72 GB of 15.17 GB (window from 6.49 GB)
+2026-11-24T20:49:41.242258Z [rank=0] INFO: --- PROOF INSTANCES SUMMARY [Process 0/1] ---
+2026-11-24T20:49:41.242383Z [rank=0] INFO: Zisk | Arith: 1 | Arith256XLarge: 35 | ArithBn254: 1 | ArithEq384: 1 | BinaryAddHiLarge: 1 | BinaryExtension: 1 | BinaryLarge: 1 | Dma: 1 | Dma64AlignedMem: 1 | DmaPrePost: 1 | DmaUnaligned: 1 | InputData: 1 | Keccakf: 1 | Main: 4 | Mem: 4 | MemAlignLarge: 1 | Rom: 1 | RomData: 6 | Sha256f: 1 | VirtualTableZisk0: 1 | VirtualTableZisk1: 1 | Total process instances: 66 | Total weight: 47431286784
+2026-11-24T20:49:41.242410Z [rank=0] INFO: Total weight [Process 0/1]: 47431286784
+2026-11-24T20:49:41.242433Z [rank=0] INFO: --------------------------------
+2026-11-24T20:49:41.242462Z [rank=0] INFO: <<< EXECUTE (1833ms)
+2026-11-24T20:49:41.242512Z [rank=0] INFO: >>> CALCULATING_CONTRIBUTIONS
+mem_fill: 12 of 12 instances staged (3424 MB), 2037 MB kept for the largest fill; retained 105180391 RAM + 47096539 ROM/input accesses (2904 MB), 1147903 MemAlign records of 67108864 (43 MB), ops pool 580 MB
+2026-11-24T20:49:42.701806Z [rank=0] INFO: FROPS multiplicity published from the assembly (23353078 rows); the collectors do not accumulate it
+2026-11-24T20:49:42.850561Z [rank=0] INFO: Streaming slots: 66 of 66 contributions committed on a slot (tables included)
+2026-11-24T20:49:42.850690Z [rank=0] INFO: <<< CALCULATING_CONTRIBUTIONS (1608ms)
+2026-11-24T20:49:42.850988Z [rank=0] INFO: Contribution computation successful for JobId(840c517d…)
+2026-11-24T20:49:42.851953Z [rank=0] INFO: Starting Prove for JobId(840c517d…)
+2026-11-24T20:49:42.852067Z [rank=0] INFO: Computing Prove for JobId(840c517d…)
+2026-11-24T20:49:42.852356Z [rank=0] INFO: ··· Global challenge: [11320006820016477258, 15635783063810002985, 14762656801409425445]
+2026-11-24T20:49:42.852385Z [rank=0] INFO: >>> GENERATING_PROOFS
+2026-11-24T20:49:42.852403Z [rank=0] INFO: >>> GENERATING_INNER_PROOFS
+2026-11-24T20:49:42.852426Z [rank=0] INFO: ··· Witness reuse: 273 traces reclaimed, 55 re-armed for the proofs phase, 149 duplicate dispatches refused, 0 recomputed over a live trace
+2026-11-24T20:49:48.036957Z [rank=0] INFO: Phase B requested: every phase-A-only instance completed (rc=0)
+[INFO] PilStark: Phase B open: recursion and the remaining basics continue on the two halves
+2026-11-24T20:49:51.591220Z [rank=0] INFO: BinaryAddHi inputs: 12527576 | flatten 99.6ms of 9ms total (1074.4%)
+2026-11-24T20:50:26.407404Z [rank=0] INFO: <<< GENERATING_INNER_PROOFS (43554ms)
+2026-11-24T20:50:26.409723Z [rank=0] INFO: <<< GENERATING_PROOFS (43557ms)
+2026-11-24T20:50:26.409948Z [rank=0] INFO: Prove computation successful for JobId(840c517d…)
+2026-11-24T20:50:26.430929Z [rank=0] INFO: Starting aggregation step for JobId(840c517d…)
+2026-11-24T20:50:26.431106Z [rank=0] INFO: >>> GENERATE_VADCOP_FINAL_PROOF
+2026-11-24T20:50:26.823807Z [rank=0] INFO: <<< GENERATE_VADCOP_FINAL_PROOF (392ms)
+2026-11-24T20:50:26.832465Z [rank=0] INFO: >>> GENERATE_RECURSIVEF_PROOF
+2026-11-24T20:50:27.240911Z [rank=0] INFO: <<< GENERATE_RECURSIVEF_PROOF (408ms)
+2026-11-24T20:50:27.241038Z [rank=0] INFO: >>> GENERATING_WRAPPER_SNARK_PROOF
+2026-11-24T20:50:27.245724Z [rank=0] INFO: >>> CALCULATE_FINAL_WITNESS
+2026-11-24T20:50:27.982175Z [rank=0] INFO: <<< CALCULATE_FINAL_WITNESS (736ms)
+2026-11-24T20:50:27.982277Z [rank=0] INFO: >>> CALCULATE_FINAL_PROOF
+2026-11-24T20:50:27.982290Z [rank=0] INFO: ··· Building the witness on the device
+2026-11-24T20:50:28.002890Z [rank=0] INFO: ··· Committing stage 1
+2026-11-24T20:50:28.929792Z [rank=0] INFO: ··· Committing stage 2
+2026-11-24T20:50:29.220172Z [rank=0] INFO: ··· Committing Q
+2026-11-24T20:50:30.613143Z [rank=0] INFO: ··· Evaluating at ξ
+2026-11-24T20:50:30.627003Z [rank=0] INFO: ··· Opening with SHPLONK
+2026-11-24T20:50:31.412351Z [rank=0] INFO: <<< CALCULATE_FINAL_PROOF (3430ms)
+2026-11-24T20:50:31.421927Z [rank=0] INFO: <<< GENERATING_WRAPPER_SNARK_PROOF (4180ms)
+2026-11-24T20:50:31.424476Z [rank=0] INFO: Aggregation task completed for JobId(840c517d…)
+2026-11-24T20:50:46.220057Z [rank=0] INFO: Starting Partial Contribution for 8c0353c4-b068-4fc5-bcd0-c14adb7d39a6
+2026-11-24T20:50:46.221358Z [rank=0] INFO: Computing Contribution for JobId(8c0353c4…)
+[INFO] PilStark: const slot cache (gpu 0): 7 hits / 60 misses
+2026-11-24T20:50:46.268875Z [rank=0] INFO: >>> EXECUTE
+2026-11-24T20:50:46.283808Z [rank=0] INFO: >>> COMPUTE_MINIMAL_TRACE
+2026-11-24T20:50:46.283831Z [rank=0] INFO: Random seed: efe4963003fb7431e9b50bfb162075a606797916ffb6b8da49ce2b97ab4154cf
+2026-11-24T20:50:46.314336Z [rank=0] INFO: ··· Assembly execution speed: 108MHz (29.523069ms)
+2026-11-24T20:50:46.321656Z [rank=0] INFO: >>> GPU_MOPS_TIME
+2026-11-24T20:50:46.327623Z [rank=0] INFO: <<< COMPUTE_MINIMAL_TRACE (43ms)
+2026-11-24T20:50:46.327671Z [rank=0] INFO: >>> PLAN_SECONDARY
+2026-11-24T20:50:46.327923Z [rank=0] INFO: <<< PLAN_SECONDARY (0ms)
+2026-11-24T20:50:46.328333Z [rank=0] INFO: >>> WAIT_PLAN_MEM_CPP
+2026-11-24T20:50:46.338644Z [rank=0] INFO: <<< GPU_MOPS_TIME (16ms)
+2026-11-24T20:50:46.343010Z [rank=0] INFO: >>> COLLECT_MEM_PLANS
+2026-11-24T20:50:46.352526Z [rank=0] INFO: <<< COLLECT_MEM_PLANS (9ms)
+2026-11-24T20:50:46.355091Z [rank=0] INFO: <<< WAIT_PLAN_MEM_CPP (26ms)
+2026-11-24T20:50:46.355140Z [rank=0] INFO: >>> GPU_MEM_WITNESS_PREPARE
+2026-11-24T20:50:46.355736Z [rank=0] INFO: <<< GPU_MEM_WITNESS_PREPARE (0ms)
+2026-11-24T20:50:46.355802Z [rank=0] INFO: [gpu] memory witness on the device: 4 owned instances, preparing
+2026-11-24T20:50:46.355834Z [rank=0] INFO: GPU mops used 2.48 GB of 15.17 GB (window from 6.49 GB)
+mem_fill: 4 of 4 instances staged (848 MB), 813 MB kept for the largest fill; retained 3872819 RAM + 3345986 ROM/input accesses (137 MB), 15084 MemAlign records of 67108864 (0 MB), ops pool 27 MB
+2026-11-24T20:50:46.388558Z [rank=0] INFO: --- PROOF INSTANCES SUMMARY [Process 0/1] ---
+2026-11-24T20:50:46.388650Z [rank=0] INFO: Zisk | Arith: 1 | Arith256X: 1 | Arith256XLarge: 1 | ArithEq384: 1 | Binary: 1 | BinaryExtension: 1 | Dma: 1 | Dma64AlignedMem: 1 | DmaPrePost: 1 | DmaUnaligned: 1 | InputData: 1 | Keccakf: 1 | Main: 1 | Mem: 1 | MemAlign: 1 | Rom: 1 | RomData: 1 | Sha256f: 1 | VirtualTableZisk0: 1 | VirtualTableZisk1: 1 | Total process instances: 20 | Total weight: 13855883264
+2026-11-24T20:50:46.388667Z [rank=0] INFO: Total weight [Process 0/1]: 13855883264
+2026-11-24T20:50:46.388680Z [rank=0] INFO: --------------------------------
+2026-11-24T20:50:46.388700Z [rank=0] INFO: <<< EXECUTE (119ms)
+2026-11-24T20:50:46.388737Z [rank=0] INFO: >>> CALCULATING_CONTRIBUTIONS
+2026-11-24T20:50:46.461919Z [rank=0] INFO: First GPU contribution queued
+2026-11-24T20:50:47.181393Z [rank=0] INFO: FROPS multiplicity published from the assembly (23353078 rows); the collectors do not accumulate it
+2026-11-24T20:50:47.358691Z [rank=0] INFO: Streaming slots: 20 of 20 contributions committed on a slot (tables included)
+2026-11-24T20:50:47.358791Z [rank=0] INFO: <<< CALCULATING_CONTRIBUTIONS (970ms)
+2026-11-24T20:50:47.359185Z [rank=0] INFO: Contribution computation successful for JobId(8c0353c4…)
+2026-11-24T20:50:47.360946Z [rank=0] INFO: Starting Prove for JobId(8c0353c4…)
+2026-11-24T20:50:47.361060Z [rank=0] INFO: Computing Prove for JobId(8c0353c4…)
+2026-11-24T20:50:47.361364Z [rank=0] INFO: ··· Global challenge: [18137867084888127507, 12303905737174385873, 8009191516862796309]
+2026-11-24T20:50:47.361402Z [rank=0] INFO: >>> GENERATING_PROOFS
+2026-11-24T20:50:47.361425Z [rank=0] INFO: >>> GENERATING_INNER_PROOFS
+2026-11-24T20:50:47.361451Z [rank=0] INFO: ··· Witness reuse: 282 traces reclaimed, 9 re-armed for the proofs phase, 158 duplicate dispatches refused, 0 recomputed over a live trace
+2026-11-24T20:50:52.677554Z [rank=0] INFO: Phase B requested: every phase-A-only instance completed (rc=0)
+[INFO] PilStark: Phase B open: recursion and the remaining basics continue on the two halves
+2026-11-24T20:51:01.344632Z [rank=0] INFO: <<< GENERATING_INNER_PROOFS (13983ms)
+2026-11-24T20:51:01.346134Z [rank=0] INFO: <<< GENERATING_PROOFS (13984ms)
+2026-11-24T20:51:01.346459Z [rank=0] INFO: Prove computation successful for JobId(8c0353c4…)
+2026-11-24T20:51:01.364720Z [rank=0] INFO: Starting aggregation step for JobId(8c0353c4…)
+2026-11-24T20:51:01.364942Z [rank=0] INFO: >>> GENERATE_VADCOP_FINAL_PROOF
+2026-11-24T20:51:01.761079Z [rank=0] INFO: <<< GENERATE_VADCOP_FINAL_PROOF (396ms)
+2026-11-24T20:51:01.769200Z [rank=0] INFO: >>> GENERATE_RECURSIVEF_PROOF
+2026-11-24T20:51:02.179421Z [rank=0] INFO: <<< GENERATE_RECURSIVEF_PROOF (410ms)
+2026-11-24T20:51:02.179576Z [rank=0] INFO: >>> GENERATING_WRAPPER_SNARK_PROOF
+2026-11-24T20:51:02.183981Z [rank=0] INFO: >>> CALCULATE_FINAL_WITNESS
+2026-11-24T20:51:02.955948Z [rank=0] INFO: <<< CALCULATE_FINAL_WITNESS (771ms)
+2026-11-24T20:51:02.956045Z [rank=0] INFO: >>> CALCULATE_FINAL_PROOF
+2026-11-24T20:51:02.956058Z [rank=0] INFO: ··· Building the witness on the device
+2026-11-24T20:51:02.978346Z [rank=0] INFO: ··· Committing stage 1
+2026-11-24T20:51:03.907104Z [rank=0] INFO: ··· Committing stage 2
+2026-11-24T20:51:04.197256Z [rank=0] INFO: ··· Committing Q
+2026-11-24T20:51:05.583939Z [rank=0] INFO: ··· Evaluating at ξ
+2026-11-24T20:51:05.597803Z [rank=0] INFO: ··· Opening with SHPLONK
+2026-11-24T20:51:06.380799Z [rank=0] INFO: <<< CALCULATE_FINAL_PROOF (3424ms)
+2026-11-24T20:51:06.390694Z [rank=0] INFO: <<< GENERATING_WRAPPER_SNARK_PROOF (4211ms)
+2026-11-24T20:51:06.393013Z [rank=0] INFO: Aggregation task completed for JobId(8c0353c4…)
+2026-11-24T20:52:01.570553Z [rank=0] INFO: Starting Partial Contribution for b22ce6f7-7b04-444c-8495-ed9946e06447
+2026-11-24T20:52:01.571541Z [rank=0] INFO: Computing Contribution for JobId(b22ce6f7…)
+[INFO] PilStark: const slot cache (gpu 0): 1 hits / 33 misses
+2026-11-24T20:52:01.632415Z [rank=0] INFO: >>> EXECUTE
+2026-11-24T20:52:01.643433Z [rank=0] INFO: >>> COMPUTE_MINIMAL_TRACE
+2026-11-24T20:52:01.643479Z [rank=0] INFO: Random seed: fa6aa4261848022f0feb561c8b53d9d62fef4c79c10f60c140f9be6421177f5d
+2026-11-24T20:52:02.142996Z [rank=0] INFO: First GPU contribution queued
+2026-11-24T20:52:02.758514Z [rank=0] INFO: ··· Assembly execution speed: 67MHz (1.111425868s)
+2026-11-24T20:52:02.774384Z [rank=0] INFO: <<< COMPUTE_MINIMAL_TRACE (1130ms)
+2026-11-24T20:52:02.774445Z [rank=0] INFO: >>> PLAN_SECONDARY
+2026-11-24T20:52:02.776176Z [rank=0] INFO: <<< PLAN_SECONDARY (1ms)
+2026-11-24T20:52:02.776656Z [rank=0] INFO: >>> WAIT_PLAN_MEM_CPP
+2026-11-24T20:52:02.846145Z [rank=0] INFO: >>> GPU_MOPS_TIME
+2026-11-24T20:52:03.574200Z [rank=0] INFO: BinaryAddHi inputs: 14254507 | flatten 104.6ms of 13ms total (826.7%)
+2026-11-24T20:52:04.250142Z [rank=0] INFO: <<< GPU_MOPS_TIME (1404ms)
+2026-11-24T20:52:04.256152Z [rank=0] INFO: >>> COLLECT_MEM_PLANS
+2026-11-24T20:52:04.279389Z [rank=0] INFO: <<< COLLECT_MEM_PLANS (23ms)
+2026-11-24T20:52:04.280620Z [rank=0] INFO: <<< WAIT_PLAN_MEM_CPP (1503ms)
+2026-11-24T20:52:04.280730Z [rank=0] INFO: >>> GPU_MEM_WITNESS_PREPARE
+2026-11-24T20:52:04.311588Z [rank=0] INFO: <<< GPU_MEM_WITNESS_PREPARE (30ms)
+2026-11-24T20:52:04.311670Z [rank=0] INFO: [gpu] memory witness on the device: 14 owned instances, preparing
+2026-11-24T20:52:04.311695Z [rank=0] INFO: GPU mops used 6.46 GB of 15.17 GB (window from 6.49 GB)
+2026-11-24T20:52:04.379971Z [rank=0] INFO: --- PROOF INSTANCES SUMMARY [Process 0/1] ---
+2026-11-24T20:52:04.380062Z [rank=0] INFO: Zisk | Arith: 1 | Arith256XLarge: 41 | ArithEq384: 1 | ArithEqLarge: 1 | BinaryAddHiLarge: 1 | BinaryExtension: 1 | BinaryHuge: 1 | Dma: 1 | Dma64AlignedMemLarge: 1 | DmaPrePost: 1 | DmaUnaligned: 1 | InputData: 1 | Keccakf: 1 | Main: 5 | Mem: 5 | MemAlignLarge: 1 | Rom: 1 | RomData: 7 | Sha256f: 4 | VirtualTableZisk0: 1 | VirtualTableZisk1: 1 | Total process instances: 78 | Total weight: 57260638208
+2026-11-24T20:52:04.380075Z [rank=0] INFO: Total weight [Process 0/1]: 57260638208
+2026-11-24T20:52:04.380086Z [rank=0] INFO: --------------------------------
+2026-11-24T20:52:04.380099Z [rank=0] INFO: <<< EXECUTE (2747ms)
+2026-11-24T20:52:04.380125Z [rank=0] INFO: >>> CALCULATING_CONTRIBUTIONS
+mem_fill: 14 of 14 instances staged (4096 MB), 2090 MB kept for the largest fill; retained 131212671 RAM + 54320638 ROM/input accesses (3538 MB), 1430463 MemAlign records of 67108864 (54 MB), ops pool 707 MB
+2026-11-24T20:52:05.599149Z [rank=0] INFO: FROPS multiplicity published from the assembly (23353078 rows); the collectors do not accumulate it
+2026-11-24T20:52:05.768059Z [rank=0] INFO: Streaming slots: 78 of 78 contributions committed on a slot (tables included)
+2026-11-24T20:52:05.768146Z [rank=0] INFO: <<< CALCULATING_CONTRIBUTIONS (1388ms)
+2026-11-24T20:52:05.768394Z [rank=0] INFO: Contribution computation successful for JobId(b22ce6f7…)
+2026-11-24T20:52:05.769551Z [rank=0] INFO: Starting Prove for JobId(b22ce6f7…)
+2026-11-24T20:52:05.769674Z [rank=0] INFO: Computing Prove for JobId(b22ce6f7…)
+2026-11-24T20:52:05.769905Z [rank=0] INFO: ··· Global challenge: [3627536456423787935, 76821036435696346, 9450045922633486005]
+2026-11-24T20:52:05.769921Z [rank=0] INFO: >>> GENERATING_PROOFS
+2026-11-24T20:52:05.769932Z [rank=0] INFO: >>> GENERATING_INNER_PROOFS
+2026-11-24T20:52:05.769948Z [rank=0] INFO: ··· Witness reuse: 349 traces reclaimed, 67 re-armed for the proofs phase, 175 duplicate dispatches refused, 0 recomputed over a live trace
+2026-11-24T20:52:12.797489Z [rank=0] INFO: Phase B requested: every phase-A-only instance completed (rc=0)
+[INFO] PilStark: Phase B open: recursion and the remaining basics continue on the two halves
+2026-11-24T20:52:15.441072Z [rank=0] INFO: BinaryAddHi inputs: 14254507 | flatten 108.0ms of 9ms total (1201.7%)
+2026-11-24T20:52:57.200702Z [rank=0] INFO: <<< GENERATING_INNER_PROOFS (51430ms)
+2026-11-24T20:52:57.203043Z [rank=0] INFO: <<< GENERATING_PROOFS (51433ms)
+2026-11-24T20:52:57.203384Z [rank=0] INFO: Prove computation successful for JobId(b22ce6f7…)
+2026-11-24T20:52:57.224854Z [rank=0] INFO: Starting aggregation step for JobId(b22ce6f7…)
+2026-11-24T20:52:57.225039Z [rank=0] INFO: >>> GENERATE_VADCOP_FINAL_PROOF
+2026-11-24T20:52:57.619393Z [rank=0] INFO: <<< GENERATE_VADCOP_FINAL_PROOF (394ms)
+2026-11-24T20:52:57.627887Z [rank=0] INFO: >>> GENERATE_RECURSIVEF_PROOF
+2026-11-24T20:52:58.040798Z [rank=0] INFO: <<< GENERATE_RECURSIVEF_PROOF (412ms)
+2026-11-24T20:52:58.040947Z [rank=0] INFO: >>> GENERATING_WRAPPER_SNARK_PROOF
+2026-11-24T20:52:58.044884Z [rank=0] INFO: >>> CALCULATE_FINAL_WITNESS
+2026-11-24T20:52:58.809615Z [rank=0] INFO: <<< CALCULATE_FINAL_WITNESS (764ms)
+2026-11-24T20:52:58.809713Z [rank=0] INFO: >>> CALCULATE_FINAL_PROOF
+2026-11-24T20:52:58.809726Z [rank=0] INFO: ··· Building the witness on the device
+2026-11-24T20:52:58.830316Z [rank=0] INFO: ··· Committing stage 1
+2026-11-24T20:52:59.746391Z [rank=0] INFO: ··· Committing stage 2
+2026-11-24T20:53:00.035355Z [rank=0] INFO: ··· Committing Q
+2026-11-24T20:53:01.423936Z [rank=0] INFO: ··· Evaluating at ξ
+2026-11-24T20:53:01.437798Z [rank=0] INFO: ··· Opening with SHPLONK
+2026-11-24T20:53:02.224107Z [rank=0] INFO: <<< CALCULATE_FINAL_PROOF (3414ms)
+2026-11-24T20:53:02.234036Z [rank=0] INFO: <<< GENERATING_WRAPPER_SNARK_PROOF (4193ms)
+2026-11-24T20:53:02.236415Z [rank=0] INFO: Aggregation task completed for JobId(b22ce6f7…)
+2026-11-24T20:53:14.148120Z [rank=0] INFO: Starting Partial Contribution for 0db6aeb2-16b7-41b9-aafa-f5ddaeeda1a2
+2026-11-24T20:53:14.149192Z [rank=0] INFO: Computing Contribution for JobId(0db6aeb2…)
+[INFO] PilStark: const slot cache (gpu 0): 3 hits / 64 misses
+2026-11-24T20:53:14.207160Z [rank=0] INFO: >>> EXECUTE
+2026-11-24T20:53:14.219084Z [rank=0] INFO: >>> COMPUTE_MINIMAL_TRACE
+2026-11-24T20:53:14.219164Z [rank=0] INFO: Random seed: c3c0c534b3aa253167879a3be1fee0d1e8ac24d86c63d9a489665241de1cf95c
+2026-11-24T20:53:14.723612Z [rank=0] INFO: First GPU contribution queued
+2026-11-24T20:53:14.891182Z [rank=0] INFO: ··· Assembly execution speed: 81MHz (669.221878ms)
+2026-11-24T20:53:14.900110Z [rank=0] INFO: <<< COMPUTE_MINIMAL_TRACE (681ms)
+2026-11-24T20:53:14.900186Z [rank=0] INFO: >>> PLAN_SECONDARY
+2026-11-24T20:53:14.900982Z [rank=0] INFO: <<< PLAN_SECONDARY (0ms)
+2026-11-24T20:53:14.901361Z [rank=0] INFO: >>> WAIT_PLAN_MEM_CPP
+2026-11-24T20:53:14.942480Z [rank=0] INFO: >>> GPU_MOPS_TIME
+2026-11-24T20:53:15.834778Z [rank=0] INFO: BinaryAddHi inputs: 12527137 | flatten 68.2ms of 13ms total (528.9%)
+2026-11-24T20:53:16.099579Z [rank=0] INFO: <<< GPU_MOPS_TIME (1157ms)
+2026-11-24T20:53:16.107155Z [rank=0] INFO: >>> COLLECT_MEM_PLANS
+2026-11-24T20:53:16.134870Z [rank=0] INFO: <<< COLLECT_MEM_PLANS (27ms)
+2026-11-24T20:53:16.136090Z [rank=0] INFO: <<< WAIT_PLAN_MEM_CPP (1234ms)
+2026-11-24T20:53:16.136205Z [rank=0] INFO: >>> GPU_MEM_WITNESS_PREPARE
+2026-11-24T20:53:16.151678Z [rank=0] INFO: <<< GPU_MEM_WITNESS_PREPARE (15ms)
+2026-11-24T20:53:16.151740Z [rank=0] INFO: [gpu] memory witness on the device: 12 owned instances, preparing
+2026-11-24T20:53:16.151757Z [rank=0] INFO: GPU mops used 5.72 GB of 15.17 GB (window from 6.49 GB)
+mem_fill: 12 of 12 instances staged (3424 MB), 2026 MB kept for the largest fill; retained 105219633 RAM + 47111008 ROM/input accesses (2905 MB), 1147840 MemAlign records of 67108864 (43 MB), ops pool 581 MB
+2026-11-24T20:53:16.460620Z [rank=0] INFO: --- PROOF INSTANCES SUMMARY [Process 0/1] ---
+2026-11-24T20:53:16.460709Z [rank=0] INFO: Zisk | Arith: 1 | Arith256XLarge: 35 | ArithBn254: 1 | ArithEq384: 1 | BinaryAddHiLarge: 1 | BinaryExtension: 1 | BinaryLarge: 1 | Dma: 1 | Dma64AlignedMem: 1 | DmaPrePost: 1 | DmaUnaligned: 1 | InputData: 1 | Keccakf: 1 | Main: 4 | Mem: 4 | MemAlignLarge: 1 | Rom: 1 | RomData: 6 | Sha256f: 1 | VirtualTableZisk0: 1 | VirtualTableZisk1: 1 | Total process instances: 66 | Total weight: 47431286784
+2026-11-24T20:53:16.460730Z [rank=0] INFO: Total weight [Process 0/1]: 47431286784
+2026-11-24T20:53:16.460741Z [rank=0] INFO: --------------------------------
+2026-11-24T20:53:16.460757Z [rank=0] INFO: <<< EXECUTE (2253ms)
+2026-11-24T20:53:16.460784Z [rank=0] INFO: >>> CALCULATING_CONTRIBUTIONS
+2026-11-24T20:53:17.445326Z [rank=0] INFO: FROPS multiplicity published from the assembly (23353078 rows); the collectors do not accumulate it
+2026-11-24T20:53:17.606091Z [rank=0] INFO: Streaming slots: 66 of 66 contributions committed on a slot (tables included)
+2026-11-24T20:53:17.606181Z [rank=0] INFO: <<< CALCULATING_CONTRIBUTIONS (1145ms)
+2026-11-24T20:53:17.606549Z [rank=0] INFO: Contribution computation successful for JobId(0db6aeb2…)
+2026-11-24T20:53:17.607757Z [rank=0] INFO: Starting Prove for JobId(0db6aeb2…)
+2026-11-24T20:53:17.607800Z [rank=0] INFO: Computing Prove for JobId(0db6aeb2…)
+2026-11-24T20:53:17.608043Z [rank=0] INFO: ··· Global challenge: [903621142403519960, 790592220343569273, 16642290136573212137]
+2026-11-24T20:53:17.608066Z [rank=0] INFO: >>> GENERATING_PROOFS
+2026-11-24T20:53:17.608084Z [rank=0] INFO: >>> GENERATING_INNER_PROOFS
+2026-11-24T20:53:17.608107Z [rank=0] INFO: ··· Witness reuse: 404 traces reclaimed, 55 re-armed for the proofs phase, 193 duplicate dispatches refused, 0 recomputed over a live trace
+2026-11-24T20:53:26.724077Z [rank=0] INFO: Phase B requested: every phase-A-only instance completed (rc=0)
+[INFO] PilStark: Phase B open: recursion and the remaining basics continue on the two halves
+2026-11-24T20:53:29.179243Z [rank=0] INFO: BinaryAddHi inputs: 12527137 | flatten 103.6ms of 10ms total (1057.9%)
+2026-11-24T20:54:01.308140Z [rank=0] INFO: <<< GENERATING_INNER_PROOFS (43700ms)
+2026-11-24T20:54:01.309645Z [rank=0] INFO: <<< GENERATING_PROOFS (43701ms)
+2026-11-24T20:54:01.309812Z [rank=0] INFO: Prove computation successful for JobId(0db6aeb2…)
+2026-11-24T20:54:01.330700Z [rank=0] INFO: Starting aggregation step for JobId(0db6aeb2…)
+2026-11-24T20:54:01.330896Z [rank=0] INFO: >>> GENERATE_VADCOP_FINAL_PROOF
+2026-11-24T20:54:01.728232Z [rank=0] INFO: <<< GENERATE_VADCOP_FINAL_PROOF (397ms)
+2026-11-24T20:54:01.736530Z [rank=0] INFO: >>> GENERATE_RECURSIVEF_PROOF
+2026-11-24T20:54:02.147440Z [rank=0] INFO: <<< GENERATE_RECURSIVEF_PROOF (410ms)
+2026-11-24T20:54:02.147560Z [rank=0] INFO: >>> GENERATING_WRAPPER_SNARK_PROOF
+2026-11-24T20:54:02.151489Z [rank=0] INFO: >>> CALCULATE_FINAL_WITNESS
+2026-11-24T20:54:02.916524Z [rank=0] INFO: <<< CALCULATE_FINAL_WITNESS (765ms)
+2026-11-24T20:54:02.916619Z [rank=0] INFO: >>> CALCULATE_FINAL_PROOF
+2026-11-24T20:54:02.916631Z [rank=0] INFO: ··· Building the witness on the device
+2026-11-24T20:54:02.938725Z [rank=0] INFO: ··· Committing stage 1
+2026-11-24T20:54:03.858470Z [rank=0] INFO: ··· Committing stage 2
+2026-11-24T20:54:04.149219Z [rank=0] INFO: ··· Committing Q
+2026-11-24T20:54:05.539775Z [rank=0] INFO: ··· Evaluating at ξ
+2026-11-24T20:54:05.553351Z [rank=0] INFO: ··· Opening with SHPLONK
+2026-11-24T20:54:06.340183Z [rank=0] INFO: <<< CALCULATE_FINAL_PROOF (3423ms)
+2026-11-24T20:54:06.349951Z [rank=0] INFO: <<< GENERATING_WRAPPER_SNARK_PROOF (4202ms)
+2026-11-24T20:54:06.351893Z [rank=0] INFO: Aggregation task completed for JobId(0db6aeb2…)
+2026-11-24T20:54:22.186458Z [rank=0] INFO: Starting Partial Contribution for 3372f7bf-d6ce-460b-aff2-e8f063ab33ea
+2026-11-24T20:54:22.187097Z [rank=0] INFO: Computing Contribution for JobId(3372f7bf…)
+[INFO] PilStark: const slot cache (gpu 0): 3 hits / 65 misses
+2026-11-24T20:54:22.216725Z [rank=0] INFO: >>> EXECUTE
+2026-11-24T20:54:22.231454Z [rank=0] INFO: >>> COMPUTE_MINIMAL_TRACE
+2026-11-24T20:54:22.231475Z [rank=0] INFO: Random seed: 244d31cc1497b3d791f44a74bce046407a6ac96adfa0d8be8efa6b5dbdfd8dda
+2026-11-24T20:54:22.267537Z [rank=0] INFO: >>> GPU_MOPS_TIME
+2026-11-24T20:54:22.269168Z [rank=0] INFO: ··· Assembly execution speed: 86MHz (36.955703ms)
+2026-11-24T20:54:22.281276Z [rank=0] INFO: <<< COMPUTE_MINIMAL_TRACE (49ms)
+2026-11-24T20:54:22.281356Z [rank=0] INFO: >>> PLAN_SECONDARY
+2026-11-24T20:54:22.281516Z [rank=0] INFO: <<< PLAN_SECONDARY (0ms)
+2026-11-24T20:54:22.281818Z [rank=0] INFO: >>> WAIT_PLAN_MEM_CPP
+2026-11-24T20:54:22.283186Z [rank=0] INFO: <<< GPU_MOPS_TIME (15ms)
+2026-11-24T20:54:22.286807Z [rank=0] INFO: >>> COLLECT_MEM_PLANS
+2026-11-24T20:54:22.305070Z [rank=0] INFO: <<< COLLECT_MEM_PLANS (18ms)
+2026-11-24T20:54:22.310084Z [rank=0] INFO: <<< WAIT_PLAN_MEM_CPP (28ms)
+2026-11-24T20:54:22.310204Z [rank=0] INFO: >>> GPU_MEM_WITNESS_PREPARE
+2026-11-24T20:54:22.310734Z [rank=0] INFO: <<< GPU_MEM_WITNESS_PREPARE (0ms)
+2026-11-24T20:54:22.310756Z [rank=0] INFO: [gpu] memory witness on the device: 4 owned instances, preparing
+2026-11-24T20:54:22.310775Z [rank=0] INFO: GPU mops used 2.48 GB of 15.17 GB (window from 6.49 GB)
+2026-11-24T20:54:22.324439Z [rank=0] INFO: --- PROOF INSTANCES SUMMARY [Process 0/1] ---
+2026-11-24T20:54:22.324622Z [rank=0] INFO: Zisk | Arith: 1 | Arith256X: 1 | Arith256XLarge: 1 | ArithEq384: 1 | Binary: 1 | BinaryExtension: 1 | Dma: 1 | Dma64AlignedMem: 1 | DmaPrePost: 1 | DmaUnaligned: 1 | InputData: 1 | Keccakf: 1 | Main: 1 | Mem: 1 | MemAlign: 1 | Rom: 1 | RomData: 1 | Sha256f: 1 | VirtualTableZisk0: 1 | VirtualTableZisk1: 1 | Total process instances: 20 | Total weight: 13855883264
+2026-11-24T20:54:22.324646Z [rank=0] INFO: Total weight [Process 0/1]: 13855883264
+2026-11-24T20:54:22.324667Z [rank=0] INFO: --------------------------------
+2026-11-24T20:54:22.324695Z [rank=0] INFO: <<< EXECUTE (107ms)
+2026-11-24T20:54:22.324747Z [rank=0] INFO: >>> CALCULATING_CONTRIBUTIONS
+mem_fill: 4 of 4 instances staged (848 MB), 813 MB kept for the largest fill; retained 3871578 RAM + 3345775 ROM/input accesses (137 MB), 14998 MemAlign records of 67108864 (0 MB), ops pool 27 MB
+2026-11-24T20:54:22.343052Z [rank=0] INFO: First GPU contribution queued
+2026-11-24T20:54:23.152463Z [rank=0] INFO: FROPS multiplicity published from the assembly (23353078 rows); the collectors do not accumulate it
+2026-11-24T20:54:23.302007Z [rank=0] INFO: Streaming slots: 20 of 20 contributions committed on a slot (tables included)
+2026-11-24T20:54:23.302096Z [rank=0] INFO: <<< CALCULATING_CONTRIBUTIONS (977ms)
+2026-11-24T20:54:23.302268Z [rank=0] INFO: Contribution computation successful for JobId(3372f7bf…)
+2026-11-24T20:54:23.303746Z [rank=0] INFO: Starting Prove for JobId(3372f7bf…)
+2026-11-24T20:54:23.303870Z [rank=0] INFO: Computing Prove for JobId(3372f7bf…)
+2026-11-24T20:54:23.304154Z [rank=0] INFO: ··· Global challenge: [3812492833498631292, 16606269634991878278, 16989274596807497514]
+2026-11-24T20:54:23.304185Z [rank=0] INFO: >>> GENERATING_PROOFS
+2026-11-24T20:54:23.304230Z [rank=0] INFO: >>> GENERATING_INNER_PROOFS
+2026-11-24T20:54:23.304265Z [rank=0] INFO: ··· Witness reuse: 413 traces reclaimed, 9 re-armed for the proofs phase, 201 duplicate dispatches refused, 0 recomputed over a live trace
+2026-11-24T20:54:30.977098Z [rank=0] INFO: Phase B requested: every phase-A-only instance completed (rc=0)
+[INFO] PilStark: Phase B open: recursion and the remaining basics continue on the two halves
+2026-11-24T20:54:37.454073Z [rank=0] INFO: <<< GENERATING_INNER_PROOFS (14149ms)
+2026-11-24T20:54:37.455592Z [rank=0] INFO: <<< GENERATING_PROOFS (14151ms)
+2026-11-24T20:54:37.455727Z [rank=0] INFO: Prove computation successful for JobId(3372f7bf…)
+2026-11-24T20:54:37.477382Z [rank=0] INFO: Starting aggregation step for JobId(3372f7bf…)
+2026-11-24T20:54:37.477621Z [rank=0] INFO: >>> GENERATE_VADCOP_FINAL_PROOF
+2026-11-24T20:54:37.878277Z [rank=0] INFO: <<< GENERATE_VADCOP_FINAL_PROOF (400ms)
+2026-11-24T20:54:37.884448Z [rank=0] INFO: >>> GENERATE_RECURSIVEF_PROOF
+2026-11-24T20:54:38.296253Z [rank=0] INFO: <<< GENERATE_RECURSIVEF_PROOF (411ms)
+2026-11-24T20:54:38.296382Z [rank=0] INFO: >>> GENERATING_WRAPPER_SNARK_PROOF
+2026-11-24T20:54:38.299817Z [rank=0] INFO: >>> CALCULATE_FINAL_WITNESS
+2026-11-24T20:54:39.075294Z [rank=0] INFO: <<< CALCULATE_FINAL_WITNESS (775ms)
+2026-11-24T20:54:39.075392Z [rank=0] INFO: >>> CALCULATE_FINAL_PROOF
+2026-11-24T20:54:39.075404Z [rank=0] INFO: ··· Building the witness on the device
+2026-11-24T20:54:39.097383Z [rank=0] INFO: ··· Committing stage 1
+2026-11-24T20:54:40.019254Z [rank=0] INFO: ··· Committing stage 2
+2026-11-24T20:54:40.310971Z [rank=0] INFO: ··· Committing Q
+2026-11-24T20:54:41.700272Z [rank=0] INFO: ··· Evaluating at ξ
+2026-11-24T20:54:41.713997Z [rank=0] INFO: ··· Opening with SHPLONK
+2026-11-24T20:54:42.520592Z [rank=0] INFO: <<< CALCULATE_FINAL_PROOF (3445ms)
+2026-11-24T20:54:42.530021Z [rank=0] INFO: <<< GENERATING_WRAPPER_SNARK_PROOF (4233ms)
+2026-11-24T20:54:42.532049Z [rank=0] INFO: Aggregation task completed for JobId(3372f7bf…)
+2026-11-24T20:55:34.162543Z [rank=0] INFO: Starting Partial Contribution for 72928463-a157-411a-8cb7-f32046a57400
+2026-11-24T20:55:34.163486Z [rank=0] INFO: Computing Contribution for JobId(72928463…)
+[INFO] PilStark: const slot cache (gpu 0): 4 hits / 31 misses
+2026-11-24T20:55:34.205755Z [rank=0] INFO: >>> EXECUTE
+2026-11-24T20:55:34.221537Z [rank=0] INFO: >>> COMPUTE_MINIMAL_TRACE
+2026-11-24T20:55:34.221651Z [rank=0] INFO: Random seed: a3beda9cfcef4d29b7ee9d9d921473b3561b4c4761de323fb3b1e2bd872296f0
+2026-11-24T20:55:34.252483Z [rank=0] INFO: ··· Assembly execution speed: 108MHz (29.29891ms)
+2026-11-24T20:55:34.256790Z [rank=0] INFO: >>> GPU_MOPS_TIME
+2026-11-24T20:55:34.263981Z [rank=0] INFO: <<< COMPUTE_MINIMAL_TRACE (42ms)
+2026-11-24T20:55:34.264047Z [rank=0] INFO: >>> PLAN_SECONDARY
+2026-11-24T20:55:34.264207Z [rank=0] INFO: <<< PLAN_SECONDARY (0ms)
+2026-11-24T20:55:34.264506Z [rank=0] INFO: >>> WAIT_PLAN_MEM_CPP
+2026-11-24T20:55:34.273741Z [rank=0] INFO: <<< GPU_MOPS_TIME (16ms)
+2026-11-24T20:55:34.276349Z [rank=0] INFO: >>> COLLECT_MEM_PLANS
+2026-11-24T20:55:34.289392Z [rank=0] INFO: <<< COLLECT_MEM_PLANS (13ms)
+2026-11-24T20:55:34.291135Z [rank=0] INFO: <<< WAIT_PLAN_MEM_CPP (26ms)
+2026-11-24T20:55:34.291294Z [rank=0] INFO: >>> GPU_MEM_WITNESS_PREPARE
+2026-11-24T20:55:34.292109Z [rank=0] INFO: <<< GPU_MEM_WITNESS_PREPARE (0ms)
+2026-11-24T20:55:34.292165Z [rank=0] INFO: [gpu] memory witness on the device: 4 owned instances, preparing
+2026-11-24T20:55:34.292226Z [rank=0] INFO: GPU mops used 2.48 GB of 15.17 GB (window from 6.49 GB)
+mem_fill: 4 of 4 instances staged (848 MB), 813 MB kept for the largest fill; retained 3871954 RAM + 3345851 ROM/input accesses (137 MB), 15171 MemAlign records of 67108864 (0 MB), ops pool 27 MB
+2026-11-24T20:55:34.317017Z [rank=0] INFO: --- PROOF INSTANCES SUMMARY [Process 0/1] ---
+2026-11-24T20:55:34.317176Z [rank=0] INFO: Zisk | Arith: 1 | Arith256X: 1 | Arith256XLarge: 1 | ArithEq384: 1 | Binary: 1 | BinaryExtension: 1 | Dma: 1 | Dma64AlignedMem: 1 | DmaPrePost: 1 | DmaUnaligned: 1 | InputData: 1 | Keccakf: 1 | Main: 1 | Mem: 1 | MemAlign: 1 | Rom: 1 | RomData: 1 | Sha256f: 1 | VirtualTableZisk0: 1 | VirtualTableZisk1: 1 | Total process instances: 20 | Total weight: 13855883264
+2026-11-24T20:55:34.317200Z [rank=0] INFO: Total weight [Process 0/1]: 13855883264
+2026-11-24T20:55:34.317239Z [rank=0] INFO: --------------------------------
+2026-11-24T20:55:34.317269Z [rank=0] INFO: <<< EXECUTE (111ms)
+2026-11-24T20:55:34.317323Z [rank=0] INFO: >>> CALCULATING_CONTRIBUTIONS
+2026-11-24T20:55:34.323059Z [rank=0] INFO: First GPU contribution queued
+2026-11-24T20:55:35.182880Z [rank=0] INFO: FROPS multiplicity published from the assembly (23353078 rows); the collectors do not accumulate it
+2026-11-24T20:55:35.284493Z [rank=0] INFO: Streaming slots: 20 of 20 contributions committed on a slot (tables included)
+2026-11-24T20:55:35.284557Z [rank=0] INFO: <<< CALCULATING_CONTRIBUTIONS (967ms)
+2026-11-24T20:55:35.284724Z [rank=0] INFO: Contribution computation successful for JobId(72928463…)
+2026-11-24T20:55:35.286232Z [rank=0] INFO: Starting Prove for JobId(72928463…)
+2026-11-24T20:55:35.286324Z [rank=0] INFO: Computing Prove for JobId(72928463…)
+2026-11-24T20:55:35.286533Z [rank=0] INFO: ··· Global challenge: [4816418527477254920, 2425807068220810064, 993924457506035072]
+2026-11-24T20:55:35.286547Z [rank=0] INFO: >>> GENERATING_PROOFS
+2026-11-24T20:55:35.286557Z [rank=0] INFO: >>> GENERATING_INNER_PROOFS
+2026-11-24T20:55:35.286570Z [rank=0] INFO: ··· Witness reuse: 422 traces reclaimed, 9 re-armed for the proofs phase, 209 duplicate dispatches refused, 0 recomputed over a live trace
+2026-11-24T20:55:41.553430Z [rank=0] INFO: Phase B requested: every phase-A-only instance completed (rc=0)
+[INFO] PilStark: Phase B open: recursion and the remaining basics continue on the two halves
+2026-11-24T20:55:49.346895Z [rank=0] INFO: <<< GENERATING_INNER_PROOFS (14060ms)
+2026-11-24T20:55:49.348440Z [rank=0] INFO: <<< GENERATING_PROOFS (14061ms)
+2026-11-24T20:55:49.348702Z [rank=0] INFO: Prove computation successful for JobId(72928463…)
+2026-11-24T20:55:49.406467Z [rank=0] INFO: Starting aggregation step for JobId(72928463…)
+2026-11-24T20:55:49.406671Z [rank=0] INFO: >>> GENERATE_VADCOP_FINAL_PROOF
+2026-11-24T20:55:49.809136Z [rank=0] INFO: <<< GENERATE_VADCOP_FINAL_PROOF (402ms)
+2026-11-24T20:55:49.818164Z [rank=0] INFO: >>> GENERATE_RECURSIVEF_PROOF
+2026-11-24T20:55:50.240589Z [rank=0] INFO: <<< GENERATE_RECURSIVEF_PROOF (422ms)
+2026-11-24T20:55:50.240708Z [rank=0] INFO: >>> GENERATING_WRAPPER_SNARK_PROOF
+2026-11-24T20:55:50.244409Z [rank=0] INFO: >>> CALCULATE_FINAL_WITNESS
+2026-11-24T20:55:51.029649Z [rank=0] INFO: <<< CALCULATE_FINAL_WITNESS (785ms)
+2026-11-24T20:55:51.029763Z [rank=0] INFO: >>> CALCULATE_FINAL_PROOF
+2026-11-24T20:55:51.029776Z [rank=0] INFO: ··· Building the witness on the device
+2026-11-24T20:55:51.053907Z [rank=0] INFO: ··· Committing stage 1
+2026-11-24T20:55:51.978256Z [rank=0] INFO: ··· Committing stage 2
+2026-11-24T20:55:52.266651Z [rank=0] INFO: ··· Committing Q
+2026-11-24T20:55:53.652121Z [rank=0] INFO: ··· Evaluating at ξ
+2026-11-24T20:55:53.665750Z [rank=0] INFO: ··· Opening with SHPLONK
+2026-11-24T20:55:54.449251Z [rank=0] INFO: <<< CALCULATE_FINAL_PROOF (3419ms)
+2026-11-24T20:55:54.458419Z [rank=0] INFO: <<< GENERATING_WRAPPER_SNARK_PROOF (4217ms)
+2026-11-24T20:55:54.461752Z [rank=0] INFO: Aggregation task completed for JobId(72928463…)
+2026-11-24T20:56:52.184033Z [rank=0] INFO: Starting Partial Contribution for 7129b689-0508-423c-a09a-9b1b00c1b571
+2026-11-24T20:56:52.185125Z [rank=0] INFO: Computing Contribution for JobId(7129b689…)
+[INFO] PilStark: const slot cache (gpu 0): 3 hits / 32 misses
+2026-11-24T20:56:52.242856Z [rank=0] INFO: >>> EXECUTE
+2026-11-24T20:56:52.258813Z [rank=0] INFO: >>> COMPUTE_MINIMAL_TRACE
+2026-11-24T20:56:52.258835Z [rank=0] INFO: Random seed: 6aa9b0d153c356268d5bb152d96974568a955b67e19e792f092774787beec015
+2026-11-24T20:56:52.815079Z [rank=0] INFO: First GPU contribution queued
+2026-11-24T20:56:53.079322Z [rank=0] INFO: ··· Assembly execution speed: 81MHz (817.5479ms)
+2026-11-24T20:56:53.088023Z [rank=0] INFO: <<< COMPUTE_MINIMAL_TRACE (829ms)
+2026-11-24T20:56:53.088148Z [rank=0] INFO: >>> PLAN_SECONDARY
+2026-11-24T20:56:53.089771Z [rank=0] INFO: <<< PLAN_SECONDARY (1ms)
+2026-11-24T20:56:53.090303Z [rank=0] INFO: >>> WAIT_PLAN_MEM_CPP
+2026-11-24T20:56:53.098726Z [rank=0] INFO: >>> GPU_MOPS_TIME
+2026-11-24T20:56:54.058189Z [rank=0] INFO: BinaryAddHi inputs: 8388608 | flatten 73.4ms of 14ms total (522.8%)
+2026-11-24T20:56:54.816998Z [rank=0] INFO: <<< GPU_MOPS_TIME (1718ms)
+2026-11-24T20:56:54.824078Z [rank=0] INFO: >>> COLLECT_MEM_PLANS
+2026-11-24T20:56:54.837846Z [rank=0] INFO: <<< COLLECT_MEM_PLANS (13ms)
+2026-11-24T20:56:54.838986Z [rank=0] INFO: <<< WAIT_PLAN_MEM_CPP (1748ms)
+2026-11-24T20:56:54.839150Z [rank=0] INFO: >>> GPU_MEM_WITNESS_PREPARE
+2026-11-24T20:56:54.868409Z [rank=0] INFO: <<< GPU_MEM_WITNESS_PREPARE (29ms)
+2026-11-24T20:56:54.868497Z [rank=0] INFO: [gpu] memory witness on the device: 13 owned instances, preparing
+2026-11-24T20:56:54.868527Z [rank=0] INFO: GPU mops used 6.18 GB of 15.17 GB (window from 6.49 GB)
+2026-11-24T20:56:54.985273Z [rank=0] INFO: --- PROOF INSTANCES SUMMARY [Process 0/1] ---
+2026-11-24T20:56:54.985384Z [rank=0] INFO: Zisk | Arith: 1 | Arith256XLarge: 39 | ArithEq384: 1 | ArithEqLarge: 1 | BinaryAddHi: 1 | BinaryExtension: 1 | BinaryHuge: 1 | Dma: 1 | Dma64AlignedMemLarge: 1 | DmaPrePost: 1 | DmaUnaligned: 1 | InputData: 1 | Keccakf: 1 | Main: 4 | Mem: 5 | MemAlignLarge: 1 | Rom: 1 | RomData: 6 | Sha256f: 2 | VirtualTableZisk0: 1 | VirtualTableZisk1: 1 | Total process instances: 72 | Total weight: 52575600640
+2026-11-24T20:56:54.985410Z [rank=0] INFO: Total weight [Process 0/1]: 52575600640
+2026-11-24T20:56:54.985434Z [rank=0] INFO: --------------------------------
+2026-11-24T20:56:54.985464Z [rank=0] INFO: <<< EXECUTE (2742ms)
+2026-11-24T20:56:54.985507Z [rank=0] INFO: >>> CALCULATING_CONTRIBUTIONS
+mem_fill: 13 of 13 instances staged (3936 MB), 2074 MB kept for the largest fill; retained 121076478 RAM + 51953624 ROM/input accesses (3300 MB), 1210466 MemAlign records of 67108864 (46 MB), ops pool 660 MB
+2026-11-24T20:56:55.764602Z [rank=0] INFO: FROPS multiplicity published from the assembly (23353078 rows); the collectors do not accumulate it
+2026-11-24T20:56:56.085566Z [rank=0] INFO: Streaming slots: 72 of 72 contributions committed on a slot (tables included)
+2026-11-24T20:56:56.085666Z [rank=0] INFO: <<< CALCULATING_CONTRIBUTIONS (1100ms)
+2026-11-24T20:56:56.086024Z [rank=0] INFO: Contribution computation successful for JobId(7129b689…)
+2026-11-24T20:56:56.087155Z [rank=0] INFO: Starting Prove for JobId(7129b689…)
+2026-11-24T20:56:56.087267Z [rank=0] INFO: Computing Prove for JobId(7129b689…)
+2026-11-24T20:56:56.087555Z [rank=0] INFO: ··· Global challenge: [9150158092837489486, 655512761582269051, 8833787717064902209]
+2026-11-24T20:56:56.087584Z [rank=0] INFO: >>> GENERATING_PROOFS
+2026-11-24T20:56:56.087607Z [rank=0] INFO: >>> GENERATING_INNER_PROOFS
+2026-11-24T20:56:56.087637Z [rank=0] INFO: ··· Witness reuse: 483 traces reclaimed, 61 re-armed for the proofs phase, 210 duplicate dispatches refused, 0 recomputed over a live trace
+2026-11-24T20:57:03.273258Z [rank=0] INFO: Phase B requested: every phase-A-only instance completed (rc=0)
+[INFO] PilStark: Phase B open: recursion and the remaining basics continue on the two halves
+2026-11-24T20:57:05.174154Z [rank=0] INFO: BinaryAddHi inputs: 8388608 | flatten 74.7ms of 6ms total (1195.7%)
+2026-11-24T20:57:43.624589Z [rank=0] INFO: <<< GENERATING_INNER_PROOFS (47536ms)
+2026-11-24T20:57:43.627380Z [rank=0] INFO: <<< GENERATING_PROOFS (47539ms)
+2026-11-24T20:57:43.627570Z [rank=0] INFO: Prove computation successful for JobId(7129b689…)
+2026-11-24T20:57:43.648821Z [rank=0] INFO: Starting aggregation step for JobId(7129b689…)
+2026-11-24T20:57:43.649011Z [rank=0] INFO: >>> GENERATE_VADCOP_FINAL_PROOF
+2026-11-24T20:57:44.041296Z [rank=0] INFO: <<< GENERATE_VADCOP_FINAL_PROOF (392ms)
+2026-11-24T20:57:44.051147Z [rank=0] INFO: >>> GENERATE_RECURSIVEF_PROOF
+2026-11-24T20:57:44.470146Z [rank=0] INFO: <<< GENERATE_RECURSIVEF_PROOF (419ms)
+2026-11-24T20:57:44.470280Z [rank=0] INFO: >>> GENERATING_WRAPPER_SNARK_PROOF
+2026-11-24T20:57:44.473985Z [rank=0] INFO: >>> CALCULATE_FINAL_WITNESS
+2026-11-24T20:57:45.198667Z [rank=0] INFO: <<< CALCULATE_FINAL_WITNESS (724ms)
+2026-11-24T20:57:45.198766Z [rank=0] INFO: >>> CALCULATE_FINAL_PROOF
+2026-11-24T20:57:45.198779Z [rank=0] INFO: ··· Building the witness on the device
+2026-11-24T20:57:45.220786Z [rank=0] INFO: ··· Committing stage 1
+2026-11-24T20:57:46.139988Z [rank=0] INFO: ··· Committing stage 2
+2026-11-24T20:57:46.430952Z [rank=0] INFO: ··· Committing Q
+2026-11-24T20:57:47.820463Z [rank=0] INFO: ··· Evaluating at ξ
+2026-11-24T20:57:47.834288Z [rank=0] INFO: ··· Opening with SHPLONK
+2026-11-24T20:57:48.650201Z [rank=0] INFO: <<< CALCULATE_FINAL_PROOF (3451ms)
+2026-11-24T20:57:48.660347Z [rank=0] INFO: <<< GENERATING_WRAPPER_SNARK_PROOF (4190ms)
+2026-11-24T20:57:48.663151Z [rank=0] INFO: Aggregation task completed for JobId(7129b689…)
+2026-11-24T20:58:05.588852Z [rank=0] INFO: Starting Partial Contribution for 2bef31b9-f40d-4c7d-8c33-e771d568b37b
+2026-11-24T20:58:05.589806Z [rank=0] INFO: Computing Contribution for JobId(2bef31b9…)
+[INFO] PilStark: const slot cache (gpu 0): 9 hits / 64 misses
+2026-11-24T20:58:05.648567Z [rank=0] INFO: >>> EXECUTE
+2026-11-24T20:58:05.661017Z [rank=0] INFO: >>> COMPUTE_MINIMAL_TRACE
+2026-11-24T20:58:05.661050Z [rank=0] INFO: Random seed: 509e9cedf5a4eb75f6b7e2c420d58f060589a2fa02b438e19db1f9aa38e5fc37
+2026-11-24T20:58:06.267520Z [rank=0] INFO: First GPU contribution queued
+2026-11-24T20:58:07.423058Z [rank=0] INFO: ··· Assembly execution speed: 65MHz (1.758893679s)
+2026-11-24T20:58:07.437154Z [rank=0] INFO: <<< COMPUTE_MINIMAL_TRACE (1776ms)
+2026-11-24T20:58:07.437190Z [rank=0] INFO: >>> PLAN_SECONDARY
+2026-11-24T20:58:07.438836Z [rank=0] INFO: <<< PLAN_SECONDARY (1ms)
+2026-11-24T20:58:07.439177Z [rank=0] INFO: >>> WAIT_PLAN_MEM_CPP
+2026-11-24T20:58:07.668233Z [rank=0] INFO: >>> GPU_MOPS_TIME
+2026-11-24T20:58:07.775794Z [rank=0] INFO: <<< GPU_MOPS_TIME (107ms)
+2026-11-24T20:58:07.831809Z [rank=0] INFO: >>> COLLECT_MEM_PLANS
+2026-11-24T20:58:07.848727Z [rank=0] INFO: <<< COLLECT_MEM_PLANS (16ms)
+2026-11-24T20:58:07.850205Z [rank=0] INFO: <<< WAIT_PLAN_MEM_CPP (411ms)
+2026-11-24T20:58:07.850325Z [rank=0] INFO: >>> GPU_MEM_WITNESS_PREPARE
+2026-11-24T20:58:07.868076Z [rank=0] INFO: <<< GPU_MEM_WITNESS_PREPARE (17ms)
+2026-11-24T20:58:07.868171Z [rank=0] INFO: [gpu] memory witness on the device: 18 owned instances, preparing
+2026-11-24T20:58:07.868197Z [rank=0] INFO: GPU mops used 7.97 GB of 15.17 GB (window from 6.49 GB)
+mem_fill: 7 of 18 instances staged (3168 MB), 2039 MB kept for the largest fill; retained 183021911 RAM + 70213452 ROM/input accesses (4830 MB), 1555314 MemAlign records of 67108864 (59 MB), ops pool 966 MB
+2026-11-24T20:58:08.322156Z [rank=0] INFO: --- PROOF INSTANCES SUMMARY [Process 0/1] ---
+2026-11-24T20:58:08.322314Z [rank=0] INFO: Zisk | Arith: 1 | Arith256XLarge: 55 | ArithEq384: 1 | ArithEqLarge: 1 | BinaryAddHiLarge: 1 | BinaryAddLarge: 1 | BinaryExtension: 1 | BinaryHuge: 1 | Dma: 1 | Dma64AlignedMemLarge: 1 | DmaPrePost: 1 | DmaUnaligned: 1 | InputData: 1 | Keccakf: 1 | Main: 7 | Mem: 7 | MemAlignLarge: 1 | Rom: 1 | RomData: 9 | Sha256f: 5 | VirtualTableZisk0: 1 | VirtualTableZisk1: 1 | Total process instances: 100 | Total weight: 73503080448
+2026-11-24T20:58:08.322345Z [rank=0] INFO: Total weight [Process 0/1]: 73503080448
+2026-11-24T20:58:08.322364Z [rank=0] INFO: --------------------------------
+2026-11-24T20:58:08.322390Z [rank=0] INFO: <<< EXECUTE (2673ms)
+2026-11-24T20:58:08.322439Z [rank=0] INFO: >>> CALCULATING_CONTRIBUTIONS
+2026-11-24T20:58:08.901466Z [rank=0] INFO: BinaryAddHi inputs: 16292263 | flatten 78.6ms of 17ms total (461.9%)
+2026-11-24T20:58:09.041414Z [rank=0] INFO: BinaryAdd inputs: 8388608 | flatten 50.5ms of 17ms total (299.8%)
+2026-11-24T20:58:10.764656Z [rank=0] INFO: FROPS multiplicity published from the assembly (23353078 rows); the collectors do not accumulate it
+2026-11-24T20:58:10.960831Z [rank=0] INFO: Streaming slots: 100 of 100 contributions committed on a slot (tables included)
+2026-11-24T20:58:10.960930Z [rank=0] INFO: <<< CALCULATING_CONTRIBUTIONS (2638ms)
+2026-11-24T20:58:10.961249Z [rank=0] INFO: Contribution computation successful for JobId(2bef31b9…)
+2026-11-24T20:58:10.962338Z [rank=0] INFO: Starting Prove for JobId(2bef31b9…)
+2026-11-24T20:58:10.962435Z [rank=0] INFO: Computing Prove for JobId(2bef31b9…)
+2026-11-24T20:58:10.962713Z [rank=0] INFO: ··· Global challenge: [2632441303728859085, 13723222551707529308, 4532160527366614283]
+2026-11-24T20:58:10.962742Z [rank=0] INFO: >>> GENERATING_PROOFS
+2026-11-24T20:58:10.962765Z [rank=0] INFO: >>> GENERATING_INNER_PROOFS
+2026-11-24T20:58:10.962795Z [rank=0] INFO: ··· Witness reuse: 572 traces reclaimed, 89 re-armed for the proofs phase, 266 duplicate dispatches refused, 0 recomputed over a live trace
+2026-11-24T20:58:24.264563Z [rank=0] INFO: Phase B requested: every phase-A-only instance completed (rc=0)
+[INFO] PilStark: Phase B open: recursion and the remaining basics continue on the two halves
+2026-11-24T20:58:26.663327Z [rank=0] INFO: BinaryAddHi inputs: 16292263 | flatten 122.1ms of 10ms total (1232.9%)
+2026-11-24T20:58:26.848340Z [rank=0] INFO: BinaryAdd inputs: 8388608 | flatten 76.2ms of 8ms total (947.7%)
+2026-11-24T20:59:17.206305Z [rank=0] INFO: <<< GENERATING_INNER_PROOFS (66243ms)
+2026-11-24T20:59:17.208796Z [rank=0] INFO: <<< GENERATING_PROOFS (66246ms)
+2026-11-24T20:59:17.209061Z [rank=0] INFO: Prove computation successful for JobId(2bef31b9…)
+2026-11-24T20:59:17.268406Z [rank=0] INFO: Starting aggregation step for JobId(2bef31b9…)
+2026-11-24T20:59:17.268673Z [rank=0] INFO: >>> GENERATE_VADCOP_FINAL_PROOF
+2026-11-24T20:59:17.678392Z [rank=0] INFO: <<< GENERATE_VADCOP_FINAL_PROOF (409ms)
+2026-11-24T20:59:17.682832Z [rank=0] INFO: >>> GENERATE_RECURSIVEF_PROOF
+2026-11-24T20:59:18.093799Z [rank=0] INFO: <<< GENERATE_RECURSIVEF_PROOF (410ms)
+2026-11-24T20:59:18.093930Z [rank=0] INFO: >>> GENERATING_WRAPPER_SNARK_PROOF
+2026-11-24T20:59:18.097962Z [rank=0] INFO: >>> CALCULATE_FINAL_WITNESS
+2026-11-24T20:59:18.903686Z [rank=0] INFO: <<< CALCULATE_FINAL_WITNESS (805ms)
+2026-11-24T20:59:18.903794Z [rank=0] INFO: >>> CALCULATE_FINAL_PROOF
+2026-11-24T20:59:18.903806Z [rank=0] INFO: ··· Building the witness on the device
+2026-11-24T20:59:18.924594Z [rank=0] INFO: ··· Committing stage 1
+2026-11-24T20:59:19.908390Z [rank=0] INFO: ··· Committing stage 2
+2026-11-24T20:59:20.202161Z [rank=0] INFO: ··· Committing Q
+2026-11-24T20:59:21.591287Z [rank=0] INFO: ··· Evaluating at ξ
+2026-11-24T20:59:21.605147Z [rank=0] INFO: ··· Opening with SHPLONK
+2026-11-24T20:59:22.391162Z [rank=0] INFO: <<< CALCULATE_FINAL_PROOF (3487ms)
+2026-11-24T20:59:22.403677Z [rank=0] INFO: <<< GENERATING_WRAPPER_SNARK_PROOF (4309ms)
+2026-11-24T20:59:22.405661Z [rank=0] INFO: Aggregation task completed for JobId(2bef31b9…)
+2026-11-24T21:00:26.079422Z [rank=0] INFO: Starting Partial Contribution for ddfb5719-ef6f-44b9-87f0-9ea58ce8e486
+2026-11-24T21:00:26.080688Z [rank=0] INFO: Computing Contribution for JobId(ddfb5719…)
+[INFO] PilStark: const slot cache (gpu 0): 13 hits / 79 misses
+2026-11-24T21:00:26.147204Z [rank=0] INFO: >>> EXECUTE
+2026-11-24T21:00:26.160643Z [rank=0] INFO: >>> COMPUTE_MINIMAL_TRACE
+2026-11-24T21:00:26.160729Z [rank=0] INFO: Random seed: d8ab428806671506f88b4e2455882258159c6e78fd1aae9dd715337f330c2b31
+2026-11-24T21:00:26.641650Z [rank=0] INFO: First GPU contribution queued
+2026-11-24T21:00:27.009037Z [rank=0] INFO: ··· Assembly execution speed: 82MHz (845.469048ms)
+2026-11-24T21:00:27.039819Z [rank=0] INFO: <<< COMPUTE_MINIMAL_TRACE (879ms)
+2026-11-24T21:00:27.039951Z [rank=0] INFO: >>> PLAN_SECONDARY
+2026-11-24T21:00:27.043133Z [rank=0] INFO: >>> GPU_MOPS_TIME
+2026-11-24T21:00:27.044913Z [rank=0] INFO: <<< PLAN_SECONDARY (4ms)
+2026-11-24T21:00:27.045524Z [rank=0] INFO: >>> WAIT_PLAN_MEM_CPP
+2026-11-24T21:00:28.068647Z [rank=0] INFO: BinaryAddHi inputs: 13466173 | flatten 97.4ms of 12ms total (787.5%)
+2026-11-24T21:00:28.684499Z [rank=0] INFO: <<< GPU_MOPS_TIME (1641ms)
+2026-11-24T21:00:28.692181Z [rank=0] INFO: >>> COLLECT_MEM_PLANS
+2026-11-24T21:00:28.721668Z [rank=0] INFO: <<< COLLECT_MEM_PLANS (29ms)
+2026-11-24T21:00:28.722890Z [rank=0] INFO: <<< WAIT_PLAN_MEM_CPP (1677ms)
+2026-11-24T21:00:28.722973Z [rank=0] INFO: >>> GPU_MEM_WITNESS_PREPARE
+2026-11-24T21:00:28.746445Z [rank=0] INFO: <<< GPU_MEM_WITNESS_PREPARE (23ms)
+2026-11-24T21:00:28.746531Z [rank=0] INFO: [gpu] memory witness on the device: 14 owned instances, preparing
+2026-11-24T21:00:28.746556Z [rank=0] INFO: GPU mops used 6.30 GB of 15.17 GB (window from 6.49 GB)
+2026-11-24T21:00:28.835882Z [rank=0] INFO: --- PROOF INSTANCES SUMMARY [Process 0/1] ---
+2026-11-24T21:00:28.835979Z [rank=0] INFO: Zisk | Arith: 1 | Arith256XLarge: 40 | ArithEq384: 1 | ArithEqLarge: 1 | BinaryAddHiLarge: 1 | BinaryExtension: 1 | BinaryHuge: 1 | Dma: 1 | Dma64AlignedMemLarge: 1 | DmaPrePost: 1 | DmaUnaligned: 1 | InputData: 1 | Keccakf: 1 | Main: 5 | Mem: 5 | MemAlignLarge: 1 | Rom: 1 | RomData: 7 | Sha256f: 2 | VirtualTableZisk0: 1 | VirtualTableZisk1: 1 | Total process instances: 75 | Total weight: 55821991936
+2026-11-24T21:00:28.836015Z [rank=0] INFO: Total weight [Process 0/1]: 55821991936
+2026-11-24T21:00:28.836037Z [rank=0] INFO: --------------------------------
+2026-11-24T21:00:28.836064Z [rank=0] INFO: <<< EXECUTE (2688ms)
+2026-11-24T21:00:28.836107Z [rank=0] INFO: >>> CALCULATING_CONTRIBUTIONS
+mem_fill: 14 of 14 instances staged (4096 MB), 2074 MB kept for the largest fill; retained 125221163 RAM + 53136989 ROM/input accesses (3401 MB), 1232821 MemAlign records of 67108864 (47 MB), ops pool 680 MB
+2026-11-24T21:00:30.094938Z [rank=0] INFO: FROPS multiplicity published from the assembly (23353078 rows); the collectors do not accumulate it
+2026-11-24T21:00:30.240379Z [rank=0] INFO: Streaming slots: 75 of 75 contributions committed on a slot (tables included)
+2026-11-24T21:00:30.240479Z [rank=0] INFO: <<< CALCULATING_CONTRIBUTIONS (1404ms)
+2026-11-24T21:00:30.240723Z [rank=0] INFO: Contribution computation successful for JobId(ddfb5719…)
+2026-11-24T21:00:30.241882Z [rank=0] INFO: Starting Prove for JobId(ddfb5719…)
+2026-11-24T21:00:30.241954Z [rank=0] INFO: Computing Prove for JobId(ddfb5719…)
+2026-11-24T21:00:30.242230Z [rank=0] INFO: ··· Global challenge: [10723139469799395217, 18425275703821756117, 11877865402935375615]
+2026-11-24T21:00:30.242265Z [rank=0] INFO: >>> GENERATING_PROOFS
+2026-11-24T21:00:30.242288Z [rank=0] INFO: >>> GENERATING_INNER_PROOFS
+2026-11-24T21:00:30.242325Z [rank=0] INFO: ··· Witness reuse: 636 traces reclaimed, 64 re-armed for the proofs phase, 281 duplicate dispatches refused, 0 recomputed over a live trace
+2026-11-24T21:00:36.585507Z [rank=0] INFO: Phase B requested: every phase-A-only instance completed (rc=0)
+[INFO] PilStark: Phase B open: recursion and the remaining basics continue on the two halves
+2026-11-24T21:00:39.366754Z [rank=0] INFO: BinaryAddHi inputs: 13466173 | flatten 107.9ms of 9ms total (1218.1%)
+2026-11-24T21:01:20.090536Z [rank=0] INFO: <<< GENERATING_INNER_PROOFS (49848ms)
+2026-11-24T21:01:20.092268Z [rank=0] INFO: <<< GENERATING_PROOFS (49850ms)
+2026-11-24T21:01:20.092415Z [rank=0] INFO: Prove computation successful for JobId(ddfb5719…)
+2026-11-24T21:01:20.113647Z [rank=0] INFO: Starting aggregation step for JobId(ddfb5719…)
+2026-11-24T21:01:20.113887Z [rank=0] INFO: >>> GENERATE_VADCOP_FINAL_PROOF
+2026-11-24T21:01:20.505359Z [rank=0] INFO: <<< GENERATE_VADCOP_FINAL_PROOF (391ms)
+2026-11-24T21:01:20.511138Z [rank=0] INFO: >>> GENERATE_RECURSIVEF_PROOF
+2026-11-24T21:01:20.956543Z [rank=0] INFO: <<< GENERATE_RECURSIVEF_PROOF (445ms)
+2026-11-24T21:01:20.956667Z [rank=0] INFO: >>> GENERATING_WRAPPER_SNARK_PROOF
+2026-11-24T21:01:20.960807Z [rank=0] INFO: >>> CALCULATE_FINAL_WITNESS
+2026-11-24T21:01:21.747921Z [rank=0] INFO: <<< CALCULATE_FINAL_WITNESS (787ms)
+2026-11-24T21:01:21.748017Z [rank=0] INFO: >>> CALCULATE_FINAL_PROOF
+2026-11-24T21:01:21.748029Z [rank=0] INFO: ··· Building the witness on the device
+2026-11-24T21:01:21.770173Z [rank=0] INFO: ··· Committing stage 1
+2026-11-24T21:01:22.687507Z [rank=0] INFO: ··· Committing stage 2
+2026-11-24T21:01:22.977804Z [rank=0] INFO: ··· Committing Q
+2026-11-24T21:01:24.362829Z [rank=0] INFO: ··· Evaluating at ξ
+2026-11-24T21:01:24.376538Z [rank=0] INFO: ··· Opening with SHPLONK
+2026-11-24T21:01:25.164493Z [rank=0] INFO: <<< CALCULATE_FINAL_PROOF (3416ms)
+2026-11-24T21:01:25.176290Z [rank=0] INFO: <<< GENERATING_WRAPPER_SNARK_PROOF (4219ms)
+2026-11-24T21:01:25.179023Z [rank=0] INFO: Aggregation task completed for JobId(ddfb5719…)
+2026-11-24T21:01:34.085402Z [rank=0] INFO: Starting Partial Contribution for 7c40cc9f-f96c-4bbe-bbb2-2859352bc402
+2026-11-24T21:01:34.086149Z [rank=0] INFO: Computing Contribution for JobId(7c40cc9f…)
+[INFO] PilStark: const slot cache (gpu 0): 17 hits / 65 misses
+2026-11-24T21:01:34.128226Z [rank=0] INFO: >>> EXECUTE
+2026-11-24T21:01:34.141029Z [rank=0] INFO: >>> COMPUTE_MINIMAL_TRACE
+2026-11-24T21:01:34.141109Z [rank=0] INFO: Random seed: cf9638ac6213e09e7a4c3ac2f85ac852bacd15fbb996f22f2ae58e55574cf42b
+2026-11-24T21:01:34.171788Z [rank=0] INFO: ··· Assembly execution speed: 107MHz (29.571669ms)
+2026-11-24T21:01:34.175508Z [rank=0] INFO: >>> GPU_MOPS_TIME
+2026-11-24T21:01:34.184676Z [rank=0] INFO: <<< COMPUTE_MINIMAL_TRACE (43ms)
+2026-11-24T21:01:34.184726Z [rank=0] INFO: >>> PLAN_SECONDARY
+2026-11-24T21:01:34.184857Z [rank=0] INFO: <<< PLAN_SECONDARY (0ms)
+2026-11-24T21:01:34.185121Z [rank=0] INFO: >>> WAIT_PLAN_MEM_CPP
+2026-11-24T21:01:34.192523Z [rank=0] INFO: <<< GPU_MOPS_TIME (16ms)
+2026-11-24T21:01:34.195681Z [rank=0] INFO: >>> COLLECT_MEM_PLANS
+2026-11-24T21:01:34.207762Z [rank=0] INFO: <<< COLLECT_MEM_PLANS (12ms)
+2026-11-24T21:01:34.210949Z [rank=0] INFO: <<< WAIT_PLAN_MEM_CPP (25ms)
+2026-11-24T21:01:34.211069Z [rank=0] INFO: >>> GPU_MEM_WITNESS_PREPARE
+2026-11-24T21:01:34.211530Z [rank=0] INFO: <<< GPU_MEM_WITNESS_PREPARE (0ms)
+2026-11-24T21:01:34.211549Z [rank=0] INFO: [gpu] memory witness on the device: 4 owned instances, preparing
+2026-11-24T21:01:34.211569Z [rank=0] INFO: GPU mops used 2.48 GB of 15.17 GB (window from 6.49 GB)
+2026-11-24T21:01:34.222860Z [rank=0] INFO: --- PROOF INSTANCES SUMMARY [Process 0/1] ---
+2026-11-24T21:01:34.223102Z [rank=0] INFO: Zisk | Arith: 1 | Arith256X: 1 | Arith256XLarge: 1 | ArithEq384: 1 | Binary: 1 | BinaryExtension: 1 | Dma: 1 | Dma64AlignedMem: 1 | DmaPrePost: 1 | DmaUnaligned: 1 | InputData: 1 | Keccakf: 1 | Main: 1 | Mem: 1 | MemAlign: 1 | Rom: 1 | RomData: 1 | Sha256f: 1 | VirtualTableZisk0: 1 | VirtualTableZisk1: 1 | Total process instances: 20 | Total weight: 13855883264
+2026-11-24T21:01:34.223219Z [rank=0] INFO: Total weight [Process 0/1]: 13855883264
+2026-11-24T21:01:34.223302Z [rank=0] INFO: --------------------------------
+2026-11-24T21:01:34.223388Z [rank=0] INFO: <<< EXECUTE (95ms)
+2026-11-24T21:01:34.223524Z [rank=0] INFO: >>> CALCULATING_CONTRIBUTIONS
+mem_fill: 4 of 4 instances staged (848 MB), 813 MB kept for the largest fill; retained 3872328 RAM + 3345656 ROM/input accesses (137 MB), 15253 MemAlign records of 67108864 (0 MB), ops pool 27 MB
+2026-11-24T21:01:34.601488Z [rank=0] INFO: First GPU contribution queued
+2026-11-24T21:01:34.909076Z [rank=0] INFO: FROPS multiplicity published from the assembly (23353078 rows); the collectors do not accumulate it
+2026-11-24T21:01:35.217805Z [rank=0] INFO: Streaming slots: 20 of 20 contributions committed on a slot (tables included)
+2026-11-24T21:01:35.217897Z [rank=0] INFO: <<< CALCULATING_CONTRIBUTIONS (994ms)
+2026-11-24T21:01:35.218176Z [rank=0] INFO: Contribution computation successful for JobId(7c40cc9f…)
+2026-11-24T21:01:35.219386Z [rank=0] INFO: Starting Prove for JobId(7c40cc9f…)
+2026-11-24T21:01:35.219505Z [rank=0] INFO: Computing Prove for JobId(7c40cc9f…)
+2026-11-24T21:01:35.219808Z [rank=0] INFO: ··· Global challenge: [16013468996318666208, 12212866337144281754, 9239042090902594247]
+2026-11-24T21:01:35.219837Z [rank=0] INFO: >>> GENERATING_PROOFS
+2026-11-24T21:01:35.219859Z [rank=0] INFO: >>> GENERATING_INNER_PROOFS
+2026-11-24T21:01:35.219885Z [rank=0] INFO: ··· Witness reuse: 645 traces reclaimed, 9 re-armed for the proofs phase, 289 duplicate dispatches refused, 0 recomputed over a live trace
+2026-11-24T21:01:38.373264Z [rank=0] INFO: Phase B requested: every phase-A-only instance completed (rc=0)
+[INFO] PilStark: Phase B open: recursion and the remaining basics continue on the two halves
+2026-11-24T21:01:49.034762Z [rank=0] INFO: <<< GENERATING_INNER_PROOFS (13814ms)
+2026-11-24T21:01:49.036230Z [rank=0] INFO: <<< GENERATING_PROOFS (13816ms)
+2026-11-24T21:01:49.036430Z [rank=0] INFO: Prove computation successful for JobId(7c40cc9f…)
+2026-11-24T21:01:49.056507Z [rank=0] INFO: Starting aggregation step for JobId(7c40cc9f…)
+2026-11-24T21:01:49.056613Z [rank=0] INFO: >>> GENERATE_VADCOP_FINAL_PROOF
+2026-11-24T21:01:49.476700Z [rank=0] INFO: <<< GENERATE_VADCOP_FINAL_PROOF (420ms)
+2026-11-24T21:01:49.484853Z [rank=0] INFO: >>> GENERATE_RECURSIVEF_PROOF
+2026-11-24T21:01:49.895107Z [rank=0] INFO: <<< GENERATE_RECURSIVEF_PROOF (410ms)
+2026-11-24T21:01:49.895223Z [rank=0] INFO: >>> GENERATING_WRAPPER_SNARK_PROOF
+2026-11-24T21:01:49.899264Z [rank=0] INFO: >>> CALCULATE_FINAL_WITNESS
+2026-11-24T21:01:50.749390Z [rank=0] INFO: <<< CALCULATE_FINAL_WITNESS (850ms)
+2026-11-24T21:01:50.749489Z [rank=0] INFO: >>> CALCULATE_FINAL_PROOF
+2026-11-24T21:01:50.749501Z [rank=0] INFO: ··· Building the witness on the device
+2026-11-24T21:01:50.771176Z [rank=0] INFO: ··· Committing stage 1
+2026-11-24T21:01:51.686651Z [rank=0] INFO: ··· Committing stage 2
+2026-11-24T21:01:51.977062Z [rank=0] INFO: ··· Committing Q
+2026-11-24T21:01:53.362942Z [rank=0] INFO: ··· Evaluating at ξ
+2026-11-24T21:01:53.376784Z [rank=0] INFO: ··· Opening with SHPLONK
+2026-11-24T21:01:54.162288Z [rank=0] INFO: <<< CALCULATE_FINAL_PROOF (3412ms)
+2026-11-24T21:01:54.175203Z [rank=0] INFO: <<< GENERATING_WRAPPER_SNARK_PROOF (4279ms)
+2026-11-24T21:01:54.177303Z [rank=0] INFO: Aggregation task completed for JobId(7c40cc9f…)
+2026-11-24T21:02:46.667803Z [rank=0] INFO: Starting Partial Contribution for 3980acd8-2293-4353-ba13-bddb4a09e7ac
+2026-11-24T21:02:46.668488Z [rank=0] INFO: Computing Contribution for JobId(3980acd8…)
+[INFO] PilStark: const slot cache (gpu 0): 2 hits / 29 misses
+2026-11-24T21:02:46.710694Z [rank=0] INFO: >>> EXECUTE
+2026-11-24T21:02:46.722196Z [rank=0] INFO: >>> COMPUTE_MINIMAL_TRACE
+2026-11-24T21:02:46.722261Z [rank=0] INFO: Random seed: 36660c5d9430d2f93755c2bf2a05b31d6ab90be1e2ec4cf4fa39bf3d0514c575
+2026-11-24T21:02:46.753612Z [rank=0] INFO: ··· Assembly execution speed: 105MHz (30.248385ms)
+2026-11-24T21:02:46.757329Z [rank=0] INFO: >>> GPU_MOPS_TIME
+2026-11-24T21:02:46.771739Z [rank=0] INFO: <<< COMPUTE_MINIMAL_TRACE (49ms)
+2026-11-24T21:02:46.771889Z [rank=0] INFO: >>> PLAN_SECONDARY
+2026-11-24T21:02:46.772158Z [rank=0] INFO: <<< PLAN_SECONDARY (0ms)
+2026-11-24T21:02:46.772637Z [rank=0] INFO: >>> WAIT_PLAN_MEM_CPP
+2026-11-24T21:02:46.780958Z [rank=0] INFO: <<< GPU_MOPS_TIME (23ms)
+2026-11-24T21:02:46.783323Z [rank=0] INFO: >>> COLLECT_MEM_PLANS
+2026-11-24T21:02:46.794863Z [rank=0] INFO: <<< COLLECT_MEM_PLANS (11ms)
+2026-11-24T21:02:46.796220Z [rank=0] INFO: <<< WAIT_PLAN_MEM_CPP (23ms)
+2026-11-24T21:02:46.796364Z [rank=0] INFO: >>> GPU_MEM_WITNESS_PREPARE
+2026-11-24T21:02:46.797090Z [rank=0] INFO: <<< GPU_MEM_WITNESS_PREPARE (0ms)
+2026-11-24T21:02:46.797133Z [rank=0] INFO: [gpu] memory witness on the device: 4 owned instances, preparing
+2026-11-24T21:02:46.797170Z [rank=0] INFO: GPU mops used 2.48 GB of 15.17 GB (window from 6.49 GB)
+mem_fill: 4 of 4 instances staged (848 MB), 813 MB kept for the largest fill; retained 3869237 RAM + 3345516 ROM/input accesses (137 MB), 14946 MemAlign records of 67108864 (0 MB), ops pool 27 MB
+2026-11-24T21:02:46.825289Z [rank=0] INFO: --- PROOF INSTANCES SUMMARY [Process 0/1] ---
+2026-11-24T21:02:46.825632Z [rank=0] INFO: Zisk | Arith: 1 | Arith256X: 1 | Arith256XLarge: 1 | ArithEq384: 1 | Binary: 1 | BinaryExtension: 1 | Dma: 1 | Dma64AlignedMem: 1 | DmaPrePost: 1 | DmaUnaligned: 1 | InputData: 1 | Keccakf: 1 | Main: 1 | Mem: 1 | MemAlign: 1 | Rom: 1 | RomData: 1 | Sha256f: 1 | VirtualTableZisk0: 1 | VirtualTableZisk1: 1 | Total process instances: 20 | Total weight: 13855883264
+2026-11-24T21:02:46.825677Z [rank=0] INFO: Total weight [Process 0/1]: 13855883264
+2026-11-24T21:02:46.825709Z [rank=0] INFO: --------------------------------
+2026-11-24T21:02:46.825754Z [rank=0] INFO: <<< EXECUTE (115ms)
+2026-11-24T21:02:46.825861Z [rank=0] INFO: >>> CALCULATING_CONTRIBUTIONS
+2026-11-24T21:02:46.971911Z [rank=0] INFO: First GPU contribution queued
+2026-11-24T21:02:47.667941Z [rank=0] INFO: FROPS multiplicity published from the assembly (23353078 rows); the collectors do not accumulate it
+2026-11-24T21:02:47.796290Z [rank=0] INFO: Streaming slots: 20 of 20 contributions committed on a slot (tables included)
+2026-11-24T21:02:47.796370Z [rank=0] INFO: <<< CALCULATING_CONTRIBUTIONS (970ms)
+2026-11-24T21:02:47.796661Z [rank=0] INFO: Contribution computation successful for JobId(3980acd8…)
+2026-11-24T21:02:47.797614Z [rank=0] INFO: Starting Prove for JobId(3980acd8…)
+2026-11-24T21:02:47.797723Z [rank=0] INFO: Computing Prove for JobId(3980acd8…)
+2026-11-24T21:02:47.797918Z [rank=0] INFO: ··· Global challenge: [16131867450580869902, 18004336228186491226, 1189900219914207964]
+2026-11-24T21:02:47.797933Z [rank=0] INFO: >>> GENERATING_PROOFS
+2026-11-24T21:02:47.797948Z [rank=0] INFO: >>> GENERATING_INNER_PROOFS
+2026-11-24T21:02:47.797964Z [rank=0] INFO: ··· Witness reuse: 654 traces reclaimed, 9 re-armed for the proofs phase, 298 duplicate dispatches refused, 0 recomputed over a live trace
+2026-11-24T21:02:50.665154Z [rank=0] INFO: Phase B requested: every phase-A-only instance completed (rc=0)
+[INFO] PilStark: Phase B open: recursion and the remaining basics continue on the two halves
+2026-11-24T21:03:01.622806Z [rank=0] INFO: <<< GENERATING_INNER_PROOFS (13824ms)
+2026-11-24T21:03:01.624066Z [rank=0] INFO: <<< GENERATING_PROOFS (13826ms)
+2026-11-24T21:03:01.624202Z [rank=0] INFO: Prove computation successful for JobId(3980acd8…)
+2026-11-24T21:03:01.644647Z [rank=0] INFO: Starting aggregation step for JobId(3980acd8…)
+2026-11-24T21:03:01.644751Z [rank=0] INFO: >>> GENERATE_VADCOP_FINAL_PROOF
+2026-11-24T21:03:02.038859Z [rank=0] INFO: <<< GENERATE_VADCOP_FINAL_PROOF (394ms)
+2026-11-24T21:03:02.050566Z [rank=0] INFO: >>> GENERATE_RECURSIVEF_PROOF
+2026-11-24T21:03:02.471655Z [rank=0] INFO: <<< GENERATE_RECURSIVEF_PROOF (421ms)
+2026-11-24T21:03:02.471777Z [rank=0] INFO: >>> GENERATING_WRAPPER_SNARK_PROOF
+2026-11-24T21:03:02.476533Z [rank=0] INFO: >>> CALCULATE_FINAL_WITNESS
+2026-11-24T21:03:03.238344Z [rank=0] INFO: <<< CALCULATE_FINAL_WITNESS (761ms)
+2026-11-24T21:03:03.238452Z [rank=0] INFO: >>> CALCULATE_FINAL_PROOF
+2026-11-24T21:03:03.238465Z [rank=0] INFO: ··· Building the witness on the device
+2026-11-24T21:03:03.261835Z [rank=0] INFO: ··· Committing stage 1
+2026-11-24T21:03:04.169860Z [rank=0] INFO: ··· Committing stage 2
+2026-11-24T21:03:04.460126Z [rank=0] INFO: ··· Committing Q
+2026-11-24T21:03:05.841880Z [rank=0] INFO: ··· Evaluating at ξ
+2026-11-24T21:03:05.855580Z [rank=0] INFO: ··· Opening with SHPLONK
+2026-11-24T21:03:06.635598Z [rank=0] INFO: <<< CALCULATE_FINAL_PROOF (3397ms)
+2026-11-24T21:03:06.647308Z [rank=0] INFO: <<< GENERATING_WRAPPER_SNARK_PROOF (4175ms)
+2026-11-24T21:03:06.652626Z [rank=0] INFO: Aggregation task completed for JobId(3980acd8…)
+2026-11-24T21:03:58.325192Z [rank=0] INFO: Starting Partial Contribution for 280c79d8-ab9b-4e43-8595-f4afdc0d7f40
+2026-11-24T21:03:58.326028Z [rank=0] INFO: Computing Contribution for JobId(280c79d8…)
+[INFO] PilStark: const slot cache (gpu 0): 4 hits / 33 misses
+2026-11-24T21:03:58.352724Z [rank=0] INFO: >>> EXECUTE
+2026-11-24T21:03:58.364483Z [rank=0] INFO: >>> COMPUTE_MINIMAL_TRACE
+2026-11-24T21:03:58.364504Z [rank=0] INFO: Random seed: c41cf3b7d0ecd3988f99ca5f0ee341d111fdf7a84eaf371fb2de8565646a9664
+2026-11-24T21:03:58.398655Z [rank=0] INFO: >>> GPU_MOPS_TIME
+2026-11-24T21:03:58.398678Z [rank=0] INFO: ··· Assembly execution speed: 104MHz (30.336994ms)
+2026-11-24T21:03:58.406755Z [rank=0] INFO: <<< COMPUTE_MINIMAL_TRACE (42ms)
+2026-11-24T21:03:58.406826Z [rank=0] INFO: >>> PLAN_SECONDARY
+2026-11-24T21:03:58.407105Z [rank=0] INFO: <<< PLAN_SECONDARY (0ms)
+2026-11-24T21:03:58.407473Z [rank=0] INFO: >>> WAIT_PLAN_MEM_CPP
+2026-11-24T21:03:58.431440Z [rank=0] INFO: <<< GPU_MOPS_TIME (32ms)
+2026-11-24T21:03:58.434207Z [rank=0] INFO: >>> COLLECT_MEM_PLANS
+2026-11-24T21:03:58.443426Z [rank=0] INFO: <<< COLLECT_MEM_PLANS (9ms)
+2026-11-24T21:03:58.444868Z [rank=0] INFO: <<< WAIT_PLAN_MEM_CPP (37ms)
+2026-11-24T21:03:58.444910Z [rank=0] INFO: >>> GPU_MEM_WITNESS_PREPARE
+2026-11-24T21:03:58.445311Z [rank=0] INFO: <<< GPU_MEM_WITNESS_PREPARE (0ms)
+2026-11-24T21:03:58.445333Z [rank=0] INFO: [gpu] memory witness on the device: 4 owned instances, preparing
+2026-11-24T21:03:58.445356Z [rank=0] INFO: GPU mops used 2.48 GB of 15.17 GB (window from 6.49 GB)
+mem_fill: 4 of 4 instances staged (848 MB), 813 MB kept for the largest fill; retained 3870546 RAM + 3345648 ROM/input accesses (137 MB), 14950 MemAlign records of 67108864 (0 MB), ops pool 27 MB
+2026-11-24T21:03:58.464687Z [rank=0] INFO: First GPU contribution queued
+2026-11-24T21:03:58.470711Z [rank=0] INFO: --- PROOF INSTANCES SUMMARY [Process 0/1] ---
+2026-11-24T21:03:58.470849Z [rank=0] INFO: Zisk | Arith: 1 | Arith256X: 1 | Arith256XLarge: 1 | ArithEq384: 1 | Binary: 1 | BinaryExtension: 1 | Dma: 1 | Dma64AlignedMem: 1 | DmaPrePost: 1 | DmaUnaligned: 1 | InputData: 1 | Keccakf: 1 | Main: 1 | Mem: 1 | MemAlign: 1 | Rom: 1 | RomData: 1 | Sha256f: 1 | VirtualTableZisk0: 1 | VirtualTableZisk1: 1 | Total process instances: 20 | Total weight: 13855883264
+2026-11-24T21:03:58.470869Z [rank=0] INFO: Total weight [Process 0/1]: 13855883264
+2026-11-24T21:03:58.470888Z [rank=0] INFO: --------------------------------
+2026-11-24T21:03:58.470914Z [rank=0] INFO: <<< EXECUTE (118ms)
+2026-11-24T21:03:58.470954Z [rank=0] INFO: >>> CALCULATING_CONTRIBUTIONS
+2026-11-24T21:03:59.274487Z [rank=0] INFO: FROPS multiplicity published from the assembly (23353078 rows); the collectors do not accumulate it
+2026-11-24T21:03:59.439179Z [rank=0] INFO: Streaming slots: 20 of 20 contributions committed on a slot (tables included)
+2026-11-24T21:03:59.439281Z [rank=0] INFO: <<< CALCULATING_CONTRIBUTIONS (968ms)
+2026-11-24T21:03:59.439598Z [rank=0] INFO: Contribution computation successful for JobId(280c79d8…)
+2026-11-24T21:03:59.440948Z [rank=0] INFO: Starting Prove for JobId(280c79d8…)
+2026-11-24T21:03:59.441069Z [rank=0] INFO: Computing Prove for JobId(280c79d8…)
+2026-11-24T21:03:59.441340Z [rank=0] INFO: ··· Global challenge: [3877611330227590924, 17783924318856907912, 15696465744540039093]
+2026-11-24T21:03:59.441377Z [rank=0] INFO: >>> GENERATING_PROOFS
+2026-11-24T21:03:59.441398Z [rank=0] INFO: >>> GENERATING_INNER_PROOFS
+2026-11-24T21:03:59.441422Z [rank=0] INFO: ··· Witness reuse: 663 traces reclaimed, 9 re-armed for the proofs phase, 303 duplicate dispatches refused, 0 recomputed over a live trace
+2026-11-24T21:04:03.346477Z [rank=0] INFO: Phase B requested: every phase-A-only instance completed (rc=0)
+[INFO] PilStark: Phase B open: recursion and the remaining basics continue on the two halves
+2026-11-24T21:04:13.293264Z [rank=0] INFO: <<< GENERATING_INNER_PROOFS (13851ms)
+2026-11-24T21:04:13.294662Z [rank=0] INFO: <<< GENERATING_PROOFS (13853ms)
+2026-11-24T21:04:13.294942Z [rank=0] INFO: Prove computation successful for JobId(280c79d8…)
+2026-11-24T21:04:13.316481Z [rank=0] INFO: Starting aggregation step for JobId(280c79d8…)
+2026-11-24T21:04:13.316565Z [rank=0] INFO: >>> GENERATE_VADCOP_FINAL_PROOF
+2026-11-24T21:04:13.699805Z [rank=0] INFO: <<< GENERATE_VADCOP_FINAL_PROOF (383ms)
+2026-11-24T21:04:13.709091Z [rank=0] INFO: >>> GENERATE_RECURSIVEF_PROOF
+2026-11-24T21:04:14.120025Z [rank=0] INFO: <<< GENERATE_RECURSIVEF_PROOF (410ms)
+2026-11-24T21:04:14.120160Z [rank=0] INFO: >>> GENERATING_WRAPPER_SNARK_PROOF
+2026-11-24T21:04:14.124280Z [rank=0] INFO: >>> CALCULATE_FINAL_WITNESS
+2026-11-24T21:04:14.919723Z [rank=0] INFO: <<< CALCULATE_FINAL_WITNESS (795ms)
+2026-11-24T21:04:14.919823Z [rank=0] INFO: >>> CALCULATE_FINAL_PROOF
+2026-11-24T21:04:14.919835Z [rank=0] INFO: ··· Building the witness on the device
+2026-11-24T21:04:14.941630Z [rank=0] INFO: ··· Committing stage 1
+2026-11-24T21:04:15.850828Z [rank=0] INFO: ··· Committing stage 2
+2026-11-24T21:04:16.138808Z [rank=0] INFO: ··· Committing Q
+2026-11-24T21:04:17.517721Z [rank=0] INFO: ··· Evaluating at ξ
+2026-11-24T21:04:17.531313Z [rank=0] INFO: ··· Opening with SHPLONK
+2026-11-24T21:04:18.311097Z [rank=0] INFO: <<< CALCULATE_FINAL_PROOF (3391ms)
+2026-11-24T21:04:18.325479Z [rank=0] INFO: <<< GENERATING_WRAPPER_SNARK_PROOF (4205ms)
+2026-11-24T21:04:18.330908Z [rank=0] INFO: Aggregation task completed for JobId(280c79d8…)
+2026-11-24T21:04:19.330159Z [rank=0] INFO: Received SIGTERM; stopping
+2026-11-24T21:04:19.658118Z [rank=0] INFO: Killed 3 ASM service process(es); unlinked every ZISK_4090_* segment and semaphore
+2026-11-24T21:04:19.658469Z [rank=0] INFO: Stopped
+== 2026-11-24T21:04:28Z exit status 0

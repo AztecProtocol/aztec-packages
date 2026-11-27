@@ -1,0 +1,93 @@
+== 2026-11-23T19:11:11Z start: zisk-coordinator --config /root/work/runs/zisk-serve-20261123-191111/coordinator.toml
+2026-11-23T19:11:11.123589Z INFO: cluster coordinator listening on 0.0.0.0:50051
+2026-11-23T19:11:11.123669Z INFO: metrics server listening on http://127.0.0.1:9090/metrics
+2026-11-23T19:11:11.123675Z INFO: zisk-coordinator listening on 127.0.0.1:7000
+2026-11-23T19:11:41.615601Z INFO: Registered worker: WorkerId(worker-0) (total: 1 CC: 10CU ACC: 0CU)
+2026-11-23T19:11:41.616622Z INFO: WorkerId(worker-0) registered successfully
+2026-11-23T19:11:45.307331Z INFO: [Setup] Worker WorkerId(worker-0) completed setup for job_id 6129abff-e922-4a25-b4fc-fb2787024037 hash_id 7d1ce0e5ea621d0cc0619180481bef997e9b01139d595ec9348cd0fff02e9195
+2026-11-23T19:11:45.307402Z INFO: [Setup] Worker WorkerId(worker-0) finished setup, now Ready
+2026-11-23T19:11:45.310152Z INFO: [Setup] All workers acknowledged setup for job_id 6129abff-e922-4a25-b4fc-fb2787024037
+2026-11-23T19:12:19.617781Z INFO: [Setup] Program 7d1ce0e5ea621d0cc0619180481bef997e9b01139d595ec9348cd0fff02e9195 already set up; returning cached VK
+2026-11-23T19:12:19.694150Z INFO: [Job] Started JobId(6ea550a5…) successfully Capacity: 10CU Workers: 1 Random seed: 59b664b9be15aac8d02b90f0602a544b6f4017969506e924c08791727e9f6f1e
+2026-11-23T19:12:19.694446Z INFO: Job JobId(6ea550a5…) using inline input data (23057640 bytes)
+2026-11-23T19:12:19.694767Z INFO: [Phase1] Started with 1 workers for JobId(6ea550a5…)
+2026-11-23T19:12:22.680232Z INFO: [Phase1] WorkerId(worker-0) finished phase 1 for JobId(6ea550a5…) (1/1 workers done, Phase: 2.985s, Delay: 0.015s, Witness: 2.765s, Asm Execution: 1.332s at 104.210884 MHz)
+2026-11-23T19:12:22.680260Z INFO: Execution Summary: 
+2026-11-23T19:12:22.680295Z INFO: [Phase2] Started with 1 workers for JobId(6ea550a5…)
+2026-11-23T19:12:50.147511Z INFO: [Phase3] Aggregation started for JobId(6ea550a5…) (arity 2, distributed true)
+2026-11-23T19:12:50.147538Z INFO: [Phase2] WorkerId(worker-0) finished phase 2 for JobId(6ea550a5…) (1 / 1 workers done, 27.467s)
+2026-11-23T19:12:50.147563Z INFO: [Phase3] JobId(6ea550a5…) WorkerId(worker-0) fold+final: 0 proof(s) in, now covers {0}
+2026-11-23T19:12:52.189680Z INFO: [Phase3] WorkerId WorkerId(worker-0) done, phase 3 completed for JobId(6ea550a5…) (2.042s)
+2026-11-23T19:12:52.190032Z INFO: [Job] Finished JobId(6ea550a5…) successfully ✔ Duration: 32.495s (2.986s+27.467s+2.042s) Steps: 138.805.830 Instances: 118 Capacity: 10CU job: epoch-32
+2026-11-23T19:12:52.190521Z INFO: [Coordinator] Started at 2026-11-23 19:11:11 UTC — Uptime: 1m 41s
+2026-11-23T19:12:52.190527Z INFO: [Coordinator] Registrations: 1 Reconnections: 0
+2026-11-23T19:12:54.262376Z INFO: [Setup] Program 7d1ce0e5ea621d0cc0619180481bef997e9b01139d595ec9348cd0fff02e9195 already set up; returning cached VK
+2026-11-23T19:12:54.339644Z INFO: [Job] Started JobId(0216856b…) successfully Capacity: 10CU Workers: 1 Random seed: b689adac1f865731176655c7d719a6db1aa392d7360c3e7d9c1136aae146c2ab
+2026-11-23T19:12:54.339704Z INFO: Job JobId(0216856b…) using inline input data (27231968 bytes)
+2026-11-23T19:12:54.339721Z INFO: [Phase1] Started with 1 workers for JobId(0216856b…)
+2026-11-23T19:12:59.020259Z INFO: [Phase1] WorkerId(worker-0) finished phase 1 for JobId(0216856b…) (1/1 workers done, Phase: 4.680s, Delay: 0.012s, Witness: 4.585s, Asm Execution: 2.083s at 124.74694 MHz)
+2026-11-23T19:12:59.020282Z INFO: Execution Summary: 
+2026-11-23T19:12:59.020312Z INFO: [Phase2] Started with 1 workers for JobId(0216856b…)
+2026-11-23T19:13:44.977595Z INFO: [Phase3] Aggregation started for JobId(0216856b…) (arity 2, distributed true)
+2026-11-23T19:13:44.977623Z INFO: [Phase2] WorkerId(worker-0) finished phase 2 for JobId(0216856b…) (1 / 1 workers done, 45.957s)
+2026-11-23T19:13:44.977644Z INFO: [Phase3] JobId(0216856b…) WorkerId(worker-0) fold+final: 0 proof(s) in, now covers {0}
+2026-11-23T19:13:46.946926Z INFO: [Phase3] WorkerId WorkerId(worker-0) done, phase 3 completed for JobId(0216856b…) (1.969s)
+2026-11-23T19:13:46.947005Z INFO: [Job] Finished JobId(0216856b…) successfully ✔ Duration: 52.607s (4.681s+45.957s+1.969s) Steps: 259.789.751 Instances: 192 Capacity: 10CU job: epoch-72
+2026-11-23T19:13:46.947024Z INFO: [Coordinator] Started at 2026-11-23 19:11:11 UTC — Uptime: 2m 35s
+2026-11-23T19:13:46.947033Z INFO: [Coordinator] Registrations: 1 Reconnections: 0
+2026-11-23T19:19:02.495969Z INFO: [Setup] Program 7d1ce0e5ea621d0cc0619180481bef997e9b01139d595ec9348cd0fff02e9195 already set up; returning cached VK
+2026-11-23T19:19:02.555229Z INFO: [Job] Started JobId(c0d5a52f…) successfully Capacity: 10CU Workers: 1 Random seed: c1fadc95dc22d505420d540663553cf60deb521038504ab3e2ab3e91ebf7d300
+2026-11-23T19:19:02.555291Z INFO: Job JobId(c0d5a52f…) using inline input data (27231968 bytes)
+2026-11-23T19:19:02.555311Z INFO: [Phase1] Started with 1 workers for JobId(c0d5a52f…)
+2026-11-23T19:19:07.104360Z INFO: [Phase1] WorkerId(worker-0) finished phase 1 for JobId(c0d5a52f…) (1/1 workers done, Phase: 4.549s, Delay: 0.051s, Witness: 4.415s, Asm Execution: 1.740s at 149.27383 MHz)
+2026-11-23T19:19:07.104382Z INFO: Execution Summary: 
+2026-11-23T19:19:07.104414Z INFO: [Phase2] Started with 1 workers for JobId(c0d5a52f…)
+2026-11-23T19:19:52.378072Z INFO: [Phase3] Aggregation started for JobId(c0d5a52f…) (arity 2, distributed true)
+2026-11-23T19:19:52.378100Z INFO: [Phase2] WorkerId(worker-0) finished phase 2 for JobId(c0d5a52f…) (1 / 1 workers done, 45.273s)
+2026-11-23T19:19:52.378121Z INFO: [Phase3] JobId(c0d5a52f…) WorkerId(worker-0) fold+final: 0 proof(s) in, now covers {0}
+2026-11-23T19:19:54.325097Z INFO: [Phase3] WorkerId WorkerId(worker-0) done, phase 3 completed for JobId(c0d5a52f…) (1.947s)
+2026-11-23T19:19:54.325162Z INFO: [Job] Finished JobId(c0d5a52f…) successfully ✔ Duration: 51.769s (4.549s+45.274s+1.947s) Steps: 259.789.751 Instances: 192 Capacity: 10CU job: epoch-72
+2026-11-23T19:19:54.325169Z INFO: [Coordinator] Started at 2026-11-23 19:11:11 UTC — Uptime: 8m 43s
+2026-11-23T19:19:54.325177Z INFO: [Coordinator] Registrations: 1 Reconnections: 0
+2026-11-23T19:19:55.929641Z INFO: [Setup] Program 7d1ce0e5ea621d0cc0619180481bef997e9b01139d595ec9348cd0fff02e9195 already set up; returning cached VK
+2026-11-23T19:19:55.988003Z INFO: [Job] Started JobId(643a5c7b…) successfully Capacity: 10CU Workers: 1 Random seed: b21f1fc4e8dde6fd4e2e0b23a38e1b67410f5a54ba5022701785099054d7e791
+2026-11-23T19:19:55.988061Z INFO: Job JobId(643a5c7b…) using inline input data (27231968 bytes)
+2026-11-23T19:19:55.988078Z INFO: [Phase1] Started with 1 workers for JobId(643a5c7b…)
+2026-11-23T19:20:00.293664Z INFO: [Phase1] WorkerId(worker-0) finished phase 1 for JobId(643a5c7b…) (1/1 workers done, Phase: 4.305s, Delay: 0.009s, Witness: 4.230s, Asm Execution: 1.444s at 179.95164 MHz)
+2026-11-23T19:20:00.293693Z INFO: Execution Summary: 
+2026-11-23T19:20:00.293718Z INFO: [Phase2] Started with 1 workers for JobId(643a5c7b…)
+2026-11-23T19:20:46.978919Z INFO: [Phase3] Aggregation started for JobId(643a5c7b…) (arity 2, distributed true)
+2026-11-23T19:20:46.978943Z INFO: [Phase2] WorkerId(worker-0) finished phase 2 for JobId(643a5c7b…) (1 / 1 workers done, 46.685s)
+2026-11-23T19:20:46.978961Z INFO: [Phase3] JobId(643a5c7b…) WorkerId(worker-0) fold+final: 0 proof(s) in, now covers {0}
+2026-11-23T19:20:48.937765Z INFO: [Phase3] WorkerId WorkerId(worker-0) done, phase 3 completed for JobId(643a5c7b…) (1.959s)
+2026-11-23T19:20:48.937849Z INFO: [Job] Finished JobId(643a5c7b…) successfully ✔ Duration: 52.949s (4.306s+46.685s+1.959s) Steps: 259.789.751 Instances: 192 Capacity: 10CU job: epoch-72
+2026-11-23T19:20:48.937859Z INFO: [Coordinator] Started at 2026-11-23 19:11:11 UTC — Uptime: 9m 37s
+2026-11-23T19:20:48.937867Z INFO: [Coordinator] Registrations: 1 Reconnections: 0
+2026-11-23T19:20:51.489305Z INFO: [Setup] Program 7d1ce0e5ea621d0cc0619180481bef997e9b01139d595ec9348cd0fff02e9195 already set up; returning cached VK
+2026-11-23T19:20:51.556715Z INFO: [Job] Started JobId(c2b0db1c…) successfully Capacity: 10CU Workers: 1 Random seed: 2900a56af4a58a92c79a2ea75a6c928bc4656f551b629eef69f07ca99171b8f4
+2026-11-23T19:20:51.556786Z INFO: Job JobId(c2b0db1c…) using inline input data (27231968 bytes)
+2026-11-23T19:20:51.556801Z INFO: [Phase1] Started with 1 workers for JobId(c2b0db1c…)
+2026-11-23T19:20:56.216747Z INFO: [Phase1] WorkerId(worker-0) finished phase 1 for JobId(c2b0db1c…) (1/1 workers done, Phase: 4.659s, Delay: 0.009s, Witness: 4.572s, Asm Execution: 1.816s at 143.02147 MHz)
+2026-11-23T19:20:56.216778Z INFO: Execution Summary: 
+2026-11-23T19:20:56.216813Z INFO: [Phase2] Started with 1 workers for JobId(c2b0db1c…)
+2026-11-23T19:21:43.512055Z INFO: [Phase3] Aggregation started for JobId(c2b0db1c…) (arity 2, distributed true)
+2026-11-23T19:21:43.512081Z INFO: [Phase2] WorkerId(worker-0) finished phase 2 for JobId(c2b0db1c…) (1 / 1 workers done, 47.295s)
+2026-11-23T19:21:43.512100Z INFO: [Phase3] JobId(c2b0db1c…) WorkerId(worker-0) fold+final: 0 proof(s) in, now covers {0}
+2026-11-23T19:21:45.464286Z INFO: [Phase3] WorkerId WorkerId(worker-0) done, phase 3 completed for JobId(c2b0db1c…) (1.952s)
+2026-11-23T19:21:45.464351Z INFO: [Job] Finished JobId(c2b0db1c…) successfully ✔ Duration: 53.907s (4.660s+47.295s+1.952s) Steps: 259.789.751 Instances: 192 Capacity: 10CU job: epoch-72
+2026-11-23T19:21:45.464357Z INFO: [Coordinator] Started at 2026-11-23 19:11:11 UTC — Uptime: 10m 34s
+2026-11-23T19:21:45.464364Z INFO: [Coordinator] Registrations: 1 Reconnections: 0
+2026-11-23T19:21:48.103850Z INFO: [Setup] Program 7d1ce0e5ea621d0cc0619180481bef997e9b01139d595ec9348cd0fff02e9195 already set up; returning cached VK
+2026-11-23T19:21:48.169198Z INFO: [Job] Started JobId(8a8d4a37…) successfully Capacity: 10CU Workers: 1 Random seed: 83940fde66e03f1a2eaee057cf87c6cb50aab807fbd670f9ae83a010b61ae717
+2026-11-23T19:21:48.169258Z INFO: Job JobId(8a8d4a37…) using inline input data (27231968 bytes)
+2026-11-23T19:21:48.169274Z INFO: [Phase1] Started with 1 workers for JobId(8a8d4a37…)
+2026-11-23T19:21:52.871583Z INFO: [Phase1] WorkerId(worker-0) finished phase 1 for JobId(8a8d4a37…) (1/1 workers done, Phase: 4.702s, Delay: 0.051s, Witness: 4.573s, Asm Execution: 1.809s at 143.60258 MHz)
+2026-11-23T19:21:52.871611Z INFO: Execution Summary: 
+2026-11-23T19:21:52.871645Z INFO: [Phase2] Started with 1 workers for JobId(8a8d4a37…)
+2026-11-23T19:22:40.270926Z INFO: [Phase3] Aggregation started for JobId(8a8d4a37…) (arity 2, distributed true)
+2026-11-23T19:22:40.270952Z INFO: [Phase2] WorkerId(worker-0) finished phase 2 for JobId(8a8d4a37…) (1 / 1 workers done, 47.399s)
+2026-11-23T19:22:40.270971Z INFO: [Phase3] JobId(8a8d4a37…) WorkerId(worker-0) fold+final: 0 proof(s) in, now covers {0}
+2026-11-23T19:22:42.226418Z INFO: [Phase3] WorkerId WorkerId(worker-0) done, phase 3 completed for JobId(8a8d4a37…) (1.955s)
+2026-11-23T19:22:42.226483Z INFO: [Job] Finished JobId(8a8d4a37…) successfully ✔ Duration: 54.057s (4.702s+47.399s+1.955s) Steps: 259.789.751 Instances: 192 Capacity: 10CU job: epoch-72
+2026-11-23T19:22:42.226490Z INFO: [Coordinator] Started at 2026-11-23 19:11:11 UTC — Uptime: 11m 31s
+2026-11-23T19:22:42.226496Z INFO: [Coordinator] Registrations: 1 Reconnections: 0

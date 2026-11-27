@@ -1,0 +1,21 @@
+OS: Ubuntu 24.04.5 LTS
+glibc: 2.39
+CPU: AMD EPYC 7452 32-Core Processor, 128 CPUs visible, CPU quota: 17.9 (cgroup v2), threads: 17
+RAM: 1082.0 GB visible (the host's), 955.2 GB available
+container memory limit: 167.0 GB (the page cache and /dev/shm count)
+/dev/shm: 78G size, 78G free
+disk of /root: 100G size, 97G free
+GPU: NVIDIA GeForce RTX 4090, 595.112.07, 24564 MiB
+driver's CUDA version: 13.2
+libcudart.so.12 for the server: /usr/local/cuda/lib64/libcudart.so.12 (libcudart.so.12.9.79)
+sp1_* files in /dev/shm: 0
+sp1-gpu-server: 6.10.0
+PLONK circuit artifacts: /root/.sp1/circuits/plonk/v6.1.0
+avm-sim-sp1: available parallelism 17, allocator default, profiling off, cuda on, public values summary
+input: inputs/epoch-72 (79 transactions)
+native run: 1215.4 ms; SP1 executor: 31577 ms
+cycles: 370561813 (4690655 per transaction)
+precompile calls: SHA_EXTEND 2514, SHA_COMPRESS 2514, KECCAK_PERMUTE 46819, BN254_ADD 116824, BN254_DOUBLE 2925, UINT256_MUL 4202563, BLS12381_ADD 4768, BLS12381_DOUBLE 600, BLS12381_FP_MUL 192, BN254_FP_ADD 30164, BN254_FP_SUB 14778, BN254_FP_MUL 1228, BN254_FP2_MUL 11291
+SP1 gas: 435811212
+public values: equal to the native digest
+cycles: equal to BUILD_INFO's (370561813)

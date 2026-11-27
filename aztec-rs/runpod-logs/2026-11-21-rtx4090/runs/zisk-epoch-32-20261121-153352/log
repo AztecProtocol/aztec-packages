@@ -1,0 +1,18 @@
+OS: Ubuntu 24.04.5 LTS
+glibc: 2.39
+CPU: AMD EPYC 7532 32-Core Processor, 10 CPUs visible, CPU quota: 10.2 (cgroup v1), threads: 10
+RAM: 540.7 GB visible (the host's), 520.9 GB available
+container memory limit: 100.0 GB (the page cache and /dev/shm count)
+/dev/shm: 47G size, 47G free
+disk of /root: 200G size, 165G free
+GPU: NVIDIA GeForce RTX 4090, 595.112.07, 24564 MiB
+ZisK: cargo-zisk-dev 1.4.0-alpha [gpu] (64a1f16 2026-10-29T14:23:33.493370803Z), GPU build
+SNARK proving key: /root/.zisk/provingKeySnark
+input: inputs/epoch-32 (39 transactions)
+native verifier: 534.8 ms; ziskemu with statistics: 10838 ms
+steps: 77100512 (1976936 per transaction)
+precompiled opcodes: arith256_mod 1435196, keccak 23366, bn254_curve_add 58842, bn254_complex_mul 12101, bn254_complex_add 10447, sha256 1378, bn254_complex_sub 4728, bn254_curve_dbl 1725, bls12_381_curve_add 639, bls12_381_curve_dbl 516, arith384_mod 24
+free calls: 1488
+ZisK cost: 9188958742 variable, 9474171414 total
+public output: equal to the native digest
+steps: equal to BUILD_INFO's (77100512)

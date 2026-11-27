@@ -1,0 +1,31 @@
+1795375550 19:25:50 command: mpirun --allow-run-as-root --bind-to none --mca btl_vader_single_copy_mechanism none -np 2 -x PATH -x OMP_NUM_THREADS=8 -x RAYON_NUM_THREADS=8 cargo-zisk-dev prove --pilfflonk -e /root/zisk-runpod-chonk-32-72/elf/chonk-epoch.elf -i inputs/epoch-32-sha256.input.bin -o /root/work/zisk-epoch-32-sha256-mpi2/proof -y --gpu --asm --unlock-mapped-memory -v
+1795375551 19:25:51 
+1795375551 19:25:51 [1m[38;2;10;191;131m   ZisK zkVM 1.4.0-alpha[0m[1m[0m
+1795375551 19:25:51 [1;92m      System Ubuntu 6.8.0-149-generic (Linux (Ubuntu 24.04))[0m
+1795375551 19:25:51 [1;92m    Hostname[0m c4a90faeca05
+1795375551 19:25:51 [1;92m     Command[0m Prove
+1795375551 19:25:51 [1;92m         Elf[0m /root/zisk-runpod-chonk-32-72/elf/chonk-epoch.elf
+1795375551 19:25:51 [1;92m       Input[0m inputs/epoch-32-sha256.input.bin
+1795375551 19:25:51 
+1795375551 19:25:51 [1m[38;2;10;191;131m   ZisK zkVM 1.4.0-alpha[0m[1m[0m
+1795375551 19:25:51 [1;92m      System Ubuntu 6.8.0-149-generic (Linux (Ubuntu 24.04))[0m
+1795375551 19:25:51 [1;92m    Hostname[0m c4a90faeca05
+1795375551 19:25:51 [1;92m     Command[0m Prove
+1795375551 19:25:51 [1;92m         Elf[0m /root/zisk-runpod-chonk-32-72/elf/chonk-epoch.elf
+1795375551 19:25:51 [1;92m       Input[0m inputs/epoch-32-sha256.input.bin
+1795375551 19:25:51 [1;92m Proving Key[0m /root/.zisk/provingKey
+1795375551 19:25:51 [1;92m   SNARK Key[0m /root/.zisk/provingKeySnark
+1795375551 19:25:51 
+1795375551 19:25:51 [1;92m Proving Key[0m /root/.zisk/provingKey
+1795375551 19:25:51 [1;92m   SNARK Key[0m /root/.zisk/provingKeySnark
+1795375551 19:25:51 
+1795375551 19:25:51 [c4a90faeca05:59901] *** An error occurred in MPI_Win_create
+1795375551 19:25:51 [c4a90faeca05:59901] *** reported by process [2619146241,1]
+1795375551 19:25:51 [c4a90faeca05:59901] *** on communicator MPI_COMM_WORLD
+1795375551 19:25:51 [c4a90faeca05:59901] *** MPI_ERR_WIN: invalid window
+1795375551 19:25:51 [c4a90faeca05:59901] *** MPI_ERRORS_ARE_FATAL (processes in this communicator will now abort,
+1795375551 19:25:51 [c4a90faeca05:59901] ***    and potentially your MPI job)
+1795375551 19:25:51 [c4a90faeca05:59861] 1 more process has sent help message help-mpi-errors.txt / mpi_errors_are_fatal
+1795375551 19:25:51 [c4a90faeca05:59861] Set MCA parameter "orte_base_help_aggregate" to 0 to see all help / error messages
+1795375551 19:25:51 Command exited with non-zero status 53
+1795375551 19:25:51 wall 1.35 s, largest resident process 58160 KB, user 0.02 s, system 0.55 s

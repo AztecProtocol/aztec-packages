@@ -1,0 +1,13 @@
+OS: Ubuntu 24.04.5 LTS
+glibc: 2.39
+CPU: AMD EPYC 7452 32-Core Processor, 13 CPUs visible, CPU quota: 13.6 (cgroup v2), threads: 13
+RAM: 1082.0 GB visible (the host's), 1017.4 GB available
+container memory limit: 125.0 GB (the page cache and /dev/shm count)
+/dev/shm: 58G size, 58G free
+disk of /root: 100G size, 64G free
+GPU: NVIDIA GeForce RTX 4090, 595.112.07, 24564 MiB
+ZisK: cargo-zisk-dev 1.4.0-alpha [gpu] (64a1f16 2026-10-29T14:23:33.493370803Z), GPU build
+SNARK proving key: /root/.zisk/provingKeySnark
+process_rom() steps=202608425 duration=18.2161 tp=11.1225 Msteps/s freq=1500.0000 134.8619 clocks/step
+public output: equal to BUILD_INFO's
+steps: equal to BUILD_INFO's (202608425)

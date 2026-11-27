@@ -1,0 +1,35 @@
+bundle: commit a6ba35cf51eaa0ee7be2db36b8a6207334cb99b3, dirty no, built 2026-11-23T18:59:06Z, lto fat, job epoch-32 chonk-epoch-default.elf, job epoch-72 chonk-epoch-default.elf
+OS: Ubuntu 24.04.5 LTS
+glibc: 2.39
+CPU: AMD Ryzen Threadripper PRO 9995WX 96-Cores, 192 CPUs visible, CPU quota: 92.2 (cgroup v2), threads: 92
+RAM: 201.9 GB visible (the host's), 181.3 GB available
+container memory limit: 137.0 GB (the page cache and /dev/shm count)
+/dev/shm: 47G size, 47G free
+transparent huge pages (the host's): madvise, defrag madvise
+disk of /root: 985G size, 561G free
+GPU: NVIDIA GeForce RTX 5090 D, 595.99.02, 32607 MiB
+ZisK: cargo-zisk-dev 1.4.0-alpha [gpu] (64a1f16 2026-10-29T14:23:33.493370803Z), GPU build
+provingKey: zisk-provingkey-1.4.0-alpha.tar.gz
+provingKey-poseidon1: not installed by ziskup.sh
+SNARK proving key: /root/.zisk/provingKeySnark
+asm-cache: 4 files (458M) of the bundle are in /root/.zisk/cache
+coordinator: listening, log /root/work/serve/coordinator.log
+transparent huge pages: disabled for the prover (--thp keeps them)
+worker-0: GPUs 0, 92 threads, log /root/work/serve/worker-0.log
+19:11:12 workers: worker-0 starting
+19:11:42 workers: worker-0 connected, no program set up
+workers ready: 32 s
+
+[38;2;10;191;131m   ZisK zkVM 1.4.0-alpha[0m
+      System Ubuntu 7.0.0-42-generic (Linux (Ubuntu 24.04))
+    Hostname 9e2da2c045c8
+     Command REMOTE Setup
+         Elf /root/zisk-runpod-serve/elf/chonk-epoch-default.elf
+
+2026-11-23T19:11:42.513587Z INFO: Program registered. Hash ID: 7d1ce0e5ea621d0cc0619180481bef997e9b01139d595ec9348cd0fff02e9195
+2026-11-23T19:11:45.319301Z INFO: --- SETUP SUMMARY -------------
+2026-11-23T19:11:45.319318Z INFO: Setup completed for Hash ID: 7d1ce0e5ea621d0cc0619180481bef997e9b01139d595ec9348cd0fff02e9195
+remote setup of chonk-epoch-default.elf: 3 s
+serving: 1 worker(s) on 1 GPU(s), ready in 35 s; logs in /root/work/serve
+prove with /root/zisk-runpod-serve/zisk_runpod.sh prove --remote --job <name> --pilfflonk (or --aggregate)
+stop with /root/zisk-runpod-serve/zisk_runpod.sh stop

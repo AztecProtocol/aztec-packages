@@ -1,0 +1,491 @@
+[20:32:05.768] INFO: telemetry:client Using NoopTelemetryClient
+[20:32:05.769] INFO: prover-client:proof-store Creating inline proof store
+[20:32:05.773] INFO: cli Aztec Server listening on port 8083 {"l2CircuitsVkTreeRoot":"0x162fe3b3a2ff0ca03e4859e3d345c6c44743aaedb95adfc061aed7c8d7fa77c7","l2ProtocolContractsHash":"0x1e82e9545443a69138bc873c41dd1b3d5e2e0104537858f6b40e4c604c8a8758"}
+[20:32:05.785] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:32:06.788] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:32:07.790] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:32:08.792] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:32:10.796] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:32:14.806] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:32:18.813] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:32:22.820] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:32:26.825] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:32:30.832] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:32:34.840] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:32:38.845] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:32:42.851] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:32:46.856] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:32:50.863] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:32:54.867] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:32:58.873] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:33:02.878] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:33:06.882] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:33:10.887] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:33:14.893] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:33:18.898] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:33:22.904] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:33:26.909] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:33:30.915] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:33:34.919] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:33:38.925] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:33:42.929] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:33:46.935] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:33:50.941] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:33:54.947] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:33:58.951] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:34:02.956] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:34:06.960] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:34:10.967] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:34:14.971] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+bb exited unexpectedly (code=0, signal=null); see logs: /tmp/bb-5571-0-0.log
+[20:34:18.896] INFO: cli Shutting down... {"exitCode":143}
+[20:34:18.897] INFO: prover-client:proving-agent Draining prover agent
+[20:34:18.973] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:34:22.977] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:34:26.983] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:34:30.987] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:34:34.992] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:34:38.996] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:34:43.002] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:34:47.006] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:34:51.011] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:8081: Error: HTTP 405
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:86:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:34:55.939] INFO: telemetry:client Using NoopTelemetryClient
+[20:34:55.940] INFO: prover-client:proof-store Creating inline proof store
+[20:34:55.944] INFO: cli Aztec Server listening on port 8083 {"l2CircuitsVkTreeRoot":"0x162fe3b3a2ff0ca03e4859e3d345c6c44743aaedb95adfc061aed7c8d7fa77c7","l2ProtocolContractsHash":"0x1e82e9545443a69138bc873c41dd1b3d5e2e0104537858f6b40e4c604c8a8758"}
+[20:37:01.815] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:18081: Error: Error fetching from host http://127.0.0.1:18081: SocketError: other side closed
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:54:19
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:37:02.818] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:18081: Error: Error fetching from host http://127.0.0.1:18081: Error: connect ECONNREFUSED 127.0.0.1:18081
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:54:19
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:37:03.820] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:18081: Error: Error fetching from host http://127.0.0.1:18081: Error: connect ECONNREFUSED 127.0.0.1:18081
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:54:19
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:37:04.821] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:18081: Error: Error fetching from host http://127.0.0.1:18081: Error: connect ECONNREFUSED 127.0.0.1:18081
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:54:19
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:37:06.824] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:18081: Error: Error fetching from host http://127.0.0.1:18081: Error: connect ECONNREFUSED 127.0.0.1:18081
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:54:19
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:37:10.849] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:18081: Error: Error fetching from host http://127.0.0.1:18081: Error: read ECONNRESET
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:54:19
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:37:14.874] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:18081: Error: Error fetching from host http://127.0.0.1:18081: Error: read ECONNRESET
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:54:19
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:37:18.899] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:18081: Error: Error fetching from host http://127.0.0.1:18081: Error: read ECONNRESET
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:54:19
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:37:22.924] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:18081: Error: Error fetching from host http://127.0.0.1:18081: Error: read ECONNRESET
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:54:19
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:37:26.946] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:18081: Error: Error fetching from host http://127.0.0.1:18081: Error: read ECONNRESET
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:54:19
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:37:30.971] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:18081: Error: Error fetching from host http://127.0.0.1:18081: Error: read ECONNRESET
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:54:19
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:37:35.034] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:18081: Error: Error fetching from host http://127.0.0.1:18081: Error: read ECONNRESET
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:54:19
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:37:39.083] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:18081: Error: Error fetching from host http://127.0.0.1:18081: Error: read ECONNRESET
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:54:19
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:37:43.122] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:18081: Error: Error fetching from host http://127.0.0.1:18081: Error: read ECONNRESET
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:54:19
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:37:47.146] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:18081: Error: Error fetching from host http://127.0.0.1:18081: Error: read ECONNRESET
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:54:19
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:37:51.170] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:18081: Error: Error fetching from host http://127.0.0.1:18081: Error: read ECONNRESET
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:54:19
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:37:55.195] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:18081: Error: Error fetching from host http://127.0.0.1:18081: Error: read ECONNRESET
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:54:19
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:37:59.221] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:18081: Error: Error fetching from host http://127.0.0.1:18081: Error: read ECONNRESET
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:54:19
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:38:03.742] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:18081: Error: Error fetching from host http://127.0.0.1:18081: Error: read ECONNRESET
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:54:19
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:38:07.807] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:18081: Error: Error fetching from host http://127.0.0.1:18081: Error: read ECONNRESET
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:54:19
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:38:12.091] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:18081: Error: Error fetching from host http://127.0.0.1:18081: Error: read ECONNRESET
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:54:19
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:38:16.156] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:18081: Error: Error fetching from host http://127.0.0.1:18081: Error: read ECONNRESET
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:54:19
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:38:20.217] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:18081: Error: Error fetching from host http://127.0.0.1:18081: Error: read ECONNRESET
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:54:19
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:38:24.281] ERROR: foundation:retry Error while retrying JsonRpcClient request to http://127.0.0.1:18081: Error: Error fetching from host http://127.0.0.1:18081: Error: read ECONNRESET
+    at file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/undici.js:54:19
+    at async retry (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/retry/index.js:64:20)
+    at async file:///root/node-bundle/tree/labs/yarn-project/telemetry-client/dest/wrappers/fetch.js:30:24
+    at async Timeout.sendBatch (file:///root/node-bundle/tree/labs/yarn-project/foundation/dest/json-rpc/client/safe_json_rpc_client.js:68:43)
+[20:38:46.030] INFO: prover-client:proving-agent Starting job id=0:EPOCH_ZKVM_PROOF:05a69a8677ffdf8fe1a9c2d38022cd63920e91b18169febc57885aa72aaff717 type=EPOCH_ZKVM_PROOF inputsUri=data:application/json;charset=utf-8,%7B%22type%22%3A0%2C%22input...
+[20:38:46.031] INFO: prover-client:proving-agent:job-controller Job controller started jobId=0:EPOCH_ZKVM_PROOF:05a69a8677ffdf8fe1a9c2d38022cd63920e91b18169febc57885aa72aaff717 {"jobId":"0:EPOCH_ZKVM_PROOF:05a69a8677ffdf8fe1a9c2d38022cd63920e91b18169febc57885aa72aaff717"}
+[20:39:06.043] INFO: prover-client:epoch-prove-bin Proved the epoch {"epochNumber":0,"steps":1368676,"proofBytes":6752,"durationMs":20009.662079}
+[20:39:06.046] INFO: prover-client:proving-agent Job id=0:EPOCH_ZKVM_PROOF:05a69a8677ffdf8fe1a9c2d38022cd63920e91b18169febc57885aa72aaff717 type=EPOCH_ZKVM_PROOF completed outputUri=data:application/json;charset=utf-8,%7B%22type%22%3A0%2C%22resul...
+[20:39:59.016] INFO: prover-client:proving-agent Starting job id=1:EPOCH_ZKVM_PROOF:5eb82a5bb7838d449f046a97df6bf05d43b0092805f37f5670e6ebc001f9adfa type=EPOCH_ZKVM_PROOF inputsUri=data:application/json;charset=utf-8,%7B%22type%22%3A0%2C%22input...
+[20:39:59.016] INFO: prover-client:proving-agent:job-controller Job controller started jobId=1:EPOCH_ZKVM_PROOF:5eb82a5bb7838d449f046a97df6bf05d43b0092805f37f5670e6ebc001f9adfa {"jobId":"1:EPOCH_ZKVM_PROOF:5eb82a5bb7838d449f046a97df6bf05d43b0092805f37f5670e6ebc001f9adfa"}
+[20:40:19.777] INFO: prover-client:epoch-prove-bin Proved the epoch {"epochNumber":1,"steps":3171344,"proofBytes":6752,"durationMs":20759.31708400004}
+[20:40:19.781] INFO: prover-client:proving-agent Job id=1:EPOCH_ZKVM_PROOF:5eb82a5bb7838d449f046a97df6bf05d43b0092805f37f5670e6ebc001f9adfa type=EPOCH_ZKVM_PROOF completed outputUri=data:application/json;charset=utf-8,%7B%22type%22%3A0%2C%22resul...
+[20:41:10.103] INFO: prover-client:proving-agent Starting job id=2:EPOCH_ZKVM_PROOF:1b9136e53dd68b801a2cf7b22e63a1b89e47c1391faf822f09fde7a3721a304d type=EPOCH_ZKVM_PROOF inputsUri=data:application/json;charset=utf-8,%7B%22type%22%3A0%2C%22input...
+[20:41:10.103] INFO: prover-client:proving-agent:job-controller Job controller started jobId=2:EPOCH_ZKVM_PROOF:1b9136e53dd68b801a2cf7b22e63a1b89e47c1391faf822f09fde7a3721a304d {"jobId":"2:EPOCH_ZKVM_PROOF:1b9136e53dd68b801a2cf7b22e63a1b89e47c1391faf822f09fde7a3721a304d"}
+[20:41:30.494] INFO: prover-client:epoch-prove-bin Proved the epoch {"epochNumber":2,"steps":3174582,"proofBytes":6752,"durationMs":20389.953819999995}
+[20:41:30.496] INFO: prover-client:proving-agent Job id=2:EPOCH_ZKVM_PROOF:1b9136e53dd68b801a2cf7b22e63a1b89e47c1391faf822f09fde7a3721a304d type=EPOCH_ZKVM_PROOF completed outputUri=data:application/json;charset=utf-8,%7B%22type%22%3A0%2C%22resul...
+[20:42:22.510] INFO: prover-client:proving-agent Starting job id=3:EPOCH_ZKVM_PROOF:95691e7ef3893dd471f278df73e165a509fc2c935c3d30de7b1f1db2b2934798 type=EPOCH_ZKVM_PROOF inputsUri=data:application/json;charset=utf-8,%7B%22type%22%3A0%2C%22input...
+[20:42:22.511] INFO: prover-client:proving-agent:job-controller Job controller started jobId=3:EPOCH_ZKVM_PROOF:95691e7ef3893dd471f278df73e165a509fc2c935c3d30de7b1f1db2b2934798 {"jobId":"3:EPOCH_ZKVM_PROOF:95691e7ef3893dd471f278df73e165a509fc2c935c3d30de7b1f1db2b2934798"}
+[20:42:42.807] INFO: prover-client:epoch-prove-bin Proved the epoch {"epochNumber":3,"steps":3172464,"proofBytes":6752,"durationMs":20295.04350000003}
+[20:42:42.810] INFO: prover-client:proving-agent Job id=3:EPOCH_ZKVM_PROOF:95691e7ef3893dd471f278df73e165a509fc2c935c3d30de7b1f1db2b2934798 type=EPOCH_ZKVM_PROOF completed outputUri=data:application/json;charset=utf-8,%7B%22type%22%3A0%2C%22resul...
+[20:43:34.546] INFO: prover-client:proving-agent Starting job id=4:EPOCH_ZKVM_PROOF:947cf40c3830b0b4442b0fbab8a2da43b1a3699a263e7bd7f66099c3955a809f type=EPOCH_ZKVM_PROOF inputsUri=data:application/json;charset=utf-8,%7B%22type%22%3A0%2C%22input...
+[20:43:34.546] INFO: prover-client:proving-agent:job-controller Job controller started jobId=4:EPOCH_ZKVM_PROOF:947cf40c3830b0b4442b0fbab8a2da43b1a3699a263e7bd7f66099c3955a809f {"jobId":"4:EPOCH_ZKVM_PROOF:947cf40c3830b0b4442b0fbab8a2da43b1a3699a263e7bd7f66099c3955a809f"}
+[20:43:55.060] INFO: prover-client:epoch-prove-bin Proved the epoch {"epochNumber":4,"steps":3170772,"proofBytes":6752,"durationMs":20512.705789999978}
+[20:43:55.064] INFO: prover-client:proving-agent Job id=4:EPOCH_ZKVM_PROOF:947cf40c3830b0b4442b0fbab8a2da43b1a3699a263e7bd7f66099c3955a809f type=EPOCH_ZKVM_PROOF completed outputUri=data:application/json;charset=utf-8,%7B%22type%22%3A0%2C%22resul...
+[20:44:45.837] INFO: prover-client:proving-agent Starting job id=5:EPOCH_ZKVM_PROOF:945f7758ecb67f5349656590ec35993ad3712d7d012cd7ee30775e5c85bb4d27 type=EPOCH_ZKVM_PROOF inputsUri=data:application/json;charset=utf-8,%7B%22type%22%3A0%2C%22input...
+[20:44:45.837] INFO: prover-client:proving-agent:job-controller Job controller started jobId=5:EPOCH_ZKVM_PROOF:945f7758ecb67f5349656590ec35993ad3712d7d012cd7ee30775e5c85bb4d27 {"jobId":"5:EPOCH_ZKVM_PROOF:945f7758ecb67f5349656590ec35993ad3712d7d012cd7ee30775e5c85bb4d27"}
+[20:45:06.392] INFO: prover-client:epoch-prove-bin Proved the epoch {"epochNumber":5,"steps":3175123,"proofBytes":6752,"durationMs":20553.331744999974}
+[20:45:06.395] INFO: prover-client:proving-agent Job id=5:EPOCH_ZKVM_PROOF:945f7758ecb67f5349656590ec35993ad3712d7d012cd7ee30775e5c85bb4d27 type=EPOCH_ZKVM_PROOF completed outputUri=data:application/json;charset=utf-8,%7B%22type%22%3A0%2C%22resul...
+[20:46:04.556] INFO: prover-client:proving-agent Starting job id=6:EPOCH_ZKVM_PROOF:7a89a49917971e433fec0c91715de2bd3c192a0c27e871f605636c5bb37356fd type=EPOCH_ZKVM_PROOF inputsUri=data:application/json;charset=utf-8,%7B%22type%22%3A0%2C%22input...
+[20:46:04.556] INFO: prover-client:proving-agent:job-controller Job controller started jobId=6:EPOCH_ZKVM_PROOF:7a89a49917971e433fec0c91715de2bd3c192a0c27e871f605636c5bb37356fd {"jobId":"6:EPOCH_ZKVM_PROOF:7a89a49917971e433fec0c91715de2bd3c192a0c27e871f605636c5bb37356fd"}
+[20:46:57.383] INFO: prover-client:epoch-prove-bin Proved the epoch {"epochNumber":6,"steps":53846885,"proofBytes":6752,"durationMs":52817.64968200005}
+[20:46:57.386] INFO: prover-client:proving-agent Job id=6:EPOCH_ZKVM_PROOF:7a89a49917971e433fec0c91715de2bd3c192a0c27e871f605636c5bb37356fd type=EPOCH_ZKVM_PROOF completed outputUri=data:application/json;charset=utf-8,%7B%22type%22%3A0%2C%22resul...
+[20:47:18.379] INFO: prover-client:proving-agent Starting job id=7:EPOCH_ZKVM_PROOF:c7cbc00713f9ee78850c0da07a2693745c9ba2751e9576e00637787f6f530dd3 type=EPOCH_ZKVM_PROOF inputsUri=data:application/json;charset=utf-8,%7B%22type%22%3A0%2C%22input...
+[20:47:18.379] INFO: prover-client:proving-agent:job-controller Job controller started jobId=7:EPOCH_ZKVM_PROOF:c7cbc00713f9ee78850c0da07a2693745c9ba2751e9576e00637787f6f530dd3 {"jobId":"7:EPOCH_ZKVM_PROOF:c7cbc00713f9ee78850c0da07a2693745c9ba2751e9576e00637787f6f530dd3"}
+[20:48:11.489] INFO: prover-client:epoch-prove-bin Proved the epoch {"epochNumber":7,"steps":57389494,"proofBytes":6752,"durationMs":53100.30330599996}
+[20:48:11.504] INFO: prover-client:proving-agent Job id=7:EPOCH_ZKVM_PROOF:c7cbc00713f9ee78850c0da07a2693745c9ba2751e9576e00637787f6f530dd3 type=EPOCH_ZKVM_PROOF completed outputUri=data:application/json;charset=utf-8,%7B%22type%22%3A0%2C%22resul...
+[20:48:29.357] INFO: prover-client:proving-agent Starting job id=8:EPOCH_ZKVM_PROOF:31b03468589a1efe529e306ba7afa37ca77ea7f4776314f5f8bf42c9e4f73b3e type=EPOCH_ZKVM_PROOF inputsUri=data:application/json;charset=utf-8,%7B%22type%22%3A0%2C%22input...
+[20:48:29.357] INFO: prover-client:proving-agent:job-controller Job controller started jobId=8:EPOCH_ZKVM_PROOF:31b03468589a1efe529e306ba7afa37ca77ea7f4776314f5f8bf42c9e4f73b3e {"jobId":"8:EPOCH_ZKVM_PROOF:31b03468589a1efe529e306ba7afa37ca77ea7f4776314f5f8bf42c9e4f73b3e"}
+[20:49:22.183] INFO: prover-client:epoch-prove-bin Proved the epoch {"epochNumber":8,"steps":54024956,"proofBytes":6752,"durationMs":52816.27097000007}
+[20:49:22.187] INFO: prover-client:proving-agent Job id=8:EPOCH_ZKVM_PROOF:31b03468589a1efe529e306ba7afa37ca77ea7f4776314f5f8bf42c9e4f73b3e type=EPOCH_ZKVM_PROOF completed outputUri=data:application/json;charset=utf-8,%7B%22type%22%3A0%2C%22resul...
+[20:49:38.900] INFO: prover-client:proving-agent Starting job id=9:EPOCH_ZKVM_PROOF:5a3233b1bc521b4230caeeef7f2c9aad0720304e6cb8317a80a7deaf81fc3b6c type=EPOCH_ZKVM_PROOF inputsUri=data:application/json;charset=utf-8,%7B%22type%22%3A0%2C%22input...
+[20:49:38.900] INFO: prover-client:proving-agent:job-controller Job controller started jobId=9:EPOCH_ZKVM_PROOF:5a3233b1bc521b4230caeeef7f2c9aad0720304e6cb8317a80a7deaf81fc3b6c {"jobId":"9:EPOCH_ZKVM_PROOF:5a3233b1bc521b4230caeeef7f2c9aad0720304e6cb8317a80a7deaf81fc3b6c"}
+[20:50:31.582] INFO: prover-client:epoch-prove-bin Proved the epoch {"epochNumber":9,"steps":54261503,"proofBytes":6752,"durationMs":52670.84998099995}
+[20:50:31.584] INFO: prover-client:proving-agent Job id=9:EPOCH_ZKVM_PROOF:5a3233b1bc521b4230caeeef7f2c9aad0720304e6cb8317a80a7deaf81fc3b6c type=EPOCH_ZKVM_PROOF completed outputUri=data:application/json;charset=utf-8,%7B%22type%22%3A0%2C%22resul...
+[20:50:45.994] INFO: prover-client:proving-agent Starting job id=10:EPOCH_ZKVM_PROOF:9a18df6973b861e1a27fbc8c14a6c1115d75cd268779dd2354af70750f864334 type=EPOCH_ZKVM_PROOF inputsUri=data:application/json;charset=utf-8,%7B%22type%22%3A0%2C%22input...
+[20:50:45.994] INFO: prover-client:proving-agent:job-controller Job controller started jobId=10:EPOCH_ZKVM_PROOF:9a18df6973b861e1a27fbc8c14a6c1115d75cd268779dd2354af70750f864334 {"jobId":"10:EPOCH_ZKVM_PROOF:9a18df6973b861e1a27fbc8c14a6c1115d75cd268779dd2354af70750f864334"}
+[20:51:06.568] INFO: prover-client:epoch-prove-bin Proved the epoch {"epochNumber":10,"steps":3175991,"proofBytes":6752,"durationMs":20572.565762999933}
+[20:51:06.572] INFO: prover-client:proving-agent Job id=10:EPOCH_ZKVM_PROOF:9a18df6973b861e1a27fbc8c14a6c1115d75cd268779dd2354af70750f864334 type=EPOCH_ZKVM_PROOF completed outputUri=data:application/json;charset=utf-8,%7B%22type%22%3A0%2C%22resul...
+[20:52:01.162] INFO: prover-client:proving-agent Starting job id=11:EPOCH_ZKVM_PROOF:2885000d2279f83e14c7301fb8da79fb3fb8974455cc8817889f59eafb33bec4 type=EPOCH_ZKVM_PROOF inputsUri=data:application/json;charset=utf-8,%7B%22type%22%3A0%2C%22input...
+[20:52:01.162] INFO: prover-client:proving-agent:job-controller Job controller started jobId=11:EPOCH_ZKVM_PROOF:2885000d2279f83e14c7301fb8da79fb3fb8974455cc8817889f59eafb33bec4 {"jobId":"11:EPOCH_ZKVM_PROOF:2885000d2279f83e14c7301fb8da79fb3fb8974455cc8817889f59eafb33bec4"}
+[20:53:02.412] INFO: prover-client:epoch-prove-bin Proved the epoch {"epochNumber":11,"steps":74773810,"proofBytes":6752,"durationMs":61240.518212000025}
+[20:53:02.416] INFO: prover-client:proving-agent Job id=11:EPOCH_ZKVM_PROOF:2885000d2279f83e14c7301fb8da79fb3fb8974455cc8817889f59eafb33bec4 type=EPOCH_ZKVM_PROOF completed outputUri=data:application/json;charset=utf-8,%7B%22type%22%3A0%2C%22resul...
+[20:53:13.761] INFO: prover-client:proving-agent Starting job id=12:EPOCH_ZKVM_PROOF:8eb058d3590baebe82b9c0a98619a6ac9e6f4425b56411e6bf5ce9eb7b3a7b40 type=EPOCH_ZKVM_PROOF inputsUri=data:application/json;charset=utf-8,%7B%22type%22%3A0%2C%22input...
+[20:53:13.761] INFO: prover-client:proving-agent:job-controller Job controller started jobId=12:EPOCH_ZKVM_PROOF:8eb058d3590baebe82b9c0a98619a6ac9e6f4425b56411e6bf5ce9eb7b3a7b40 {"jobId":"12:EPOCH_ZKVM_PROOF:8eb058d3590baebe82b9c0a98619a6ac9e6f4425b56411e6bf5ce9eb7b3a7b40"}
+[20:54:06.523] INFO: prover-client:epoch-prove-bin Proved the epoch {"epochNumber":12,"steps":54287650,"proofBytes":6752,"durationMs":52753.98768500006}
+[20:54:06.526] INFO: prover-client:proving-agent Job id=12:EPOCH_ZKVM_PROOF:8eb058d3590baebe82b9c0a98619a6ac9e6f4425b56411e6bf5ce9eb7b3a7b40 type=EPOCH_ZKVM_PROOF completed outputUri=data:application/json;charset=utf-8,%7B%22type%22%3A0%2C%22resul...
+[20:54:21.972] INFO: prover-client:proving-agent Starting job id=13:EPOCH_ZKVM_PROOF:61f8a9f3ac7b9425e71b40fb4846c8698cf36369407f385378815adc9029603b type=EPOCH_ZKVM_PROOF inputsUri=data:application/json;charset=utf-8,%7B%22type%22%3A0%2C%22input...
+[20:54:21.972] INFO: prover-client:proving-agent:job-controller Job controller started jobId=13:EPOCH_ZKVM_PROOF:61f8a9f3ac7b9425e71b40fb4846c8698cf36369407f385378815adc9029603b {"jobId":"13:EPOCH_ZKVM_PROOF:61f8a9f3ac7b9425e71b40fb4846c8698cf36369407f385378815adc9029603b"}
+[20:54:42.687] INFO: prover-client:epoch-prove-bin Proved the epoch {"epochNumber":13,"steps":3172644,"proofBytes":6752,"durationMs":20712.764813000103}
+[20:54:42.690] INFO: prover-client:proving-agent Job id=13:EPOCH_ZKVM_PROOF:61f8a9f3ac7b9425e71b40fb4846c8698cf36369407f385378815adc9029603b type=EPOCH_ZKVM_PROOF completed outputUri=data:application/json;charset=utf-8,%7B%22type%22%3A0%2C%22resul...
+[20:55:33.965] INFO: prover-client:proving-agent Starting job id=14:EPOCH_ZKVM_PROOF:4d8cfdeccfe3772ddb63ffbf076ce78687e13f0974873834705493e3916d851b type=EPOCH_ZKVM_PROOF inputsUri=data:application/json;charset=utf-8,%7B%22type%22%3A0%2C%22input...
+[20:55:33.965] INFO: prover-client:proving-agent:job-controller Job controller started jobId=14:EPOCH_ZKVM_PROOF:4d8cfdeccfe3772ddb63ffbf076ce78687e13f0974873834705493e3916d851b {"jobId":"14:EPOCH_ZKVM_PROOF:4d8cfdeccfe3772ddb63ffbf076ce78687e13f0974873834705493e3916d851b"}
+[20:55:54.625] INFO: prover-client:epoch-prove-bin Proved the epoch {"epochNumber":14,"steps":3174158,"proofBytes":6752,"durationMs":20659.253260999918}
+[20:55:54.628] INFO: prover-client:proving-agent Job id=14:EPOCH_ZKVM_PROOF:4d8cfdeccfe3772ddb63ffbf076ce78687e13f0974873834705493e3916d851b type=EPOCH_ZKVM_PROOF completed outputUri=data:application/json;charset=utf-8,%7B%22type%22%3A0%2C%22resul...
+[20:56:51.810] INFO: prover-client:proving-agent Starting job id=15:EPOCH_ZKVM_PROOF:965d5aa352ce55299061feb5ac3827434233ab48b525026ce2d681ee4ed6af77 type=EPOCH_ZKVM_PROOF inputsUri=data:application/json;charset=utf-8,%7B%22type%22%3A0%2C%22input...
+[20:56:51.810] INFO: prover-client:proving-agent:job-controller Job controller started jobId=15:EPOCH_ZKVM_PROOF:965d5aa352ce55299061feb5ac3827434233ab48b525026ce2d681ee4ed6af77 {"jobId":"15:EPOCH_ZKVM_PROOF:965d5aa352ce55299061feb5ac3827434233ab48b525026ce2d681ee4ed6af77"}
+[20:57:48.821] INFO: prover-client:epoch-prove-bin Proved the epoch {"epochNumber":15,"steps":66433421,"proofBytes":6752,"durationMs":57000.653057000134}
+[20:57:48.824] INFO: prover-client:proving-agent Job id=15:EPOCH_ZKVM_PROOF:965d5aa352ce55299061feb5ac3827434233ab48b525026ce2d681ee4ed6af77 type=EPOCH_ZKVM_PROOF completed outputUri=data:application/json;charset=utf-8,%7B%22type%22%3A0%2C%22resul...
+[20:58:05.160] INFO: prover-client:proving-agent Starting job id=16:EPOCH_ZKVM_PROOF:963edaf2f4fe1eaa2115a9088a08d494fd50e5b5d1d9426ac71ddbaa4e5fecc2 type=EPOCH_ZKVM_PROOF inputsUri=data:application/json;charset=utf-8,%7B%22type%22%3A0%2C%22input...
+[20:58:05.160] INFO: prover-client:proving-agent:job-controller Job controller started jobId=16:EPOCH_ZKVM_PROOF:963edaf2f4fe1eaa2115a9088a08d494fd50e5b5d1d9426ac71ddbaa4e5fecc2 {"jobId":"16:EPOCH_ZKVM_PROOF:963edaf2f4fe1eaa2115a9088a08d494fd50e5b5d1d9426ac71ddbaa4e5fecc2"}
+[20:59:22.559] INFO: prover-client:epoch-prove-bin Proved the epoch {"epochNumber":16,"steps":114518039,"proofBytes":6752,"durationMs":77381.17000699998}
+[20:59:22.562] INFO: prover-client:proving-agent Job id=16:EPOCH_ZKVM_PROOF:963edaf2f4fe1eaa2115a9088a08d494fd50e5b5d1d9426ac71ddbaa4e5fecc2 type=EPOCH_ZKVM_PROOF completed outputUri=data:application/json;charset=utf-8,%7B%22type%22%3A0%2C%22resul...
+[21:00:25.667] INFO: prover-client:proving-agent Starting job id=18:EPOCH_ZKVM_PROOF:5369ce851d075130586cc1a5325fa6390c5c1f86c52b45820b92eb0457266d0b type=EPOCH_ZKVM_PROOF inputsUri=data:application/json;charset=utf-8,%7B%22type%22%3A0%2C%22input...
+[21:00:25.667] INFO: prover-client:proving-agent:job-controller Job controller started jobId=18:EPOCH_ZKVM_PROOF:5369ce851d075130586cc1a5325fa6390c5c1f86c52b45820b92eb0457266d0b {"jobId":"18:EPOCH_ZKVM_PROOF:5369ce851d075130586cc1a5325fa6390c5c1f86c52b45820b92eb0457266d0b"}
+[21:01:25.347] INFO: prover-client:epoch-prove-bin Proved the epoch {"epochNumber":18,"steps":69573411,"proofBytes":6752,"durationMs":59669.08091299981}
+[21:01:25.350] INFO: prover-client:proving-agent Job id=18:EPOCH_ZKVM_PROOF:5369ce851d075130586cc1a5325fa6390c5c1f86c52b45820b92eb0457266d0b type=EPOCH_ZKVM_PROOF completed outputUri=data:application/json;charset=utf-8,%7B%22type%22%3A0%2C%22resul...
+[21:01:33.854] INFO: prover-client:proving-agent Starting job id=19:EPOCH_ZKVM_PROOF:1c4b7c07c318c092fe4299283b7a5365f2f17720f8256113db22fb5db1eeb0e5 type=EPOCH_ZKVM_PROOF inputsUri=data:application/json;charset=utf-8,%7B%22type%22%3A0%2C%22input...
+[21:01:33.854] INFO: prover-client:proving-agent:job-controller Job controller started jobId=19:EPOCH_ZKVM_PROOF:1c4b7c07c318c092fe4299283b7a5365f2f17720f8256113db22fb5db1eeb0e5 {"jobId":"19:EPOCH_ZKVM_PROOF:1c4b7c07c318c092fe4299283b7a5365f2f17720f8256113db22fb5db1eeb0e5"}
+[21:01:54.336] INFO: prover-client:epoch-prove-bin Proved the epoch {"epochNumber":19,"steps":3173326,"proofBytes":6752,"durationMs":20480.12818900007}
+[21:01:54.339] INFO: prover-client:proving-agent Job id=19:EPOCH_ZKVM_PROOF:1c4b7c07c318c092fe4299283b7a5365f2f17720f8256113db22fb5db1eeb0e5 type=EPOCH_ZKVM_PROOF completed outputUri=data:application/json;charset=utf-8,%7B%22type%22%3A0%2C%22resul...
+[21:02:46.470] INFO: prover-client:proving-agent Starting job id=20:EPOCH_ZKVM_PROOF:387ba44ec71f932833b55316cfb75d5efece3741e3c3c8047e1618d839c8bcae type=EPOCH_ZKVM_PROOF inputsUri=data:application/json;charset=utf-8,%7B%22type%22%3A0%2C%22input...
+[21:02:46.470] INFO: prover-client:proving-agent:job-controller Job controller started jobId=20:EPOCH_ZKVM_PROOF:387ba44ec71f932833b55316cfb75d5efece3741e3c3c8047e1618d839c8bcae {"jobId":"20:EPOCH_ZKVM_PROOF:387ba44ec71f932833b55316cfb75d5efece3741e3c3c8047e1618d839c8bcae"}
+[21:03:06.819] INFO: prover-client:epoch-prove-bin Proved the epoch {"epochNumber":20,"steps":3167685,"proofBytes":6752,"durationMs":20346.273708999855}
+[21:03:06.821] INFO: prover-client:proving-agent Job id=20:EPOCH_ZKVM_PROOF:387ba44ec71f932833b55316cfb75d5efece3741e3c3c8047e1618d839c8bcae type=EPOCH_ZKVM_PROOF completed outputUri=data:application/json;charset=utf-8,%7B%22type%22%3A0%2C%22resul...
+[21:03:58.097] INFO: prover-client:proving-agent Starting job id=21:EPOCH_ZKVM_PROOF:e6268541d0b049235dd09d5d97a1c548c5104736e6258df72443afe156f3028d type=EPOCH_ZKVM_PROOF inputsUri=data:application/json;charset=utf-8,%7B%22type%22%3A0%2C%22input...
+[21:03:58.098] INFO: prover-client:proving-agent:job-controller Job controller started jobId=21:EPOCH_ZKVM_PROOF:e6268541d0b049235dd09d5d97a1c548c5104736e6258df72443afe156f3028d {"jobId":"21:EPOCH_ZKVM_PROOF:e6268541d0b049235dd09d5d97a1c548c5104736e6258df72443afe156f3028d"}
+bb exited unexpectedly (code=0, signal=null); see logs: /tmp/bb-7782-0-0.log
+[21:04:04.220] INFO: cli Shutting down... {"exitCode":143}
+[21:04:04.220] INFO: prover-client:proving-agent Draining prover agent {"jobId":"21:EPOCH_ZKVM_PROOF:e6268541d0b049235dd09d5d97a1c548c5104736e6258df72443afe156f3028d"}
+[21:04:18.500] INFO: prover-client:epoch-prove-bin Proved the epoch {"epochNumber":21,"steps":3170172,"proofBytes":6752,"durationMs":20399.990540000144}
+[21:04:18.502] INFO: prover-client:proving-agent Job id=21:EPOCH_ZKVM_PROOF:e6268541d0b049235dd09d5d97a1c548c5104736e6258df72443afe156f3028d type=EPOCH_ZKVM_PROOF completed outputUri=data:application/json;charset=utf-8,%7B%22type%22%3A0%2C%22resul...
+[21:04:18.585] INFO: prover-client:proving-agent Prover agent drained

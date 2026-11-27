@@ -1,0 +1,75 @@
+bundle: commit 550bddfc079dfba989b8cb4ee2230d9b5b5fe9cb, dirty no, built 2026-11-22T18:19:25Z, program chonk-epoch
+OS: Ubuntu 24.04.5 LTS
+glibc: 2.39
+CPU: AMD EPYC 7352 24-Core Processor, 11 CPUs visible, CPU quota: 11.2 (cgroup v1), threads: 11
+RAM: 270.1 GB visible (the host's), 216.1 GB available
+container memory limit: 62.0 GB (the page cache and /dev/shm count)
+/dev/shm: 29G size, 29G free
+disk of /root: 60G size, 32G free
+GPU: NVIDIA RTX A4500, 595.112.07, 20470 MiB
+ZisK: cargo-zisk-dev 1.4.0-alpha [gpu] (64a1f16 2026-10-29T14:23:33.493370803Z), GPU build
+SNARK proving key: /root/.zisk/provingKeySnark
+asm-cache: 4 files (457M) of the bundle are in /root/.zisk/cache
+command: /root/zisk-runpod-chonk-32/bin/aztec-zisk prove --elf /root/zisk-runpod-chonk-32/elf/chonk-epoch.elf --prepared-input inputs/epoch-32-sha256.input.bin --work-dir /root/work/zisk-epoch-32-sha256 --gpu --pilfflonk -v --asm --unlock-mapped-memory
+input: inputs/epoch-32-sha256.input.bin (prepared: not executed or checked here)
+running "cargo-zisk-dev" "prove" "--pilfflonk" "-e" "/root/zisk-runpod-chonk-32/elf/chonk-epoch.elf" "-i" "inputs/epoch-32-sha256.input.bin" "-o" "/root/work/zisk-epoch-32-sha256/proof" "-y" "--gpu" "--asm" "--unlock-mapped-memory" "-v"
+
+[38;2;10;191;131m   ZisK zkVM 1.4.0-alpha[0m
+      System Ubuntu 6.8.0-138-generic (Linux (Ubuntu 24.04))
+    Hostname fc3e015ac9d4
+     Command Prove
+         Elf /root/zisk-runpod-chonk-32/elf/chonk-epoch.elf
+       Input inputs/epoch-32-sha256.input.bin
+ Proving Key /root/.zisk/provingKey
+   SNARK Key /root/.zisk/provingKeySnark
+
+2026-11-22T18:29:43.039116Z proofman_common::proof_ctx INFO: Creating proof context
+2026-11-22T18:29:43.039153Z proofman_common::global_info DEBUG: ··· Loading GlobalInfo JSON /root/.zisk/provingKey
+2026-11-22T18:29:43.039549Z proofman_common::proof_ctx INFO: Using hash function: blake3
+2026-11-22T18:29:43.067483Z proofman::proofman INFO: >>> INITIALIZING_PROOFMAN
+2026-11-22T18:29:43.240406Z proofman_common::setup_ctx INFO: Sharing GPU const pols: 35 basic airs reuse another air's fixed columns, saving 968 MB
+2026-11-22T18:30:09.021192Z proofman_common::setup_ctx DEBUG: Recursive buffer requirement: compressor 9.78 GB, recursive1 7.17 GB, recursive2 7.17 GB, vadcop_final 12.32 GB, vadcop_final_compressed 16.09 GB
+2026-11-22T18:30:09.021323Z proofman::proofman INFO: >>> FITTING_VIRTUAL_TABLES
+2026-11-22T18:30:09.679510Z pil2_std_lib::std_virtual_table DEBUG: virtual table 331: exact map over 124 entries, 4 key columns, 155 slots (0 MB, 0 ms)
+2026-11-22T18:30:09.680140Z pil2_std_lib::std_virtual_table DEBUG: virtual table 8002: exact map over 1152 entries, 6 key columns, 1440 slots (0 MB, 1 ms)
+2026-11-22T18:30:09.680443Z pil2_std_lib::std_virtual_table DEBUG: virtual table 133: exact map over 256 entries, 6 key columns, 237 slots (0 MB, 0 ms)
+2026-11-22T18:30:09.688609Z pil2_std_lib::std_virtual_table DEBUG: virtual table 77: exact map over 16384 entries, 2 key columns, 20480 slots (0 MB, 9 ms)
+2026-11-22T18:30:09.734092Z pil2_std_lib::std_virtual_table DEBUG: virtual table 8003: exact map over 65280 entries, 3 key columns, 81600 slots (0 MB, 45 ms)
+2026-11-22T18:30:09.779246Z pil2_std_lib::std_virtual_table DEBUG: virtual table 8102: exact map over 137974 entries, 4 key columns, 172468 slots (2 MB, 100 ms)
+2026-11-22T18:30:09.798872Z pil2_std_lib::std_virtual_table DEBUG: virtual table 8101: exact map over 262144 entries, 2 key columns, 317440 slots (2 MB, 119 ms)
+2026-11-22T18:30:09.861730Z pil2_std_lib::std_virtual_table DEBUG: virtual table 129: exact map over 131072 entries, 5 key columns, 163840 slots (1 MB, 182 ms)
+2026-11-22T18:30:10.074394Z pil2_std_lib::std_virtual_table DEBUG: virtual table 8001: exact map over 98304 entries, 7 key columns, 122880 slots (0 MB, 274 ms)
+2026-11-22T18:30:10.089926Z pil2_std_lib::std_virtual_table DEBUG: virtual table 88: exact map over 65536 entries, 2 key columns, 81920 slots (0 MB, 307 ms)
+2026-11-22T18:30:10.191260Z pil2_std_lib::std_virtual_table DEBUG: virtual table 5002: exact map over 655360 entries, 2 key columns, 819195 slots (13 MB, 512 ms)
+2026-11-22T18:30:10.193780Z pil2_std_lib::std_virtual_table DEBUG: virtual table 330: exact map over 1572861 entries, 2 key columns, 1966077 slots (31 MB, 514 ms)
+2026-11-22T18:30:10.609513Z pil2_std_lib::std_virtual_table DEBUG: virtual table 127: exact map over 1679616 entries, 5 key columns, 2099520 slots (16 MB, 930 ms)
+2026-11-22T18:30:10.778435Z pil2_std_lib::std_virtual_table DEBUG: virtual table 126: exact map over 2097152 entries, 6 key columns, 2621440 slots (41 MB, 1044 ms)
+2026-11-22T18:30:10.781178Z pil2_std_lib::std_virtual_table DEBUG: virtual table 124: exact map over 2510848 entries, 6 key columns, 3138560 slots (50 MB, 1101 ms)
+2026-11-22T18:30:11.031128Z pil2_std_lib::std_virtual_table DEBUG: virtual table 125: exact map over 9175040 entries, 7 key columns, 10977280 slots (175 MB, 1350 ms)
+2026-11-22T18:30:11.479992Z proofman::proofman INFO: Virtual tables: 24/27 prover-owned in 2133 ms -- 8 range, 16 exact map (338 MB); 3 left to the std
+2026-11-22T18:30:11.513733Z proofman::proofman INFO: <<< FITTING_VIRTUAL_TABLES (2492ms)
+[INFO] PilStark: GPU assignment: node_rank=0 numa=0 GPUs=[0(numa0)]
+[INFO] PilStark: Process rank 0 - GPU 0 [0/1]: 19.359375 GB free / 19.575134 GB total
+[INFO] PilStark: Process rank 0: Using minimum memory across 1 GPUs: 19.359375 GB
+[INFO] PilStark: Minimum free memory available for GPU usage: 19.359375 GB
+2026-11-22T18:30:11.724218Z proofman_common::proof_ctx INFO: Max prover buffer size: 20.08 GB
+2026-11-22T18:30:11.724237Z proofman_common::proof_ctx INFO: Max prover recursive buffer size: 16.09 GB
+2026-11-22T18:30:11.724246Z proofman_common::proof_ctx INFO: Max prover recursive1/recursive2 buffer size: 7.17 GB (recursive2 map 7.10 GB + compact witness tail 72.00 MB)
+2026-11-22T18:30:11.724276Z proofman_common::proof_ctx WARN: Invalid configuration: 17.86 GB free on the GPU - 691.60 MB fixed pols = 17.18 GB, which cannot hold the largest proof (20.08 GB) plus the smallest const cache (100.00 MB) and 0 prefetch units (0.00 Bytes): short by 2.99 GB; retrying with 1.25 GB free after the unified buffer instead of 1.50 GB
+2026-11-22T18:30:11.724288Z proofman_common::proof_ctx WARN: Invalid configuration: 18.11 GB free on the GPU - 691.60 MB fixed pols = 17.43 GB, which cannot hold the largest proof (20.08 GB) plus the smallest const cache (100.00 MB) and 0 prefetch units (0.00 Bytes): short by 2.74 GB; retrying with 1.00 GB free after the unified buffer instead of 1.25 GB
+2026-11-22T18:30:11.724296Z proofman_common::proof_ctx WARN: Invalid configuration: 18.36 GB free on the GPU - 691.60 MB fixed pols = 17.68 GB, which cannot hold the largest proof (20.08 GB) plus the smallest const cache (100.00 MB) and 0 prefetch units (0.00 Bytes): short by 2.49 GB; retrying with 768.00 MB free after the unified buffer instead of 1.00 GB
+2026-11-22T18:30:11.724305Z proofman_common::proof_ctx WARN: Invalid configuration: 18.61 GB free on the GPU - 691.60 MB fixed pols = 17.93 GB, which cannot hold the largest proof (20.08 GB) plus the smallest const cache (100.00 MB) and 0 prefetch units (0.00 Bytes): short by 2.24 GB; retrying with 512.00 MB free after the unified buffer instead of 768.00 MB
+Error: Invalid configuration: 18.86 GB free on the GPU - 691.60 MB fixed pols = 18.18 GB, which cannot hold the largest proof (20.08 GB) plus the smallest const cache (100.00 MB) and 0 prefetch units (0.00 Bytes): short by 1.99 GB
+error: proving failed
+Command exited with non-zero status 1
+wall 29.94 s, largest resident process 5482840 KB, user 36.39 s, system 14.51 s
+container peak memory: 5.7 GB anonymous and shared, 0.0 GB shared alone, 36.7 GB with the page cache (59 samples)
+/dev/shm peaks: 0.0 GB in all; ZisK minimal trace 0.0 GB, memory operations 0.0 GB; SP1 0.0 GB (15 samples, every 2 s)
+GPU: peak memory 25 MiB, mean utilization 0%, under 5% in 100% of 53 samples
+exit status: 1
+out-of-memory kills in the container during the run: 0
+stage                          seconds anon_GB shm_GB cache_GB vram_GiB gpu_% gpu_W   cpus read_GB write_GB  disk_GB
+whole run                           30     5.7    0.0     36.7      0.0     0    28    1.9     0.0      0.0     31.4
+stages: runpod_stages.sh /root/work/runs/zisk-epoch-32-sha256-20261122-182941 [regex]
+log and samples: /root/work/runs/zisk-epoch-32-sha256-20261122-182941
+steps: none, DIFFER from BUILD_INFO's 138739679

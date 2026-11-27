@@ -1,0 +1,183 @@
+ _____                             _ 
+|  __ \                           | |
+| |__) |   _ _ __  _ __   ___   __| |
+|  _  / | | | '_ \| '_ \ / _ \ / _` |
+| | \ \ |_| | | | | |_) | (_) | (_| |
+|_|  \_\__,_|_| |_| .__/ \___/ \__,_|
+                  | |                
+                  |_|                
+For detailed documentation and guides, please visit:
+https://docs.runpod.io/
+and https://blog.runpod.io
+
+[?2004hroot@3b0c0a7c0283:/# cd ~/zisk-runpod && bash ~/queue-pod5.sh
+[?2004l=== execute epoch-72 (ZisK) 19:34:12
+OS: Ubuntu 24.04.5 LTS
+glibc: 2.39
+CPU: AMD EPYC 7C13 64-Core Processor, 31 CPUs visible, CPU quota: 31.1 (cgroup v1), threads: 31
+RAM: 1081.9 GB visible (the host's), 1030.3 GB available
+container memory limit: 125.0 GB (the page cache and /dev/shm count)
+/dev/shm: 58G size, 58G free
+disk of /root: 100G size, 58G free
+GPU: NVIDIA GeForce RTX 3090, 595.112.07, 24576 MiB
+ZisK: cargo-zisk-dev 1.4.0-alpha [gpu] (64a1f16 2026-10-29T14:23:33.493370803Z), GPU build
+SNARK proving key: /root/.zisk/provingKeySnark
+process_rom() steps=201599274 duration=27.1088 tp=7.4367 Msteps/s freq=1500.0000 201.7034 clocks/step
+public output: equal to BUILD_INFO's
+steps: equal to BUILD_INFO's (201599274)
+--- end of ZisK execute
+=== prove epoch-72 --pilfflonk --asm --unlock-mapped-memory (ZisK) 19:34:40
+container memory limit: 125.0 GB (the page cache and /dev/shm count)
+GPU: NVIDIA GeForce RTX 3090, 595.112.07, 24576 MiB
+2026-11-21T19:34:42.972972Z proofman::proofman INFO: >>> INITIALIZING_PROOFMAN
+2026-11-21T19:34:47.312769Z proofman::proofman INFO: >>> FITTING_VIRTUAL_TABLES
+2026-11-21T19:34:49.386815Z proofman::proofman INFO: <<< FITTING_VIRTUAL_TABLES (2074ms)
+2026-11-21T19:34:50.314869Z proofman::proofman INFO: >>> LOADING_FIXED_POLS
+2026-11-21T19:34:55.875668Z proofman::proofman INFO: <<< LOADING_FIXED_POLS (5560ms)
+2026-11-21T19:34:55.875720Z proofman::proofman INFO: <<< INITIALIZING_PROOFMAN (12902ms)
+2026-11-21T19:34:55.875730Z proofman::proofman INFO: >>> INIT_PROOFMAN
+2026-11-21T19:34:55.875793Z proofman::proofman INFO: <<< INIT_PROOFMAN (0ms)
+2026-11-21T19:34:56.970889Z zisk_prover_backend::prover::backend INFO: >>> WARMING_UP_PROOFMAN
+2026-11-21T19:34:57.109773Z zisk_prover_backend::prover::backend INFO: <<< WARMING_UP_PROOFMAN (138ms)
+2026-11-21T19:34:58.533930Z zisk_prover_backend::prover::asm INFO: >>> ROM SETUP (one time only) - Generating assembly files for ELF: epoch
+2026-11-21T19:34:58.533972Z zisk_prover_backend::prover::asm INFO: >>> ROM_SETUP
+thread 'main' (3097) panicked at core/src/zisk_rom_2_asm.rs:8081:9:
+error: proving failed
+wall 69.77 s, largest resident process 21030536 KB, user 67.40 s, system 32.21 s
+container peak memory: 23.8 GB anonymous and shared, 73.3 GB with the page cache (137 samples)
+GPU: peak memory 22704 MiB, mean utilization 1%, under 5% in 96% of 128 samples
+exit status: 1
+out-of-memory kills in the container during the run: 0
+whole run                           70    23.8     73.3     22.2     1    62    2.6     0.0      0.0     54.7
+steps: none, DIFFER from BUILD_INFO's 201599274
+--- end of ZisK proof, disk: 51G used, 50G free
+=== waiting for SP1's setup 19:35:51
+--- SP1's setup finished 19:36:30, disk: 49G used, 52G free
+=== execute epoch-72 (SP1) 19:36:30
+OS: Ubuntu 24.04.5 LTS
+glibc: 2.39
+CPU: AMD EPYC 7C13 64-Core Processor, 256 CPUs visible, CPU quota: 31.1 (cgroup v1), threads: 31
+RAM: 1081.9 GB visible (the host's), 1029.4 GB available
+container memory limit: 125.0 GB (the page cache and /dev/shm count)
+/dev/shm: 58G size, 58G free
+disk of /root: 100G size, 52G free
+GPU: NVIDIA GeForce RTX 3090, 595.112.07, 24576 MiB
+driver's CUDA version: 13.2
+libcudart.so.12 for the server: /usr/local/cuda/lib64/libcudart.so.12 (libcudart.so.12.9.79)
+sp1_* files in /dev/shm: 0
+sp1-gpu-server: 6.10.0
+plonk circuit artifacts: /root/.sp1/circuits/plonk/v6.1.0
+groth16 circuit artifacts: /root/.sp1/circuits/groth16/v6.1.0
+avm-sim-sp1: available parallelism 31, allocator default, profiling off, cuda on, public values summary
+input: inputs/epoch-72 (79 transactions)
+native run: 1178.8 ms; SP1 executor: 32142 ms
+cycles: 673111638 (8520400 per transaction)
+precompile calls: SHA_EXTEND 5283, SHA_COMPRESS 5283, KECCAK_PERMUTE 46819, BN254_ADD 77330, BN254_DOUBLE 505, UINT256_MUL 9301750, BLS12381_ADD 4768, BLS12381_DOUBLE 600, BLS12381_FP_MUL 192, BN254_F
+SP1 gas: 788121028
+public values: equal to the native digest
+cycles: equal to BUILD_INFO's (673111638)
+--- end of SP1 execute
+=== prove epoch-72 --mode compressed -vv (SP1) 19:37:07
+OS: Ubuntu 24.04.5 LTS
+glibc: 2.39
+CPU: AMD EPYC 7C13 64-Core Processor, 256 CPUs visible, CPU quota: 31.1 (cgroup v1), threads: 31
+RAM: 1081.9 GB visible (the host's), 1029.9 GB available
+container memory limit: 125.0 GB (the page cache and /dev/shm count)
+/dev/shm: 58G size, 58G free
+disk of /root: 100G size, 52G free
+GPU: NVIDIA GeForce RTX 3090, 595.112.07, 24576 MiB
+driver's CUDA version: 13.2
+libcudart.so.12 for the server: /usr/local/cuda/lib64/libcudart.so.12 (libcudart.so.12.9.79)
+sp1_* files in /dev/shm: 0
+sp1-gpu-server: 6.10.0
+plonk circuit artifacts: /root/.sp1/circuits/plonk/v6.1.0
+groth16 circuit artifacts: /root/.sp1/circuits/groth16/v6.1.0
+prover settings: RUST_LOG=info,sp1_prover=debug SP1_PROVER=cuda
+command: /root/sp1-runpod/bin/avm-sim-sp1 epoch-prove --epoch inputs/epoch-72 --mode compressed -o /root/work/sp1-epoch-72-compressed.proof
+avm-sim-sp1: available parallelism 31, allocator default, profiling off, cuda on, public values summary
+input: inputs/epoch-72 (79 transactions); native run: 1150.2 ms
+[2m2026-11-21T19:37:11.112551Z[0m [32m INFO[0m initializing cuda prover
+Running sp1-gpu-server 6.10.0 with device 0
+[2m2026-11-21T19:37:11.642222Z[0m [33m WARN[0m [2msp1_gpu_server::server[0m[2m:[0m Failed to remove orphaned socket: No such file or directory (os error 2)
+[2m2026-11-21T19:37:11.642470Z[0m [32m INFO[0m [2msp1_gpu_server::server[0m[2m:[0m Server listening @ /tmp/sp1-cuda-0.sock
+[2m2026-11-21T19:37:11.655106Z[0m [32m INFO[0m [2msp1_gpu_server::server[0m[2m:[0m Connection accepted
+prover creation: 0.9 s
+[2m2026-11-21T19:37:28.787289Z[0m [32m INFO[0m [2msp1_gpu_server::server[0m[2m:[0m Running setup
+setup: 21.1 s
+verification key hash: 0x00b629a1bc9f8e7d0782950b6368b72c0f55313335160c66d857b692448af1e9
+[2m2026-11-21T19:37:32.800655Z[0m [32m INFO[0m starting proof generation [3mmode[0m[2m=[0mCompressed
+[2m2026-11-21T19:37:32.836965Z[0m [32m INFO[0m [2msp1_gpu_server::server[0m[2m:[0m Proving with mode: Compressed
+prove (Compressed): 610.0 s
+verify: 0.076 s
+proof: 1272546 bytes
+saved to /root/work/sp1-epoch-72-compressed.proof
+public values: 32 bytes, equal to the native digest
+[2m2026-11-21T19:47:44.739732Z[0m [32m INFO[0m [2msp1_gpu_server::server[0m[2m:[0m Destroying key
+wall 636.78 s, largest resident process 189296 KB, user 6.98 s, system 2.37 s
+container peak memory: 22.6 GB anonymous and shared, 74.4 GB with the page cache (1251 samples)
+GPU: peak memory 19317 MiB, mean utilization 67%, under 5% in 17% of 1167 samples
+exit status: 0
+out-of-memory kills in the container during the run: 0
+stage                          seconds anon_GB cache_GB vram_GiB gpu_% gpu_W   cpus read_GB write_GB  disk_GB
+whole run                          637    22.6     74.4     18.9    67   266    7.1     0.0      0.0     51.8
+stages: runpod_stages.sh /root/work/runs/sp1-epoch-72-20261121-193707 [regex]
+log and samples: /root/work/runs/sp1-epoch-72-20261121-193707
+--- end of SP1 proof, disk: 49G used, 52G free, /dev/shm: 0 files
+QUEUE-DONE
+[?2004hroot@3b0c0a7c0283:~/zisk-runpod# bash ~/queue-pod6.sh
+[?2004l=== prove epoch-72 --pilfflonk, Rust emulator (no --asm) (ZisK) 19:47:45
+container memory limit: 125.0 GB (the page cache and /dev/shm count)
+GPU: NVIDIA GeForce RTX 3090, 595.112.07, 24576 MiB
+2026-11-21T19:47:48.485577Z proofman::proofman INFO: >>> INITIALIZING_PROOFMAN
+2026-11-21T19:47:52.913121Z proofman::proofman INFO: >>> FITTING_VIRTUAL_TABLES
+2026-11-21T19:47:55.137683Z proofman::proofman INFO: <<< FITTING_VIRTUAL_TABLES (2224ms)
+2026-11-21T19:47:56.069104Z proofman::proofman INFO: >>> LOADING_FIXED_POLS
+2026-11-21T19:48:01.299968Z proofman::proofman INFO: <<< LOADING_FIXED_POLS (5230ms)
+2026-11-21T19:48:01.300007Z proofman::proofman INFO: <<< INITIALIZING_PROOFMAN (12814ms)
+2026-11-21T19:48:01.300016Z proofman::proofman INFO: >>> INIT_PROOFMAN
+2026-11-21T19:48:01.300088Z proofman::proofman INFO: <<< INIT_PROOFMAN (0ms)
+2026-11-21T19:48:03.233598Z proofman::proofman INFO: >>> EXECUTE
+2026-11-21T19:48:03.243138Z zisk_executor::executor INFO: >>> COMPUTE_MINIMAL_TRACE
+2026-11-21T19:48:35.720809Z zisk_executor::execution::rust INFO: >>> COUNT
+2026-11-21T19:48:36.890650Z zisk_executor::execution::rust INFO: <<< COUNT (1169ms)
+2026-11-21T19:48:36.890972Z zisk_executor::executor INFO: <<< COMPUTE_MINIMAL_TRACE (33647ms)
+2026-11-21T19:48:36.890988Z zisk_executor::plan INFO: >>> PLAN_MAIN
+2026-11-21T19:48:36.891025Z zisk_executor::plan INFO: <<< PLAN_MAIN (0ms)
+2026-11-21T19:48:36.891079Z zisk_executor::plan INFO: >>> PLAN_SECONDARY
+2026-11-21T19:48:38.583665Z zisk_executor::plan INFO: <<< PLAN_SECONDARY (1692ms)
+2026-11-21T19:48:38.585909Z zisk_executor::plan INFO: >>> WAIT_PLAN_MEM_CPP
+2026-11-21T19:48:38.585926Z zisk_executor::plan INFO: <<< WAIT_PLAN_MEM_CPP (0ms)
+2026-11-21T19:48:38.605865Z proofman::proofman INFO: <<< EXECUTE (35372ms)
+2026-11-21T19:48:38.605902Z proofman::proofman INFO: >>> CALCULATING_CONTRIBUTIONS
+2026-11-21T19:48:45.096470Z proofman::proofman INFO: <<< CALCULATING_CONTRIBUTIONS (6490ms)
+2026-11-21T19:48:45.096576Z proofman::proofman INFO: >>> GENERATING_PROOFS
+2026-11-21T19:48:45.096582Z proofman::proofman INFO: >>> GENERATING_INNER_PROOFS
+2026-11-21T19:50:25.870958Z proofman::proofman INFO: <<< GENERATING_INNER_PROOFS (100774ms)
+2026-11-21T19:50:25.872705Z proofman::recursion INFO: >>> GENERATE_VADCOP_FINAL_PROOF
+2026-11-21T19:50:26.290373Z proofman::recursion INFO: <<< GENERATE_VADCOP_FINAL_PROOF (417ms)
+2026-11-21T19:50:26.290598Z proofman::proofman INFO: >>> VERIFYING_VADCOP_FINAL_PROOF
+2026-11-21T19:50:26.345268Z proofman::proofman INFO: <<< VERIFYING_VADCOP_FINAL_PROOF (54ms)
+2026-11-21T19:50:26.348721Z proofman::recursion INFO: >>> GENERATE_RECURSIVEF_PROOF
+2026-11-21T19:50:26.759524Z proofman::recursion INFO: <<< GENERATE_RECURSIVEF_PROOF (410ms)
+2026-11-21T19:50:26.759579Z proofman::snark_wrapper INFO: >>> GENERATING_WRAPPER_SNARK_PROOF
+2026-11-21T19:50:26.783267Z proofman::pilfflonk_wrap INFO: >>> INITIALIZING_FINAL_SNARK_PROVER
+2026-11-21T19:50:27.369670Z proofman::pilfflonk_wrap INFO: >>> CALCULATE_FINAL_WITNESS
+2026-11-21T19:50:28.070266Z proofman::pilfflonk_wrap INFO: <<< CALCULATE_FINAL_WITNESS (700ms)
+2026-11-21T19:50:28.112384Z proofman::pilfflonk_wrap INFO: <<< INITIALIZING_FINAL_SNARK_PROVER (1329ms)
+2026-11-21T19:50:28.112439Z proofman::pilfflonk_wrap INFO: >>> CALCULATE_FINAL_PROOF
+2026-11-21T19:50:31.570901Z proofman::pilfflonk_wrap INFO: <<< CALCULATE_FINAL_PROOF (3458ms)
+2026-11-21T19:50:31.629988Z proofman::snark_wrapper INFO: <<< GENERATING_WRAPPER_SNARK_PROOF (4870ms)
+prove: 148.5 s (as ZisK reports it)
+prover process: 169.8 s
+proofs: /root/work/zisk-epoch-72/proof
+public values: not checked (the input was prepared)
+wall 169.75 s, largest resident process 36914328 KB, user 1011.35 s, system 109.20 s
+container peak memory: 37.2 GB anonymous and shared, 89.0 GB with the page cache (334 samples)
+GPU: peak memory 23476 MiB, mean utilization 68%, under 5% in 31% of 309 samples
+exit status: 0
+out-of-memory kills in the container during the run: 0
+whole run                          170    37.2     89.0     22.9    68   255    6.8     0.0      0.0     51.8
+steps: equal to BUILD_INFO's (201599274)
+--- end of ZisK proof without --asm, disk: 49G used, 52G free
+QUEUE2-DONE
+[?2004hroot@3b0c0a7c0283:~/zisk-runpod# 

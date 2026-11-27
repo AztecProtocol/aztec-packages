@@ -1,0 +1,36 @@
+== 2026-11-21T19:50:36Z
+Sat Nov 21 19:50:36 2026       
++-----------------------------------------------------------------------------------------+
+| NVIDIA-SMI 595.112.07             Driver Version: 595.112.07     CUDA Version: 13.2     |
++-----------------------------------------+------------------------+----------------------+
+| GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |
+| Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |
+|                                         |                        |               MIG M. |
+|=========================================+========================+======================|
+|   0  NVIDIA GeForce RTX 3090        On  |   00000000:C1:00.0 Off |                  N/A |
+| 63%   59C    P2            131W /  350W |       1MiB /  24576MiB |      0%      Default |
+|                                         |                        |                  N/A |
++-----------------------------------------+------------------------+----------------------+
+
++-----------------------------------------------------------------------------------------+
+| Processes:                                                                              |
+|  GPU   GI   CI              PID   Type   Process name                        GPU Memory |
+|        ID   ID                                                               Usage      |
+|=========================================================================================|
+|  No running processes found                                                             |
++-----------------------------------------------------------------------------------------+
+-- disk
+Filesystem      Size  Used Avail Use% Mounted on
+overlay         100G   49G   52G  49% /
+overlay         100G   49G   52G  49% /
+-- sizes
+36G	/root/.zisk
+11G	/root/.sp1
+9.3M	/root/work
+-- container memory
+memory.oom_control: oom_kill_disable 0 under_oom 0 oom_kill 0 
+memory.failcnt: 0 
+memory.usage_in_bytes: 51772342272 
+memory.max_usage_in_bytes: 89286201344 
+-- dmesg
+dmesg: read kernel buffer failed: Operation not permitted

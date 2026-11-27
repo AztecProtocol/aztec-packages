@@ -1,0 +1,5 @@
+[coordinator]
+execution_timeout_seconds = 1800
+phase1_timeout_seconds = 1800
+phase2_timeout_seconds = 3600
+phase3_timeout_seconds = 1800

@@ -1,0 +1,45 @@
+== 2026-11-22T21:13:59Z
+Sun Nov 22 21:13:59 2026       
++-----------------------------------------------------------------------------------------+
+| NVIDIA-SMI 595.112.07             Driver Version: 595.112.07     CUDA Version: 13.2     |
++-----------------------------------------+------------------------+----------------------+
+| GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |
+| Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |
+|                                         |                        |               MIG M. |
+|=========================================+========================+======================|
+|   0  NVIDIA RTX PRO 4000 Blac...    On  |   00000000:01:00.0 Off |                  Off |
+| 49%   46C    P1             33W /  145W |       2MiB /  24467MiB |      0%      Default |
+|                                         |                        |                  N/A |
++-----------------------------------------+------------------------+----------------------+
+|   1  NVIDIA RTX PRO 4000 Blac...    On  |   00000000:82:00.0 Off |                  Off |
+| 51%   46C    P1             25W /  145W |       2MiB /  24467MiB |      0%      Default |
+|                                         |                        |                  N/A |
++-----------------------------------------+------------------------+----------------------+
+|   2  NVIDIA RTX PRO 4000 Blac...    On  |   00000000:C1:00.0 Off |                  Off |
+| 55%   49C    P1             31W /  145W |       2MiB /  24467MiB |      0%      Default |
+|                                         |                        |                  N/A |
++-----------------------------------------+------------------------+----------------------+
+
++-----------------------------------------------------------------------------------------+
+| Processes:                                                                              |
+|  GPU   GI   CI              PID   Type   Process name                        GPU Memory |
+|        ID   ID                                                               Usage      |
+|=========================================================================================|
+|  No running processes found                                                             |
++-----------------------------------------------------------------------------------------+
+-- disk
+Filesystem      Size  Used Avail Use% Mounted on
+overlay          60G   36G   25G  59% /
+overlay          60G   36G   25G  59% /
+-- sizes
+35G	/root/.zisk
+6.7M	/root/work
+-- container memory
+low 0
+high 0
+max 0
+oom 0
+oom_kill 0
+oom_group_kill 0
+-- dmesg
+dmesg: read kernel buffer failed: Operation not permitted

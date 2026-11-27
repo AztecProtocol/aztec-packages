@@ -1,0 +1,10 @@
+20:50:38 mint 101: exit 0 in 9 s: Transaction hash: 0x0007a2a0fa3ee687eb03c96abfd5dc0c4d2d94316d7efa8d5ea9ca73f2d83171 Transaction hash stored in database with aliases last & mint_to_public-dfc194aa4c6673a5ba981d97fa085f1a 
+20:50:47 mint 102: exit 0 in 9 s: Transaction hash: 0x00e9b60744fc33393a2a6a5b5e9e44bf0f53c9853313ded52f99421ff81aa6fe Transaction hash stored in database with aliases last & mint_to_public-e8e4e63a22d2f33204872b668f7f5eb8 
+20:50:56 mint 103: exit 0 in 9 s: Transaction hash: 0x00bb8e8a5bb70a362ddb5fae4d7e550e95d6a64ee0b426dcd1ece89798ceba3a Transaction hash stored in database with aliases last & mint_to_public-12e296cf17f6a1edcac6e8e85a220adc 
+20:51:05 mint 104: exit 0 in 9 s: Transaction hash: 0x0027a628142ce00c44b281ac854ba1874124e36388155a7ec8242bca6f12d3ed Transaction hash stored in database with aliases last & mint_to_public-c10b5d5ddbda09f3c6af25535a487965 
+20:51:12 mint 105: exit 0 in 7 s: Transaction hash: 0x00430ae323d0377e992d4594fa5910ffb7f8d05fc7222f441a025680d9d7b4ce Transaction hash stored in database with aliases last & mint_to_public-2eff86743f859acbfed08db12eb3f275 
+20:51:20 mint 106: exit 0 in 8 s: Transaction hash: 0x00b6bf77db1150677964449f4449fa83a8725357b42d25827e13e3d8c7c69afb Transaction hash stored in database with aliases last & mint_to_public-f7954640861d8308efc60c2dc3a0c2fa 
+20:51:29 mint 107: exit 0 in 9 s: Transaction hash: 0x009e813aba895e6638ad342cd23960ef7d1af31613b6c335a98490dec4486291 Transaction hash stored in database with aliases last & mint_to_public-3b31fea202a9169eddb65617f211fb74 
+20:51:40 mint 108: exit 0 in 11 s: Transaction hash: 0x00cf3b248bd690f2808ddaa3bb16ce87bd8af054eed55f489b96884b338e490d Transaction hash stored in database with aliases last & mint_to_public-46b9fa743d80924f02834175cd3e018d 
+
+[exited with code 0]
