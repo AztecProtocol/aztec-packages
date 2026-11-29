@@ -104,7 +104,7 @@ bench: bench-foundation bench-labs
 
 # Release: everything, plus the cross builds and release tarballs. Each project's release step packages every
 # platform's binaries from the cross build directories itself.
-release-foundation: fast-foundation bb-cpp-release-dir ipc-runtime-cross
+release-foundation: fast-foundation bb-cpp-release-dir ipc-runtime-cross kvdb-cross wsdb-cross
 
 release-labs: fast-labs
 
@@ -412,6 +412,32 @@ kvdb-tests: kvdb
 
 wsdb-tests: wsdb
 	$(call test,$@,native-packages/wsdb)
+
+# Cross-compile kvdb's addon and the aztec-wsdb binary for the 3 non-host release targets. Each
+# package's configure writes into its source tree (kvdb runs yarn, wsdb regenerates its sources), so a
+# package's builds run one at a time, after its host build.
+.PHONY: kvdb-cross wsdb-cross
+kvdb-cross-arm64-linux: kvdb
+	$(call build,$@,native-packages/kvdb,build_cross arm64-linux)
+
+kvdb-cross-amd64-macos: kvdb-cross-arm64-linux
+	$(call build,$@,native-packages/kvdb,build_cross amd64-macos)
+
+kvdb-cross-arm64-macos: kvdb-cross-amd64-macos
+	$(call build,$@,native-packages/kvdb,build_cross arm64-macos)
+
+kvdb-cross: kvdb-cross-arm64-macos
+
+wsdb-cross-arm64-linux: wsdb
+	$(call build,$@,native-packages/wsdb,build_cross arm64-linux)
+
+wsdb-cross-amd64-macos: wsdb-cross-arm64-linux
+	$(call build,$@,native-packages/wsdb,build_cross amd64-macos)
+
+wsdb-cross-arm64-macos: wsdb-cross-amd64-macos
+	$(call build,$@,native-packages/wsdb,build_cross arm64-macos)
+
+wsdb-cross: wsdb-cross-arm64-macos
 
 #==============================================================================
 # .claude tooling

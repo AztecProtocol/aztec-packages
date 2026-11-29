@@ -85,18 +85,15 @@ function clean {
   rm -rf ts node_modules cpp/build cpp/build-*
 }
 
+# Packages the binaries the build left (the host's from build, the others from the release build's
+# wsdb-cross targets) into every platform package and stages the npm tarballs; compiles nothing. The
+# generated sources are the same as the build's, so the build's yarn install and tsc output stand.
 function release {
-  build_native
-  for platform in arm64-linux amd64-macos arm64-macos; do
-    build_cross $platform
-  done
   generate_ts_package --package-every-platform \
     --package-native "$(arch)-$(os)=$PKG/cpp/build/bin/$WSDB_BINARY" \
     --package-native "arm64-linux=$PKG/cpp/build-arm64-linux/bin/$WSDB_BINARY" \
     --package-native "amd64-macos=$PKG/cpp/build-amd64-macos/bin/$WSDB_BINARY" \
     --package-native "arm64-macos=$PKG/cpp/build-arm64-macos/bin/$WSDB_BINARY"
-  npm_install_deps
-  yarn build
   for package_dir in ts/packages/*; do
     (cd "$package_dir" && retry "deploy_npm ${REF_NAME#v}")
   done
