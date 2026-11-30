@@ -1,11 +1,13 @@
-// Checks what a deployed docs site answers outside the build (Netlify redirects, edge functions, the 404
-// page, the published commit id), against production or a deploy preview; Node built-ins only, so it
+// Checks what a deployed docs site answers outside the build (Netlify redirects, edge functions, the
+// search and MCP functions, header rules, the 404 page, the published commit id), against production or
+// a deploy preview; Node built-ins only, so it
 // runs without an install.
 //
 //   node docs/scripts/smoke_deployed_site.mts <base-url> [--commit <sha>]
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import discovery from "../src/agent_discovery.js";
 import networkDocs from "../src/network_docs.js";
 
 const TIMEOUT_MS = 20_000;
@@ -17,9 +19,11 @@ const PAGE = "/developers/overview";
 const LLMS_DIRECTIVE = "> For the complete documentation index";
 const API_CONFIG = JSON.parse(fs.readFileSync(new URL("../developer_version_config.json", import.meta.url), "utf8"));
 const API_PAGE = "noir_aztec/macros/fn.aztec";
+const SEARCH_QUERY = "deploy contract";
 
 type Reply = { url: URL; status: number; type: string; header: (name: string) => string; body: string };
-type Get = (pathAndQuery: string, accept?: string) => Promise<Reply>;
+/** A GET, or with `json` a POST of that JSON body. */
+type Get = (pathAndQuery: string, accept?: string, json?: unknown) => Promise<Reply>;
 
 /** Reads at most MAX_BYTES of a body, so a misbehaving host cannot exhaust memory. */
 async function readCapped(res: Response): Promise<string> {
@@ -44,14 +48,16 @@ const unanswered = (error: unknown, responded: boolean) =>
   (error instanceof DOMException && error.name === "TimeoutError") ||
   (error instanceof TypeError && (!responded || (error.cause as { code?: unknown } | undefined)?.code === "UND_ERR_SOCKET"));
 
-/** A GET that retries once, after a pause, a request that got no answer; each retry is recorded in `retried`. */
-const getter = (base: URL, retried: string[]): Get => async (pathAndQuery, accept = "*/*") => {
+/** A request that retries once, after a pause, a request that got no answer; each retry is recorded in `retried`. */
+const getter = (base: URL, retried: string[]): Get => async (pathAndQuery, accept = "*/*", json = undefined) => {
   const url = new URL(pathAndQuery, base);
   let responded = false;
   const attempt = async (): Promise<Reply> => {
     responded = false;
     // The signal also bounds reading the body.
-    const res = await fetch(url, { redirect: "manual", headers: { accept }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const post = json === undefined ? {} : { method: "POST", body: JSON.stringify(json) };
+    const headers: Record<string, string> = json === undefined ? { accept } : { accept, "content-type": "application/json" };
+    const res = await fetch(url, { redirect: "manual", headers, ...post, signal: AbortSignal.timeout(TIMEOUT_MS) });
     responded = true;
     const body = await readCapped(res);
     return { url, status: res.status, type: res.headers.get("content-type") ?? "", header: (n) => res.headers.get(n) ?? "", body };
@@ -232,6 +238,56 @@ export const CHECKS: Check[] = [
       const twin = await get(target.pathname + target.search);
       if (twin.status !== 200 || !isType(twin, "text/markdown")) return [`${target.pathname}: got ${twin.status} ${twin.type}, expected 200 text/markdown`];
       return `/developers/docs.md → ${target.pathname} (200)`;
+    },
+  },
+  {
+    id: "B10",
+    name: "agent search",
+    run: async (get) => {
+      const reply = await get(`${discovery.SEARCH_PATH}?q=${encodeURIComponent(SEARCH_QUERY)}`, "text/markdown");
+      if (reply.status !== 200 || !isType(reply, "text/markdown")) return [`search: got ${reply.status} ${reply.type}, expected 200 text/markdown`];
+      if (!reply.body.startsWith(`# Search results for: "${SEARCH_QUERY}"`)) return ["search: no results heading"];
+      const hits = (reply.body.match(/^- Markdown: /gm) ?? []).length;
+      if (!hits) return [`search: no results for "${SEARCH_QUERY}"`];
+      const empty = await get(discovery.SEARCH_PATH, "text/markdown");
+      if (empty.status !== 400) return [`search without q: expected 400, got ${empty.status}`];
+      return `${discovery.SEARCH_PATH}?q=${SEARCH_QUERY}: ${hits} results; without q 400`;
+    },
+  },
+  {
+    id: "B11",
+    name: "docs MCP server",
+    run: async (get) => {
+      const rpc = async (id: number, method: string, params: unknown) => {
+        const reply = await get(discovery.MCP_PATH, "application/json, text/event-stream", { jsonrpc: "2.0", id, method, params });
+        if (reply.status !== 200 || !isType(reply, "application/json")) throw new Error(`${method}: got ${reply.status} ${reply.type}, expected 200 application/json`);
+        return JSON.parse(reply.body);
+      };
+      const init = await rpc(1, "initialize", { protocolVersion: discovery.MCP_PROTOCOL_VERSIONS[0], capabilities: {}, clientInfo: { name: "smoke", version: "0" } });
+      if (init.result?.serverInfo?.name !== "aztec-docs") return [`initialize: unexpected reply ${JSON.stringify(init).slice(0, 200)}`];
+      const found = await rpc(2, "tools/call", { name: "search_docs", arguments: { query: SEARCH_QUERY, limit: 1 } });
+      const text: string = found.result?.content?.[0]?.text ?? "";
+      if (found.result?.isError || !text.includes("- Markdown: ")) return [`search_docs: no result (${text.slice(0, 200)})`];
+      return `${discovery.MCP_PATH}: initialize, search_docs`;
+    },
+  },
+  {
+    id: "B12",
+    name: "agent discovery headers",
+    run: async (get) => {
+      const problems: string[] = [];
+      const expect = async (pathname: string, type: string) => {
+        const reply = await get(pathname, "*/*");
+        if (reply.status !== 200 || !isType(reply, type)) problems.push(`${pathname}: got ${reply.status} ${reply.type}, expected 200 ${type}`);
+        else if (reply.header("access-control-allow-origin") !== "*") problems.push(`${pathname}: no Access-Control-Allow-Origin: *`);
+      };
+      await expect(discovery.API_CATALOG_PATH, "application/linkset+json");
+      await expect(discovery.SERVER_CARD_PATH, "application/mcp-server-card+json");
+      await expect(discovery.SKILLS_INDEX_PATH, "application/json");
+      await expect(discovery.AI_CATALOG_PATH, "application/json");
+      const page = await get(PAGE, BROWSER_ACCEPT);
+      if (!/<\/\.well-known\/api-catalog>;\s*rel="api-catalog"/.test(page.header("link"))) problems.push(`${PAGE}: no Link: </.well-known/api-catalog>; rel="api-catalog"`);
+      return problems.length ? problems : "api-catalog, server card, skills index, ai-catalog, Link api-catalog";
     },
   },
 ];

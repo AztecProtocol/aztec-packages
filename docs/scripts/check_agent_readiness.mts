@@ -1,10 +1,13 @@
 // Fails a build whose markdown an agent would trip over: a link in a markdown page or an llms.txt
 // that points at no built file, a sitemap page without its markdown twin, a shell command in a
 // twin's code block split by a blank line after its `\` continuation, an llms.txt whose Start
-// here misses a task, or an API reference folder without its index or markdown pages. Reads only the build directory, the docs version configs and the Netlify
+// here misses a task, an API reference folder without its index or markdown pages, or an agent
+// discovery document (scripts/write_agent_discovery.mjs) that is missing, malformed, names a file the
+// build lacks, or lists a skill whose digest is not the served file's. Reads only the build directory, the docs version configs and the Netlify
 // build variables that pick the layout and host: no network, no clock.
 //
 //   node scripts/check_agent_readiness.mts <build-dir>
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -13,12 +16,15 @@ import networkDocs from "../src/network_docs.js";
 import { splitPackage } from "./split_typescript_api.mjs";
 import tsPackages from "./typescript_api_generation/packages.js";
 import siteUrl from "../src/site_url.js";
+import discovery from "../src/agent_discovery.js";
 
 export const SITE_ORIGIN: string = siteUrl.SITE_URL;
 
 /** Built only by deploy previews (scripts/netlify-build.sh), so CI's build may lack it. */
 const PREVIEW_ONLY = /^\/aztec-nr-api\/next(\/|$)/;
 const API_REFERENCE = /^(aztec-nr-api|typescript-api)\//;
+/** Paths Netlify functions answer, outside the build. */
+const FUNCTION_PATHS = new Set<string>([discovery.SEARCH_PATH, discovery.MCP_PATH]);
 
 
 /** The text outside fenced code blocks and inline code spans, line breaks kept. */
@@ -121,7 +127,7 @@ export function brokenLinks(
       if (p === null || seen.has(`${line}:${p}`)) continue;
       seen.add(`${line}:${p}`);
       checked++;
-      if (served(p, files)) continue;
+      if (served(p, files) || FUNCTION_PATHS.has(p)) continue;
       if (!production && PREVIEW_ONLY.test(p)) {
         previewOnly++;
         continue;
@@ -188,6 +194,79 @@ export function apiCoverage(
   return problems;
 }
 
+type Json = Record<string, unknown>;
+
+const URL_KEYS = new Set(["url", "href", "src", "websiteUrl"]);
+
+/** Every URL a JSON document gives (URL_KEYS values), at any depth. */
+function jsonUrls(value: unknown): string[] {
+  if (Array.isArray(value)) return value.flatMap(jsonUrls);
+  if (!value || typeof value !== "object") return [];
+  return Object.entries(value).flatMap(([key, v]) => (URL_KEYS.has(key) && typeof v === "string" ? [v] : jsonUrls(v)));
+}
+
+const DISCOVERY_FILES: string[] = [discovery.SKILLS_INDEX_PATH, discovery.SERVER_CARD_PATH, discovery.LEGACY_SERVER_CARD_PATH, discovery.API_CATALOG_PATH, discovery.AI_CATALOG_PATH].map((p: string) => p.slice(1));
+
+/** The discovery documents that parse, by build path; a problem for each one missing or malformed. */
+function readDocuments(files: Set<string>, read: (file: string) => string, problems: Problem[]): Map<string, Json> {
+  const documents = new Map<string, Json>();
+  for (const file of DISCOVERY_FILES) {
+    if (!files.has(file)) {
+      problems.push({ file, message: "missing: run scripts/write_agent_discovery.mjs" });
+      continue;
+    }
+    try {
+      documents.set(file, JSON.parse(read(file)));
+    } catch (error) {
+      problems.push({ file, message: `not JSON: ${(error as Error).message}` });
+    }
+  }
+  return documents;
+}
+
+/** URLs on `origin` a document gives that neither the build nor a function serves. */
+function unservedUrls(file: string, document: Json, files: Set<string>, origin: string): Problem[] {
+  return jsonUrls(document)
+    .filter((target) => {
+      const url = new URL(target, `${origin}${discovery.SKILLS_INDEX_PATH}`);
+      return url.origin === new URL(origin).origin && !FUNCTION_PATHS.has(url.pathname) && !served(decodeURIComponent(url.pathname), files);
+    })
+    .map((target) => ({ file, message: `${target} has no built target` }));
+}
+
+/**
+ * Problems with the agent discovery documents of a build: each must parse, the two Server Card copies
+ * must match, every URL they give on `origin` must be served, and every skill must be valid and carry
+ * its served file's digest.
+ */
+export function discoveryProblems(files: Set<string>, read: (file: string) => string, origin = SITE_ORIGIN): Problem[] {
+  const problems: Problem[] = [];
+  const documents = readDocuments(files, read, problems);
+  const [card, legacy] = [discovery.SERVER_CARD_PATH, discovery.LEGACY_SERVER_CARD_PATH].map((p: string) => p.slice(1));
+  if (files.has(card) && files.has(legacy) && read(card) !== read(legacy)) problems.push({ file: legacy, message: `differs from ${card}` });
+  for (const [file, document] of documents) problems.push(...unservedUrls(file, document, files, origin));
+  const index = documents.get(discovery.SKILLS_INDEX_PATH.slice(1));
+  const skills = Array.isArray(index?.skills) ? (index.skills as Json[]) : [];
+  if (index && !skills.length) problems.push({ file: discovery.SKILLS_INDEX_PATH.slice(1), message: "lists no skills" });
+  for (const skill of skills) problems.push(...skillProblems(skill, files, read, origin));
+  return problems;
+}
+
+function skillProblems(skill: Json, files: Set<string>, read: (file: string) => string, origin: string): Problem[] {
+  const file = discovery.SKILLS_INDEX_PATH.slice(1);
+  const name = String(skill.name);
+  const skillFile = decodeURIComponent(new URL(String(skill.url), `${origin}${discovery.SKILLS_INDEX_PATH}`).pathname).slice(1);
+  if (!discovery.validSkillName(name) || skill.type !== "skill-md") return [{ file, message: `skill ${name}: not a valid skill-md entry` }];
+  if (!files.has(skillFile)) return [];
+  const text = read(skillFile);
+  const digest = `sha256:${crypto.createHash("sha256").update(text).digest("hex")}`;
+  const meta = discovery.skillFrontMatter(text);
+  const problems: Problem[] = [];
+  if (skill.digest !== digest) problems.push({ file, message: `skill ${name}: digest is not ${skillFile}'s` });
+  if (meta?.name !== name || meta?.description !== skill.description) problems.push({ file, message: `skill ${name}: name or description differs from ${skillFile}'s front matter` });
+  return problems;
+}
+
 /** Lines of fenced code ending in a `\` continuation that a blank line then cuts off. */
 export function splitContinuations(markdown: string): number[] {
   const lines = markdown.split("\n");
@@ -235,6 +314,7 @@ export function main(buildDir: string, env = process.env): number {
     }
   }
   problems.push(...apiCoverage(files, apiDirs, namePages));
+  problems.push(...discoveryProblems(files, read, llmsOrigin));
   for (const { file, text } of pages) {
     for (const line of splitContinuations(text)) {
       problems.push({ file, line, message: "a blank line splits this `\\` continuation" });

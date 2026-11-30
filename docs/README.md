@@ -33,7 +33,7 @@ Run them in `docs/`, with the Node of `.nvmrc` and the Yarn of `package.json`'s 
 | `yarn test` | The `node:test` unit tests of `src/` and `scripts/`. |
 | `./bootstrap.sh check` | The checks that need no install, as fast CI runs them (about 1.5 minutes). |
 
-`yarn build` runs, in order: the aztec-node fetch, `scripts/clean.sh`, preprocessing (snippets, macros, conditional blocks), spellcheck, `scripts/validate_redirect_targets.sh`, `scripts/validate_api_ref_links.sh`, the Docusaurus build (a broken link, a broken anchor or a duplicate route fails it), the markdown and `llms.txt` steps, then three checks of the output: `scripts/check_agent_readiness.mts`, `scripts/check_search_index.mts` and `scripts/check_built_site.mts`. Each check runs alone after a build: `node scripts/check_built_site.mts build`, with the build's `CONTEXT`.
+`yarn build` runs, in order: the aztec-node fetch, `scripts/clean.sh`, preprocessing (snippets, macros, conditional blocks), spellcheck, `scripts/validate_redirect_targets.sh`, `scripts/validate_api_ref_links.sh`, the Docusaurus build (a broken link, a broken anchor or a duplicate route fails it), the markdown and `llms.txt` steps, `scripts/write_agent_discovery.mjs` ("Agent discovery" below), then three checks of the output: `scripts/check_agent_readiness.mts`, `scripts/check_search_index.mts` and `scripts/check_built_site.mts`. Each check runs alone after a build: `node scripts/check_built_site.mts build`, with the build's `CONTEXT`.
 
 ## What runs when
 
@@ -128,15 +128,26 @@ A new TypeScript example is a folder under `examples/ts/` with `examples/ts/<exa
 
 Search is [Pagefind](https://pagefind.app), built by every `yarn build` into `build/pagefind/`, with no server or key. `src/plugins/pagefind/` indexes the Aztec.nr API pages of each network's version and every docs page but the dev line previews; `src/theme/SearchBar/` searches the version being read. `scripts/check_search_index.mts` fails the build when a sitemap page is missing from the index, when fewer than 1,000 API pages are indexed, or when a probe query in `PROBES` misses its page in the top 10.
 
+Agents search the same index on the server: `netlify/lib/docs_agent.mjs` loads the deploy's own Pagefind script and searches what the search box covers outside the versioned pages (the version the root serves, plus every unversioned page). `netlify/functions/agent-search.mjs` answers `GET /.well-known/search?q=<query>` (and HTTP `QUERY`) in markdown, and `netlify/functions/mcp.mjs` serves the same search and page reads as an MCP server at `/mcp`.
+
+## Agent discovery
+
+What tells agents about the search endpoint, the MCP server and the Agent Skills, all defined in `src/agent_discovery.js`:
+
+- `scripts/write_agent_discovery.mjs` writes into the build the Agent Skills index (`/.well-known/agent-skills/index.json`) and each skill, the MCP Server Card (`/mcp/server-card`, copied to `/.well-known/mcp/server-card.json`), the API catalog (`/.well-known/api-catalog`, RFC 9727) and the AI catalog (`/.well-known/ai-catalog.json`). Their absolute URLs name the host that serves the build, as `llms.txt` does; their identifiers always name docs.aztec.network.
+- A skill is `src/agent_skills/<name>/SKILL.md`, its folder named as its front matter's `name`. The index records the SHA-256 of the file served, and `scripts/check_agent_readiness.mts` fails a build whose discovery files are missing, link to nothing, or list a digest the served file does not have.
+- Every page's `<head>` advertises the search endpoint (`agent:*` meta tags) and the AI catalog; `src/clientModules/webmcp.js` registers the search and page-read tools with browsers that support WebMCP (`src/utils/webmcp.mjs`).
+- `netlify.toml` gives the extensionless files their media types, lets any origin read `/.well-known/*`, and adds the `api-catalog` relation to the `Link` header.
+
 ## Publishing
 
 Netlify runs `scripts/netlify-ignore-build.sh`, then `scripts/netlify-build.sh` when it says to build; the first lines of a deploy log give the decision and the reason.
 
 - Production builds `next` when `docs/` changed since the last production build that passed, or when that build cannot be found. It leaves out the dev docs and the lines.
 - A deploy preview builds when its pull request changes `docs/`.
-- `node scripts/smoke_deployed_site.mts <base-url> [--commit <sha>]` checks a deployed site for what only Netlify answers: redirects, markdown twins, a retired page's markdown twin, the migration-notes range, the 404 page, `/commit.txt`, and the API reference's network URLs, which must reach the folder `developer_version_config.json` maps each network to; a TypeScript folder's URL, with or without its slash, must reach the index page `scripts/split_typescript_api.mjs` writes into it. It needs no install.
+- `node scripts/smoke_deployed_site.mts <base-url> [--commit <sha>]` checks a deployed site for what only Netlify answers: redirects, markdown twins, a retired page's markdown twin, the migration-notes range, the search endpoint and the MCP server, the agent discovery files' media types and CORS, the 404 page, `/commit.txt`, and the API reference's network URLs, which must reach the folder `developer_version_config.json` maps each network to; a TypeScript folder's URL, with or without its slash, must reach the index page `scripts/split_typescript_api.mjs` writes into it. It needs no install.
 - A retired page's markdown twin (`<page>.md`) follows the page's `netlify.toml` redirect: the markdown edge function sends it to the replacement's twin, or to the replacement when that has no twin. A served twin is never redirected.
-- `netlify/` holds the subscribe function and the markdown and migration-notes edge functions. `yarn dev:netlify` runs them locally; the subscribe function reads `BREVO_API_KEY` from a `.env` made from `.env.template`.
+- `netlify/` holds the subscribe, search and MCP functions (`netlify/lib/` is their shared code) and the markdown and migration-notes edge functions. `yarn dev:netlify` runs them locally; the subscribe function reads `BREVO_API_KEY` from a `.env` made from `.env.template`.
 - Failed production deploys post to the `#docs-alert` Slack channel. These are site owners' actions, in the Netlify UI:
   - Roll back: publish an earlier production deploy, after checking that no production build is running (it would publish over the rollback). A rollback lasts until the next production build; to hold it, stop builds, which stops previews too. Never lock deploys.
   - Force a build: Trigger deploy, then "Clear cache and deploy" (a retry can be skipped). Needed after a failed production deploy and after a change to a Netlify environment variable.

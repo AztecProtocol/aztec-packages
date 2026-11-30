@@ -6,6 +6,11 @@
 #   https://docs.aztec.network/llms-full.txt   the complete docs in one file
 #   Any page is also served as markdown: append .md to its URL, or request
 #   the page with an "Accept: text/markdown" header.
+#
+# Agent endpoints:
+#   https://docs.aztec.network/.well-known/search?q={query}  search, in markdown
+#   https://docs.aztec.network/mcp                           MCP server (Streamable HTTP)
+#   https://docs.aztec.network/.well-known/ai-catalog.json   the MCP server, Agent Skills and APIs
 
 User-agent: *
 Content-Signal: search=yes, ai-input=yes, ai-train=yes

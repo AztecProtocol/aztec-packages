@@ -101,6 +101,16 @@ Add the servers to your MCP configuration JSON:
 
 Use the same MCP configuration format, pointing at `@aztec/mcp-server` and `noir-mcp-server`.
 
+### Docs MCP server
+
+The docs site serves its own MCP server at `https://docs.aztec.network/mcp`, over Streamable HTTP, with nothing to install and no authentication. Its `search_docs` tool searches the docs and the Aztec.nr API reference of the version the networks run, and `read_page` returns any page as markdown. It answers questions about the docs; the servers above add code search across the repositories.
+
+```bash
+claude mcp add --transport http aztec-docs https://docs.aztec.network/mcp
+```
+
+In other clients, add a remote (Streamable HTTP) server with the same URL.
+
 ## For learning and exploration
 
 These resources help you understand Aztec concepts, read docs, or provide additional context to your AI tool.
@@ -113,6 +123,8 @@ These resources help you understand Aztec concepts, read docs, or provide additi
 
 - **llms.txt** - The docs site publishes [llms.txt](https://docs.aztec.network/llms.txt), a navigational index of every page following the [llmstxt.org](https://llmstxt.org) standard, and [llms-full.txt](https://docs.aztec.network/llms-full.txt), the complete documentation in a single file. Many AI tools can consume these files directly to index documentation.
 - **Markdown for any page** - Append `.md` to any page URL (for example `https://docs.aztec.network/developers/overview.md`), or request the normal URL with an `Accept: text/markdown` header, to get the page as clean markdown instead of HTML. This is the best format to hand to an agent.
+- **Search from an agent** - `https://docs.aztec.network/.well-known/search?q=[QUERY]` returns the best matching pages as markdown, each with a link to its markdown version, so an agent finds a page without crawling the site. Every page advertises it in `<meta name="agent:endpoint">`, and in browsers that support WebMCP, every page registers the same search and page-read tools for an agent driving the browser.
+- **Agent skill** - The site publishes an [Agent Skill](https://agentskills.io) that teaches an agent to find and read these docs: `https://docs.aztec.network/.well-known/agent-skills/aztec-docs/SKILL.md`. Clients that read [Agent Skills discovery](https://github.com/cloudflare/agent-skills-discovery-rfc) find it in `https://docs.aztec.network/.well-known/agent-skills/index.json`.
 - **Reference repositories and projects** - Point your AI tool at these for additional context:
   - [AztecProtocol/aztec-packages](https://github.com/AztecProtocol/aztec-packages) - main monorepo, best general reference
   - [Your first full project](./docs/tutorials/js_tutorials/first_full_project.md) - a contract and its TypeScript client, built from an empty folder, easier for onboarding

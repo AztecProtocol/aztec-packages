@@ -28,12 +28,33 @@
   ignore = "./scripts/netlify-ignore-build.sh preview"
   command = "./scripts/netlify-build.sh"
 
-# Names the docs index on every response (RFC 8288 `describedby`), for agents that read headers
-# before content; pages also link it in their body.
+# Names the docs index (RFC 8288 `describedby`) and the API catalog (RFC 9727) on every response, for
+# agents that read headers before content; pages also link the index in their body.
 [[headers]]
   for = "/*"
   [headers.values]
-    Link = '</llms.txt>; rel="describedby"'
+    Link = '</llms.txt>; rel="describedby", </.well-known/api-catalog>; rel="api-catalog"'
+
+# The agent discovery documents scripts/write_agent_discovery.mjs writes: public, read-only metadata
+# that browser-based agents may read from any origin. Netlify types files by extension, and two of
+# them have none.
+[[headers]]
+  for = "/.well-known/*"
+  [headers.values]
+    Access-Control-Allow-Origin = "*"
+    Cache-Control = "public, max-age=3600"
+
+[[headers]]
+  for = "/.well-known/api-catalog"
+  [headers.values]
+    Content-Type = "application/linkset+json"
+
+[[headers]]
+  for = "/mcp/server-card"
+  [headers.values]
+    Content-Type = "application/mcp-server-card+json"
+    Access-Control-Allow-Origin = "*"
+    Cache-Control = "public, max-age=3600"
 
 # =============================================================================
 # ACTIVE REDIRECTS: Section Landings

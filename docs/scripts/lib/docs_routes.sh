@@ -5,7 +5,8 @@
 #
 #   resolves_locally <path>      a page of the docs version production serves at that path
 #   resolves_static <path>       a file under static/, with Netlify pretty URLs
-#   resolves_generated <path>    a file every build writes: sitemap, llms files, markdown twins
+#   resolves_generated <path>    a file every build writes: sitemap, llms files, markdown twins,
+#                                agent discovery files; and the search and MCP function endpoints
 #   resolves_api_index <path>    a scoped API index the build writes (docs_routes_init_api_indexes
 #                                alone sets this one up)
 #   matches_any_redirect <path>  a netlify.toml [[redirects]] `from` pattern
@@ -39,7 +40,20 @@ for (const [instance, versionsFile] of [[developer, "developer_versions.json"], 
 ') || { echo "ERROR: could not read the docs version map" >&2; return 1; }
 
   docs_routes_init_api_indexes || return 1
+  docs_routes_init_agent_paths || return 1
   docs_routes_init_redirects
+}
+
+# The paths of the agent discovery files scripts/write_agent_discovery.mjs writes, a skill for each
+# folder in src/agent_skills/, and the search and MCP endpoints Netlify functions answer: one per line.
+function docs_routes_init_agent_paths {
+  AGENT_PATHS=$(cd "$DOCS_ROOT" && node -e '
+const fs = require("fs");
+const d = require("./src/agent_discovery");
+const skills = fs.readdirSync("src/agent_skills", { withFileTypes: true }).filter((e) => e.isDirectory());
+for (const p of [d.SEARCH_PATH, d.MCP_PATH, d.SERVER_CARD_PATH, d.LEGACY_SERVER_CARD_PATH, d.SKILLS_INDEX_PATH, d.API_CATALOG_PATH, d.AI_CATALOG_PATH]) console.log(p);
+for (const s of skills) console.log("/.well-known/agent-skills/" + s.name + "/SKILL.md");
+') || { echo "ERROR: could not read the agent discovery paths" >&2; return 1; }
 }
 
 # The scoped API indexes the build writes (scopedApiIndexes, the list append_api_docs_to_llms.js
@@ -308,6 +322,7 @@ function resolves_generated {
     /sitemap.xml | /llms.txt | /llms-full.txt | /index.md) return 0 ;;
   esac
   resolves_api_index "$p" && return 0
+  grep -qxF -- "$p" <<<"${AGENT_PATHS:-}" && return 0
   # The markdown twin of a docs page: <route>.md.
   [[ "$p" == *.md && "$p" != /.md ]] || return 1
   is_historical_version_path "$p" && return 1

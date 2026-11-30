@@ -165,7 +165,8 @@ const productAreaRules = [
   },
 ];
 
-const { SITE_URL } = require("./src/site_url");
+const { SITE_URL, llmsSiteUrl } = require("./src/site_url");
+const { discoveryHeadTags } = require("./src/agent_discovery");
 const SITE_TITLE = "Aztec Documentation";
 const SITE_DESCRIPTION =
   "Build unstoppable private apps on Aztec, the decentralized Ethereum L2 with fully programmable privacy.";
@@ -254,12 +255,16 @@ const config = {
   onBrokenAnchors: "throw",
   onDuplicateRoutes: "throw",
   favicon: "img/brand/favicon.png",
+  // WebMCP tools for agents driving a browser (src/utils/webmcp.mjs).
+  clientModules: [require.resolve("./src/clientModules/webmcp.js")],
   headTags: [
     {
       tagName: "script",
       attributes: { type: "application/ld+json" },
       innerHTML: JSON.stringify(structuredData),
     },
+    // The search endpoint and the AI catalog, on the host that serves the build (src/agent_discovery.js).
+    ...discoveryHeadTags(llmsSiteUrl(process.env)),
     {
       tagName: "link",
       attributes: {
