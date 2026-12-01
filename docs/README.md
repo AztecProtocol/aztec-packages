@@ -138,6 +138,7 @@ What tells agents about the search endpoint, the MCP server and the Agent Skills
 - A skill is `src/agent_skills/<name>/SKILL.md`, its folder named as its front matter's `name`. The index records the SHA-256 of the file served, and `scripts/check_agent_readiness.mts` fails a build whose discovery files are missing, link to nothing, or list a digest the served file does not have.
 - Every page's `<head>` advertises the search endpoint (`agent:*` meta tags) and the AI catalog; `src/clientModules/webmcp.js` registers the search and page-read tools with browsers that support WebMCP (`src/utils/webmcp.mjs`).
 - `netlify.toml` gives the extensionless files their media types, lets any origin read `/.well-known/*`, and adds the `api-catalog` relation to the `Link` header.
+- The docs MCP server at `/mcp` is for agents that discover it through these files and the skill. The docs pages do not tell people to install it: the AI tooling page recommends `@aztec/mcp-server`, and two servers with overlapping docs search would leave readers unsure which one to set up.
 
 ## Publishing
 

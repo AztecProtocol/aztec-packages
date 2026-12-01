@@ -101,16 +101,6 @@ Add the servers to your MCP configuration JSON:
 
 Use the same MCP configuration format, pointing at `@aztec/mcp-server` and `noir-mcp-server`.
 
-### Docs MCP server
-
-The docs site serves its own MCP server at `https://docs.aztec.network/mcp`, over Streamable HTTP, with nothing to install and no authentication. Its `search_docs` tool searches the docs and the Aztec.nr API reference of the version the networks run, and `read_page` returns any page as markdown. It answers questions about the docs; the servers above add code search across the repositories.
-
-```bash
-claude mcp add --transport http aztec-docs https://docs.aztec.network/mcp
-```
-
-In other clients, add a remote (Streamable HTTP) server with the same URL.
-
 ## For learning and exploration
 
 These resources help you understand Aztec concepts, read docs, or provide additional context to your AI tool.
