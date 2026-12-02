@@ -2,11 +2,11 @@ use crate::{
     abis::validation_requests::key_validation_request::KeyValidationRequest,
     address::AztecAddress,
     side_effect::Scoped,
-    traits::{Deserialize, Empty, Packable, Serialize},
+    traits::{Deserialize, Empty, Serialize},
 };
 use std::meta::derive;
 
-#[derive(Deserialize, Eq, Packable, Serialize)]
+#[derive(Deserialize, Eq, Serialize)]
 pub struct KeyValidationRequestAndSeparator {
     pub request: KeyValidationRequest,
     pub key_type_domain_separator: Field,

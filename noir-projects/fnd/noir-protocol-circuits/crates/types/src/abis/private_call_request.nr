@@ -1,10 +1,10 @@
 use crate::{
     abis::call_context::CallContext,
     side_effect::Ordered,
-    traits::{Deserialize, Empty, Packable, Serialize},
+    traits::{Deserialize, Empty, Serialize},
 };
 
-#[derive(Deserialize, Eq, Packable, Serialize)]
+#[derive(Deserialize, Eq, Serialize)]
 pub struct PrivateCallRequest {
     pub call_context: CallContext,
     pub args_hash: Field,

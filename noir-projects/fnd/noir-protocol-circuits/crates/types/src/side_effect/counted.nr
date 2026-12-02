@@ -1,10 +1,10 @@
 use crate::{
     address::AztecAddress,
     side_effect::{Ordered, scoped::Scoped},
-    traits::{Deserialize, Empty, Packable, Serialize},
+    traits::{Deserialize, Empty, Serialize},
 };
 
-#[derive(Deserialize, Packable, Serialize)]
+#[derive(Deserialize, Serialize)]
 pub struct Counted<T> {
     pub inner: T,
     pub counter: u32,

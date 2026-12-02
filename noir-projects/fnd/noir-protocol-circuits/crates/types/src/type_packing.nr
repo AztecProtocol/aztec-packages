@@ -455,6 +455,17 @@ mod test {
     }
 
     #[test]
+    fn option_of_multi_field_value_pack_unpack_roundtrip() {
+        let some: Option<(u64, Field)> = Option::some((5, 6));
+        assert_eq(some.pack(), [1, 5, 6]);
+        assert_eq(Option::<(u64, Field)>::unpack(some.pack()), some);
+
+        let none: Option<(u64, Field)> = Option::none();
+        assert_eq(none.pack(), [0, 0, 0]);
+        assert_eq(Option::<(u64, Field)>::unpack(none.pack()), none);
+    }
+
+    #[test]
     fn option_none_packs_to_zeros_even_if_zeroed_value_does_not() {
         assert_eq(std::mem::zeroed::<OffsetPacking>().pack(), [1]);
         assert_eq(Option::<OffsetPacking>::none().pack(), [0, 0]);
@@ -484,6 +495,14 @@ mod test {
         let full: BoundedVec<u64, 3> = BoundedVec::from_array([7, 8, 9]);
         assert_eq(full.pack(), [7, 8, 9, 3]);
         assert_eq(BoundedVec::<u64, 3>::unpack(full.pack()), full);
+    }
+
+    #[test]
+    fn bounded_vec_of_multi_field_elements_pack_unpack_roundtrip() {
+        let partial: BoundedVec<Option<u64>, 3> =
+            BoundedVec::from_array([Option::some(7), Option::none()]);
+        assert_eq(partial.pack(), [1, 7, 0, 0, 0, 0, 2]);
+        assert_eq(BoundedVec::<Option<u64>, 3>::unpack(partial.pack()), partial);
     }
 
     #[test]

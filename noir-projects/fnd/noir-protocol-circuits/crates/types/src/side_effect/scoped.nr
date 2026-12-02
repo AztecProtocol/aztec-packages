@@ -1,10 +1,10 @@
 use crate::{
     address::AztecAddress,
     side_effect::{counted::Counted, Ordered},
-    traits::{Deserialize, Empty, Packable, Serialize},
+    traits::{Deserialize, Empty, Serialize},
 };
 
-#[derive(Deserialize, Packable, Serialize)]
+#[derive(Deserialize, Serialize)]
 pub struct Scoped<T> {
     pub inner: T,
     pub contract_address: AztecAddress,
