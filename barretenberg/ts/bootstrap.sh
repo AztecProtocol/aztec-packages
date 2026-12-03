@@ -274,9 +274,10 @@ function deploy_wsdb_ref {
 
 # The packages generated with every platform's binaries, installed and compiled once, then published. bb.js
 # depends on bb.js-api, so bb.js-api is published first, with its arch packages.
+# Adds every platform's binaries to the packages the build generated and compiled, and stages them.
+# The generated sources are the same as the build's, so the build's install and tsc output stand.
 function release {
   generate_packages --every-platform "$(arch)-$(os)=build" "${CROSS_BUILD_DIRS[@]}"
-  install_and_compile_packages
   deploy_bb_js_api
   (cd bb.js && ./bootstrap.sh release)
   deploy_bb_avm_sim
