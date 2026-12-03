@@ -1,0 +1,192 @@
+{
+  "schedule": [
+    4,
+    3,
+    0,
+    2,
+    1,
+    5,
+    0,
+    3,
+    5,
+    2,
+    0,
+    2,
+    3,
+    3,
+    0,
+    3,
+    2,
+    6,
+    0,
+    1,
+    5,
+    2,
+    0,
+    2,
+    3,
+    4,
+    0,
+    2,
+    3,
+    2,
+    0,
+    4
+  ],
+  "epoch": 1,
+  "firstSlot": 32,
+  "firstBlock": 32,
+  "blocks": [
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51,
+    52,
+    53,
+    54,
+    55,
+    56,
+    57,
+    58,
+    59,
+    60,
+    61,
+    62,
+    63
+  ],
+  "checkpoints": [
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51,
+    52,
+    53,
+    54,
+    55,
+    56,
+    57,
+    58,
+    59,
+    60,
+    61,
+    62,
+    63
+  ],
+  "checkpointHeadersMatchedL1": 32,
+  "txs": 79,
+  "publicTxs": 39,
+  "input": {
+    "bytes": 27234680,
+    "sha256": "48712eede10e0edd03e3bf9d635cc20c3b49de021aa41c8a69993eaf10b8060d",
+    "digest": "ee5ad00bac1e647e9420d151a7e05f8c582442c5803c6e342a689df33033d7ab"
+  },
+  "builder": {
+    "wallMillis": 9700,
+    "blockMicros": {
+      "reduce": 276291,
+      "derive": 42233,
+      "transition": 172554,
+      "checks": 276,
+      "append": 6680
+    },
+    "finishPhases": [
+      {
+        "name": "copy the epoch",
+        "micros": 658
+      },
+      {
+        "name": "pairing points of the proofs",
+        "micros": 1313160
+      },
+      {
+        "name": "pairing check of the proofs",
+        "micros": 1890
+      },
+      {
+        "name": "fold the openings",
+        "micros": 168130
+      },
+      {
+        "name": "folded polynomial",
+        "micros": 22721
+      },
+      {
+        "name": "folded IPA proof",
+        "micros": 636064
+      },
+      {
+        "name": "check the folded proof, slopes of its SRS MSM",
+        "micros": 381950
+      },
+      {
+        "name": "the rest of the stepper's finish",
+        "micros": 72758
+      },
+      {
+        "name": "the blobs' KZG check",
+        "micros": 2128
+      },
+      {
+        "name": "write the input",
+        "micros": 39661
+      },
+      {
+        "name": "the program's own run",
+        "micros": 2089841
+      },
+      {
+        "name": "sha256",
+        "micros": 132721
+      }
+    ],
+    "wsdb": {
+      "calls": 136,
+      "micros": 32252
+    },
+    "cdb": {
+      "calls": 6,
+      "micros": 6954
+    }
+  },
+  "commit": "ef29d8b498",
+  "date": "2026-11-24",
+  "files": {
+    "run.bin": 8341160,
+    "seed.bin": 45408,
+    "input.bin": 27234680,
+    "input.out": 32
+  },
+  "replayEqualsRecordedRun": true
+}
