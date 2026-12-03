@@ -75,10 +75,26 @@ export function findIpcRuntimeNapi(customPath?: string): string | null {
   return fs.existsSync(candidate) ? candidate : null;
 }
 
+/** The addon's native service thread (see `NapiServiceThread`). */
+export interface NativeServiceThread {
+  load(
+    libraryPath: string,
+    ffiName: string,
+    siblings: Record<string, number>,
+  ): Promise<number>;
+  call(slot: number, input: Uint8Array): Promise<Uint8Array>;
+  unload(slot: number): Promise<void>;
+  answer(token: unknown, status: number, bytes: Uint8Array): void;
+  destroy(): Promise<void>;
+  loadAsync(libraryPath: string, ffiName: string): Promise<number>;
+  submit(slot: number, requestId: number, input: Uint8Array): void;
+  deliver(slot: number, callId: number, status: number, bytes: Uint8Array): void;
+}
+
 /**
  * Load `ipc_runtime_napi.node` and return its native exports
- * (`MsgpackClient`, `MsgpackClientAsync`). Throws a descriptive error when
- * the addon cannot be located or fails to dlopen.
+ * (`MsgpackClient`, `FfiLibrary`, `ServiceThread`). Throws a descriptive
+ * error when the addon cannot be located or fails to dlopen.
  */
 export function loadIpcRuntimeNapi(customPath?: string): {
   MsgpackClient: new (
@@ -86,7 +102,34 @@ export function loadIpcRuntimeNapi(customPath?: string): {
     clientId?: number,
     serverPid?: number,
   ) => any;
-  MsgpackClientAsync: new (shmName: string, clientId?: number) => any;
+  FfiLibrary: new (
+    libraryPath: string,
+    ffiName: string,
+  ) => {
+    hasAsyncInstances(): boolean;
+    createInstance(): unknown;
+    callInstance(
+      instance: unknown,
+      input: Uint8Array,
+      hostCall?: (target: string, request: Uint8Array) => Uint8Array,
+    ): Uint8Array;
+    destroyInstance(instance: unknown): void;
+  };
+  ServiceThread: new (
+    onHostCall: (
+      slot: number,
+      target: string,
+      request: Uint8Array,
+      token: unknown,
+    ) => void,
+    onAsyncEvent?: (
+      slot: number,
+      kind: number,
+      id: number,
+      target: string,
+      bytes: Uint8Array,
+    ) => void,
+  ) => NativeServiceThread;
 } {
   const addonPath = findIpcRuntimeNapi(customPath);
   if (!addonPath) {

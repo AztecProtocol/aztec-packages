@@ -77,8 +77,8 @@ interface Args {
   packageTransports: string;
   packageIpcPathArgs: string;
   packageWasmModule: string;
-  packageNapiAddon: string;
-  packageNapiAddonEnvVar: string;
+  packageNapiLibrary: string;
+  packageNapiLibraryEnvVar: string;
   packageWasmThreadsModule: string;
   packageWasmWideModule: string;
   packageWasmWideThreadsModule: string;
@@ -88,9 +88,7 @@ interface Args {
   cppNamespace: string;
   cppWireNamespace: string;
   cppIncludeDir: string;
-  uds: boolean;
   ffi: boolean;
-  napi: boolean;
   ffiName: string;
   stripMethodPrefix: boolean;
   stripTypePrefix: boolean;
@@ -130,21 +128,22 @@ Optional:
   --package-wasm-wide-module <name>=<path>, --package-wasm-wide-threads-module <name>=<path>
                            wasm transport: wide-arithmetic builds of the two, likewise,
                            run instead where the engine supports the proposal
-  --package-napi-addon <file>
-                           napi transport: file name of the Node-API addon built from
-                           the C++ --napi output, shipped in the arch packages
+  --package-napi-library <file>
+                           napi transport: file name of the shared library exporting the
+                           service's FFI (--ffi --server), shipped in the arch packages and
+                           loaded through ipc-runtime's Node-API addon
   --package-native <platform>=<path>, --package-native <platform>:<file>=<path>
                            Copy a built native file into the package's per-platform
                            package (repeatable). <platform> is linux-x64, linux-arm64,
                            darwin-x64 or darwin-arm64, or the build directory name
                            (amd64-linux, arm64-linux, amd64-macos, arm64-macos). The
-                           bare form names the binary, or the napi addon in a package
-                           without one; <file> picks the addon in one with both
+                           bare form names the binary, or the napi library in a package
+                           without one; <file> picks the library in one with both
   --package-every-platform Fail unless every platform gets every native file, as a
                            release that publishes all of them requires
-  --package-napi-addon-env-var <name>
-                           napi transport: env var overriding the addon path
-                           (default: <ADDON_STEM>_PATH)
+  --package-napi-library-env-var <name>
+                           napi transport: env var overriding the library path
+                           (default: <LIBRARY_STEM>_NAPI_PATH)
   --ipc-runtime-dependency <spec>
                            package.json dependency spec for @aztec-foundation/ipc-runtime
   --prefix <str>           Type prefix (auto-detected when >= 2 commands share one)
@@ -153,17 +152,13 @@ Optional:
   --strip-type-prefix      Strip the prefix from generated type and converter
                            names too (e.g. BbCircuitProve -> CircuitProve).
                            Wire tags always keep the full schema name.
-  --uds                    Copy UDS backend templates (rust, zig only)
   --ffi                    In-process FFI (rust, zig, cpp). With --client: the FFI
-                           client backend. With --server: the exported FFI entry
-                           (<service>_ipc_ffi_entry) over the dispatch
-  --ffi-name <name>        The name the FFI symbols carry (<name>_ipc_ffi_entry, and the
+                           client backend. With --server: the exported FFI
+                           (<service>_ipc_ffi_create/_call/...) over the dispatch
+  --ffi-name <name>        The name the FFI symbols carry (<name>_ipc_ffi_call, and the
                            wasm export a TS package's wasm transport calls). Defaults
                            to the schema's service in snake_case; set it when several
                            implementations serve one schema, so each exports its own
-  --napi                   With --server --ffi (cpp): also emit <service>_napi.cpp, a
-                           Node-API addon over the FFI entry, for a TS package's
-                           napi transport (--package-transports napi)
   --cpp-namespace <ns>     C++ namespace (e.g. my::ns)
   --cpp-wire-namespace <ns> Wire types sub-namespace (default: wire)
   --cpp-include-dir <path> Include path for generated dir (e.g. myservice/generated)
@@ -186,8 +181,8 @@ function parseArgs(argv: string[]): Args {
     packageTransports: "uds",
     packageIpcPathArgs: "--socket,{path}",
     packageWasmModule: "",
-    packageNapiAddon: "",
-    packageNapiAddonEnvVar: "",
+    packageNapiLibrary: "",
+    packageNapiLibraryEnvVar: "",
     packageWasmThreadsModule: "",
     packageWasmWideModule: "",
     packageWasmWideThreadsModule: "",
@@ -197,9 +192,7 @@ function parseArgs(argv: string[]): Args {
     cppNamespace: "",
     cppWireNamespace: "wire",
     cppIncludeDir: "",
-    uds: false,
     ffi: false,
-    napi: false,
     ffiName: "",
     stripMethodPrefix: false,
     stripTypePrefix: false,
@@ -252,11 +245,11 @@ function parseArgs(argv: string[]): Args {
       case "--package-ipc-path-args":
         args.packageIpcPathArgs = takeValue();
         break;
-      case "--package-napi-addon":
-        args.packageNapiAddon = takeValue();
+      case "--package-napi-library":
+        args.packageNapiLibrary = takeValue();
         break;
-      case "--package-napi-addon-env-var":
-        args.packageNapiAddonEnvVar = takeValue();
+      case "--package-napi-library-env-var":
+        args.packageNapiLibraryEnvVar = takeValue();
         break;
       case "--package-native":
         args.packageNatives.push(takeValue());
@@ -288,14 +281,9 @@ function parseArgs(argv: string[]): Args {
       case "--cpp-include-dir":
         args.cppIncludeDir = takeValue();
         break;
-      case "--uds":
-        args.uds = true;
         break;
       case "--ffi":
         args.ffi = true;
-        break;
-      case "--napi":
-        args.napi = true;
         break;
       case "--ffi-name":
         args.ffiName = takeValue();
@@ -331,13 +319,6 @@ function parseArgs(argv: string[]): Args {
     console.error(`--package is only supported for --lang ts`);
     process.exit(1);
   }
-  if (args.uds && args.lang !== "rust" && args.lang !== "zig") {
-    console.error(
-      `--uds copies backend templates and only applies to rust and zig; ` +
-        `ts takes its transports from ipc-runtime, and cpp always gets ipc_codegen/ipc_backend.hpp`,
-    );
-    process.exit(1);
-  }
   if (args.ffi && !["rust", "zig", "cpp"].includes(args.lang)) {
     console.error(
       `--ffi applies to rust, zig and cpp; a ts package reaches an FFI module ` +
@@ -345,15 +326,9 @@ function parseArgs(argv: string[]): Args {
     );
     process.exit(1);
   }
-  if (args.napi && !(args.lang === "cpp" && args.server && args.ffi)) {
-    console.error(
-      `--napi emits a Node-API addon over the C++ FFI entry; pass --lang cpp --server --ffi`,
-    );
-    process.exit(1);
-  }
   if (args.ffi && !args.server && !args.client) {
     console.error(
-      `--ffi emits the client FFI backend (--client) and/or the exported FFI entry (--server)`,
+      `--ffi emits the client FFI backend (--client) and/or the exported FFI (--server)`,
     );
     process.exit(1);
   }
@@ -465,17 +440,6 @@ function pruneStale(root: string) {
     }
   }
   writeFileSync(manifestPath, current.join("\n") + "\n");
-}
-
-function copyTemplate(lang: string, filename: string, outDir: string) {
-  const templatePath = join(__dirname, "..", "templates", lang, filename);
-  const destPath = join(outDir, filename);
-  // Atomic write — see writeFile() above for the race this guards.
-  const tmpPath = `${destPath}.${process.pid}.tmp`;
-  writeFileSync(tmpPath, readFileSync(templatePath, "utf-8"));
-  renameSync(tmpPath, destPath);
-  written.push(destPath);
-  console.log(`  ${destPath} (template)`);
 }
 
 function copyTemplateDir(lang: string, dirname: string, outDir: string) {
@@ -720,8 +684,8 @@ function generate(args: Args) {
           const binaryName = spawned
             ? args.binaryName || toSnakeCase(prefix).replace(/_/g, "-")
             : "";
-          if (napi && !args.packageNapiAddon) {
-            console.error(`--package-transports napi needs --package-napi-addon`);
+          if (napi && !args.packageNapiLibrary) {
+            console.error(`--package-transports napi needs --package-napi-library`);
             process.exit(1);
           }
           if (
@@ -766,8 +730,14 @@ function generate(args: Args) {
               }
             }
           }
+          const initCommand = compiled.commands.find(
+            (command) => gen.toMethodName(command.name) === "init",
+          );
           const packageGen = new TypeScriptPackageCodegen({
             prefix,
+            init: initCommand
+              ? { requestType: gen.typeName(initCommand.name) }
+              : undefined,
             ffiName,
             packageName,
             binaryName,
@@ -784,10 +754,12 @@ function generate(args: Args) {
             wasmThreadsModule: wasmModules.threads,
             wasmWideModule: wasmModules.wideSingle,
             wasmWideThreadsModule: wasmModules.wideThreads,
-            napiAddon: napi ? args.packageNapiAddon : undefined,
-            napiAddonEnvVar: napi
-              ? args.packageNapiAddonEnvVar ||
-                defaultBinaryEnvVar(args.packageNapiAddon.replace(/\.node$/, ""))
+            napiLibrary: napi ? args.packageNapiLibrary : undefined,
+            napiLibraryEnvVar: napi
+              ? args.packageNapiLibraryEnvVar ||
+                defaultBinaryEnvVar(
+                  `${args.packageNapiLibrary.replace(/^lib/, "").replace(/\.(so|dylib)$/, "")}_napi`,
+                )
               : undefined,
           });
           writePackage("package.json", packageGen.generatePackageJson());
@@ -862,13 +834,9 @@ function generate(args: Args) {
           gen.generateApi(compiled),
         );
       }
-      // Backend templates (force-overwritten on regeneration). The `Backend` trait
-      // and `IpcError` type stay shared; ipc-runtime is consumed via the
-      // separate `ipc-runtime` crate.
-      if (args.uds || args.ffi) {
-        copyTemplate("rust", "backend.rs", absOut);
-        copyTemplate("rust", "error.rs", absOut);
-      }
+      // The Backend traits, the error type, host calls and asynchronous instances are not
+      // generated: they live in the \`ipc-runtime\` crate (pure Rust without its \`sockets\`
+      // feature), which generated code imports, so a crate with several services has one copy.
       if (args.ffi) {
         // Generated rather than a template: it links the service-prefixed symbols.
         writeFile("ffi_backend.rs", gen.generateFfiBackend());
@@ -903,12 +871,6 @@ function generate(args: Args) {
           `${toSnakeCase(prefix)}_client.zig`,
           gen.generateClient(compiled),
         );
-      }
-      // Backend trait — keep so FFI consumers can plug in their own
-      // implementation. ipc_runtime.Client satisfies the same contract,
-      // so UDS/SHM consumers don't need a separate backend file.
-      if (args.uds || args.ffi) {
-        copyTemplate("zig", "backend.zig", absOut);
       }
       if (args.ffi) {
         // Generated rather than a template: it links the service-prefixed symbols.
@@ -955,14 +917,6 @@ function generate(args: Args) {
               gen.generateFfiHeader(),
             ),
           );
-          if (args.napi) {
-            cppFiles.push(
-              writeFile(
-                `${toSnakeCase(prefix)}_napi.cpp`,
-                gen.generateNapiSource(),
-              ),
-            );
-          }
           cppFiles.push(
             writeFile(
               `${toSnakeCase(prefix)}_ffi.cpp`,

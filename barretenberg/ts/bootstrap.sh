@@ -4,11 +4,13 @@ source $(git rev-parse --show-toplevel)/ci3/source_bootstrap
 
 ROOT=$(git rev-parse --show-toplevel)
 BB_AVM_SIM_BINARY=bb-avm-sim
+BB_AVM_SIM_LIBRARY=libbb_avm_sim.so
 BB_AVM_SIM_PACKAGE=@aztec-foundation/bb-avm-sim
 CDB_PACKAGE=@aztec-foundation/cdb
 BB_JS_API_PACKAGE=@aztec-foundation/bb.js-api
+BB_LIBRARY=libbb.so
 WSDB_REF_PACKAGE=@aztec-foundation/wsdb-ref
-WSDB_REF_ADDON=wsdb_ref_napi.node
+WSDB_REF_LIBRARY=libwsdb_ref.so
 WSDB_REF_BINARY=wsdb-ref
 
 hash=$(hash_str \
@@ -35,8 +37,10 @@ function generate_bb_avm_sim_package {
     --binary-name "$BB_AVM_SIM_BINARY" \
     --prefix Avm \
     --strip-method-prefix \
-    --package-transports uds,wasm \
+    --package-transports uds,napi,wasm \
     --package-ipc-path-args 'msgpack,run,--input,{path}' \
+    --package-napi-library "$BB_AVM_SIM_LIBRARY" \
+    --package-napi-library-env-var BB_AVM_SIM_NAPI_PATH \
     --package-wasm-module "bb-avm-sim.wasm=$ROOT/barretenberg/cpp/build-wasm/bin/bb-avm-sim.wasm" \
     "$@"
 }
@@ -78,8 +82,10 @@ function generate_bb_js_api_package {
     --binary-env-var BB_BINARY_PATH \
     --strip-method-prefix \
     --strip-type-prefix \
-    --package-transports uds,shm,wasm \
+    --package-transports uds,shm,napi,wasm \
     --package-ipc-path-args 'msgpack,run,--input,{path}' \
+    --package-napi-library "$BB_LIBRARY" \
+    --package-napi-library-env-var BB_NAPI_PATH \
     --package-wasm-module "barretenberg.wasm=$ROOT/barretenberg/cpp/build-wasm/bin/barretenberg.wasm" \
     --package-wasm-threads-module "barretenberg-threads.wasm=$ROOT/barretenberg/cpp/build-wasm-threads/bin/barretenberg.wasm" \
     "$@"
@@ -100,8 +106,8 @@ function generate_wsdb_ref_package {
     --package-transports uds,shm,napi,wasm \
     --package-ipc-path-args 'msgpack,run,--input,{path}' \
     --binary-name "$WSDB_REF_BINARY" \
-    --package-napi-addon "$WSDB_REF_ADDON" \
-    --package-napi-addon-env-var WSDB_REF_NAPI_PATH \
+    --package-napi-library "$WSDB_REF_LIBRARY" \
+    --package-napi-library-env-var WSDB_REF_NAPI_PATH \
     --package-wasm-module "wsdb-ref.wasm=$ROOT/barretenberg/cpp/build-wasm/bin/wsdb-ref.wasm" \
     "$@"
 }
@@ -111,8 +117,8 @@ function generate_wsdb_ref_package {
 CROSS_BUILD_DIRS=(arm64-linux=build-arm64-linux amd64-macos=build-amd64-macos arm64-macos=build-arm64-macos)
 
 # Generates every package. The wasm modules are copied in from their builds, and the native packages' per-platform
-# binaries (bb, bb-avm-sim, wsdb-ref and its Node-API addon) from the barretenberg/cpp build directories given as
-# <platform>=<build dir> arguments; without any, the packages ship no native files (enough for type-checking and lint).
+# binaries and libraries (bb and libbb.so, bb-avm-sim and libbb_avm_sim.so, wsdb-ref and libwsdb_ref.so) from the barretenberg/cpp
+# build directories given as <platform>=<build dir> arguments; without any, the packages ship no native files (enough for type-checking and lint).
 # --every-platform makes a platform not given an error, as publishing requires.
 function generate_packages {
   local cpp=$ROOT/barretenberg/cpp every=() bb_js_api=() bb_avm_sim=() wsdb_ref=() arg platform dir
@@ -124,9 +130,11 @@ function generate_packages {
     platform=${arg%%=*}
     dir=$cpp/${arg#*=}
     bb_js_api+=(--package-native "$platform=$dir/bin/dist/bb")
+    bb_js_api+=(--package-native "$platform:$BB_LIBRARY=$dir/lib/$BB_LIBRARY")
     bb_avm_sim+=(--package-native "$platform=$dir/bin/$BB_AVM_SIM_BINARY")
+    bb_avm_sim+=(--package-native "$platform:$BB_AVM_SIM_LIBRARY=$dir/lib/$BB_AVM_SIM_LIBRARY")
     wsdb_ref+=(--package-native "$platform=$dir/bin/$WSDB_REF_BINARY")
-    wsdb_ref+=(--package-native "$platform:$WSDB_REF_ADDON=$dir/lib/$WSDB_REF_ADDON")
+    wsdb_ref+=(--package-native "$platform:$WSDB_REF_LIBRARY=$dir/lib/$WSDB_REF_LIBRARY")
   done
   generate_bb_avm_sim_package "${every[@]}" "${bb_avm_sim[@]}"
   generate_cdb_package
@@ -209,7 +217,7 @@ function test_cmds {
       ;;
     wsdb_ref)
       local backend
-      for backend in process-uds process-shm napi wasm; do
+      for backend in process napi wasm; do
         echo "$hash barretenberg/ts/scripts/wsdb_ref_test.sh $backend"
       done
       ;;

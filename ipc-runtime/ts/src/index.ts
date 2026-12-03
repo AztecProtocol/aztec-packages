@@ -1,5 +1,10 @@
 export type { IpcClientAsync, IpcClientSync } from "./types.js";
 export {
+  AsyncInstanceBackend,
+  type AsyncInstanceEvents,
+  type AsyncInstancePort,
+} from "./async_instance.js";
+export {
   MAX_FRAME_SIZE,
   CONNECT_RETRY_BUDGET_MS,
   DEFAULT_RING_SIZE,
@@ -16,17 +21,14 @@ export {
   SpawnedProcessBackend,
   SpawnedProcessBackendSync,
   type SpawnedProcessBackendOptions,
-  type SpawnedTransport,
 } from "./spawned_backend.js";
 export { UdsIpcClient, type UdsIpcClientConnectOptions } from "./uds_client.js";
 export { UdsIpcServer, type IpcServerHandler } from "./uds_server.js";
+export type { ProcessHostCallTargets } from "./process_host_calls.js";
 export {
   NapiShmSyncClient,
-  NapiShmAsyncClient,
   createNapiShmSyncClient,
-  createNapiShmAsyncClient,
   type NapiMsgpackClientSync,
-  type NapiMsgpackClientAsync,
 } from "./shm_client.js";
 export {
   findIpcRuntimeNapi,
@@ -34,10 +36,15 @@ export {
   type Platform,
 } from "./native_loader.js";
 export {
-  type NapiFfiAddon,
+  type NapiFfiLibrary,
+  type NapiInstance,
+  type NapiInstanceOptions,
   NapiFfiBackend,
   NapiFfiBackendSync,
-  loadNapiFfiAddon,
+  NapiServiceThread,
+  createNapiFfiBackend,
+  createNapiFfiBackendSync,
+  loadNapiFfiLibrary,
 } from "./napi_ffi.js";
 export {
   type ServiceBackendChoice,
@@ -51,6 +58,12 @@ export {
   spawnServiceBackend,
   spawnServiceBackendSync,
 } from "./service.js";
+export {
+  type HostCallHandler,
+  type HostCallTarget,
+  type HostCallTargets,
+  SERVICE_BACKEND,
+} from "./wasm/host_call.js";
 export {
   type RegisteredBackends,
   registerBackend,
