@@ -143,3 +143,8 @@ test("apiCoverage names a folder without its index and a page without markdown",
     "typescript-api/v6.0.0/aztec.js/logger.md: differs from typescript-api/v6.0.0/aztec.js/Logger.md only in case",
   ]);
 });
+
+test("the search and MCP endpoints count as served: Netlify functions answer them, not the build", () => {
+  const text = "Search `https://docs.aztec.network/.well-known/search?q=[QUERY]` or add `https://docs.aztec.network/mcp`; not [tools](/mcp/tools).";
+  assert.deepEqual(problemsIn("developers/ai_tooling.md", text), ["1: link to /mcp/tools has no built target"]);
+});

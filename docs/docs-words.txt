@@ -388,6 +388,7 @@ stablecoins
 stackrel
 stakeˮ
 Standardisation
+Streamable
 subcomponents
 subkey
 suboperation

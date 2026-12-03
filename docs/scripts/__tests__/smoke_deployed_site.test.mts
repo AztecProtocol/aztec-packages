@@ -9,8 +9,9 @@ type Handler = (req: http.IncomingMessage, res: http.ServerResponse) => void;
 
 const TWIN = "> For the complete documentation index, see [llms.txt](/llms.txt)\n\n# Aztec Overview\n";
 const SHA = "f878b1277fdc9d3363cc7fd42fc19a7cf2f32d43";
+const LINK = '</llms.txt>; rel="describedby", </.well-known/api-catalog>; rel="api-catalog"';
 const send = (status: number, type: string, body: string, headers: Record<string, string> = {}): Handler => (_req, res) => {
-  res.writeHead(status, { "content-type": type, link: '</llms.txt>; rel="describedby"', ...headers }).end(body);
+  res.writeHead(status, { "content-type": type, link: LINK, ...headers }).end(body);
 };
 const redirect = (to: string, status = 301): Handler => (_req, res) => res.writeHead(status, { location: to, "content-type": "text/plain" }).end();
 
@@ -46,10 +47,37 @@ function apiRoutes(origin: string): Record<string, Handler> {
   return routes;
 }
 
+const RESULTS = (q: string) => `# Search results for: "${q}"\n\n## 1. Deploying contracts\n\n- Markdown: /developers/docs/aztec-js/how_to_deploy_contract.md\n`;
+
+/** The search and MCP functions, and the discovery files with the types and CORS netlify.toml gives them. */
+function agentRoutes(): Record<string, Handler> {
+  const shared = { "access-control-allow-origin": "*" };
+  return {
+    "/.well-known/search": (req, res) => {
+      const q = new URL(req.url ?? "", "http://x").searchParams.get("q");
+      (q ? send(200, "text/markdown; charset=utf-8", RESULTS(q)) : send(400, "text/plain; charset=utf-8", "Missing query.\n"))(req, res);
+    },
+    "/mcp": (req, res) => {
+      let body = "";
+      req.on("data", (chunk) => (body += chunk));
+      req.on("end", () => {
+        const { id, method, params } = JSON.parse(body);
+        const result = method === "initialize" ? { serverInfo: { name: "aztec-docs" } } : { content: [{ type: "text", text: RESULTS(params.arguments.query) }] };
+        send(200, "application/json", JSON.stringify({ jsonrpc: "2.0", id, result }))(req, res);
+      });
+    },
+    "/.well-known/api-catalog": send(200, "application/linkset+json", "{}", shared),
+    "/mcp/server-card": send(200, "application/mcp-server-card+json", "{}", shared),
+    "/.well-known/agent-skills/index.json": send(200, "application/json", "{}", shared),
+    "/.well-known/ai-catalog.json": send(200, "application/json", "{}", shared),
+  };
+}
+
 /** Answers the way Netlify serves the docs today (absolute redirect targets, as Netlify sends them). */
 function netlifyRoutes(origin: string): Record<string, Handler> {
   return {
     ...apiRoutes(origin),
+    ...agentRoutes(),
     "/developers": redirect(`${origin}/developers/overview`),
     "/network/operators/full-node/setup": redirect(`${origin}/operate/operators/full-node/setup`),
     "/operate/operators/full-node/setup": send(200, "text/html; charset=UTF-8", "<html></html>"),
@@ -99,7 +127,7 @@ test("a site that answers like Netlify passes every check and its commit id is p
   const { origin } = await serve(netlifyRoutes);
   const { code, out } = await run([origin, "--commit", SHA]);
   assert.equal(code, 0, out);
-  assert.equal(out.split("\n").filter((l) => l.startsWith("ok ")).length, 9, out);
+  assert.equal(out.split("\n").filter((l) => l.startsWith("ok ")).length, 12, out);
   assert.match(out, new RegExp(`commit id: ${SHA}`));
 });
 
@@ -128,6 +156,22 @@ test("each broken behaviour fails its own check, and a redirect off the site is 
   assert.match(fail("B9"), /\/developers\/docs\.md: expected 301, got 404/);
   assert.match(fail("B8"), new RegExp(`/typescript-api/testnet/llms\\.txt: redirects to /typescript-api/mainnet/llms\\.txt, expected /typescript-api/${folderOf("testnet")}/llms\\.txt`));
   assert.deepEqual(elsewhere.hits, []);
+});
+
+test("an agent endpoint that is missing, or a discovery file without its type or CORS, fails its own check", async () => {
+  const missing = send(404, "text/html; charset=utf-8", "Page Not Found");
+  const { origin } = await serve((o) => ({
+    ...netlifyRoutes(o),
+    "/.well-known/search": missing,
+    "/mcp": missing,
+    "/.well-known/api-catalog": send(200, "application/octet-stream", "{}", { "access-control-allow-origin": "*" }),
+    "/mcp/server-card": send(200, "application/mcp-server-card+json", "{}"),
+    "/developers/overview": send(200, "text/html; charset=UTF-8", "<html></html>", { link: '</llms.txt>; rel="describedby"' }),
+  }));
+  const out = (await run([origin])).out;
+  assert.match(out, /^FAIL B10 agent search: search: got 404 text\/html; charset=utf-8, expected 200 text\/markdown$/m);
+  assert.match(out, /^FAIL B11 docs MCP server: request failed: initialize: got 404 text\/html; charset=utf-8, expected 200 application\/json$/m);
+  assert.match(out, /^FAIL B12 .*\/\.well-known\/api-catalog: got 200 application\/octet-stream.*\/mcp\/server-card: no Access-Control-Allow-Origin.*no Link: <\/\.well-known\/api-catalog>/m);
 });
 
 test("a TypeScript folder that answers 404, or a page that is not its index, fails B8", async () => {

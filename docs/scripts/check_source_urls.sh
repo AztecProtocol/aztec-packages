@@ -103,6 +103,11 @@ function self_test {
     "ok|$h/networks|{\"docs\": \"$h/networks\", \"n\": 1}"
     "ok|$h/scripts/aztec-monitoring.sh|curl -fsSLO '$h/scripts/aztec-monitoring.sh' && URL=$h/llms-full.txt;"
     "ok|$h/llms-full.txt|"
+    "ok|$h/mcp|claude mcp add --transport http aztec-docs $h/mcp"
+    "ok|$h/.well-known/search?q=notes|Search: $h/.well-known/search?q=notes"
+    "ok|$h/.well-known/agent-skills/aztec-docs/SKILL.md|Skill: $h/.well-known/agent-skills/aztec-docs/SKILL.md"
+    "unresolved|$h/mcp/tools|Not an endpoint: $h/mcp/tools"
+    "unresolved|$h/.well-known/agent-skills/self-test-missing/SKILL.md|No such skill: $h/.well-known/agent-skills/self-test-missing/SKILL.md"
     "ok|$h|Documentation: [docs]($h)"
     "deferred|$h\$|fullHref = \`$h"'${href}`;'
     "deferred|$h/developers/#release_version/overview|$h/developers/#release_version/overview"
