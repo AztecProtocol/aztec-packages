@@ -1,0 +1,36 @@
+[package]
+name = "aztec-epoch-leanvm"
+description = "The leanvm-epoch program's route: each transaction's kernel public inputs with a post-quantum leanVM proof of them, in place of its Chonk proof."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+aztec-chonk.workspace = true
+aztec-crypto.workspace = true
+aztec-epoch.workspace = true
+blake3 = { version = "1.8", default-features = false }
+# leanvm-bake's portable verifier (std only, no dependencies), from a leanvm-bake checkout beside
+# this one's aztec-packages checkout (aztec_turbo/README.md in leanvm-bake).
+verifier = { path = "../../../../leanvm-bake/crates/verifier" }
+
+[dev-dependencies]
+aztec-epoch-builder.workspace = true
+aztec-epoch-chonk.workspace = true
+leanvm-epoch-input-builder = { path = "../../input-builders/leanvm-epoch-input-builder" }
+hex.workspace = true
+
+[features]
+# Compiles in the two client programs' bytecodes, `bytecode/{private,public}.bin` (or the directory
+# `AZTEC_LEANVM_BYTECODE_DIR` names): the program's route, [`LeanVmVerifier::compiled_in`].
+compiled-in = []
+# Admits plain (not zero-knowledge) leanVM proofs, for tests: `LeanVmVerifier::accepting_plain`.
+# Without it, the route admits only zero-knowledge proofs of the default client size classes.
+accept-plain = []
+# The zkVMs' precompiles (see aztec-crypto).
+sp1 = ["aztec-epoch/sp1", "aztec-chonk/sp1"]
+zisk = ["aztec-epoch/zisk", "aztec-chonk/zisk"]
+
+[lints]
+workspace = true

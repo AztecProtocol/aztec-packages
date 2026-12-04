@@ -1,0 +1,31 @@
+[package]
+name = "leanvm-epoch-input-builder"
+description = "Makes the input of the leanvm-epoch guest program from a chonk-epoch input and the transactions' leanVM proofs, and dumps an epoch's kernel public inputs."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "leanvm-epoch-input-builder"
+path = "src/main.rs"
+
+[[bin]]
+name = "dump-kernel-pis"
+path = "src/bin/dump-kernel-pis.rs"
+
+[dependencies]
+input-builder-common.workspace = true
+aztec-chonk = { workspace = true, features = ["host"] }
+aztec-crypto.workspace = true
+aztec-epoch.workspace = true
+aztec-epoch-chonk.workspace = true
+aztec-epoch-builder.workspace = true
+aztec-epoch-leanvm.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+serde_json.workspace = true
+hex.workspace = true
+
+[lints]
+workspace = true

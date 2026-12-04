@@ -34,13 +34,12 @@ use alloc::vec::Vec;
 use aztec_chonk::group::KzgPairingCheck;
 use aztec_chonk::verifier::EMBEDDED_VKS;
 use aztec_chonk::{HidingVk, Oracle, PROGRAM_ORACLE, PairingTerms};
-use aztec_core::constants::generated::DOM_SEP__BLOCK_HEADER_HASH;
 use aztec_crypto::Fr;
 use aztec_crypto::advice::{Advisor, SlopeTape};
-use aztec_epoch::header::BLOCK_HEADER_LENGTH;
 use aztec_epoch::input::{Frames, MISSING};
-use aztec_epoch::kernel::{TxKind, compute_tx_hash};
-use aztec_epoch::tx_effects::hash_with_separator;
+use aztec_epoch::kernel::TxKind;
+/// The tx base's output, which every route returns (moved to `aztec_epoch::kernel`).
+pub use aztec_epoch::kernel::{compute_tx_hash, tx_base_output};
 use aztec_epoch::{EpochError, Route, VerifyError};
 use aztec_ipa::triple_ipa::{AdvisedOpening, decode_advice};
 
@@ -192,18 +191,4 @@ pub fn check_triple_ipa<A: Advisor>(
         return Err(EpochError::Input("slopes beyond the SRS MSM's"));
     }
     Ok(())
-}
-
-/// The tx base's output layout for a transaction of `kind` whose hiding kernel output `kernel`:
-/// `kernel`, then its tx hash as the node computes it ([`compute_tx_hash`], not the tx base's
-/// Poseidon2), and the anchor block header's hash. `kernel` must be exactly a kernel's output of
-/// its kind.
-pub fn tx_base_output(kind: TxKind, mut kernel: Vec<Fr>) -> Result<Vec<Fr>, EpochError> {
-    let tx_hash = compute_tx_hash(kind, &kernel)?;
-    let anchor = kernel
-        .get(..BLOCK_HEADER_LENGTH)
-        .ok_or(EpochError::Input("a kernel output shorter than a block header"))?;
-    let anchor_hash = hash_with_separator(DOM_SEP__BLOCK_HEADER_HASH, anchor);
-    kernel.extend([tx_hash, anchor_hash]);
-    Ok(kernel)
 }

@@ -8,9 +8,10 @@
 use alloc::vec::Vec;
 
 use aztec_core::constants::generated::{
-    DOM_SEP__PRIVATE_TX_HASH, DOM_SEP__PUBLIC_TX_HASH, MAX_CONTRACT_CLASS_LOGS_PER_TX,
-    MAX_ENQUEUED_CALLS_PER_TX, MAX_L2_TO_L1_MSGS_PER_TX, MAX_NOTE_HASHES_PER_TX,
-    MAX_NULLIFIERS_PER_TX, MAX_PRIVATE_LOGS_PER_TX, PRIVATE_LOG_SIZE_IN_FIELDS,
+    DOM_SEP__BLOCK_HEADER_HASH, DOM_SEP__PRIVATE_TX_HASH, DOM_SEP__PUBLIC_TX_HASH,
+    MAX_CONTRACT_CLASS_LOGS_PER_TX, MAX_ENQUEUED_CALLS_PER_TX, MAX_L2_TO_L1_MSGS_PER_TX,
+    MAX_NOTE_HASHES_PER_TX, MAX_NULLIFIERS_PER_TX, MAX_PRIVATE_LOGS_PER_TX,
+    PRIVATE_LOG_SIZE_IN_FIELDS,
 };
 use aztec_core::hashing::sha256_to_field_with_separator;
 use aztec_core::types::{
@@ -19,6 +20,8 @@ use aztec_core::types::{
 use aztec_crypto::Fr;
 
 use crate::EpochError;
+use crate::header::BLOCK_HEADER_LENGTH;
+use crate::tx_effects::hash_with_separator;
 
 /// The kind of a transaction, and of the tx base circuit that proves it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
@@ -109,6 +112,21 @@ pub fn compute_tx_hash(kind: TxKind, kernel: &[Fr]) -> Result<Fr, EpochError> {
         return Err(EpochError::Input("kernel public inputs of the wrong length"));
     }
     Ok(sha256_to_field_with_separator(kind.tx_hash_separator(), kernel))
+}
+
+/// The tx base's output layout for a transaction of `kind` whose hiding kernel output `kernel`:
+/// `kernel`, then its tx hash as the node computes it ([`compute_tx_hash`], not the tx base's
+/// Poseidon2), and the anchor block header's hash. `kernel` must be exactly a kernel's output of
+/// its kind. Every route's [`crate::Route::reduce`] returns this from the kernel public inputs its
+/// proofs bind, so that the routes' outputs, and the epoch's digest, do not depend on the route.
+pub fn tx_base_output(kind: TxKind, mut kernel: Vec<Fr>) -> Result<Vec<Fr>, EpochError> {
+    let tx_hash = compute_tx_hash(kind, &kernel)?;
+    let anchor = kernel
+        .get(..BLOCK_HEADER_LENGTH)
+        .ok_or(EpochError::Input("a kernel output shorter than a block header"))?;
+    let anchor_hash = hash_with_separator(DOM_SEP__BLOCK_HEADER_HASH, anchor);
+    kernel.extend([tx_hash, anchor_hash]);
+    Ok(kernel)
 }
 
 /// A contract class log as the kernel holds it: the hash of its fields, its length, and the

@@ -422,6 +422,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "aztec-epoch-leanvm"
+version = "0.1.0"
+dependencies = [
+ "aztec-chonk",
+ "aztec-crypto",
+ "aztec-epoch",
+ "blake3",
+ "verifier",
+]
+
+[[package]]
 name = "aztec-ipa"
 version = "0.1.0"
 dependencies = [
@@ -437,6 +448,7 @@ dependencies = [
  "aztec-crypto",
  "aztec-epoch",
  "aztec-epoch-chonk",
+ "aztec-epoch-leanvm",
  "zisk-pilfflonk-verifier",
  "zisk-stark-verifier",
  "ziskos",
@@ -1299,6 +1311,10 @@ name = "unty"
 version = "0.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6d49784317cd0d1ee7ec5c716dd598ec5b4483ea832a2dced265471cc0f690ae"
+
+[[package]]
+name = "verifier"
+version = "0.1.0"
 
 [[package]]
 name = "version_check"

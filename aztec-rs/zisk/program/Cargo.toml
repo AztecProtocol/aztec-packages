@@ -1,6 +1,6 @@
 [package]
 name = "aztec-zisk-program"
-description = "The aztec-rs guest programs (the proof verifiers and the chonk-epoch program) as ZisK programs."
+description = "The aztec-rs guest programs (the proof verifiers and the chonk-epoch and leanvm-epoch programs) as ZisK programs."
 version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
@@ -14,6 +14,7 @@ aztec-crypto = { path = "../../crates/aztec-crypto", features = ["zisk"] }
 aztec-chonk = { path = "../../crates/aztec-chonk", features = ["zisk"] }
 aztec-epoch = { path = "../../crates/aztec-epoch", features = ["zisk"] }
 aztec-epoch-chonk = { path = "../../crates/aztec-epoch-chonk", features = ["zisk"] }
+aztec-epoch-leanvm = { path = "../../crates/aztec-epoch-leanvm", features = ["zisk", "compiled-in"] }
 zisk-stark-verifier = { path = "../../crates/zisk-stark-verifier" }
 zisk-pilfflonk-verifier = { path = "../../crates/zisk-pilfflonk-verifier", features = ["zisk"] }
 
