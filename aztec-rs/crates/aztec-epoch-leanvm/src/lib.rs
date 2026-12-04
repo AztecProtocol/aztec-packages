@@ -127,7 +127,14 @@ pub const BAD_BYTECODE: EpochError = EpochError::Input("a leanVM bytecode is not
 impl LeanVmVerifier {
     /// The verifier of the bytecodes serialised as `private` and `public` (the stacked bytecode's
     /// words, little-endian, as leanvm-bake's fixture writes them), under the default policy.
+    ///
+    /// It makes the verifier ignore the process environment from now on
+    /// (`verifier::bake_env::ignore_environment`): the leanVM verifier reads bake-off switches
+    /// (`BAKE_*`) from it, which change the protocol it checks, so a node's verdict would depend
+    /// on its environment, and a ZisK guest's `std::env` answers `Ok("")` for every variable, which
+    /// reads as switches on and refuses every default client proof.
     pub fn from_bytes(private: &[u8], public: &[u8]) -> Result<LeanVmVerifier, EpochError> {
+        verifier::bake_env::ignore_environment();
         Ok(LeanVmVerifier {
             bytecodes: [bytecode(private)?, bytecode(public)?],
             policy: Policy::ZkClients,
