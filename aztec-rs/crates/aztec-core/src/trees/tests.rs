@@ -63,7 +63,9 @@ fn indexed_start<L: KeyedLeaf>(
     let mut first = head;
     first.set_next(Fr::ONE, 1);
     tree.append(first);
-    tree.append(make(Fr::ONE, rng));
+    let mut second = make(Fr::ONE, rng);
+    second.set_next(TAIL_NEXT_KEY, 0);
+    tree.append(second);
     for _ in 0..prefill {
         let leaf = make(rng.fr(), rng);
         tree.insert(leaf);
@@ -284,7 +286,7 @@ fn nullifiers(height: u32, start: AppendOnlyTreeSnapshot) -> NullifierTree {
 }
 
 fn note_hashes(height: u32, start: AppendOnlyTreeSnapshot) -> PartialTree<Fr> {
-    PartialTree::new(MerkleTreeId::NoteHashTree, height, MERKLE, start)
+    PartialTree::new(MerkleTreeId::NoteHashTree, height, NOTE_HASH, start)
 }
 
 fn public_data_start(
@@ -354,7 +356,7 @@ fn append_only_operations_match_the_eager_tree() {
     for seed in 1..=20u64 {
         let mut rng = Rng(seed * 0x2545_f491);
         let height = 7;
-        let mut eager = EagerTree::new(MerkleTreeId::NoteHashTree, height, MERKLE);
+        let mut eager = EagerTree::new(MerkleTreeId::NoteHashTree, height, NOTE_HASH);
         for _ in 0..rng.below(30) {
             eager.append(rng.fr());
         }
@@ -448,7 +450,7 @@ fn a_wrong_low_leaf_is_rejected() {
 
 #[test]
 fn indices_and_capacity_are_bounded() {
-    let empty = AppendOnlyTreeSnapshot { root: MERKLE.zeros[3], next_available_leaf_index: 0 };
+    let empty = AppendOnlyTreeSnapshot { root: NOTE_HASH.zeros[3], next_available_leaf_index: 0 };
     let mut tree = note_hashes(3, empty);
     let mut none = WitnessReplay::new(&[]);
     assert_eq!(
@@ -465,7 +467,7 @@ fn indices_and_capacity_are_bounded() {
     assert_eq!(tree.pad(1), Err(TreeError::TreeFull(MerkleTreeId::NoteHashTree)));
     // The empty tree expanded with no witness at all.
     assert!(none.is_finished());
-    let mut eager = EagerTree::<Fr>::new(MerkleTreeId::NoteHashTree, 3, MERKLE);
+    let mut eager = EagerTree::<Fr>::new(MerkleTreeId::NoteHashTree, 3, NOTE_HASH);
     (1..=8).for_each(|v| {
         eager.append(Fr::from_u64(v));
     });
@@ -506,5 +508,44 @@ fn node_hashes_are_poseidon2_hashes_of_three() {
     assert_eq!(
         node_hash(MERKLE.separator, a, b),
         aztec_crypto::poseidon2::hash(&[MERKLE.separator, a, b])
+    );
+}
+
+/// A genesis as bb's reference world state builds it: padding keys, then the prefill, one chain
+/// ending at the tail sentinel; inserts after it match through a partial tree.
+#[test]
+fn the_genesis_links_padding_then_prefill_to_the_tail() {
+    let prefill = [nullifier_leaf(Fr::from_u64(10)), nullifier_leaf(Fr::from_u64(20))];
+    let eager = EagerTree::genesis(
+        MerkleTreeId::NullifierTree,
+        8,
+        NULLIFIER,
+        5,
+        |i| nullifier_leaf(Fr::from_u64(i)),
+        &prefill,
+    );
+    let links: Vec<(Fr, Fr, u64)> = (0..5)
+        .map(|i| {
+            let leaf = eager.get(i);
+            (leaf.key(), leaf.next_key(), leaf.next_index())
+        })
+        .collect();
+    let f = Fr::from_u64;
+    assert_eq!(
+        links,
+        [
+            (f(0), f(1), 1),
+            (f(1), f(2), 2),
+            (f(2), f(10), 3),
+            (f(10), f(20), 4),
+            (f(20), TAIL_NEXT_KEY, 0)
+        ]
+    );
+    let ops = [Op::Write(f(15), Fr::ZERO), Op::Write(f(30), Fr::ZERO), Op::Read(f(25)), Op::Root];
+    check(
+        |e, s, op| apply_eager(e, s, op, |k, _| nullifier_leaf(k), true),
+        eager,
+        |start| nullifiers(8, start),
+        &ops,
     );
 }

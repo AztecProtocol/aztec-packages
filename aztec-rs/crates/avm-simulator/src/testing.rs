@@ -3,8 +3,10 @@
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
 
+#[cfg(not(feature = "pq1fr"))]
+use aztec_crypto::Point;
 use aztec_crypto::advice::InPlace;
-use aztec_crypto::{Fr, FrKey, Point};
+use aztec_crypto::{Fr, FrKey};
 
 use crate::contracts::canonical_bytecode_payload;
 use crate::db::{ContractDb, MerkleDb};
@@ -40,13 +42,18 @@ impl Contracts {
             &class.private_functions_root,
             &sha256_to_field(&class.payload),
         );
-        let mut instance = ContractInstance {
+        let instance = ContractInstance {
             salt: Fr::from_u64(self.instances.len() as u64),
             current_contract_class_id: id,
             original_contract_class_id: id,
+            // A Grumpkin address needs an incoming viewing key on the curve; pq1-fr's is a hash.
+            #[cfg(not(feature = "pq1fr"))]
+            public_keys: aztec_core::types::PublicKeys {
+                incoming_viewing_key: Point::GENERATOR,
+                ..Default::default()
+            },
             ..Default::default()
         };
-        instance.public_keys.incoming_viewing_key = Point::GENERATOR;
         let address = compute_contract_address(&instance, &InPlace).unwrap_or_default();
         self.instances.insert(address.key(), instance);
         self.classes.insert(id.key(), class);

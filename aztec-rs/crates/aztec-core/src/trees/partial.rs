@@ -19,11 +19,35 @@ const NONE: u32 = u32::MAX;
 const ROOT: u32 = 0;
 
 /// How a tree hashes its nodes: the domain separator of its node hash, and the hash of an all-empty
-/// subtree at each level (`zeros[0]` is the empty leaf's, zero).
+/// subtree at each level (`zeros[0]` is the empty leaf's, zero). With the `pq1fr` feature, a tree
+/// whose `pq1fr` domain is set hashes its nodes with pq1-fr in that domain instead.
 #[derive(Clone, Copy, Debug)]
 pub struct Flavour {
     pub separator: Fr,
     pub zeros: &'static [Fr],
+    #[cfg(feature = "pq1fr")]
+    pub pq1fr: Option<crate::pq1fr::Domain>,
+}
+
+impl Flavour {
+    /// A tree hashing its nodes with Poseidon2 and `separator`.
+    pub const fn poseidon2(separator: Fr, zeros: &'static [Fr]) -> Flavour {
+        Flavour {
+            separator,
+            zeros,
+            #[cfg(feature = "pq1fr")]
+            pq1fr: None,
+        }
+    }
+
+    /// The hash of a node of this flavour from its children's.
+    pub fn node(&self, left: Fr, right: Fr) -> Fr {
+        #[cfg(feature = "pq1fr")]
+        if let Some(domain) = self.pq1fr {
+            return crate::pq1fr::hash2(domain, &left, &right);
+        }
+        node_hash(self.separator, left, right)
+    }
 }
 
 /// The hash of a node from its children's: Poseidon2 of the separator and the two children.
@@ -324,9 +348,9 @@ impl<L: Leaf> PartialTree<L> {
             for (l, (sibling, node)) in siblings.iter().zip(path.iter_mut()).enumerate() {
                 *node = hash;
                 hash = if (index >> l) & 1 == 0 {
-                    node_hash(self.flavour.separator, hash, *sibling)
+                    self.flavour.node(hash, *sibling)
                 } else {
-                    node_hash(self.flavour.separator, *sibling, hash)
+                    self.flavour.node(*sibling, hash)
                 };
             }
             self.permutations.first_touch += content.hash_permutations() + levels as u64;
@@ -384,7 +408,7 @@ impl<L: Leaf> PartialTree<L> {
                 node.hash
             } else {
                 self.permutations.rehash += 1;
-                node_hash(self.flavour.separator, new_first, new_second)
+                self.flavour.node(new_first, new_second)
             }
         };
         let node = self.node_mut(id)?;

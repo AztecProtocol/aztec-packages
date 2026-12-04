@@ -9,11 +9,23 @@ publish.workspace = true
 [dependencies]
 aztec-crypto.workspace = true
 serde.workspace = true
+# pq1-fr's hash (the `pq1fr` feature). Without default features it is no_std; on RISC-V it builds
+# its portable Rust implementation (checked for riscv64imac-unknown-none-elf), with no C or SIMD.
+blake3 = { version = "1.8", default-features = false, optional = true }
+
+[dev-dependencies]
+serde_json.workspace = true
 
 [features]
 # See aztec-crypto.
 sp1 = ["aztec-crypto/sp1"]
 zisk = ["aztec-crypto/zisk"]
+# The pq1-fr BLAKE3 hashes (`src/pq1fr.rs`) in place of Poseidon2 for every hash the client proof
+# computes: tree nodes and empty subtrees of the note hash, nullifier, public data and L1-to-L2
+# trees, indexed leaves (tail sentinel r - 1), siloing, nonces, leaf and map slots, class ids and
+# addresses. The archive, block header, out hash and SHA-256 hashes are unchanged. A whole epoch
+# program must use one hasher, so it is a build-time choice, not a type parameter.
+pq1fr = ["dep:blake3"]
 
 [lints]
 workspace = true

@@ -13,6 +13,8 @@ extern crate alloc;
 pub mod constants;
 pub mod fixed_vec;
 pub mod hashing;
+#[cfg(feature = "pq1fr")]
+pub mod pq1fr;
 pub mod trees;
 pub mod types;
 

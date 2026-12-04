@@ -1,21 +1,33 @@
 //! Hashes that derive tree leaves and contract class ids from the values the AVM sees.
+//!
+//! With the `pq1fr` feature, every hash here that the client proof also computes is pq1-fr's
+//! ([`crate::pq1fr`]); the SHA-256 hashes and [`contract_class_log_hash`] stay as they are.
 
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
 use aztec_crypto::advice::Advisor;
+#[cfg(not(feature = "pq1fr"))]
 use aztec_crypto::msm::{MsmPoint, msm_unmerged};
-use aztec_crypto::{Fq, Fr, FrKey, Point, poseidon2, sha256};
+#[cfg(not(feature = "pq1fr"))]
+use aztec_crypto::{Fq, Point};
+use aztec_crypto::{Fr, FrKey, poseidon2, sha256};
 
 use crate::constants::{
     CONTRACT_CLASS_LOG_HEADER_LENGTH, CONTRACT_INSTANCE_REGISTRY_CONTRACT_ADDRESS,
+    FEE_JUICE_ADDRESS, FEE_JUICE_BALANCES_SLOT, UPDATED_CLASS_IDS_SLOT,
+    UPDATES_DELAYED_PUBLIC_MUTABLE_VALUES_LEN,
+};
+#[cfg(not(feature = "pq1fr"))]
+use crate::constants::{
     DOM_SEP__CONTRACT_ADDRESS_V3, DOM_SEP__CONTRACT_CLASS_ID, DOM_SEP__NOTE_HASH_NONCE,
     DOM_SEP__PARTIAL_ADDRESS, DOM_SEP__PUBLIC_KEYS_HASH, DOM_SEP__PUBLIC_LEAF_SLOT,
     DOM_SEP__PUBLIC_STORAGE_MAP_SLOT, DOM_SEP__SALTED_INITIALIZATION_HASH,
     DOM_SEP__SILOED_NOTE_HASH, DOM_SEP__SILOED_NULLIFIER, DOM_SEP__SINGLE_PUBLIC_KEY_HASH,
-    DOM_SEP__UNIQUE_NOTE_HASH, FEE_JUICE_ADDRESS, FEE_JUICE_BALANCES_SLOT, UPDATED_CLASS_IDS_SLOT,
-    UPDATES_DELAYED_PUBLIC_MUTABLE_VALUES_LEN,
+    DOM_SEP__UNIQUE_NOTE_HASH,
 };
+#[cfg(feature = "pq1fr")]
+use crate::pq1fr::{self, Domain};
 use crate::types::{AztecAddress, ContractInstance};
 
 /// The SHA-256 of `bytes` with its last byte dropped, as a field: L1's `sha256ToField`.
@@ -66,6 +78,12 @@ pub fn compute_contract_class_id(
     private_functions_root: &Fr,
     public_bytecode_commitment: &Fr,
 ) -> Fr {
+    #[cfg(feature = "pq1fr")]
+    return pq1fr::hash(
+        Domain::ContractClassId,
+        &[*artifact_hash, *private_functions_root, *public_bytecode_commitment],
+    );
+    #[cfg(not(feature = "pq1fr"))]
     poseidon2::hash(&[
         DOM_SEP__CONTRACT_CLASS_ID,
         *artifact_hash,
@@ -74,10 +92,42 @@ pub fn compute_contract_class_id(
     ])
 }
 
+/// The root of a contract class's private functions tree (pq1-fr, SPEC §3): leaves
+/// `H_PRIVATE_FUNCTION_LEAF(selector, program_id)` in the order given, empty leaves zero, nodes
+/// `H_PRIVATE_FUNCTIONS_NODE`, height `FUNCTION_TREE_HEIGHT`. Functions past the tree's capacity
+/// are left out.
+#[cfg(feature = "pq1fr")]
+pub fn compute_private_functions_root(functions: &[(Fr, Fr)]) -> Fr {
+    use crate::constants::generated::FUNCTION_TREE_HEIGHT;
+    let mut layer: Vec<Fr> = functions
+        .iter()
+        .take(1 << FUNCTION_TREE_HEIGHT)
+        .map(|(selector, program_id)| {
+            pq1fr::hash2(Domain::PrivateFunctionLeaf, selector, program_id)
+        })
+        .collect();
+    let mut zero = Fr::ZERO;
+    for _ in 0..FUNCTION_TREE_HEIGHT {
+        if layer.len() % 2 == 1 {
+            layer.push(zero);
+        }
+        let next: Vec<Fr> = layer
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|[l, r]| pq1fr::hash2(Domain::PrivateFunctionsNode, l, r))
+            .collect();
+        zero = pq1fr::hash2(Domain::PrivateFunctionsNode, &zero, &zero);
+        layer = if next.is_empty() { alloc::vec![zero] } else { next };
+    }
+    layer.first().copied().unwrap_or(zero)
+}
+
 /// The address of a contract instance: the x-coordinate of `h * G + ivpk` on Grumpkin, where `h`
 /// hashes the instance's public keys and its partial address (its original class id and its salted
 /// initialization hash), and `ivpk` is its incoming viewing key. `None` if `ivpk` is not on the
 /// curve.
+#[cfg(not(feature = "pq1fr"))]
 pub fn compute_contract_address(
     instance: &ContractInstance,
     advisor: &dyn Advisor,
@@ -116,9 +166,51 @@ pub fn compute_contract_address(
     Some(MsmPoint::add(&h_g, &ivpk, advisor).x)
 }
 
+/// The address of a contract instance with pq1-fr (SPEC §4): a hash, no curve point.
+/// `H_CONTRACT_ADDRESS(H_PUBLIC_KEYS_HASH(keys), H_PARTIAL_ADDRESS(original class id,
+/// H_SALTED_INITIALIZATION_HASH(salt, initialization hash, deployer, immutables hash)))`, where the
+/// incoming viewing key is the hash of the account's ML-KEM encapsulation key. Always `Some`; the
+/// advisor is unused and kept for the signature.
+#[cfg(feature = "pq1fr")]
+pub fn compute_contract_address(
+    instance: &ContractInstance,
+    _advisor: &dyn Advisor,
+) -> Option<AztecAddress> {
+    let salted_initialization_hash = pq1fr::hash(
+        Domain::SaltedInitializationHash,
+        &[instance.salt, instance.initialization_hash, instance.deployer, instance.immutables_hash],
+    );
+    let partial_address = pq1fr::hash2(
+        Domain::PartialAddress,
+        &instance.original_contract_class_id,
+        &salted_initialization_hash,
+    );
+    let public_keys_hash = compute_public_keys_hash(&instance.public_keys);
+    Some(pq1fr::hash2(Domain::ContractAddress, &public_keys_hash, &partial_address))
+}
+
+/// `H_PUBLIC_KEYS_HASH` of the six key hashes, in [`crate::types::PublicKeys`]' order.
+#[cfg(feature = "pq1fr")]
+pub fn compute_public_keys_hash(keys: &crate::types::PublicKeys) -> Fr {
+    pq1fr::hash(
+        Domain::PublicKeysHash,
+        &[
+            keys.nullifier_key_hash,
+            keys.incoming_viewing_key_hash,
+            keys.outgoing_viewing_key_hash,
+            keys.tagging_key_hash,
+            keys.message_signing_key_hash,
+            keys.fallback_key_hash,
+        ],
+    )
+}
+
 /// The storage slot, in the instance registry, of the class updates of the contract at `address`:
 /// their preimage `(metadata, pre class id, post class id)` from it on, then their hash.
 pub fn contract_update_slot(address: &AztecAddress) -> Fr {
+    #[cfg(feature = "pq1fr")]
+    return pq1fr::hash2(Domain::PublicStorageMapSlot, &UPDATED_CLASS_IDS_SLOT, address);
+    #[cfg(not(feature = "pq1fr"))]
     poseidon2::hash(&[DOM_SEP__PUBLIC_STORAGE_MAP_SLOT, UPDATED_CLASS_IDS_SLOT, *address])
 }
 
@@ -131,14 +223,23 @@ pub fn contract_update_hash_leaf_slot(address: &AztecAddress) -> Fr {
 
 /// The public data tree key of a contract's storage slot.
 pub fn compute_leaf_slot(contract_address: &AztecAddress, slot: &Fr) -> Fr {
+    #[cfg(feature = "pq1fr")]
+    return pq1fr::hash2(Domain::PublicLeafSlot, contract_address, slot);
+    #[cfg(not(feature = "pq1fr"))]
     poseidon2::hash(&[DOM_SEP__PUBLIC_LEAF_SLOT, *contract_address, *slot])
 }
 
 pub fn silo_nullifier(contract_address: &AztecAddress, nullifier: &Fr) -> Fr {
+    #[cfg(feature = "pq1fr")]
+    return pq1fr::hash2(Domain::SiloedNullifier, contract_address, nullifier);
+    #[cfg(not(feature = "pq1fr"))]
     poseidon2::hash(&[DOM_SEP__SILOED_NULLIFIER, *contract_address, *nullifier])
 }
 
 pub fn silo_note_hash(contract_address: &AztecAddress, note_hash: &Fr) -> Fr {
+    #[cfg(feature = "pq1fr")]
+    return pq1fr::hash2(Domain::SiloedNoteHash, contract_address, note_hash);
+    #[cfg(not(feature = "pq1fr"))]
     poseidon2::hash(&[DOM_SEP__SILOED_NOTE_HASH, *contract_address, *note_hash])
 }
 
@@ -149,16 +250,37 @@ pub fn make_unique_note_hash(
     first_nullifier: &Fr,
     note_hash_counter: u64,
 ) -> Fr {
-    let nonce = poseidon2::hash(&[
-        DOM_SEP__NOTE_HASH_NONCE,
-        *first_nullifier,
-        Fr::from_u64(note_hash_counter),
-    ]);
-    poseidon2::hash(&[DOM_SEP__UNIQUE_NOTE_HASH, nonce, *siloed_note_hash])
+    #[cfg(feature = "pq1fr")]
+    {
+        let nonce =
+            pq1fr::hash2(Domain::NoteHashNonce, first_nullifier, &Fr::from_u64(note_hash_counter));
+        pq1fr::hash2(Domain::UniqueNoteHash, &nonce, siloed_note_hash)
+    }
+    #[cfg(not(feature = "pq1fr"))]
+    {
+        let nonce = poseidon2::hash(&[
+            DOM_SEP__NOTE_HASH_NONCE,
+            *first_nullifier,
+            Fr::from_u64(note_hash_counter),
+        ]);
+        poseidon2::hash(&[DOM_SEP__UNIQUE_NOTE_HASH, nonce, *siloed_note_hash])
+    }
+}
+
+/// The hash of a DelayedPublicMutable's packed values, such as a contract's class updates
+/// `(metadata, pre class id, post class id)`: Poseidon2 of them, or `H_DPM_VALUES` with `pq1fr`.
+pub fn delayed_public_mutable_values_hash(values: &[Fr]) -> Fr {
+    #[cfg(feature = "pq1fr")]
+    return pq1fr::hash(Domain::DpmValues, values);
+    #[cfg(not(feature = "pq1fr"))]
+    poseidon2::hash(values)
 }
 
 /// The fee juice storage slot holding `fee_payer`'s balance.
 pub fn fee_juice_balance_slot(fee_payer: &AztecAddress) -> Fr {
+    #[cfg(feature = "pq1fr")]
+    return pq1fr::hash2(Domain::PublicStorageMapSlot, &FEE_JUICE_BALANCES_SLOT, fee_payer);
+    #[cfg(not(feature = "pq1fr"))]
     poseidon2::hash(&[DOM_SEP__PUBLIC_STORAGE_MAP_SLOT, FEE_JUICE_BALANCES_SLOT, *fee_payer])
 }
 

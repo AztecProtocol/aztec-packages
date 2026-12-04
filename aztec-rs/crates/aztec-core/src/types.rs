@@ -3,7 +3,9 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use aztec_crypto::{Fr, Point};
+use aztec_crypto::Fr;
+#[cfg(not(feature = "pq1fr"))]
+use aztec_crypto::Point;
 use serde::{Deserialize, Serialize};
 
 use crate::constants::{
@@ -285,7 +287,13 @@ pub struct PublicInputs {
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
 pub struct PublicKeys {
     pub nullifier_key_hash: Fr,
+    /// The incoming viewing key: a Grumpkin point, which the address is derived with.
+    #[cfg(not(feature = "pq1fr"))]
     pub incoming_viewing_key: Point,
+    /// With pq1-fr, the hash of the account's ML-KEM-768 encapsulation key, `T253(SHA3-256(ek))`
+    /// (SPEC §4): the address is no longer a curve point.
+    #[cfg(feature = "pq1fr")]
+    pub incoming_viewing_key_hash: Fr,
     pub outgoing_viewing_key_hash: Fr,
     pub tagging_key_hash: Fr,
     pub message_signing_key_hash: Fr,

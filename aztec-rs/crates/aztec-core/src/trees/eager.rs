@@ -6,7 +6,7 @@ use alloc::collections::BTreeMap;
 use aztec_crypto::Fr;
 
 use super::{
-    Flavour, KeyedLeaf, Leaf, LeafPreimage, LoadedLeaves, TreeError, WitnessSource, node_hash,
+    Flavour, KeyedLeaf, Leaf, LeafPreimage, LoadedLeaves, TAIL_NEXT_KEY, TreeError, WitnessSource,
 };
 use crate::types::{AppendOnlyTreeSnapshot, MerkleTreeId};
 
@@ -72,9 +72,9 @@ impl<L: Leaf> EagerTree<L> {
             self.nodes.insert((level, i), hash);
             let sibling = self.node(level, i ^ 1);
             hash = if i & 1 == 0 {
-                node_hash(self.flavour.separator, hash, sibling)
+                self.flavour.node(hash, sibling)
             } else {
-                node_hash(self.flavour.separator, sibling, hash)
+                self.flavour.node(sibling, hash)
             };
             i >>= 1;
         }
@@ -103,6 +103,36 @@ impl<L: Leaf> EagerTree<L> {
 }
 
 impl<L: KeyedLeaf> EagerTree<L> {
+    /// An indexed tree as a node starts it (bb `ReferenceWorldState::build_genesis`): `padding(i)`
+    /// for the `initial_size - prefill.len()` leaves the prefill leaves free, then `prefill`, linked
+    /// in that order as one chain, the last leaf to [`TAIL_NEXT_KEY`] at index 0. The keys must
+    /// ascend; that is not checked.
+    pub fn genesis(
+        id: MerkleTreeId,
+        height: u32,
+        flavour: Flavour,
+        initial_size: u64,
+        padding: impl Fn(u64) -> L,
+        prefill: &[L],
+    ) -> EagerTree<L> {
+        let mut tree = EagerTree::new(id, height, flavour);
+        let padded = initial_size.saturating_sub(prefill.len() as u64);
+        let leaves = (0..padded).map(padding).chain(prefill.iter().copied());
+        let mut previous: Option<L> = None;
+        for leaf in leaves {
+            if let Some(mut p) = previous {
+                p.set_next(leaf.key(), tree.next_index + 1);
+                tree.append(p);
+            }
+            previous = Some(leaf);
+        }
+        if let Some(mut last) = previous {
+            last.set_next(TAIL_NEXT_KEY, 0);
+            tree.append(last);
+        }
+        tree
+    }
+
     /// The index of the nonempty leaf with the largest key not above `key`.
     pub fn low_index(&self, key: &Fr) -> Option<u64> {
         low_leaf_index(self.leaves.iter().map(|(i, leaf)| (*i, (*leaf).into())), key)

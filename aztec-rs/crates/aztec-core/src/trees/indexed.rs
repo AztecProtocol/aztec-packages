@@ -7,6 +7,17 @@ use aztec_crypto::Fr;
 use super::{KeyedLeaf, NullifierLeaf, PartialTree, PublicDataLeaf, TreeError, Witness};
 use crate::types::{IndexedLeaf, NullifierLeafValue, PublicDataLeafValue};
 
+/// The next key of an indexed tree's last leaf: zero, or with the `pq1fr` feature the largest field
+/// element `r - 1` (pq1-fr's sentinel), which no key reaches. Inserts copy the low leaf's next key,
+/// so only the genesis sets it.
+#[cfg(not(feature = "pq1fr"))]
+pub const TAIL_NEXT_KEY: Fr = Fr::ZERO;
+/// The next key of an indexed tree's last leaf: zero, or with the `pq1fr` feature the largest field
+/// element `r - 1` (pq1-fr's sentinel), which no key reaches. Inserts copy the low leaf's next key,
+/// so only the genesis sets it.
+#[cfg(feature = "pq1fr")]
+pub const TAIL_NEXT_KEY: Fr = crate::pq1fr::INDEXED_TAIL_NEXT;
+
 /// A key's low leaf: the leaf with the largest key not above it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct LowLeaf<L> {
@@ -43,7 +54,9 @@ impl<L: KeyedLeaf> IndexedTree<L> {
             return Ok(LowLeaf { index, leaf, exists: true });
         }
         let next = leaf.next_key();
-        if key.gt(&leaf.key()) && (next.is_zero() || next.gt(key)) {
+        // pq1-fr's last leaf points to `r - 1`, above every key, so no next key is special.
+        let last = cfg!(not(feature = "pq1fr")) && next.is_zero();
+        if key.gt(&leaf.key()) && (last || next.gt(key)) {
             Ok(LowLeaf { index, leaf, exists: false })
         } else {
             Err(TreeError::InvalidLowLeaf(id))
