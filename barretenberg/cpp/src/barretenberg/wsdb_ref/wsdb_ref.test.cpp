@@ -15,6 +15,21 @@ using namespace bb::wsdb_ref;
 
 namespace {
 
+// The canonical genesis this build serves. Under AZTEC_PQ1FR the nullifier root is pq1fr.py's (122 padding leaves, the
+// 6 protocol nullifiers, tail r - 1); the header hash and archive root are Poseidon2 over the pq1-fr roots, as
+// measured here and by aztec-wsdb (native-packages/wsdb) built with the same switch.
+#ifdef AZTEC_PQ1FR
+const char* const EXPECTED_GENESIS_NULLIFIER_TREE_ROOT =
+    "0x0894769d212e535bffb91df8cdfb859ee168475cfdf8af245dfe272b7385b995";
+const char* const EXPECTED_GENESIS_BLOCK_HEADER_HASH =
+    "0x25068c64aabf9a830628690f4e330cd142123d4a5cd21ecb715be5bfb92293e1";
+const char* const EXPECTED_GENESIS_ARCHIVE_ROOT = "0x1a332f7967ee6f000d07fb16d9258044b482de0c6972dce5a1829bbb133b77c9";
+#else
+const char* const EXPECTED_GENESIS_NULLIFIER_TREE_ROOT = GENESIS_NULLIFIER_TREE_ROOT;
+const char* const EXPECTED_GENESIS_BLOCK_HEADER_HASH = GENESIS_BLOCK_HEADER_HASH;
+const char* const EXPECTED_GENESIS_ARCHIVE_ROOT = GENESIS_ARCHIVE_ROOT;
+#endif
+
 constexpr uint32_t LATEST = std::numeric_limits<uint32_t>::max();
 const wire::WorldStateRevision LATEST_UNCOMMITTED{ .forkId = 0, .blockNumber = LATEST, .includeUncommitted = true };
 const wire::WorldStateRevision LATEST_COMMITTED{ .forkId = 0, .blockNumber = LATEST, .includeUncommitted = false };
@@ -157,7 +172,7 @@ TEST(WsdbRef, FfiEntryServesTheCanonicalGenesis)
         ok(call_ffi<wire::WsdbGetTreeInfoResponse>("WsdbGetTreeInfo",
                                                    wire::WsdbGetTreeInfo{ .treeId = 4, .revision = LATEST_COMMITTED },
                                                    "WsdbGetTreeInfoResponse"));
-    EXPECT_EQ(fr_of(archive.root), fr(GENESIS_ARCHIVE_ROOT));
+    EXPECT_EQ(fr_of(archive.root), fr(EXPECTED_GENESIS_ARCHIVE_ROOT));
     EXPECT_EQ(archive.size, 1);
     EXPECT_EQ(archive.depth, ARCHIVE_HEIGHT);
 
@@ -166,7 +181,7 @@ TEST(WsdbRef, FfiEntryServesTheCanonicalGenesis)
         wire::WsdbGetLeafValue{ .treeId = 4, .revision = LATEST_COMMITTED, .leafIndex = 0 },
         "WsdbGetLeafValueResponse"));
     ASSERT_TRUE(header.value.has_value());
-    EXPECT_EQ(fr_of(*header.value), fr(GENESIS_BLOCK_HEADER_HASH));
+    EXPECT_EQ(fr_of(*header.value), fr(EXPECTED_GENESIS_BLOCK_HEADER_HASH));
 
     auto initial = ok(call_ffi<wire::WsdbGetInitialStateReferenceResponse>(
         "WsdbGetInitialStateReference", wire::WsdbGetInitialStateReference{}, "WsdbGetInitialStateReferenceResponse"));
@@ -175,7 +190,7 @@ TEST(WsdbRef, FfiEntryServesTheCanonicalGenesis)
     for (const auto& tree : initial.state) {
         if (tree.treeId == 0) {
             saw_nullifier_tree = true;
-            EXPECT_EQ(fr_of(tree.root), fr(GENESIS_NULLIFIER_TREE_ROOT));
+            EXPECT_EQ(fr_of(tree.root), fr(EXPECTED_GENESIS_NULLIFIER_TREE_ROOT));
             EXPECT_EQ(tree.size, 128);
         }
     }
@@ -322,7 +337,7 @@ TEST(WsdbRef, ASecondInitRestartsAtTheGivenGenesis)
             "WsdbGetTreeInfoResponse"));
         return fr_of(info.root);
     };
-    EXPECT_EQ(nullifier_root(), fr(GENESIS_NULLIFIER_TREE_ROOT));
+    EXPECT_EQ(nullifier_root(), fr(EXPECTED_GENESIS_NULLIFIER_TREE_ROOT));
     ok(service.call<wire::WsdbInitResponse>(
         "WsdbInit",
         wire::WsdbInit{ .treeHeights = protocol_tree_heights(),
@@ -333,7 +348,7 @@ TEST(WsdbRef, ASecondInitRestartsAtTheGivenGenesis)
                         .genesisTimestamp = 0,
                         .initialHeaderGeneratorPoint = static_cast<uint32_t>(DOM_SEP__BLOCK_HEADER_HASH) },
         "WsdbInitResponse"));
-    EXPECT_NE(nullifier_root(), fr(GENESIS_NULLIFIER_TREE_ROOT));
+    EXPECT_NE(nullifier_root(), fr(EXPECTED_GENESIS_NULLIFIER_TREE_ROOT));
     auto slot = ok(service.call<wire::WsdbFindPublicDataLeafIndicesResponse>(
         "WsdbFindPublicDataLeafIndices",
         wire::WsdbFindPublicDataLeafIndices{ .revision = LATEST_COMMITTED,

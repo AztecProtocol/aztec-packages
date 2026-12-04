@@ -51,6 +51,14 @@ class WorldStateTest : public testing::Test {
 
 std::string WorldStateTest::data_dir;
 
+// A test that pins Poseidon2 roots (or the Poseidon2 genesis tail, next = 0) does not apply to a pq1-fr build; the
+// Pq1Fr* tests at the end of this file pin the pq1-fr values instead.
+#ifdef AZTEC_PQ1FR
+#define SKIP_IF_PQ1FR() GTEST_SKIP() << "pins Poseidon2 tree roots; see the Pq1Fr tests"
+#else
+#define SKIP_IF_PQ1FR() (void)0
+#endif
+
 template <typename Leaf>
 void assert_leaf_status(
     const WorldState& ws, WorldStateRevision revision, MerkleTreeId tree_id, index_t leaf_index, bool exists)
@@ -120,11 +128,15 @@ void assert_sibling_path(
         using namespace aztec;
         switch (tree_id) {
         case MerkleTreeId::NULLIFIER_TREE:
-            return NullifierMerkleHashPolicy::hash_pair(l, r);
+            return NullifierTreeHashPolicy::hash_pair(l, r);
         case MerkleTreeId::PUBLIC_DATA_TREE:
-            return PublicDataMerkleHashPolicy::hash_pair(l, r);
+            return PublicDataTreeHashPolicy::hash_pair(l, r);
+        case MerkleTreeId::NOTE_HASH_TREE:
+            return NoteHashTreeHashPolicy::hash_pair(l, r);
+        case MerkleTreeId::L1_TO_L2_MESSAGE_TREE:
+            return L1ToL2TreeHashPolicy::hash_pair(l, r);
         default:
-            return AppendOnlyHashPolicy::hash_pair(l, r);
+            return ArchiveTreeHashPolicy::hash_pair(l, r);
         }
     };
     for (const auto& node : sibling_path) {
@@ -170,6 +182,7 @@ void assert_fork_state_unchanged(const WorldState& ws,
 
 TEST_F(WorldStateTest, GetInitialTreeInfoForAllTrees)
 {
+    SKIP_IF_PQ1FR();
     // The canonical genesis of a production network: the protocol contracts' registration nullifiers seeded into an
     // otherwise empty world state. The roots asserted below are measured from the same artifacts as the seeds and
     // travel with them in genesis_protocol_nullifiers.hpp, so the two cannot drift apart.
@@ -227,6 +240,7 @@ TEST_F(WorldStateTest, GetInitialTreeInfoForAllTrees)
 
 TEST_F(WorldStateTest, GetInitialTreeInfoWithPrefilledNullifiers)
 {
+    SKIP_IF_PQ1FR();
     // Prefilled nullifier leaves must be unique and strictly increasing, and larger than the padding leaves that fill
     // the initial 128-leaf prefill region (whose keys are the low integers 0..127), so we use full-size field values.
     std::vector<fr> prefilled_nullifiers = {
@@ -341,6 +355,7 @@ TEST_F(WorldStateTest, GetInitialTreeInfoWithPrefilledPublicData)
 
 TEST_F(WorldStateTest, GetStateReference)
 {
+    SKIP_IF_PQ1FR();
     WorldState ws(thread_pool_size, data_dir, map_size, tree_heights, tree_prefill, initial_header_generator_point);
 
     {
@@ -502,6 +517,7 @@ TEST_F(WorldStateTest, AppendOnlyAllowDuplicates)
 
 TEST_F(WorldStateTest, NullifierTree)
 {
+    SKIP_IF_PQ1FR();
     WorldState ws(thread_pool_size, data_dir, map_size, tree_heights, tree_prefill, initial_header_generator_point);
     auto tree_id = MerkleTreeId::NULLIFIER_TREE;
     NullifierLeafValue test_nullifier(142);
@@ -532,7 +548,7 @@ TEST_F(WorldStateTest, NullifierTree)
                         committed_revision(),
                         tree_id,
                         info.meta.root,
-                        AppendOnlyHashPolicy::hash(test_leaf.value().get_hash_inputs()),
+                        aztec::NullifierTreeHashPolicy::hash(test_leaf.value().get_hash_inputs()),
                         128);
 }
 
@@ -553,6 +569,7 @@ TEST_F(WorldStateTest, NullifierTreeDuplicates)
 
 TEST_F(WorldStateTest, NullifierBatchInsert)
 {
+    SKIP_IF_PQ1FR();
     WorldState ws(thread_pool_size, data_dir, map_size, tree_heights, tree_prefill, initial_header_generator_point);
     auto response = ws.batch_insert_indexed_leaves<NullifierLeafValue>(
         MerkleTreeId::NULLIFIER_TREE, { NullifierLeafValue(150), NullifierLeafValue(142), NullifierLeafValue(180) }, 2);
@@ -710,6 +727,7 @@ TEST_F(WorldStateTest, CommitsAndRollsBackAllTrees)
 
 TEST_F(WorldStateTest, SyncExternalBlockFromEmpty)
 {
+    SKIP_IF_PQ1FR();
     WorldState ws(thread_pool_size, data_dir, map_size, tree_heights, tree_prefill, initial_header_generator_point);
     StateReference block_state_ref = {
         { MerkleTreeId::NULLIFIER_TREE,
@@ -753,6 +771,7 @@ TEST_F(WorldStateTest, SyncExternalBlockFromEmpty)
 
 TEST_F(WorldStateTest, SyncBlockRejectsDivergentArchiveRoot)
 {
+    SKIP_IF_PQ1FR();
     StateReference block_state_ref = {
         { MerkleTreeId::NULLIFIER_TREE,
           { fr("0x2e2e2d8b72294a440c728a646f01476624063f0b50dcfe293cc0fc26bef9e311"), 129 } },
@@ -825,6 +844,7 @@ TEST_F(WorldStateTest, SyncBlockRejectsDivergentArchiveRoot)
 
 TEST_F(WorldStateTest, SyncBlockFromDirtyState)
 {
+    SKIP_IF_PQ1FR();
     WorldState ws(thread_pool_size, data_dir, map_size, tree_heights, tree_prefill, initial_header_generator_point);
     StateReference block_state_ref = {
         { MerkleTreeId::NULLIFIER_TREE,
@@ -866,6 +886,7 @@ TEST_F(WorldStateTest, SyncBlockFromDirtyState)
 
 TEST_F(WorldStateTest, SyncCurrentBlock)
 {
+    SKIP_IF_PQ1FR();
     WorldState ws(thread_pool_size, data_dir, map_size, tree_heights, tree_prefill, initial_header_generator_point);
     fr block_hash(1);
     StateReference block_state_ref = {
@@ -1105,6 +1126,7 @@ TEST_F(WorldStateTest, BuildsABlockInAFork)
 
 TEST_F(WorldStateTest, GetBlockForIndex)
 {
+    SKIP_IF_PQ1FR();
     WorldState ws(thread_pool_size, data_dir, map_size, tree_heights, tree_prefill, initial_header_generator_point);
     // fr block_hash(1);
     StateReference block_state_ref = {
@@ -1206,3 +1228,79 @@ TEST_F(WorldStateTest, SyncEmptyBlockRejectsBogusHashWhenArchiveRootsAreChecked)
     // The committed archive root must be unchanged (rollback was clean).
     EXPECT_EQ(ws.get_tree_info(committed_revision(), MerkleTreeId::ARCHIVE).meta.root, previous_archive_root);
 }
+
+#ifdef AZTEC_PQ1FR
+// pq1-fr (AZTEC_PQ1FR): the trees against leanvm-bake aztec_state/pq1fr/vectors.json (pq1fr.py rev 1), and against
+// pq1fr.py runs for the genesis with the protocol nullifiers and for writes past the tail. barretenberg's
+// world_state_reference tests pin the same values for wsdb-ref.
+TEST_F(WorldStateTest, Pq1FrGenesisRootsMatchVectors)
+{
+    // vectors.json's genesis: 128 padding leaves per indexed tree, the tail's next is r - 1.
+    WorldState ws(thread_pool_size, data_dir, map_size, tree_heights, tree_prefill, initial_header_generator_point);
+    EXPECT_EQ(ws.get_tree_info(committed_revision(), MerkleTreeId::NULLIFIER_TREE).meta.root,
+              fr("0x089994af3af4b9ecfa9e9ebc95f52f4151792d8ca82449e1dd3c0cf8affd201b"));
+    EXPECT_EQ(ws.get_tree_info(committed_revision(), MerkleTreeId::PUBLIC_DATA_TREE).meta.root,
+              fr("0x1d70dff85621d0f70d5fdb6d506da2b973341a92a4c024191854d40661a78ebe"));
+    EXPECT_EQ(ws.get_tree_info(committed_revision(), MerkleTreeId::NOTE_HASH_TREE).meta.root,
+              fr("0x1df2efeae2589f92ad8550e14561761d0fb2cf18e0a52bdc84285c10b0b7a79e"));
+    EXPECT_EQ(ws.get_tree_info(committed_revision(), MerkleTreeId::L1_TO_L2_MESSAGE_TREE).meta.root,
+              fr("0x173de2b8c4b0b6adecd80934dc1df71745bf9b359f382502ae6a149ea536c391"));
+
+    auto tail = ws.get_indexed_leaf<NullifierLeafValue>(committed_revision(), MerkleTreeId::NULLIFIER_TREE, 127);
+    ASSERT_TRUE(tail.has_value());
+    EXPECT_EQ(tail->nextKey, fr("0x30644e72e131a029b85045b68181585d2833e84879b9709143e1f593f0000000"));
+    EXPECT_EQ(tail->nextIndex, 0);
+    EXPECT_EQ(aztec::NullifierTreeHashPolicy::hash(tail->get_hash_inputs()),
+              fr("0x0cbc081b0d9353e0202e66e6dfed9c3c49bce8f844c5d8405d005168dc631b1f"));
+}
+
+TEST_F(WorldStateTest, Pq1FrCanonicalGenesisWithProtocolNullifiers)
+{
+    std::vector<fr> prefilled_nullifiers = genesis_protocol_nullifiers();
+    WorldState ws(thread_pool_size,
+                  data_dir,
+                  map_size,
+                  tree_heights,
+                  tree_prefill,
+                  std::vector<PublicDataLeafValue>(),
+                  prefilled_nullifiers,
+                  initial_header_generator_point);
+    EXPECT_EQ(ws.get_tree_info(committed_revision(), MerkleTreeId::NULLIFIER_TREE).meta.root,
+              fr("0x0894769d212e535bffb91df8cdfb859ee168475cfdf8af245dfe272b7385b995"));
+    // The genesis header (Poseidon2 over the pq1-fr roots) and archive root; wsdb-ref's tests pin the same values.
+    EXPECT_EQ(ws.get_tree_info(committed_revision(), MerkleTreeId::ARCHIVE).meta.root,
+              fr("0x1a332f7967ee6f000d07fb16d9258044b482de0c6972dce5a1829bbb133b77c9"));
+    assert_leaf_value(ws,
+                      committed_revision(),
+                      MerkleTreeId::ARCHIVE,
+                      0,
+                      fr("0x25068c64aabf9a830628690f4e330cd142123d4a5cd21ecb715be5bfb92293e1"));
+}
+
+TEST_F(WorldStateTest, Pq1FrAppendsAndInsertsMatchVectors)
+{
+    WorldState ws(thread_pool_size, data_dir, map_size, tree_heights, tree_prefill, initial_header_generator_point);
+    ws.append_leaves<fr>(MerkleTreeId::NOTE_HASH_TREE, { fr(1), fr(2), fr(3) });
+    ws.append_leaves<fr>(MerkleTreeId::L1_TO_L2_MESSAGE_TREE, { fr(1), fr(2), fr(3) });
+    auto note_root = ws.get_tree_info(uncommitted_revision(), MerkleTreeId::NOTE_HASH_TREE).meta.root;
+    EXPECT_EQ(note_root, fr("0x0cc2502e50025d84b01576101248b97d8f9d65fd3618e537ed968c370ae21d07"));
+    EXPECT_EQ(ws.get_tree_info(uncommitted_revision(), MerkleTreeId::L1_TO_L2_MESSAGE_TREE).meta.root,
+              fr("0x11cabd37365c4f93fd89c54bb0c0de365038fc5a4bfa585b1180f6dff8432d18"));
+    assert_sibling_path(ws, uncommitted_revision(), MerkleTreeId::NOTE_HASH_TREE, note_root, fr(2), 1);
+
+    // A key past the tail inherits the tail's next (r - 1) at index 0.
+    ws.batch_insert_indexed_leaves<NullifierLeafValue>(MerkleTreeId::NULLIFIER_TREE, { NullifierLeafValue(1000) }, 0);
+    EXPECT_EQ(ws.get_tree_info(uncommitted_revision(), MerkleTreeId::NULLIFIER_TREE).meta.root,
+              fr("0x1e8a6807e426b8db64d34bbdc453ba06019a4e66f3d7118663bb6803f6000e73"));
+
+    ws.insert_indexed_leaves<PublicDataLeafValue>(MerkleTreeId::PUBLIC_DATA_TREE, { PublicDataLeafValue(1000, 7) });
+    EXPECT_EQ(ws.get_tree_info(uncommitted_revision(), MerkleTreeId::PUBLIC_DATA_TREE).meta.root,
+              fr("0x1ce13727ce4eb8928d161238a8fa37ae203126615c61822fb88033706ecce7a5"));
+
+    // The archive stays Poseidon2 (its genesis leaf hashes the pq1-fr roots with Poseidon2).
+    auto archive = ws.get_tree_info(committed_revision(), MerkleTreeId::ARCHIVE);
+    auto header = ws.get_leaf<fr>(committed_revision(), MerkleTreeId::ARCHIVE, 0);
+    ASSERT_TRUE(header.has_value());
+    assert_sibling_path(ws, committed_revision(), MerkleTreeId::ARCHIVE, archive.meta.root, *header, 0);
+}
+#endif // AZTEC_PQ1FR

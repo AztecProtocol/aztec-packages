@@ -268,4 +268,37 @@ constexpr std::array<uint8_t, BLAKE3_OUT_LEN> blake3s_constexpr(const uint8_t* i
     return output;
 }
 
+constexpr void blake3_hasher_init_keyed(blake3_hasher* self, const std::array<uint8_t, BLAKE3_KEY_LEN>& key)
+{
+    key_array key_words;
+    load_key_words(key, key_words);
+    for (size_t i = 0; i < key_words.size(); ++i) {
+        self->key[i] = key_words[i];
+        self->cv[i] = key_words[i];
+    }
+    for (size_t i = 0; i < BLAKE3_BLOCK_LEN; i++) {
+        self->buf[i] = 0;
+    }
+    self->buf_len = 0;
+    self->blocks_compressed = 0;
+    self->flags = KEYED_HASH;
+}
+
+constexpr std::array<uint8_t, BLAKE3_OUT_LEN> blake3s_keyed_constexpr(const std::array<uint8_t, BLAKE3_KEY_LEN>& key,
+                                                                      const uint8_t* input,
+                                                                      const size_t input_size)
+{
+    if (input_size > BLAKE3_CHUNK_LEN) {
+        // One chunk only: this implementation has no chunk tree.
+        __builtin_trap();
+    }
+    blake3_hasher hasher;
+    blake3_hasher_init_keyed(&hasher, key);
+    blake3_hasher_update(&hasher, input, input_size);
+
+    std::array<uint8_t, BLAKE3_OUT_LEN> output;
+    blake3_hasher_finalize(&hasher, &output[0]);
+    return output;
+}
+
 } // namespace blake3

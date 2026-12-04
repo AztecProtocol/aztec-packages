@@ -141,7 +141,8 @@ template <typename LeafType, typename HashingPolicy> class MemoryIndexedTree {
         for (size_t i = 0; i < initial_size; ++i) {
             size_t next_index = i == (initial_size - 1) ? 0 : i + 1;
             leaves_[i].nextIndex = next_index;
-            leaves_[i].nextKey = leaves_[static_cast<size_t>(next_index)].leaf.get_key();
+            leaves_[i].nextKey = next_index == 0 ? aztec::indexed_tree_genesis_tail_key(leaves_[0].leaf.get_key())
+                                                 : leaves_[static_cast<size_t>(next_index)].leaf.get_key();
             tree_.update_element(i, HashingPolicy::hash(leaves_[i].get_hash_inputs()));
         }
     }
@@ -257,11 +258,10 @@ template <typename LeafType, typename HashingPolicy> class MemoryIndexedTree {
  */
 class MemoryMerkleDB {
   public:
-    using NullifierTree = MemoryIndexedTree<crypto::merkle_tree::NullifierLeafValue, aztec::NullifierMerkleHashPolicy>;
-    using PublicDataTree =
-        MemoryIndexedTree<crypto::merkle_tree::PublicDataLeafValue, aztec::PublicDataMerkleHashPolicy>;
-    using NoteHashTree = MemoryAppendOnlyTree<aztec::AztecMerkleHashPolicy>;
-    using L1ToL2MessageTree = MemoryAppendOnlyTree<aztec::AztecMerkleHashPolicy>;
+    using NullifierTree = MemoryIndexedTree<crypto::merkle_tree::NullifierLeafValue, aztec::NullifierTreeHashPolicy>;
+    using PublicDataTree = MemoryIndexedTree<crypto::merkle_tree::PublicDataLeafValue, aztec::PublicDataTreeHashPolicy>;
+    using NoteHashTree = MemoryAppendOnlyTree<aztec::NoteHashTreeHashPolicy>;
+    using L1ToL2MessageTree = MemoryAppendOnlyTree<aztec::L1ToL2TreeHashPolicy>;
 
     // Genesis prefill counts for the indexed trees. These match the values the WorldState is initialized
     // with in the fuzzer.

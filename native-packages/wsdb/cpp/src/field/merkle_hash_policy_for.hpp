@@ -11,10 +11,10 @@ namespace azteclabs::wsdb {
 
 template <typename Leaf> struct MerkleHashPolicyFor;
 template <> struct MerkleHashPolicyFor<merkle_tree::NullifierLeafValue> {
-    using type = NullifierMerkleHashPolicy;
+    using type = NullifierTreeHashPolicy;
 };
 template <> struct MerkleHashPolicyFor<merkle_tree::PublicDataLeafValue> {
-    using type = PublicDataMerkleHashPolicy;
+    using type = PublicDataTreeHashPolicy;
 };
 template <> struct MerkleHashPolicyFor<FieldElement> {
     using type = AztecMerkleHashPolicy;

@@ -152,7 +152,8 @@ ReferenceWorldState::Trees ReferenceWorldState::build_genesis(const GenesisConfi
         for (size_t i = 0; i < leaves.size(); ++i) {
             size_t next = i + 1 == leaves.size() ? 0 : i + 1;
             leaves[i].nextIndex = next;
-            leaves[i].nextKey = leaves[next].leaf.get_key();
+            leaves[i].nextKey = next == 0 ? aztec::indexed_tree_genesis_tail_key(leaves[0].leaf.get_key())
+                                          : leaves[next].leaf.get_key();
             hashed.push_back(leaf_of<Tree>(leaves[i]));
             tree.indices = tree.indices.with(uint256_t(leaves[i].leaf.get_key()), i);
         }
@@ -161,22 +162,22 @@ ReferenceWorldState::Trees ReferenceWorldState::build_genesis(const GenesisConfi
         return tree;
     };
     auto height = [&](MerkleTreeId tree_id) { return genesis.tree_heights[static_cast<size_t>(tree_id)]; };
-    auto append_only = [&](MerkleTreeId tree_id) {
-        return AppendOnlyTree{ .tree = decltype(AppendOnlyTree::tree)(height(tree_id)), .indices = {}, .size = 0 };
+    auto append_only = [&]<typename Tree>(MerkleTreeId tree_id) {
+        return Tree{ .tree = decltype(Tree::tree)(height(tree_id)), .indices = {}, .size = 0 };
     };
 
-    Trees trees{
+    Trees trees {
         .nullifier =
             indexed(NullifierTree{ .tree = decltype(NullifierTree::tree)(height(MerkleTreeId::NULLIFIER_TREE)) },
                     genesis.prefilled_nullifiers,
                     genesis.nullifier_tree_initial_size),
-        .note_hash = append_only(MerkleTreeId::NOTE_HASH_TREE),
+        .note_hash = append_only.template operator()<NoteHashTree>(MerkleTreeId::NOTE_HASH_TREE),
         .public_data =
             indexed(PublicDataTree{ .tree = decltype(PublicDataTree::tree)(height(MerkleTreeId::PUBLIC_DATA_TREE)) },
                     genesis.prefilled_public_data,
                     genesis.public_data_tree_initial_size),
-        .l1_to_l2 = append_only(MerkleTreeId::L1_TO_L2_MESSAGE_TREE),
-        .archive = append_only(MerkleTreeId::ARCHIVE),
+        .l1_to_l2 = append_only.template operator()<L1ToL2Tree>(MerkleTreeId::L1_TO_L2_MESSAGE_TREE),
+        .archive = append_only.template operator()<ArchiveTree>(MerkleTreeId::ARCHIVE),
     };
     FF header_hash = compute_genesis_block_header_hash(
         state_reference(trees), genesis.genesis_timestamp, genesis.header_generator_point);
@@ -302,13 +303,15 @@ std::optional<FF> ReferenceWorldState::get_leaf_value(const WorldStateRevision& 
         }
         trees = &blocks_[revision.blockNumber];
     }
-    const AppendOnlyTree& tree = tree_id == MerkleTreeId::NOTE_HASH_TREE          ? trees->note_hash
-                                 : tree_id == MerkleTreeId::L1_TO_L2_MESSAGE_TREE ? trees->l1_to_l2
-                                                                                  : trees->archive;
-    if (index >= (uint64_t(1) << tree.tree.depth()) || (revision.is_historical() && index >= tree.size)) {
-        return std::nullopt;
-    }
-    return tree.tree.leaf_hash(index);
+    auto leaf = [&](const auto& tree) -> std::optional<FF> {
+        if (index >= (uint64_t(1) << tree.tree.depth()) || (revision.is_historical() && index >= tree.size)) {
+            return std::nullopt;
+        }
+        return tree.tree.leaf_hash(index);
+    };
+    return tree_id == MerkleTreeId::NOTE_HASH_TREE          ? leaf(trees->note_hash)
+           : tree_id == MerkleTreeId::L1_TO_L2_MESSAGE_TREE ? leaf(trees->l1_to_l2)
+                                                            : leaf(trees->archive);
 }
 
 std::optional<IndexedLeaf<NullifierLeafValue>> ReferenceWorldState::get_nullifier_preimage(
@@ -459,7 +462,8 @@ GetLowIndexedLeafResponse ReferenceWorldState::find_low_leaf(const WorldStateRev
 // Tree writes
 // ---------------------------------------------------------------------------
 
-void ReferenceWorldState::append(AppendOnlyTree& tree, std::span<const FF> leaves)
+template <typename HashingPolicy>
+void ReferenceWorldState::append(AppendOnlyTree<HashingPolicy>& tree, std::span<const FF> leaves)
 {
     uint64_t max = uint64_t(1) << tree.tree.depth();
     if (tree.size + leaves.size() > max) {

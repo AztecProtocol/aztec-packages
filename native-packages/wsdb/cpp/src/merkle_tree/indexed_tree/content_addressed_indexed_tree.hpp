@@ -59,7 +59,7 @@ class ContentAddressedIndexedTree : public ContentAddressedAppendOnlyTree<Store,
     ContentAddressedIndexedTree(std::unique_ptr<Store> store,
                                 std::shared_ptr<ThreadPool> workers,
                                 const index_t& initial_size)
-        : ContentAddressedIndexedTree(std::move(store), workers, initial_size, std::vector<LeafValueType>()) {};
+        : ContentAddressedIndexedTree(std::move(store), workers, initial_size, std::vector<LeafValueType>()){};
     ContentAddressedIndexedTree(ContentAddressedIndexedTree const& other) = delete;
     ContentAddressedIndexedTree(ContentAddressedIndexedTree&& other) = delete;
     ~ContentAddressedIndexedTree() = default;
@@ -318,7 +318,14 @@ ContentAddressedIndexedTree<Store, HashingPolicy>::ContentAddressedIndexedTree(
     // Inserts the initial set of leaves as a chain in incrementing value order
     for (uint32_t i = 0; i < initial_size; ++i) {
         uint32_t next_index = i == (initial_size - 1) ? 0 : i + 1;
-        auto initial_leaf = IndexedLeafValueType(initial_set[i], next_index, initial_set[next_index].get_key());
+        fr next_key = initial_set[next_index].get_key();
+        // A policy may end the chain at a sentinel key instead of wrapping to leaf 0's key (pq1-fr: r - 1).
+        if constexpr (requires { HashingPolicy::indexed_tail_key(); }) {
+            if (next_index == 0) {
+                next_key = HashingPolicy::indexed_tail_key();
+            }
+        }
+        auto initial_leaf = IndexedLeafValueType(initial_set[i], next_index, next_key);
         fr leaf_hash = HashingPolicy::hash(initial_leaf.get_hash_inputs());
         appended_leaves.push_back(initial_leaf);
         appended_hashes.push_back(leaf_hash);

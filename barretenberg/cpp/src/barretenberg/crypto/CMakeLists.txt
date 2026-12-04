@@ -11,5 +11,6 @@ add_subdirectory(sha256)
 add_subdirectory(ecdsa)
 add_subdirectory(aes128)
 add_subdirectory(poseidon2)
+add_subdirectory(pq1fr)
 
 add_subdirectory(merkle_tree)

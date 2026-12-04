@@ -21,6 +21,12 @@ set(deps "${CMAKE_BINARY_DIR}/_deps")
 # Set before the dependencies so they are compiled the same way: libc++, and barretenberg's
 # -march=skylake on x86_64.
 add_compile_definitions(MSGPACK_NO_BOOST MSGPACK_USE_STD_VARIANT_ADAPTOR NO_PAR_ALGOS)
+# pq1-fr tree hashing (BLAKE3) instead of Poseidon2 for the note hash, nullifier, public data and L1-to-L2 trees. Set
+# here, before wsdb-ref is added, so the reference library it links (and the differential test) switch with it.
+option(AZTEC_PQ1FR "Hash the world-state trees with pq1-fr BLAKE3 instead of Poseidon2" OFF)
+if(AZTEC_PQ1FR)
+    add_compile_definitions(AZTEC_PQ1FR)
+endif()
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64")
     add_compile_options(-march=skylake)
 endif()

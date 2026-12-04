@@ -505,7 +505,6 @@ std::optional<T> WorldState::get_leaf(const WorldStateRevision& revision,
     std::string error_msg;
     Signal signal;
     if constexpr (std::is_same_v<fr, T>) {
-        const auto& wrapper = std::get<TreeWithStore<FrTree>>(fork->_trees.at(tree_id));
         auto callback = [&signal, &leaf, &success, &error_msg](const TypedResponse<GetLeafResponse>& response) {
             if (!response.success || !response.inner.leaf.has_value()) {
                 // TODO(#17755): Permeate errors to TS? (native_world_state_instance.ts -> call() translates this to
@@ -518,11 +517,13 @@ std::optional<T> WorldState::get_leaf(const WorldStateRevision& revision,
             signal.signal_level();
         };
 
-        if (is_historical(revision)) {
-            wrapper.tree->get_leaf(leaf_index, revision.blockNumber, revision.includeUncommitted, callback);
-        } else {
-            wrapper.tree->get_leaf(leaf_index, revision.includeUncommitted, callback);
-        }
+        with_append_only_tree(fork->_trees.at(tree_id), [&](const auto& wrapper) {
+            if (is_historical(revision)) {
+                wrapper.tree->get_leaf(leaf_index, revision.blockNumber, revision.includeUncommitted, callback);
+            } else {
+                wrapper.tree->get_leaf(leaf_index, revision.includeUncommitted, callback);
+            }
+        });
     } else {
         using Store = ContentAddressedCachedTreeStore<T>;
         using Tree = ContentAddressedIndexedTree<Store, aztec::MerkleHashPolicyForT<T>>;
@@ -569,13 +570,14 @@ void WorldState::find_leaf_indices(const WorldStateRevision& rev,
         signal.signal_level(0);
     };
     if constexpr (std::is_same_v<fr, T>) {
-        const auto& wrapper = std::get<TreeWithStore<FrTree>>(fork->_trees.at(id));
-        if (is_historical(rev)) {
-            wrapper.tree->find_leaf_indices_from(
-                leaves, start_index, rev.blockNumber, rev.includeUncommitted, callback);
-        } else {
-            wrapper.tree->find_leaf_indices_from(leaves, start_index, rev.includeUncommitted, callback);
-        }
+        with_append_only_tree(fork->_trees.at(id), [&](const auto& wrapper) {
+            if (is_historical(rev)) {
+                wrapper.tree->find_leaf_indices_from(
+                    leaves, start_index, rev.blockNumber, rev.includeUncommitted, callback);
+            } else {
+                wrapper.tree->find_leaf_indices_from(leaves, start_index, rev.includeUncommitted, callback);
+            }
+        });
 
     } else {
         using Store = ContentAddressedCachedTreeStore<T>;
@@ -616,12 +618,13 @@ void WorldState::find_sibling_paths(const WorldStateRevision& rev,
         signal.signal_level(0);
     };
     if constexpr (std::is_same_v<fr, T>) {
-        const auto& wrapper = std::get<TreeWithStore<FrTree>>(fork->_trees.at(id));
-        if (is_historical(rev)) {
-            wrapper.tree->find_leaf_sibling_paths(leaves, rev.blockNumber, rev.includeUncommitted, callback);
-        } else {
-            wrapper.tree->find_leaf_sibling_paths(leaves, rev.includeUncommitted, callback);
-        }
+        with_append_only_tree(fork->_trees.at(id), [&](const auto& wrapper) {
+            if (is_historical(rev)) {
+                wrapper.tree->find_leaf_sibling_paths(leaves, rev.blockNumber, rev.includeUncommitted, callback);
+            } else {
+                wrapper.tree->find_leaf_sibling_paths(leaves, rev.includeUncommitted, callback);
+            }
+        });
 
     } else {
         using Store = ContentAddressedCachedTreeStore<T>;
@@ -656,7 +659,6 @@ template <typename T> void WorldState::append_leaves(MerkleTreeId id, const std:
     std::string error_msg;
 
     if constexpr (std::is_same_v<fr, T>) {
-        auto& wrapper = std::get<TreeWithStore<FrTree>>(fork->_trees.at(id));
         auto callback = [&](const auto& resp) {
             if (!resp.success) {
                 success = false;
@@ -664,7 +666,7 @@ template <typename T> void WorldState::append_leaves(MerkleTreeId id, const std:
             }
             signal.signal_level(0);
         };
-        wrapper.tree->add_values(leaves, callback);
+        with_append_only_tree(fork->_trees.at(id), [&](auto& wrapper) { wrapper.tree->add_values(leaves, callback); });
     } else {
         using Store = ContentAddressedCachedTreeStore<T>;
         using Tree = ContentAddressedIndexedTree<Store, aztec::MerkleHashPolicyForT<T>>;

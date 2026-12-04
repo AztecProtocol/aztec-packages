@@ -7,25 +7,51 @@
 #include "world_state/tree_with_store.hpp"
 #include "world_state/types.hpp"
 #include <memory>
+#include <stdexcept>
+#include <type_traits>
 #include <unordered_map>
+#include <variant>
 
 namespace azteclabs::wsdb::world_state {
 
-// Append-only trees (note-hash, L1->L2 message, archive) share the baseline merkle separator.
-using AppendOnlyHashPolicy = aztec::AztecMerkleHashPolicy;
-
+// The append-only trees (note hash, L1->L2 message, archive) are distinct types, one hash policy each
+// (field/hash_policy.hpp: all Poseidon2 with the baseline separator by default; pq1-fr for the first two under
+// AZTEC_PQ1FR).
 using FrStore = merkle_tree::ContentAddressedCachedTreeStore<fr>;
-using FrTree = merkle_tree::ContentAddressedAppendOnlyTree<FrStore, AppendOnlyHashPolicy>;
+using NoteHashTree = merkle_tree::ContentAddressedAppendOnlyTree<FrStore, aztec::NoteHashTreeHashPolicy>;
+using L1ToL2Tree = merkle_tree::ContentAddressedAppendOnlyTree<FrStore, aztec::L1ToL2TreeHashPolicy>;
+using ArchiveTree = merkle_tree::ContentAddressedAppendOnlyTree<FrStore, aztec::ArchiveTreeHashPolicy>;
 
 using NullifierStore = merkle_tree::ContentAddressedCachedTreeStore<merkle_tree::NullifierLeafValue>;
-using NullifierTree =
-    merkle_tree::ContentAddressedIndexedTree<NullifierStore, aztec::NullifierMerkleHashPolicy>;
+using NullifierTree = merkle_tree::ContentAddressedIndexedTree<NullifierStore, aztec::NullifierTreeHashPolicy>;
 
 using PublicDataStore = merkle_tree::ContentAddressedCachedTreeStore<merkle_tree::PublicDataLeafValue>;
-using PublicDataTree =
-    merkle_tree::ContentAddressedIndexedTree<PublicDataStore, aztec::PublicDataMerkleHashPolicy>;
+using PublicDataTree = merkle_tree::ContentAddressedIndexedTree<PublicDataStore, aztec::PublicDataTreeHashPolicy>;
 
-using Tree = std::variant<TreeWithStore<FrTree>, TreeWithStore<NullifierTree>, TreeWithStore<PublicDataTree>>;
+using Tree = std::variant<TreeWithStore<NoteHashTree>,
+                          TreeWithStore<L1ToL2Tree>,
+                          TreeWithStore<ArchiveTree>,
+                          TreeWithStore<NullifierTree>,
+                          TreeWithStore<PublicDataTree>>;
+
+template <typename W> inline constexpr bool is_append_only_tree_v = false;
+template <> inline constexpr bool is_append_only_tree_v<TreeWithStore<NoteHashTree>> = true;
+template <> inline constexpr bool is_append_only_tree_v<TreeWithStore<L1ToL2Tree>> = true;
+template <> inline constexpr bool is_append_only_tree_v<TreeWithStore<ArchiveTree>> = true;
+
+/** Calls `f` with the append-only tree `tree` holds (whichever of the three); throws for an indexed tree. */
+template <typename TreeVariant, typename F> void with_append_only_tree(TreeVariant& tree, F&& f)
+{
+    std::visit(
+        [&](auto& wrapper) {
+            if constexpr (is_append_only_tree_v<std::remove_cvref_t<decltype(wrapper)>>) {
+                f(wrapper);
+            } else {
+                throw std::runtime_error("Invalid tree type: not an append-only tree");
+            }
+        },
+        tree);
+}
 
 struct Fork {
     using Id = uint64_t;

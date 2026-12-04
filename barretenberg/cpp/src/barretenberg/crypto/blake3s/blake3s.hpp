@@ -107,6 +107,13 @@ constexpr void blake3_compress_xof(
 constexpr std::array<uint8_t, BLAKE3_OUT_LEN> blake3s_constexpr(const uint8_t* input, size_t input_size);
 inline std::vector<uint8_t> blake3s(std::vector<uint8_t> const& input);
 
+// Keyed-hash mode (BLAKE3 `keyed_hash`): the hasher starts from the 32-byte key instead of the IV and sets the
+// KEYED_HASH flag on every compression. Same restriction as above: at most one chunk (1024 bytes) of input.
+constexpr void blake3_hasher_init_keyed(blake3_hasher* self, const std::array<uint8_t, BLAKE3_KEY_LEN>& key);
+constexpr std::array<uint8_t, BLAKE3_OUT_LEN> blake3s_keyed_constexpr(const std::array<uint8_t, BLAKE3_KEY_LEN>& key,
+                                                                      const uint8_t* input,
+                                                                      size_t input_size);
+
 } // namespace blake3
 
 #include "blake3-impl.hpp"

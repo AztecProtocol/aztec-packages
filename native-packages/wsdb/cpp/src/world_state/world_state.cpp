@@ -169,7 +169,7 @@ void WorldState::create_canonical_fork(const std::string& dataDir,
         uint32_t levels = _tree_heights.at(MerkleTreeId::NOTE_HASH_TREE);
         auto store = std::make_unique<FrStore>(
             getMerkleTreeName(MerkleTreeId::NOTE_HASH_TREE), levels, _persistentStores->noteHashStore);
-        auto tree = std::make_unique<FrTree>(std::move(store), _workers);
+        auto tree = std::make_unique<NoteHashTree>(std::move(store), _workers);
         fork->_trees.insert({ MerkleTreeId::NOTE_HASH_TREE, TreeWithStore(std::move(tree)) });
     }
     {
@@ -184,7 +184,7 @@ void WorldState::create_canonical_fork(const std::string& dataDir,
         uint32_t levels = _tree_heights.at(MerkleTreeId::L1_TO_L2_MESSAGE_TREE);
         auto store = std::make_unique<FrStore>(
             getMerkleTreeName(MerkleTreeId::L1_TO_L2_MESSAGE_TREE), levels, _persistentStores->messageStore);
-        auto tree = std::make_unique<FrTree>(std::move(store), _workers);
+        auto tree = std::make_unique<L1ToL2Tree>(std::move(store), _workers);
         fork->_trees.insert({ MerkleTreeId::L1_TO_L2_MESSAGE_TREE, TreeWithStore(std::move(tree)) });
     }
     {
@@ -195,7 +195,7 @@ void WorldState::create_canonical_fork(const std::string& dataDir,
             _genesis_timestamp) };
         auto store = std::make_unique<FrStore>(
             getMerkleTreeName(MerkleTreeId::ARCHIVE), levels, _persistentStores->archiveStore);
-        auto tree = std::make_unique<FrTree>(std::move(store), _workers, initial_values);
+        auto tree = std::make_unique<ArchiveTree>(std::move(store), _workers, initial_values);
         fork->_trees.insert({ MerkleTreeId::ARCHIVE, TreeWithStore(std::move(tree)) });
     }
     _forks[fork->_forkId] = fork;
@@ -291,7 +291,7 @@ Fork::SharedPtr WorldState::create_new_fork(const block_number_t& blockNumber)
         uint32_t levels = _tree_heights.at(MerkleTreeId::NOTE_HASH_TREE);
         auto store = std::make_unique<FrStore>(
             getMerkleTreeName(MerkleTreeId::NOTE_HASH_TREE), levels, blockNumber, _persistentStores->noteHashStore);
-        auto tree = std::make_unique<FrTree>(std::move(store), _workers);
+        auto tree = std::make_unique<NoteHashTree>(std::move(store), _workers);
         fork->_trees.insert({ MerkleTreeId::NOTE_HASH_TREE, TreeWithStore(std::move(tree)) });
     }
     {
@@ -308,14 +308,14 @@ Fork::SharedPtr WorldState::create_new_fork(const block_number_t& blockNumber)
                                                levels,
                                                blockNumber,
                                                _persistentStores->messageStore);
-        auto tree = std::make_unique<FrTree>(std::move(store), _workers);
+        auto tree = std::make_unique<L1ToL2Tree>(std::move(store), _workers);
         fork->_trees.insert({ MerkleTreeId::L1_TO_L2_MESSAGE_TREE, TreeWithStore(std::move(tree)) });
     }
     {
         uint32_t levels = _tree_heights.at(MerkleTreeId::ARCHIVE);
         auto store = std::make_unique<FrStore>(
             getMerkleTreeName(MerkleTreeId::ARCHIVE), levels, blockNumber, _persistentStores->archiveStore);
-        auto tree = std::make_unique<FrTree>(std::move(store), _workers);
+        auto tree = std::make_unique<ArchiveTree>(std::move(store), _workers);
         fork->_trees.insert({ MerkleTreeId::ARCHIVE, TreeWithStore(std::move(tree)) });
     }
     return fork;
@@ -576,19 +576,19 @@ std::pair<bool, std::string> WorldState::commit(WorldStateStatusFull& status)
     }
 
     {
-        auto& wrapper = std::get<TreeWithStore<FrTree>>(fork->_trees.at(MerkleTreeId::NOTE_HASH_TREE));
+        auto& wrapper = std::get<TreeWithStore<NoteHashTree>>(fork->_trees.at(MerkleTreeId::NOTE_HASH_TREE));
         commit_tree(
             status.dbStats.noteHashTreeStats, signal, *wrapper.tree, success, message, status.meta.noteHashTreeMeta);
     }
 
     {
-        auto& wrapper = std::get<TreeWithStore<FrTree>>(fork->_trees.at(MerkleTreeId::L1_TO_L2_MESSAGE_TREE));
+        auto& wrapper = std::get<TreeWithStore<L1ToL2Tree>>(fork->_trees.at(MerkleTreeId::L1_TO_L2_MESSAGE_TREE));
         commit_tree(
             status.dbStats.messageTreeStats, signal, *wrapper.tree, success, message, status.meta.messageTreeMeta);
     }
 
     {
-        auto& wrapper = std::get<TreeWithStore<FrTree>>(fork->_trees.at(MerkleTreeId::ARCHIVE));
+        auto& wrapper = std::get<TreeWithStore<ArchiveTree>>(fork->_trees.at(MerkleTreeId::ARCHIVE));
         commit_tree(
             status.dbStats.archiveTreeStats, signal, *wrapper.tree, success, message, status.meta.archiveTreeMeta);
     }
@@ -675,17 +675,17 @@ WorldStateStatusFull WorldState::sync_block(const StateReference& block_state_re
     }
 
     {
-        auto& wrapper = std::get<TreeWithStore<FrTree>>(fork->_trees.at(MerkleTreeId::NOTE_HASH_TREE));
+        auto& wrapper = std::get<TreeWithStore<NoteHashTree>>(fork->_trees.at(MerkleTreeId::NOTE_HASH_TREE));
         wrapper.tree->add_values(notes, decr);
     }
 
     {
-        auto& wrapper = std::get<TreeWithStore<FrTree>>(fork->_trees.at(MerkleTreeId::L1_TO_L2_MESSAGE_TREE));
+        auto& wrapper = std::get<TreeWithStore<L1ToL2Tree>>(fork->_trees.at(MerkleTreeId::L1_TO_L2_MESSAGE_TREE));
         wrapper.tree->add_values(l1_to_l2_messages, decr);
     }
 
     {
-        auto& wrapper = std::get<TreeWithStore<FrTree>>(fork->_trees.at(MerkleTreeId::ARCHIVE));
+        auto& wrapper = std::get<TreeWithStore<ArchiveTree>>(fork->_trees.at(MerkleTreeId::ARCHIVE));
         wrapper.tree->add_value(block_header_hash, decr);
     }
 
@@ -920,7 +920,7 @@ bool WorldState::unwind_block(const block_number_t& blockNumber, WorldStateStatu
     }
 
     {
-        auto& wrapper = std::get<TreeWithStore<FrTree>>(fork->_trees.at(MerkleTreeId::NOTE_HASH_TREE));
+        auto& wrapper = std::get<TreeWithStore<NoteHashTree>>(fork->_trees.at(MerkleTreeId::NOTE_HASH_TREE));
         unwind_tree(status.dbStats.noteHashTreeStats,
                     signal,
                     *wrapper.tree,
@@ -931,7 +931,7 @@ bool WorldState::unwind_block(const block_number_t& blockNumber, WorldStateStatu
     }
 
     {
-        auto& wrapper = std::get<TreeWithStore<FrTree>>(fork->_trees.at(MerkleTreeId::L1_TO_L2_MESSAGE_TREE));
+        auto& wrapper = std::get<TreeWithStore<L1ToL2Tree>>(fork->_trees.at(MerkleTreeId::L1_TO_L2_MESSAGE_TREE));
         unwind_tree(status.dbStats.messageTreeStats,
                     signal,
                     *wrapper.tree,
@@ -942,7 +942,7 @@ bool WorldState::unwind_block(const block_number_t& blockNumber, WorldStateStatu
     }
 
     {
-        auto& wrapper = std::get<TreeWithStore<FrTree>>(fork->_trees.at(MerkleTreeId::ARCHIVE));
+        auto& wrapper = std::get<TreeWithStore<ArchiveTree>>(fork->_trees.at(MerkleTreeId::ARCHIVE));
         unwind_tree(status.dbStats.archiveTreeStats,
                     signal,
                     *wrapper.tree,
@@ -986,7 +986,7 @@ bool WorldState::remove_historical_block(const block_number_t& blockNumber, Worl
     }
 
     {
-        auto& wrapper = std::get<TreeWithStore<FrTree>>(fork->_trees.at(MerkleTreeId::NOTE_HASH_TREE));
+        auto& wrapper = std::get<TreeWithStore<NoteHashTree>>(fork->_trees.at(MerkleTreeId::NOTE_HASH_TREE));
         remove_historic_block_for_tree(status.dbStats.noteHashTreeStats,
                                        signal,
                                        *wrapper.tree,
@@ -997,7 +997,7 @@ bool WorldState::remove_historical_block(const block_number_t& blockNumber, Worl
     }
 
     {
-        auto& wrapper = std::get<TreeWithStore<FrTree>>(fork->_trees.at(MerkleTreeId::L1_TO_L2_MESSAGE_TREE));
+        auto& wrapper = std::get<TreeWithStore<L1ToL2Tree>>(fork->_trees.at(MerkleTreeId::L1_TO_L2_MESSAGE_TREE));
         remove_historic_block_for_tree(status.dbStats.messageTreeStats,
                                        signal,
                                        *wrapper.tree,
@@ -1008,7 +1008,7 @@ bool WorldState::remove_historical_block(const block_number_t& blockNumber, Worl
     }
 
     {
-        auto& wrapper = std::get<TreeWithStore<FrTree>>(fork->_trees.at(MerkleTreeId::ARCHIVE));
+        auto& wrapper = std::get<TreeWithStore<ArchiveTree>>(fork->_trees.at(MerkleTreeId::ARCHIVE));
         remove_historic_block_for_tree(status.dbStats.archiveTreeStats,
                                        signal,
                                        *wrapper.tree,
@@ -1031,7 +1031,7 @@ fr WorldState::compute_initial_block_header_hash(const StateReference& initial_s
 {
     // NOTE: this hash operations needs to match the one in
     // noir-project/noir-protocol-circuits/crates/types/src/abis/block_header.nr
-    return AppendOnlyHashPolicy::hash(
+    return Poseidon2HashPolicy::hash(
         { generator_point,
           // last archive - which, at genesis, is all 0s
           0, // root

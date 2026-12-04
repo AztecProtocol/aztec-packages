@@ -219,9 +219,10 @@ class ReferenceWorldState {
   private:
     struct NoPayload {};
 
-    /** A note hash, L1-to-L2 message or archive tree: leaves are values. */
-    struct AppendOnlyTree {
-        PersistentMerkleTree<aztec::AztecMerkleHashPolicy, NoPayload> tree;
+    /** A note hash, L1-to-L2 message or archive tree: leaves are values. Each has its own hash policy. */
+    template <typename HashingPolicy> struct AppendOnlyTree {
+        using Hashing = HashingPolicy;
+        PersistentMerkleTree<HashingPolicy, NoPayload> tree;
         PersistentKeyIndex indices;
         uint64_t size = 0;
     };
@@ -234,16 +235,19 @@ class ReferenceWorldState {
         PersistentKeyIndex indices;
         uint64_t size = 0;
     };
-    using NullifierTree = IndexedTree<NullifierLeafValue, aztec::NullifierMerkleHashPolicy>;
-    using PublicDataTree = IndexedTree<PublicDataLeafValue, aztec::PublicDataMerkleHashPolicy>;
+    using NullifierTree = IndexedTree<NullifierLeafValue, aztec::NullifierTreeHashPolicy>;
+    using PublicDataTree = IndexedTree<PublicDataLeafValue, aztec::PublicDataTreeHashPolicy>;
+    using NoteHashTree = AppendOnlyTree<aztec::NoteHashTreeHashPolicy>;
+    using L1ToL2Tree = AppendOnlyTree<aztec::L1ToL2TreeHashPolicy>;
+    using ArchiveTree = AppendOnlyTree<aztec::ArchiveTreeHashPolicy>;
 
     /** All five trees. Copying one is copying ten pointers. */
     struct Trees {
         NullifierTree nullifier;
-        AppendOnlyTree note_hash;
+        NoteHashTree note_hash;
         PublicDataTree public_data;
-        AppendOnlyTree l1_to_l2;
-        AppendOnlyTree archive;
+        L1ToL2Tree l1_to_l2;
+        ArchiveTree archive;
     };
 
     struct Fork {
@@ -269,7 +273,8 @@ class ReferenceWorldState {
     static bool state_matches(const Trees& trees, std::span<const TreeState> state);
     static uint64_t tree_size(const Trees& trees, MerkleTreeId tree_id);
 
-    static void append(AppendOnlyTree& tree, std::span<const FF> leaves);
+    template <typename HashingPolicy>
+    static void append(AppendOnlyTree<HashingPolicy>& tree, std::span<const FF> leaves);
     template <typename Tree, typename LeafValueType>
     static BatchInsertionResult<LeafValueType> batch_insert(Tree& tree,
                                                             std::span<const LeafValueType> leaves,
