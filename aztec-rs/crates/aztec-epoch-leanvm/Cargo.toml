@@ -22,6 +22,7 @@ aztec-epoch-builder.workspace = true
 aztec-epoch-chonk.workspace = true
 leanvm-epoch-input-builder = { path = "../../input-builders/leanvm-epoch-input-builder" }
 hex.workspace = true
+serde_json.workspace = true
 
 [features]
 # Compiles in the two client programs' bytecodes, `bytecode/{private,public}.bin` (or the directory

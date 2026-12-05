@@ -59,6 +59,21 @@ fn run<R: Route>(input: &Input, route: &R) -> Result<Outcome, EpochError> {
     )
 }
 
+/// Where the aggregate itself starts: past a key v2 aggregate's bytecode opening (`BCOPEN01`).
+fn plain_start(aggregate: &[u8]) -> usize {
+    if aggregate.starts_with(b"BCOPEN01") {
+        16 + u64::from_le_bytes(aggregate[8..16].try_into().unwrap()) as usize
+    } else {
+        0
+    }
+}
+
+/// The key's program words: v2 (`turbo-agg-key v2`) the merge header alone, v1 the four programs.
+fn key_programs(key_dir: &Path, text: &str) -> Vec<&'static [u64]> {
+    let names: &[&str] = if text.starts_with("turbo-agg-key v2") { &["merge.hdr"] } else { &["leaf.prep", "merge.prep", "lib0.prep", "lib1.prep"] };
+    names.iter().map(|n| turbo_agg_verifier::leak_words(&std::fs::read(key_dir.join(n)).unwrap())).collect()
+}
+
 fn unhex(s: &str) -> [u8; 32] {
     std::array::from_fn(|i| u8::from_str_radix(&s[2 * i..2 * i + 2], 16).unwrap())
 }
@@ -130,7 +145,16 @@ fn the_aggregate_route_gives_the_chonk_routes_digest_real_aggregate() {
     assert_eq!(finish(statements[..78].to_vec(), &aggregate), Err(AGGREGATE_REJECTED), "dropped");
     let mut added = statements.clone();
     added.push(statements[5]);
-    assert_eq!(finish(added, &aggregate), Err(AGGREGATE_REJECTED), "added");
+    assert_eq!(finish(added, &aggregate), Err(AGGREGATE_REJECTED), "added (a duplicate D)");
+    let mut dup = statements.clone();
+    dup.insert(31, statements[30]);
+    assert_eq!(finish(dup, &aggregate), Err(AGGREGATE_REJECTED), "a duplicate D in place");
+    let mut dup = statements.clone();
+    dup[31] = statements[30];
+    assert_eq!(finish(dup, &aggregate), Err(AGGREGATE_REJECTED), "a tx replaced by a duplicate");
+    let mut extra = statements.clone();
+    extra.insert(0, TxStatement { kind: 0, digest: [9; 32] });
+    assert_eq!(finish(extra, &aggregate), Err(AGGREGATE_REJECTED), "an extra tx first");
     let mut kind = statements.clone();
     kind[7].kind ^= 1;
     assert_eq!(finish(kind, &aggregate), Err(AGGREGATE_REJECTED), "the other kind's seed");
@@ -165,9 +189,25 @@ fn the_aggregate_route_gives_the_chonk_routes_digest_real_aggregate() {
     let mut bad = aggregate.clone();
     bad[aggregate.len() / 2] ^= 1;
     assert_eq!(tail(bad).err(), Some(AGGREGATE_REJECTED), "a byte of the VM proof flipped");
+    let p0 = plain_start(&aggregate);
     let mut bad = aggregate.clone();
-    bad[1250] ^= 0x10;
+    bad[p0 + 1250] ^= 0x10;
     assert_eq!(tail(bad).err(), Some(AGGREGATE_REJECTED), "a deferred point coordinate flipped");
+    if p0 > 0 {
+        // Key v2: the opening's values and its WHIR proof flipped, the opening stripped.
+        for at in [24 + 5, 24 + 16 * 2 + 3, p0 / 2, p0 - 1] {
+            let mut bad = aggregate.clone();
+            bad[at] ^= 1;
+            let r = tail(bad).err();
+            assert!(r.is_some(), "opening byte {at} flipped is refused");
+            eprintln!("opening byte {at} flipped: {r:?}");
+        }
+        assert_eq!(
+            tail(aggregate[p0..].to_vec()).err(),
+            Some(AGGREGATE_DOES_NOT_DECODE),
+            "a key v2 refuses an aggregate without its opening"
+        );
+    }
     assert_eq!(
         tail(aggregate[..aggregate.len() - 1].to_vec()).err(),
         Some(AGGREGATE_DOES_NOT_DECODE)
@@ -176,8 +216,10 @@ fn the_aggregate_route_gives_the_chonk_routes_digest_real_aggregate() {
     let other = std::fs::read(s.agg_dir.join("agg_n32.proof")).unwrap();
     assert_eq!(tail(other).err(), Some(AGGREGATE_REJECTED), "another epoch's aggregate");
     if let Some(standin) = std::env::var_os("AZTEC_LEANVM_AGG_OTHER_LIBRARY") {
+        // (A plain one: a key v2 refuses it before, for its missing opening.)
         let r = tail(std::fs::read(standin).unwrap());
-        assert_eq!(r.err(), Some(AGGREGATE_REJECTED), "another library's aggregate");
+        let want = if p0 > 0 { AGGREGATE_DOES_NOT_DECODE } else { AGGREGATE_REJECTED };
+        assert_eq!(r.err(), Some(want), "another library's aggregate");
     }
 }
 
@@ -187,14 +229,7 @@ fn the_aggregate_route_gives_the_chonk_routes_digest_real_aggregate() {
 fn a_wrong_key_is_refused() {
     let Some(s) = setup() else { return };
     let text = std::fs::read_to_string(s.key_dir.join("key.txt")).unwrap();
-    let programs: Vec<&'static [u64]> = ["leaf", "merge", "lib0", "lib1"]
-        .iter()
-        .map(|n| {
-            turbo_agg_verifier::leak_words(
-                &std::fs::read(s.key_dir.join(format!("{n}.prep"))).unwrap(),
-            )
-        })
-        .collect();
+    let programs = key_programs(&s.key_dir, &text);
     let seeds: Vec<&str> = text.lines().filter(|l| l.starts_with("seed ")).collect();
     let swapped = text
         .replace(seeds[0], "SEED0")
@@ -205,7 +240,11 @@ fn a_wrong_key_is_refused() {
     let aggregate = std::fs::read(s.agg_dir.join("agg_n79.proof")).unwrap();
     let r = run(&agg_transcode(&s.input, &s.kernels, aggregate).unwrap(), &route);
     assert_eq!(r.err(), Some(AGGREGATE_REJECTED), "the kinds' seeds swapped");
-    for (from, to) in [("flag BAKE_T7_FUSE 1", "flag BAKE_T7_FUSE 0"), ("flag BAKE_FP 1\n", "")] {
+    for (from, to) in [
+        ("flag BAKE_T7_FUSE 1", "flag BAKE_T7_FUSE 0"),
+        ("flag BAKE_FP 1\n", ""),
+        ("flag BAKE_NCHILD 1", "flag BAKE_NCHILD 0"),
+    ] {
         let other = text.replace(from, to);
         assert_ne!(other, text);
         assert_eq!(LeanVmAggVerifier::from_parts(&other, &programs).err(), Some(BAD_AGG_KEY));

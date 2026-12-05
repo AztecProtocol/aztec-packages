@@ -30,8 +30,11 @@ use aztec_epoch::kernel::TxKind;
 use aztec_epoch::{EpochError, Route, VerifyError};
 use std::vec::Vec;
 
+extern crate alloc;
+
 pub mod agg;
 mod b3;
+pub mod stmt_v3;
 pub use agg::{LeanVmAggEpoch, LeanVmAggVerifier};
 
 /// The tx base's output, which every route returns (`aztec_epoch::kernel`).

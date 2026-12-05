@@ -28,6 +28,9 @@ dlmalloc = ["ziskos/zisk-embedded-dlmalloc-alloc"]
 # compiler also lowers copies to DMA instructions itself unless it builds with
 # `-C target-feature=-zisk-dma`, which `zisk.sh --no-dma` adds.
 no-dma = []
+# The aggregate's key v2 (leanvm-bake turbo-agg-key under BAKE_BC_COMMIT=1, D5): `key.txt` and
+# `merge.hdr` alone; the aggregate carries a bytecode opening, and no bytecode is evaluated.
+agg-bc = []
 
 [profile.release]
 lto = "fat"

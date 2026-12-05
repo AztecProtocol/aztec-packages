@@ -116,7 +116,7 @@ impl LeanVmAggVerifier {
 /// The route's error for a refused aggregate.
 pub fn agg_error(e: &AggError) -> EpochError {
     match e {
-        AggError::Decode(_) | AggError::NotMerge | AggError::SideRecords => {
+        AggError::Decode(_) | AggError::NotMerge | AggError::SideRecords | AggError::Opening => {
             AGGREGATE_DOES_NOT_DECODE
         }
         AggError::FlagsNotPinned => AGGREGATE_SWITCHES,
@@ -187,6 +187,73 @@ impl<V: AggregateVerifier> Route for LeanVmAggEpoch<V> {
         let statement = epoch_statement(self.verifier.seeds(), &reduced)
             .ok_or(EpochError::Input("a transaction kind without a client program"))?;
         self.verifier.verify(&statement, tail)
+    }
+}
+
+/// The aggregate route in TxStatement v3 mode (leanvm-bake `docs/vm-rev4/E-interface.md` §3b): a
+/// transaction's frame is its v3 wire statement; [`Route::reduce`] checks every decode rule,
+/// computes `D = digest_v3` and the kernel public inputs the statement says
+/// ([`stmt_v3::to_kernel`], with the route's `vk_tree_root`), and returns that kernel's tx base
+/// output. [`Route::finish`] is [`LeanVmAggEpoch`]'s: the epoch statement over `(kind, D)` and one
+/// aggregate. The client programs that would publish v3 `D`s are the rev-4 VM's (not the
+/// epoch-72 stand-ins, which publish v1 `D`s): this mode is tested with mock aggregates.
+///
+/// [`stmt_v3::to_kernel`]: crate::stmt_v3::to_kernel
+pub struct LeanVmAggEpochV3<V = LeanVmAggVerifier> {
+    pub verifier: V,
+    /// The kernel's `vk_tree_root`: the route's constant (v3 does not carry it).
+    pub vk_tree_root: Fr,
+}
+
+/// The rejection of a v3 statement that does not decode, or that no kernel of the
+/// transaction's kind says.
+pub const STATEMENT_V3_REFUSED: EpochError =
+    EpochError::Input("a transaction's v3 statement is refused");
+
+impl<V: AggregateVerifier> Route for LeanVmAggEpochV3<V> {
+    const TX_FRAMES: usize = 1;
+    /// The transaction's v3 wire statement.
+    type Tx<'a> = &'a [u8];
+    type Tail<'a> = &'a [u8];
+    type Reduced = TxStatement;
+
+    fn read_tx<'a>(frames: &mut impl Frames<'a>) -> Result<&'a [u8], EpochError> {
+        frames.bytes().ok_or(MISSING)
+    }
+
+    fn read_tail<'a>(frames: &mut impl Frames<'a>) -> Result<&'a [u8], EpochError> {
+        frames.bytes().ok_or(MISSING)
+    }
+
+    fn reduce<A: Advisor>(
+        &self,
+        tx: &&[u8],
+        kind: TxKind,
+        _advisor: &A,
+    ) -> Result<(Vec<Fr>, TxStatement), EpochError> {
+        let (kernel, digest) = crate::stmt_v3::reduce_v3(kind, tx, self.vk_tree_root)
+            .map_err(|_| STATEMENT_V3_REFUSED)?;
+        Ok((tx_base_output(kind, kernel)?, TxStatement { kind: kind_byte(kind), digest }))
+    }
+
+    fn finish<A: Advisor>(
+        &self,
+        reduced: Vec<TxStatement>,
+        tail: &&[u8],
+        pairing: &dyn KzgPairingCheck,
+        advisor: &A,
+    ) -> Result<(), EpochError> {
+        LeanVmAggEpoch { verifier: &self.verifier }.finish(reduced, tail, pairing, advisor)
+    }
+}
+
+impl<V: AggregateVerifier> AggregateVerifier for &V {
+    fn seeds(&self) -> &[[u8; 32]] {
+        (**self).seeds()
+    }
+
+    fn verify(&self, statement: &[u8; 32], proof: &[u8]) -> Result<(), EpochError> {
+        (**self).verify(statement, proof)
     }
 }
 

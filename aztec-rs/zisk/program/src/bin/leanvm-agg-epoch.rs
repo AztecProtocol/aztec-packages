@@ -58,12 +58,17 @@ macro_rules! key_file {
 const KEY_TXT: &str = include_str!(concat!(env!("AZTEC_LEANVM_AGG_KEY_DIR"), "/key.txt"));
 
 fn main() {
+    #[cfg(not(feature = "agg-bc"))]
     let programs: [&'static [u64]; 4] = [
         key_file!("leaf.prep"),
         key_file!("merge.prep"),
         key_file!("lib0.prep"),
         key_file!("lib1.prep"),
     ];
+    // Key v2 (D5): the merge program's header alone; the aggregate's opening discharges every
+    // bytecode claim against the key's root.
+    #[cfg(feature = "agg-bc")]
+    let programs: [&'static [u64]; 1] = [key_file!("merge.hdr")];
     let verifier = aztec_epoch_leanvm::LeanVmAggVerifier::from_parts_trusted(KEY_TXT, &programs)
         .unwrap_or_else(|e| panic!("epoch program failed: the aggregate's key: {e:?}"));
     let route = aztec_epoch_leanvm::LeanVmAggEpoch { verifier };

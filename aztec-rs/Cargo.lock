@@ -366,6 +366,7 @@ dependencies = [
  "blake3",
  "hex",
  "leanvm-epoch-input-builder",
+ "serde_json",
  "turbo-agg-verifier",
  "verifier",
 ]

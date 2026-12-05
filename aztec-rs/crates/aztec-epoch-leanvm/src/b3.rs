@@ -23,6 +23,37 @@ fn words<const N: usize>(bytes: &[u8]) -> [u32; N] {
     core::array::from_fn(|i| u32::from_le_bytes(bytes[4 * i..4 * i + 4].try_into().unwrap()))
 }
 
+/// One chain step of TxStatement v3's effect chains (E-interface §2/§3a): a raw compression of a
+/// 64-byte block, counter 0, block length 64, flags `KEYED_HASH` alone.
+pub fn chain_compress(cv: &[u32; 8], block: &[u8; 64]) -> [u32; 8] {
+    compress(cv, &words(block), 0, 64, KEYED_HASH)
+}
+
+/// BLAKE3's keyed hash of at most one chunk (1,024 bytes) of input, any length.
+pub fn keyed_hash_short(key: &[u8; 32], data: &[u8]) -> [u8; 32] {
+    assert!(data.len() <= 64 * BLOCKS_PER_CHUNK, "one chunk");
+    let mut cv: [u32; 8] = words(key);
+    let n_blocks = data.len().div_ceil(64).max(1);
+    for b in 0..n_blocks {
+        let part = &data[64 * b..(64 * b + 64).min(data.len())];
+        let mut block = [0u8; 64];
+        block[..part.len()].copy_from_slice(part);
+        let mut flags = KEYED_HASH;
+        if b == 0 {
+            flags |= CHUNK_START;
+        }
+        if b == n_blocks - 1 {
+            flags |= CHUNK_END | ROOT;
+        }
+        cv = compress(&cv, &words(&block), 0, part.len() as u32, flags);
+    }
+    let mut r = [0u8; 32];
+    for (i, w) in cv.iter().enumerate() {
+        r[4 * i..4 * i + 4].copy_from_slice(&w.to_le_bytes());
+    }
+    r
+}
+
 /// An incremental keyed BLAKE3 hasher (32-byte output) of input in 32-byte units, eight
 /// little-endian words each: the statement digest's header and fields.
 pub struct KeyedHasher {
@@ -123,6 +154,9 @@ mod tests {
                 h.update32(part);
             }
             assert_eq!(h.finalize(), *blake3::keyed_hash(&key, &data[..len]).as_bytes(), "{len}");
+        }
+        for len in [0, 1, 16, 63, 64, 65, 496, 1000, 1024] {
+            assert_eq!(keyed_hash_short(&key, &data[..len]), *blake3::keyed_hash(&key, &data[..len]).as_bytes(), "{len}");
         }
     }
 }
