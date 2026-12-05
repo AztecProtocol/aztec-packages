@@ -61,16 +61,16 @@ pub struct KeyedHasher {
     cv: [u32; 8],
     chunk: u64,
     blocks: usize,
-    /// The pending block: none, one or two halves.
+    /// The pending block, in 16-byte quarters: none to four.
     buf: [u32; 16],
-    halves: usize,
+    quarters: usize,
     stack: Vec<[u32; 8]>,
 }
 
 impl KeyedHasher {
     pub fn new(key: &[u8; 32]) -> KeyedHasher {
         let key = words(key);
-        KeyedHasher { key, cv: key, chunk: 0, blocks: 0, buf: [0; 16], halves: 0, stack: Vec::new() }
+        KeyedHasher { key, cv: key, chunk: 0, blocks: 0, buf: [0; 16], quarters: 0, stack: Vec::new() }
     }
 
     fn parent(&self, left: &[u32; 8], right: &[u32; 8], flags: u32) -> [u32; 8] {
@@ -85,7 +85,7 @@ impl KeyedHasher {
         let start = if self.blocks == 0 { CHUNK_START } else { 0 };
         let end = if self.blocks == BLOCKS_PER_CHUNK - 1 { CHUNK_END } else { 0 };
         self.cv = compress(&self.cv, &self.buf, self.chunk, 64, KEYED_HASH | start | end);
-        self.halves = 0;
+        self.quarters = 0;
         self.blocks += 1;
         if end != 0 {
             let mut cv = self.cv;
@@ -104,11 +104,22 @@ impl KeyedHasher {
 
     /// 32 bytes of input as their eight little-endian words.
     pub fn update_words(&mut self, half: &[u32; 8]) {
-        if self.halves == 2 {
+        let (lo, hi) = half.split_at(4);
+        self.update_quarter(lo.try_into().expect("4 words"));
+        self.update_quarter(hi.try_into().expect("4 words"));
+    }
+
+    fn update_quarter(&mut self, q: &[u32; 4]) {
+        if self.quarters == 4 {
             self.flush_block();
         }
-        self.buf[8 * self.halves..8 * self.halves + 8].copy_from_slice(half);
-        self.halves += 1;
+        self.buf[4 * self.quarters..4 * self.quarters + 4].copy_from_slice(q);
+        self.quarters += 1;
+    }
+
+    /// 16 bytes of input (one TxStatement v1a cell).
+    pub fn update16(&mut self, bytes: &[u8; 16]) {
+        self.update_quarter(&words(bytes));
     }
 
     /// 32 bytes of input.
@@ -118,8 +129,8 @@ impl KeyedHasher {
 
     pub fn finalize(&self) -> [u8; 32] {
         let mut block = self.buf;
-        block[8 * self.halves..].fill(0);
-        let len = 32 * self.halves as u32;
+        block[4 * self.quarters..].fill(0);
+        let len = 16 * self.quarters as u32;
         let start = if self.blocks == 0 { CHUNK_START } else { 0 };
         let flags = KEYED_HASH | start | CHUNK_END;
         let out = if self.stack.is_empty() {
@@ -154,6 +165,14 @@ mod tests {
                 h.update32(part);
             }
             assert_eq!(h.finalize(), *blake3::keyed_hash(&key, &data[..len]).as_bytes(), "{len}");
+        }
+        for cells in [0, 1, 3, 4, 5, 63, 64, 65, 127, 129, 255, 1000] {
+            let len = 16 * cells;
+            let mut h = KeyedHasher::new(&key);
+            for part in data[..len].as_chunks::<16>().0 {
+                h.update16(part);
+            }
+            assert_eq!(h.finalize(), *blake3::keyed_hash(&key, &data[..len]).as_bytes(), "cells {cells}");
         }
         for len in [0, 1, 16, 63, 64, 65, 496, 1000, 1024] {
             assert_eq!(keyed_hash_short(&key, &data[..len]), *blake3::keyed_hash(&key, &data[..len]).as_bytes(), "{len}");

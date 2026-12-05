@@ -247,6 +247,96 @@ impl<V: AggregateVerifier> Route for LeanVmAggEpochV3<V> {
     }
 }
 
+/// The aggregate route over the REAL client programs, which prove TxStatement v1a
+/// ([`crate::stmt_v1a`]): gen.py's pq1-fr transfers, the programs `PXE.proveTx` proves today. They
+/// are several client programs, one per circuit shape, not one per kind. So a transaction names its
+/// program: the epoch statement chains `(seed_program, D)`, and the aggregate proves that this
+/// program's proof published `D`.
+///
+/// Frames: the program index (one byte) followed by the v1a wire statement; then the anchor block
+/// header (23 fields, as words). [`Route::reduce`] checks every v1a decode rule, checks that the
+/// header opens the statement's anchor hash and that the kernel id is `vk_tree_root`, and returns the
+/// tx base output of the kernel the statement says. [`Route::finish`] is [`LeanVmAggEpoch`]'s.
+pub struct LeanVmAggEpochV1a<V = LeanVmAggVerifier> {
+    pub verifier: V,
+    pub vk_tree_root: Fr,
+}
+
+/// The rejection of a v1a statement that does not decode, or that does not match its anchor
+/// header or the route's `vk_tree_root`.
+pub const STATEMENT_V1A_REFUSED: EpochError =
+    EpochError::Input("a transaction's v1a statement is refused");
+/// The rejection of a transaction that names no client program of the key.
+pub const UNKNOWN_CLIENT_PROGRAM: EpochError =
+    EpochError::Input("a transaction names no client program of the aggregate's key");
+
+impl<V: AggregateVerifier> Route for LeanVmAggEpochV1a<V> {
+    const TX_FRAMES: usize = 2;
+    /// `(program index || v1a statement, anchor header words)`.
+    type Tx<'a> = (&'a [u8], &'a [u64]);
+    type Tail<'a> = &'a [u8];
+    type Reduced = TxStatement;
+
+    fn read_tx<'a>(frames: &mut impl Frames<'a>) -> Result<(&'a [u8], &'a [u64]), EpochError> {
+        Ok((frames.bytes().ok_or(MISSING)?, frames.words().ok_or(MISSING)?))
+    }
+
+    fn read_tail<'a>(frames: &mut impl Frames<'a>) -> Result<&'a [u8], EpochError> {
+        frames.bytes().ok_or(MISSING)
+    }
+
+    fn reduce<A: Advisor>(
+        &self,
+        tx: &(&[u8], &[u64]),
+        kind: TxKind,
+        _advisor: &A,
+    ) -> Result<(Vec<Fr>, TxStatement), EpochError> {
+        let (program, statement) = tx.0.split_first().ok_or(MISSING)?;
+        if usize::from(*program) >= self.verifier.seeds().len() {
+            return Err(UNKNOWN_CLIENT_PROGRAM);
+        }
+        let header = decode_field_words(tx.1)?;
+        let (kernel, digest) =
+            crate::stmt_v1a::reduce_v1a(kind, statement, &header, self.vk_tree_root)
+                .map_err(|_| STATEMENT_V1A_REFUSED)?;
+        Ok((tx_base_output(kind, kernel)?, TxStatement { kind: *program, digest }))
+    }
+
+    fn finish<A: Advisor>(
+        &self,
+        reduced: Vec<TxStatement>,
+        tail: &&[u8],
+        pairing: &dyn KzgPairingCheck,
+        advisor: &A,
+    ) -> Result<(), EpochError> {
+        LeanVmAggEpoch { verifier: &self.verifier }.finish(reduced, tail, pairing, advisor)
+    }
+}
+
+impl LeanVmAggVerifier {
+    /// The verifier of a key directory whose library has any number of client programs (the
+    /// real-client route, [`LeanVmAggEpochV1a`]); [`Self::from_dir`] requires the two kinds'.
+    pub fn from_dir_any(dir: &std::path::Path) -> Result<LeanVmAggVerifier, EpochError> {
+        let key = turbo_agg_verifier::key_from_dir(dir).map_err(|_| BAD_AGG_KEY)?;
+        if key.seeds().is_empty() || key.seeds().len() > 255 {
+            return Err(BAD_AGG_KEY);
+        }
+        Ok(LeanVmAggVerifier { key })
+    }
+
+    /// [`Self::from_parts_trusted`] for any number of client programs.
+    pub fn from_parts_trusted_any(
+        key_txt: &str,
+        programs: &[&'static [u64]],
+    ) -> Result<LeanVmAggVerifier, EpochError> {
+        let key = AggKey::from_parts_trusted(key_txt, programs).map_err(|_| BAD_AGG_KEY)?;
+        if key.seeds().is_empty() || key.seeds().len() > 255 {
+            return Err(BAD_AGG_KEY);
+        }
+        Ok(LeanVmAggVerifier { key })
+    }
+}
+
 impl<V: AggregateVerifier> AggregateVerifier for &V {
     fn seeds(&self) -> &[[u8; 32]] {
         (**self).seeds()

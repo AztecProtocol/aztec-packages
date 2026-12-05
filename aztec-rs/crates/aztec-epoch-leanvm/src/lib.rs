@@ -34,6 +34,7 @@ extern crate alloc;
 
 pub mod agg;
 mod b3;
+pub mod stmt_v1a;
 pub mod stmt_v3;
 pub use agg::{LeanVmAggEpoch, LeanVmAggVerifier};
 
