@@ -1173,6 +1173,57 @@ mod pq1fr {
             b[hits[0]..hits[0] + 32].copy_from_slice(&new);
             fs::write(out_dir.join(format!("{name}.bin")), b).unwrap();
         }
+
+        // Expiry: one second past the earliest expiration, Turbo's tx base refuses the block
+        // natively; `expired.bin` is the honest input with the block frame's timestamp (its one
+        // u64 little-endian occurrence) set to it.
+        let inputs: Vec<_> = txs.iter().map(V1aTx::tx_input).collect();
+        let min_exp = txs
+            .iter()
+            .map(|t| decode_v1a(&t.statement).unwrap().expiration_timestamp)
+            .min()
+            .unwrap();
+        let at_ts = |ts: u64| {
+            let mut h = header.clone();
+            h.global_variables.timestamp = ts;
+            BlockInput { header: h, l1_to_l2_messages: Vec::new(), txs: inputs.clone() }
+        };
+        node_headers_checked(&host, &start, &trees, &at_ts(min_exp))
+            .expect("valid at the expiration");
+        let e = node_headers_checked(&host, &start, &trees, &at_ts(min_exp + 1))
+            .err()
+            .expect("an expired transaction is refused");
+        assert!(format!("{e:?}").contains("expired before its block"), "{e:?}");
+        eprintln!("NEG expired (block ts {} > expiration {min_exp}): refused natively", min_exp + 1);
+        let ts_at: Vec<usize> = {
+            let pat = header.global_variables.timestamp.to_le_bytes();
+            honest.windows(8).enumerate().filter(|(_, w)| *w == pat).map(|(i, _)| i).collect()
+        };
+        assert_eq!(ts_at.len(), 1, "the block timestamp's occurrences: {ts_at:?}");
+        let mut b = honest.clone();
+        b[ts_at[0]..ts_at[0] + 8].copy_from_slice(&(min_exp + 1).to_le_bytes());
+        fs::write(out_dir.join("expired.bin"), b).unwrap();
+
+        // An aggregate of the same transactions under another key (`AZTEC_LEANVM_PQ_OLD_AGG`,
+        // e.g. key v3 before the classed library): refused natively; `old_key.bin` is written by
+        // the accepting builder.
+        if let Some(old) = std::env::var_os("AZTEC_LEANVM_PQ_OLD_AGG") {
+            let old = fs::read(old).unwrap();
+            assert_ne!(old, aggregate);
+            let r = build_one_block(&host, &start, &trees, &header, &txs, &old, &bad);
+            assert!(matches!(r, Err(BuildError::Finish(_))), "old key: {r:?}");
+            eprintln!("NEG old-key aggregate ({} B): refused natively: {r:?}", old.len());
+            build_one_block(
+                &accepting,
+                &start,
+                &trees,
+                &header,
+                &txs,
+                &old,
+                &out_dir.join("old_key.bin"),
+            )
+            .unwrap();
+        }
         let _ = fs::remove_file(&bad);
     }
 }

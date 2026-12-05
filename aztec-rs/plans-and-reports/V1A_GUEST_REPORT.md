@@ -218,3 +218,35 @@ Reproduce: gen.py `a:1 b:2 c:3 a:4` (`GEN_SEED`, `GEN_HOST=1 GEN_STMT=1 GEN_FR=1
 pq1fr,aztec-epoch-builder/pq1fr --test builder_agg pq1fr_canonical_anchor` writes `anchor.json`; gen.py
 again with `GEN_FR_ANCHOR=anchor.json`; `run_real.sh <dir> --n 4`; then
 `AZTEC_LEANVM_PQ_{DIR,AGG,KEY,OUT}` and `pq1fr_real_v1a_epoch_from_the_canonical_genesis`.
+
+## 7. On key v3 with the classed library (`zkvm/turbo-classed`, leanVM-bake `pq-turbo-pq1fr-classed`)
+
+leanVM-bake `pq-turbo-pq1fr-classed` 5e6a745b1 is `pq-turbo-pq1fr` with `pq-turbo-classed` (main
+#94: the library's client entries are classed) merged. The library changed, so key v3 is new
+(`merge_iv a4eff819…`, new kind seeds and bytecode commitment; `aztec_turbo/keys/v3`). The four
+pq1-fr clients are the section 6 ones (same statements, same `txs.txt`), re-aggregated under the new
+key: 439,597 B, `L_4 = 4aba07dc…eabeaac6`. No code change on this side: the test data are
+environment variables. `pq1fr_real_v1a_epoch_from_the_canonical_genesis` now also writes
+`expired.bin` (the block timestamp one second past the earliest expiration, refused natively) and,
+with `AZTEC_LEANVM_PQ_OLD_AGG`, `old_key.bin` (another key's aggregate of the same transactions,
+refused natively, written by the accepting builder).
+
+| run | result |
+|---|---|
+| native epoch | digest `77e13f39…cbfdbacb` (unchanged), 452,832 B input, preflight ok |
+| ziskemu `input.bin` | **121,788,773** steps, output = native digest |
+| ziskemu `flipped.bin` | `the epoch's aggregate proof does not verify` at step 89.9 M |
+| ziskemu `old_key.bin` (section 6's 436,301 B aggregate, old key v3) | `the epoch's aggregate proof does not verify` at step 12.2 M |
+| ziskemu `expired.bin` | `Mismatch("a transaction that expired before its block")` at step 1.0 M |
+| ziskemu `poseidon_note_hash.bin` | `Input("a transaction's v1a statement is refused")` at step 0.48 M |
+| ziskemu `poseidon_nullifier.bin` | `the epoch's aggregate proof does not verify` at step 12.2 M |
+
+The guest costs 46,566 steps (0.04%) more than in section 6 (121,742,207): the aggregate is
+3,296 B longer.
+
+Tests: `aztec-epoch-leanvm --features pq1fr,aztec-epoch-builder/pq1fr` all pass (unit 8/8,
+`builder_agg` 4/4, `epoch72` 3/3, `epoch72_agg` 3/3, `fixtures` 2/2, `real_clients` 1/1 on the pq1-fr
+four, `stmt_v3` 6/6); `aztec-epoch-builder --features leanvm,pq1fr` 34 passed. Not rerun: `builder_agg`'s
+single-client test (`AZTEC_LEANVM_REAL_*`) wants unseeded clients that share nullifiers, and there
+is no classed aggregate of those. Data in `/home/user/wt/m/data` (`pq1c-agg`, `pq1c-out`, `key-cls`,
+`cls-epoch`); guest built with `AZTEC_LEANVM_AGG_KEY_DIR=key-cls`, `--features agg-bc,pq1fr`.
