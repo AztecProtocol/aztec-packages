@@ -1295,24 +1295,24 @@ pub(crate) mod tests {
             [instr(op::SET, 0, &[2, k, 0]), end()].concat()
         }
 
-        /// A unit, ending in END but for R9's, whose first instruction breaks `rule` (R1: empty).
+        /// A unit, ending in END but for R9's, whose first instruction breaks `rule` (R1: empty). R7
+        /// is withdrawn in encoding v2: its old case (EMIT_LOG's `I0 = g^17`) is refused at R8.
         fn bad_unit(rule: Rule) -> Vec<u8> {
             let mut first = instr(op::MUL, 0, &[2, 2, 3]);
             match rule {
                 Rule::R1 => return Vec::new(),
                 Rule::R2 => first[0] = op::DOT,
                 Rule::R3 => first = [op::EFF, 0, 16].iter().copied().chain([0; 29]).collect(),
-                Rule::R4 => first[1] = 1,
+                Rule::R4 => first[1] = 2, // MUL defines mode bit 0 only
                 Rule::R5 => first[2] = 128,
                 Rule::R6 => {
                     first = instr(op::DEREF, 1, &[4, 2, 5]);
                     first[16..24].copy_from_slice(&3u64.to_le_bytes());
                 }
-                Rule::R7 => {
-                    first = instr(op::EFF, 0, &[5, 3, 42, 43]);
+                Rule::R7 | Rule::R8 => {
+                    first = instr(op::EFF, 0, &[5, 42, 44, 46]);
                     first[16..24].copy_from_slice(&g_pow(17).to_le_bytes());
                 }
-                Rule::R8 => first[14] = 1,
                 Rule::R9 => return first,
             }
             [first, end()].concat()
@@ -1425,21 +1425,12 @@ pub(crate) mod tests {
             assert_eq!(replayed, recorded);
         }
 
-        /// PLAN R4's acceptance: a class that breaks each of R1-R9 is refused at publication. Its
-        /// transaction stays valid; the tree does not change.
+        /// PLAN R4's acceptance: a class that breaks each of R1-R9 (R7 withdrawn) is refused at
+        /// publication. Its transaction stays valid; the tree does not change.
         #[test]
         fn a_class_that_breaks_each_rule_is_refused_at_publication() {
-            let rules = [
-                Rule::R1,
-                Rule::R2,
-                Rule::R3,
-                Rule::R4,
-                Rule::R5,
-                Rule::R6,
-                Rule::R7,
-                Rule::R8,
-                Rule::R9,
-            ];
+            let rules =
+                [Rule::R1, Rule::R2, Rule::R3, Rule::R4, Rule::R5, Rule::R6, Rule::R8, Rule::R9];
             for rule in rules {
                 let functions = [function(1, good_unit(7)), function(2, bad_unit(rule))];
                 let (result, class_id) = publish(&functions, REGISTRY, with(&functions));
@@ -1454,6 +1445,35 @@ pub(crate) mod tests {
                     assert_eq!(header.validated_class, genesis().snapshot(), "{rule:?}");
                 }
             }
+        }
+
+        /// VM rev 4's worked class (e_vectors_v3.json: UNIT_A and UNIT_B, encoding v2) passes
+        /// R1-R9 and is appended.
+        #[test]
+        fn the_worked_classs_units_are_appended() {
+            let all: serde_json::Value =
+                serde_json::from_str(include_str!("../../aztec-core/tests/data/e_vectors_v3.json"))
+                    .expect("parses");
+            let functions: Vec<PrivateFunction> = all["class"]["worked"]["functions"]
+                .as_array()
+                .expect("functions")
+                .iter()
+                .map(|f| {
+                    let hex = f["code"].as_str().expect("hex");
+                    let selector = f["selector"].as_str().expect("hex").trim_start_matches("0x");
+                    let code = (0..hex.len() / 2)
+                        .map(|i| u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).expect("hex"))
+                        .collect();
+                    function(u64::from_str_radix(selector, 16).expect("hex"), code)
+                })
+                .collect();
+            assert_eq!(functions.len(), 2);
+            let (result, class_id) = publish(&functions, REGISTRY, with(&functions));
+            let (transition, _, _) = result.expect("runs");
+            assert_eq!(transition.classes, [(class_id, Outcome::Appended(3))]);
+            let mut expected = genesis();
+            expected.append(class_id);
+            assert_eq!(transition.headers[1].validated_class, expected.snapshot());
         }
 
         #[test]

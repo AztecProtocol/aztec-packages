@@ -223,11 +223,8 @@ mod tests {
         let registry = Fr::from_u128(CONTRACT_CLASS_REGISTRY_CONTRACT_ADDRESS);
         let class = published_class(registry, &fields, digest).unwrap().unwrap();
         let preimage = ClassPreimage { class_id, functions: functions.clone() };
-        // The id derives; the units are encoding v2, which this validator (v1) refuses.
-        assert!(matches!(
-            validate(&class, Some(&preimage)),
-            Ok(Some(Outcome::Refused(ClassRefusal::Unit(..))))
-        ));
+        // The id derives, and both units (UNIT_A, UNIT_B, encoding v2) pass R1-R9: to be appended.
+        assert_eq!(validate(&class, Some(&preimage)), Ok(None));
         // Other code, or another selector, derives another id: a malformed input.
         let not_the_classs = Err(EpochError::Input("a class preimage that is not its class's"));
         let mut other = preimage.clone();

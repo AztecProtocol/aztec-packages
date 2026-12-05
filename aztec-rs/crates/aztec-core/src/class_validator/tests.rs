@@ -1,8 +1,7 @@
-//! R1-R9 against leanVM-bake's references: `cv4_tamper.py`'s malicious-prover cases and
-//! `validate_ref.selfcheck`'s refusals, each refused at its rule (generated from
-//! `aztec_rollup/{cv4_tamper,validate_ref}.py` at leanVM-bake d92ae80), a differential over single
-//! byte and K word changes of UNIT_A (`mutations.txt`, the rule `validate_ref` gives each), and the
-//! honest units.
+//! Unit-level checks of the encoding v2 validator: UNIT_A and UNIT_B (leanVM-bake r4-merkle-t253
+//! df5d5a506e `docs/vm-rev4/encode_ref.py`), the opset bytes and `abiv`, R1's lengths and the
+//! discrete logarithm. The differential against `validate_ref.py` (its refusals, `cases()`,
+//! `cv4_tamper.py`'s edits and 8,000 random mutations) is `tests/class_v2_corpus.rs`.
 
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -17,11 +16,29 @@ fn hex(b: &[u8]) -> String {
     b.iter().map(|x| alloc::format!("{x:02x}")).collect()
 }
 
+/// UNIT_A (`encode_ref.UNIT_A`), as `encode_ref.py` prints it.
+const UNIT_A: [&str; 14] = [
+    "0200020000000000000000000000000007000000000000000000000000000000",
+    "0100020203000000000000000000000000000000000000000000000000000000",
+    "0301040005000000000000000000000004000000000000000000000000000000",
+    "06000a0c0d0e0f10120000000000000000000000000000000000000000000000",
+    "07011416181a1c00000000000000000000000000000000000000000000000000",
+    "1c011e2022240000000000000000000000000000000000000000000000000000",
+    "1e00012800000000000000000000000000000000000000000000000000000000",
+    "1e00052a2c2e0000000000000000000000000000000000000000000000000000",
+    "1e03092c2e2f0000000000000000000000000000000000000000000000000000",
+    "0b00323334350000000000000000000000000000000000000000000000000000",
+    "05053c3d3e3f4044454900000000000000000000000000000000000000000000",
+    "0d00505152000000000000000000000000000000000000000000000000000000",
+    "1b00525300000000000000000000000000000000000000000000000000000000",
+    "1d00222400000000000000000000000000000000000000000000000000000000",
+];
+
 fn unit_a() -> Vec<u8> {
     UNIT_A.iter().flat_map(|h| bytes(h)).collect()
 }
 
-/// `encode_ref._unit_b(n)`: XORs, a SET every 5th, ending in a plain JUMP.
+/// `encode_ref._unit_b(n)`: XORs, a SET every 5th, ending in a plain JUMP (its marker mode 1).
 fn unit_b(n: u64) -> Vec<u8> {
     let mut out = Vec::new();
     for i in 0..n - 1 {
@@ -32,7 +49,7 @@ fn unit_b(n: u64) -> Vec<u8> {
         };
         out.extend_from_slice(&instr.unwrap());
     }
-    out.extend_from_slice(&encode_instr(op::JUMP, 0, &[3, 0, 1]).unwrap());
+    out.extend_from_slice(&encode_instr(op::JUMP, 1, &[3, 0, 1]).unwrap());
     out
 }
 
@@ -40,11 +57,9 @@ fn rule_of(code: &[u8]) -> Option<Rule> {
     validate_unit(code).err().map(|r| r.rule)
 }
 
-include!("cases.rs");
-
 #[test]
 fn unit_a_encodes_as_the_reference_does() {
-    let a: [(u8, u8, &[u64]); 13] = [
+    let a: [(u8, u8, &[u64]); 14] = [
         (op::SET, 0, &[2, 7, 0]),
         (op::MUL, 0, &[2, 2, 3]),
         (op::DEREF, 1, &[4, 2, 5]),
@@ -52,11 +67,12 @@ fn unit_a_encodes_as_the_reference_does() {
         (op::MULMOD, 1, &[20, 22, 24, 26, 28]),
         (op::CALL, 1, &[30, 32, 34, 36]),
         (op::EFF, 0, &[1, 40]),
-        (op::EFF, 0, &[5, 3, 42, 43]),
+        (op::EFF, 0, &[5, 42, 44, 46]),
         (op::EFF, 3, &[9, 44, 46, 47]),
-        (op::SHA256, 0, &[50, 52, 53, 54, 55, 56]),
+        (op::ALU_ADDC, 0, &[50, 51, 52, 53]),
         (op::KECCAK, 5, &[60, 61, 62, 63, 64, 68, 69, 73]),
-        (op::EFF, 1, &[15, 80, 81]),
+        (op::ALU_ROTR, 0, &[80, 81, 82]),
+        (op::ALU_SHR10, 0, &[82, 83]),
         (op::END, 0, &[34, 36]),
     ];
     let decoded = validate_unit(&unit_a()).unwrap();
@@ -69,77 +85,54 @@ fn unit_a_encodes_as_the_reference_does() {
 
 #[test]
 fn the_honest_units_pass() {
-    assert_eq!(validate_unit(&unit_a()).unwrap().len(), 13);
+    assert_eq!(validate_unit(&unit_a()).unwrap().len(), 14);
     assert_eq!(validate_unit(&unit_b(100)).unwrap().len(), 100);
-    // R9 is opcode-only: a unit ending in a conditional-looking JUMP passes.
-    let mut code = encode_instr(op::SET, 0, &[2, 0, 0]).unwrap().to_vec();
-    code.extend_from_slice(&encode_instr(op::JUMP, 0, &[3, 0, 1]).unwrap());
-    assert!(validate_unit(&code).is_ok());
+    // R9 is opcode-only: a unit ending in a conditional-looking JUMP passes; so does MUL's range flag.
+    let jump = encode_instr(op::JUMP, 1, &[3, 0, 1]).unwrap();
+    for first in [encode_instr(op::SET, 0, &[2, 0, 0]), encode_instr(op::MUL, 1, &[2, 3, 4])] {
+        let code = [first.unwrap(), jump].concat();
+        assert!(validate_unit(&code).is_ok());
+    }
+    // r4-pub's PHASE (kind 18) and ENQUEUE_PUBLIC's teardown bit.
+    let phase = encode_instr(op::EFF, 0, &[u64::from(eff::PHASE), 126]).unwrap();
+    let enqueue = encode_instr(op::EFF, 7, &[u64::from(eff::ENQUEUE_PUBLIC), 2, 4, 6]).unwrap();
+    assert!(validate_unit(&[phase, enqueue, jump].concat()).is_ok());
 }
 
 #[test]
-fn every_cv4_tamper_case_is_refused_at_its_rule() {
+fn each_rule_refuses_and_r7_is_withdrawn() {
     let a = unit_a();
-    let mut refused = 0;
-    for (name, pc, instr, rule) in CV4_CASES {
-        let mut code = a.clone();
-        code[32 * pc..32 * pc + 32].copy_from_slice(&bytes(instr));
-        assert_eq!(rule_of(&code), rule, "{name}");
-        refused += usize::from(rule.is_some());
+    let with = |pc: usize, at: usize, v: u8| {
+        let mut x = a.clone();
+        x[32 * pc + at] = v;
+        rule_of(&x)
+    };
+    assert_eq!(with(1, 0, op::SHA256), Some(Rule::R2));
+    assert_eq!(with(1, 0, op::DOT), Some(Rule::R2));
+    assert_eq!(with(1, 0, 31), Some(Rule::R2));
+    for kind in [eff::SLH_VERIFY, eff::EC_DSM, 16, 17, 19, 255] {
+        assert_eq!(with(6, 2, kind), Some(Rule::R3), "kind {kind}");
     }
-    assert_eq!(refused, 54);
+    assert_eq!(with(8, 1, 8), Some(Rule::R4)); // ENQUEUE_PUBLIC mode bit 3
+    assert_eq!(with(13, 3, 127), Some(Rule::R5)); // END returns_hash at 127
+    assert_eq!(with(8, 4, 127), Some(Rule::R5)); // Q31: an EFF 1-cell operand counts 2 cells
+    // The old R7 (EMIT_LOG I0 = g^17) is R8 now.
+    let mut x = a.clone();
+    x[32 * 7 + 16..32 * 7 + 24].copy_from_slice(&g_pow(17).to_le_bytes());
+    assert_eq!(rule_of(&x), Some(Rule::R8));
+    let mut x = a.clone();
+    x[32 * 2 + 16..32 * 2 + 24].copy_from_slice(&g_pow(1 << 16).to_le_bytes());
+    assert_eq!(rule_of(&x), Some(Rule::R6));
+    assert_eq!(with(1, 14, 1), Some(Rule::R8));
+    assert_eq!(rule_of(&a[..32 * 13]), Some(Rule::R9));
 }
 
 #[test]
-fn every_validate_ref_refusal_is_refused_at_its_rule() {
-    for (i, (code, rule)) in VALIDATE_REF_CASES.iter().enumerate() {
-        assert_eq!(rule_of(&bytes(code)), Some(*rule), "case {i}");
-    }
-}
-
-#[test]
-fn every_rule_has_a_refusal() {
-    let mut seen = [false; 9];
-    let rules = VALIDATE_REF_CASES.iter().map(|(_, r)| *r);
-    for rule in rules.chain(CV4_CASES.iter().filter_map(|c| c.3)) {
-        seen[rule as usize] = true;
-    }
-    assert!(seen.iter().all(|s| *s));
-}
-
-#[test]
-fn single_byte_and_word_changes_are_refused_as_the_reference_refuses_them() {
-    let a = unit_a();
-    let mut count = 0;
-    for line in include_str!("mutations.txt").lines() {
-        let f: Vec<&str> = line.split(' ').collect();
-        let pc: usize = f[1].parse().unwrap();
-        let mut code = a.clone();
-        match f[0] {
-            "b" => code[32 * pc + f[2].parse::<usize>().unwrap()] = f[3].parse().unwrap(),
-            _ => {
-                let at = 32 * pc + f[2].parse::<usize>().unwrap();
-                let w = u64::from_str_radix(f[3], 16).unwrap();
-                code[at..at + 8].copy_from_slice(&w.to_le_bytes());
-            }
-        }
-        let expected = match f[4] {
-            "ok" => None,
-            "R1" => Some(Rule::R1),
-            "R2" => Some(Rule::R2),
-            "R3" => Some(Rule::R3),
-            "R4" => Some(Rule::R4),
-            "R5" => Some(Rule::R5),
-            "R6" => Some(Rule::R6),
-            "R7" => Some(Rule::R7),
-            "R8" => Some(Rule::R8),
-            "R9" => Some(Rule::R9),
-            r => panic!("rule {r}"),
-        };
-        assert_eq!(rule_of(&code), expected, "{line}");
-        count += 1;
-    }
-    assert_eq!(count, 11295);
+fn the_opset_bytes_are_the_references() {
+    assert_eq!(
+        hex(&opset_bytes()),
+        "00030100010101010403000101010602030100010203030507000104010607040602000101010c0c060607010008010101010108070603000808080808061c05030008010808061d0201000808050cfff0010101010a010a0b06070d0e0a0301000101010b040100010101010c0301000101010d0301000101010e0301000101010f0301000101011002010001011102010001011202010001011302010001011402010001011502010001011602010001011702010001011802010001011902010001011a02010001011b02010001011e000101081e010101081e02020108081e030101081e040101081e0503010808081e06020108081e070101081e08020101081e0906ff08010806070d1e0a020108081e0b00011e0c00011e0d0101011e120101080f"
+    );
 }
 
 #[test]
@@ -166,14 +159,6 @@ fn the_discrete_logarithm_is_exact_below_2_16() {
     assert_eq!(g_pow(64), 0x1b);
 }
 
-#[test]
-fn the_opset_bytes_are_the_references() {
-    assert_eq!(
-        hex(&opset_bytes()),
-        "0003010001010101030100010101020301000102030305070001040106070403010001010106070100080101010101080706030008080808080610050300080108080611020100080809060100080101010108050cfff0010101010a010a0b06070d0e12000101081201010108120202010808120301010812040101081205030109010112060201080812070101081208020101081209050f0801080607120a02010808120b0001120c0001120d010101120e02010808120f050701010c060710"
-    );
-}
-
 #[cfg(feature = "pq1fr")]
 mod bound {
     use super::*;
@@ -185,13 +170,11 @@ mod bound {
         assert_eq!(*blake3::hash(b"aztec-pq/fr1/FNLEAF").as_bytes(), K_FNLEAF);
     }
 
-    /// This validator's (encoding v1) `abiv`, and the spec's span examples (E-interface.md §3i).
+    /// This validator's `abiv` is the protocol's (encoding v2, E-interface.md §3i (1),
+    /// `abiv_vectors.json`), and the spec's span examples.
     #[test]
     fn abiv_and_spans_are_the_references() {
-        assert_eq!(
-            hex(&abiv()),
-            "35823278c150594b7faa4d4e4a0acd3ef47b187b91aa53068246fd9c0f1a1927"
-        );
+        assert_eq!(abiv(), FNLEAF_ABIV);
         assert_eq!(
             hex(&FNLEAF_ABIV),
             "0fe0a66cb74044e3b6f615a6645fa599e4ac9d8bade833975703b609f6bab649"

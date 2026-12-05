@@ -8,7 +8,8 @@
 use aztec_core::Fr;
 use aztec_core::class_validator::{
     CODE_KEY, FNLEAF_ABIV, K_FNLEAF, PrivateFunction, class_id, code_digest, fnleaf_raw,
-    functions_root, program_id, program_ids, unit_span, validate_unit,
+    functions_root, program_id, program_ids, unit_span, validate_functions, validate_unit,
+    validated_functions_root,
 };
 use aztec_core::hashing::{compute_contract_class_id, compute_private_functions_root};
 use aztec_core::pq1fr::{self, Domain};
@@ -112,13 +113,13 @@ fn the_worked_class_from_code_bytes() {
         assert_eq!(pq1fr::t253(&raw), pid, "{unit}");
         let leaf = pq1fr::hash2(Domain::PrivateFunctionLeaf, &Fr::from_u64(selector.into()), &pid);
         assert_eq!(leaf, fr(&f["leaf"]), "{unit}");
-        // KNOWN GAP: the vectors' code is encoding v2 (opcodes renumbered, JUMP's mode 1); this
-        // validator is still encoding v1's R1-R9, so it refuses both units (UNIT_A at R2, pc 5;
-        // UNIT_B at R4, pc 99). The class id above does not depend on it.
-        assert!(validate_unit(&code).is_err(), "{unit}: v1 now accepts v2 code; update this");
+        // The vectors' code is encoding v2, which this validator's R1-R9 accept.
+        let decoded = validate_unit(&code).expect("passes R1-R9");
+        assert_eq!(decoded.len() * 32, code.len(), "{unit}");
         functions.push(PrivateFunction { selector: Fr::from_u64(selector.into()), code });
     }
 
+    assert_eq!(validate_functions(&functions), Ok(()));
     let pids = program_ids(&functions).expect("u32 selectors");
     assert_eq!(pids.len(), 2);
     let root = functions_root(&functions).expect("fits");
@@ -128,4 +129,5 @@ fn the_worked_class_from_code_bytes() {
     assert_eq!(functions_root(&functions), Some(root));
     let (artifact, bytecode) = (fr(&w["artifact_hash"]), fr(&w["public_bytecode_commitment"]));
     assert_eq!(class_id(&artifact, &functions, &bytecode), Some(fr(&w["class_id"])));
+    assert_eq!(validated_functions_root(&functions), Ok(root));
 }

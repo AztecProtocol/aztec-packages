@@ -1,6 +1,6 @@
-//! The registration rules of a private code unit (VM rev 4, encoding v1, spec 20261204T114316):
-//! rules R1-R9 of leanVM-bake's `validate_ref.py` (vendored in `aztec_rollup/`, from vm-code
-//! fe3f49335e `docs/vm-rev4/validate_ref.py`), which `aztec_rollup/gen_cv4.py` proves in-circuit.
+//! The registration rules of a private code unit (VM rev 4, encoding v2, spec 20261204T120000,
+//! `VALIDATOR_VERSION` 4): rules R1-R9 of leanVM-bake r4-merkle-t253 df5d5a506e
+//! `docs/vm-rev4/validate_ref.py` (over `encode_ref.py`, encoding.md §4), ported exactly.
 //!
 //! VM rev 4's AIR assumes these rules and does not check them: its CLASS table only proves that a
 //! called class id is a leaf of the validated-class tree (PLAN R4). The epoch program appends a
@@ -11,13 +11,18 @@
 //! word `I0`, bytes 24..31 the K word `I1` (K = GF(2^64), `g = x`).
 //!
 //! - **R1** length: a positive multiple of 32 bytes, at most `32 * 32 * MAX_CHUNKS`;
-//! - **R2** opcode in the v1 unit set (XOR, MUL, SET, DEREF, JUMP, KECCAK, BLAKE3, MULMOD, SHA256,
-//!   CALL, END, EFF); DOT, the ALU opcodes and every unassigned number are refused;
-//! - **R3** EFF kind `0..16` (kinds 16 and up are reserved);
+//! - **R2** opcode in the v2 unit set (XOR 0, MUL 1, SET 2, DEREF 3, JUMP 4, KECCAK 5, BLAKE3 6,
+//!   MULMOD 7, the u32 ALU 10..27, CALL 28, END 29, EFF 30); DOT (8), SHA256 (9, removed from the
+//!   VM) and every unassigned number (31..255) are refused;
+//! - **R3** EFF kind `0..13` or 18 (PHASE, r4-pub); kinds 14 (SLH_VERIFY) and 15 (EC_DSM) are
+//!   retired, kinds 16 and up reserved;
 //! - **R4** the mode byte is in the opcode's (EFF: the kind's) mode set;
-//! - **R5** every frame-cell run ends at or below `FRAME_CAP` (`offset + run <= 128`);
+//! - **R5** every frame-cell run ends at or below `FRAME_CAP` (`offset + run <= 128`); an EFF cell
+//!   operand counts 2 cells whatever its width (`validate_ref`'s PLACEHOLDER(Q31): EVENT reads a
+//!   2-cell run at every EFF operand offset);
 //! - **R6** DEREF's `I0 = g^e` with `0 <= e < 2^16`;
-//! - **R7** EMIT_LOG's `I0 = g^len` with `1 <= len <= 16`;
+//! - **R7** withdrawn (spec §18: EMIT_LOG has three 2-cell operands and no length; its `I0`/`I1`
+//!   nonzero is R8), never returned;
 //! - **R8** canonical: decoding and re-encoding gives the same 32 bytes (every byte the layout does
 //!   not use is 0);
 //! - **R9** tail: the last instruction is END or JUMP (the opcode only).
@@ -43,14 +48,15 @@ pub const MAX_CHUNKS: usize = 1 << 16;
 pub const CHUNK_LEN: usize = 1024;
 /// The longest unit: `MAX_CHUNKS` chunks of 32 instructions.
 pub const MAX_UNIT_BYTES: usize = INSTR_BYTES * (CHUNK_LEN / INSTR_BYTES) * MAX_CHUNKS;
-pub const ENC_VERSION: u32 = 1;
-pub const VALIDATOR_VERSION: u32 = 2;
+pub const ENC_VERSION: u32 = 2;
+pub const VALIDATOR_VERSION: u32 = 4;
 pub const ABI_VERSION: u32 = 2;
 pub const META_FMT: u32 = 1;
 /// The context of the VM's keys.
 pub const KEY_CTX: &[u8] = b"aztec-pq/v1";
 
-/// The opcode numbers (0..15 leanVM's, rev 4's from 16).
+/// The opcode numbers (separators.md "Opcodes (rev 4)"): 0..15 leanVM's, 16..27 the ALU's constant
+/// shifts, rev 4's protocol opcodes from 28.
 pub mod op {
     pub const XOR: u8 = 0;
     pub const MUL: u8 = 1;
@@ -60,7 +66,9 @@ pub mod op {
     pub const KECCAK: u8 = 5;
     pub const BLAKE3: u8 = 6;
     pub const MULMOD: u8 = 7;
+    /// Refused in units.
     pub const DOT: u8 = 8;
+    /// Reserved and refused (removed from the VM).
     pub const SHA256: u8 = 9;
     pub const ALU_ADD: u8 = 10;
     pub const ALU_ADDC: u8 = 11;
@@ -68,12 +76,25 @@ pub mod op {
     pub const ALU_ROTR: u8 = 13;
     pub const ALU_SHR: u8 = 14;
     pub const ALU_SHL: u8 = 15;
-    pub const CALL: u8 = 16;
-    pub const END: u8 = 17;
-    pub const EFF: u8 = 18;
+    /// The constant shifts `16 + i` (`encode_ref.CONST_SHIFTS[i]`).
+    pub const ALU_ROTR2: u8 = 16;
+    pub const ALU_ROTR13: u8 = 17;
+    pub const ALU_ROTR22: u8 = 18;
+    pub const ALU_ROTR6: u8 = 19;
+    pub const ALU_ROTR11: u8 = 20;
+    pub const ALU_ROTR25: u8 = 21;
+    pub const ALU_ROTR7: u8 = 22;
+    pub const ALU_ROTR18: u8 = 23;
+    pub const ALU_ROTR17: u8 = 24;
+    pub const ALU_ROTR19: u8 = 25;
+    pub const ALU_SHR3: u8 = 26;
+    pub const ALU_SHR10: u8 = 27;
+    pub const CALL: u8 = 28;
+    pub const END: u8 = 29;
+    pub const EFF: u8 = 30;
 }
 
-/// The EFF kinds, in kind order (`encode_ref.EFF_KINDS`).
+/// The EFF kinds (`encode_ref.EFF_KIND`).
 pub mod eff {
     pub const NOTE_READ: u8 = 0;
     pub const EMIT_NOTE_HASH: u8 = 1;
@@ -89,10 +110,12 @@ pub mod eff {
     pub const SET_FEE_PAYER: u8 = 11;
     pub const END_SETUP: u8 = 12;
     pub const SET_EXPIRY: u8 = 13;
+    /// Retired (never reused): refused at R3.
     pub const SLH_VERIFY: u8 = 14;
+    /// Retired (never reused): refused at R3.
     pub const EC_DSM: u8 = 15;
-    /// The number of kinds; kinds from it up are reserved.
-    pub const COUNT: u8 = 16;
+    /// r4-pub's PHASE; 16 and 17 are not allocated, and every kind but 0..13 and 18 is refused.
+    pub const PHASE: u8 = 18;
 }
 
 /// An operand slot's kind (`encode_ref.SPEC`), in slot order from `s4`.
@@ -109,8 +132,6 @@ pub enum Slot {
     K1,
     /// `I0 = g^e`, `e < 2^16` (DEREF `o2`).
     G2,
-    /// `I0 = g^len`, `1 <= len <= 16` (EMIT_LOG).
-    Gl,
     /// The EFF kind byte `a_1`.
     Kind,
     /// A slot that is always 0.
@@ -146,11 +167,9 @@ impl Slot {
             Slot::F(0) => 6,
             Slot::F(1) => 7,
             Slot::C2 => 8,
-            Slot::Gl => 9,
             Slot::C4 => 10,
             Slot::Cout => 11,
             Slot::Z => 12,
-            Slot::F(2) => 13,
             Slot::F(b) => 11 + b,
         }
     }
@@ -161,77 +180,103 @@ impl Slot {
     }
 }
 
-use Slot::{C1, C2, C4, Cout, F, G2, Gl, K0, K1, Z};
+use Slot::{C1, C2, C4, Cout, F, G2, K0, K1, Z};
 
 /// KECCAK's modes: `in_odd + 2 out_odd + 4 out_two + 8 out_all`, without `out_all` alone.
 const KECCAK_MODES: u16 = 0b1111_0000_1111_1111;
 
+/// A u32 ALU word operation's slots (`a`, `b`, `r`; ROTR/SHR/SHL's `b` is the amount cell).
+const ALU3: &[Slot] = &[C1, C1, C1];
+/// A constant shift's slots (`a`, `r`; the amount is the opcode's).
+const ALU2: &[Slot] = &[C1, C1];
+
 /// The unit opcodes in `encode_ref.SPEC`'s order (the order of the opset bytes): each with its
 /// operand slots from `s4` and its mode set, a bit per mode.
-const UNIT_SPEC: [(u8, &[Slot], u16); 11] = [
+const UNIT_SPEC: [(u8, &[Slot], u16); 28] = [
     (op::XOR, &[C1, C1, C1], 1),
-    (op::MUL, &[C1, C1, C1], 1),
+    (op::MUL, &[C1, C1, C1, F(0)], 0b11),
     (op::SET, &[C1, K0, K1], 1),
     (op::DEREF, &[C1, G2, C1, F(0), F(1)], 0b111),
-    (op::JUMP, &[C1, C1, C1], 1),
+    (op::JUMP, &[C1, C1, C1, Z, Z, F(0)], 0b10),
     (op::BLAKE3, &[C2, C1, C1, C1, C1, C1, C2], 1),
     (op::MULMOD, &[C2, C2, C2, C2, C2, F(0)], 0b11),
     (op::CALL, &[C2, C1, C2, C2, F(0)], 0b11),
     (op::END, &[C2, C2], 1),
-    (op::SHA256, &[C2, C1, C1, C1, C1, C2], 1),
     (op::KECCAK, &[C1, C1, C1, C1, C4, C1, C4, Cout, F(0), F(1), F(2), F(3)], KECCAK_MODES),
+    (op::ALU_ADD, ALU3, 1),
+    (op::ALU_ADDC, &[C1, C1, C1, C1], 1),
+    (op::ALU_AND, ALU3, 1),
+    (op::ALU_ROTR, ALU3, 1),
+    (op::ALU_SHR, ALU3, 1),
+    (op::ALU_SHL, ALU3, 1),
+    (op::ALU_ROTR2, ALU2, 1),
+    (op::ALU_ROTR13, ALU2, 1),
+    (op::ALU_ROTR22, ALU2, 1),
+    (op::ALU_ROTR6, ALU2, 1),
+    (op::ALU_ROTR11, ALU2, 1),
+    (op::ALU_ROTR25, ALU2, 1),
+    (op::ALU_ROTR7, ALU2, 1),
+    (op::ALU_ROTR18, ALU2, 1),
+    (op::ALU_ROTR17, ALU2, 1),
+    (op::ALU_ROTR19, ALU2, 1),
+    (op::ALU_SHR3, ALU2, 1),
+    (op::ALU_SHR10, ALU2, 1),
 ];
 
-/// Each EFF kind's operand slots after `s4 = g^kind`, and its mode set.
-const EFF_SPEC: [(&[Slot], u16); eff::COUNT as usize] = [
-    (&[C2], 1),                        // NOTE_READ: inner
-    (&[C2], 1),                        // EMIT_NOTE_HASH: inner
-    (&[C2, C2], 1),                    // NULLIFY_K: x, npk_m_hash
-    (&[C2], 1),                        // NULLIFY: value
-    (&[C2], 1),                        // NULLIFY_HS: S
-    (&[Gl, C1, C1], 1),                // EMIT_LOG: g^len, ptr, linked-note counter cell
-    (&[C2, C2], 1),                    // PUBLIC_READ: slot, value
-    (&[C2], 1),                        // L1_TO_L2_READ: msg
-    (&[C1, C2], 1),                    // ARCHIVE_READ: block, header hash
-    (&[C2, C1, C2, F(0), F(1)], 0xf),  // ENQUEUE_PUBLIC: target, selector, calldata hash, flags
-    (&[C2, C2], 1),                    // L2_TO_L1: recipient, content
-    (&[], 1),                          // SET_FEE_PAYER
-    (&[], 1),                          // END_SETUP
-    (&[C1], 1),                        // SET_EXPIRY: ts
-    (&[C2, C2], 1),                    // SLH_VERIFY: pk, msg
-    (&[C1, C1, Z, F(0), F(1)], 0b111), // EC_DSM: in ptr, out ptr, curve bits
+/// The allocated EFF kinds in kind order: each with its operand slots after `s4 = g^kind`, and
+/// its mode set.
+const EFF_SPEC: [(u8, &[Slot], u16); 15] = [
+    (eff::NOTE_READ, &[C2], 1),                                   // inner
+    (eff::EMIT_NOTE_HASH, &[C2], 1),                              // inner
+    (eff::NULLIFY_K, &[C2, C2], 1),                               // x, npk_m_hash
+    (eff::NULLIFY, &[C2], 1),                                     // value
+    (eff::NULLIFY_HS, &[C2], 1),                                  // S
+    (eff::EMIT_LOG, &[C2, C2, C2], 1),                            // tag, body_hash, linked ctr
+    (eff::PUBLIC_READ, &[C2, C2], 1),                             // slot, value
+    (eff::L1_TO_L2_READ, &[C2], 1),                               // msg
+    (eff::ARCHIVE_READ, &[C1, C2], 1),                            // block, header hash
+    (eff::ENQUEUE_PUBLIC, &[C2, C1, C2, F(0), F(1), F(2)], 0xff), // static, null sender, teardown
+    (eff::L2_TO_L1, &[C2, C2], 1),                                // recipient, content
+    (eff::SET_FEE_PAYER, &[], 1),
+    (eff::END_SETUP, &[], 1),
+    (eff::SET_EXPIRY, &[C1], 1), // ts
+    (eff::PHASE, &[C2], 1),      // out
 ];
 
 /// The most slots an instruction has after the opcode (`s4..s15`).
 pub const SLOTS: usize = 12;
 
-/// An EFF instruction's slots: the kind byte, then the kind's.
-fn eff_slots(kind: u8) -> Option<([Slot; SLOTS], usize, u16)> {
-    let (slots, modes) = EFF_SPEC.get(usize::from(kind))?;
+/// `slots` padded with [`Slot::Z`], after `first` if any.
+fn padded(first: Option<Slot>, slots: &[Slot]) -> ([Slot; SLOTS], usize) {
     let mut out = [Z; SLOTS];
-    for (to, from) in out.iter_mut().zip(core::iter::once(&Slot::Kind).chain(slots.iter())) {
-        *to = *from;
+    let all = first.into_iter().chain(slots.iter().copied());
+    for (to, from) in out.iter_mut().zip(all) {
+        *to = from;
     }
-    Some((out, 1 + slots.len(), *modes))
+    (out, usize::from(first.is_some()) + slots.len())
 }
 
-/// The slots (padded with [`Slot::Z`]), their number and the mode set of `opcode` (EFF: of `kind`);
-/// `None` for an opcode not in a v1 unit, or a reserved EFF kind.
+/// The slots (padded with [`Slot::Z`]), their number and the mode set of `opcode` (EFF: of `kind`,
+/// after its kind slot); `None` for an opcode not in a v2 unit, or an EFF kind not allocated.
 pub fn layout(opcode: u8, kind: u8) -> Option<([Slot; SLOTS], usize, u16)> {
     if opcode == op::EFF {
-        return eff_slots(kind);
+        let (_, slots, modes) = EFF_SPEC.iter().find(|(k, _, _)| *k == kind)?;
+        let (out, n) = padded(Some(Slot::Kind), slots);
+        return Some((out, n, *modes));
     }
     let (_, slots, modes) = UNIT_SPEC.iter().find(|(o, _, _)| *o == opcode)?;
-    let mut out = [Z; SLOTS];
-    for (to, from) in out.iter_mut().zip(slots.iter()) {
-        *to = *from;
-    }
-    Some((out, slots.len(), *modes))
+    let (out, n) = padded(None, slots);
+    Some((out, n, *modes))
 }
 
-/// Whether `opcode` may appear in a v1 unit.
+/// Whether `opcode` may appear in a v2 unit.
 pub fn is_unit_opcode(opcode: u8) -> bool {
     opcode == op::EFF || UNIT_SPEC.iter().any(|(o, _, _)| *o == opcode)
+}
+
+/// Whether `kind` is an allocated EFF kind (R3).
+pub fn is_eff_kind(kind: u8) -> bool {
+    EFF_SPEC.iter().any(|(k, _, _)| *k == kind)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -313,7 +358,8 @@ impl Dlog {
 
 // ---------------------------------------------------------------------------------------------
 
-/// A registration rule.
+/// A registration rule. R7 (EMIT_LOG's length) is withdrawn in encoding v2 and never returned; it
+/// keeps its number.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Rule {
     R1,
@@ -337,7 +383,7 @@ pub struct Refused {
 
 /// A decoded instruction: `encode_ref.decode_instr`'s `(name, mode, operands)`. The operands are in
 /// slot order, flags and zero slots left out: cells and the EFF kind as their byte, `k0`/`k1` as
-/// the K word, `g2`/`gl` as the exponent.
+/// the K word, `g2` as the exponent.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Instr {
     pub opcode: u8,
@@ -376,7 +422,7 @@ pub struct EncodingError(pub &'static str);
 
 /// The encoding of an instruction (`encode_ref.encode_instr`): `operands` in slot order, flags
 /// excluded (they come from `mode`): cells as offsets, the EFF kind, `k0`/`k1` K words, `g2` the
-/// exponent `e` (encoded `g^e`), `gl` the length (encoded `g^len`).
+/// exponent `e` (encoded `g^e`).
 pub fn encode_instr(
     opcode: u8,
     mode: u8,
@@ -421,12 +467,6 @@ pub fn encode_instr(
                 }
                 put(&mut b, 16, &g_pow(v).to_le_bytes());
             }
-            Slot::Gl => {
-                if !(1..=16).contains(&v) {
-                    return Err(EncodingError("log length"));
-                }
-                put(&mut b, 16, &g_pow(v).to_le_bytes());
-            }
             Slot::Z | Slot::F(_) => {}
         }
     }
@@ -439,14 +479,14 @@ pub fn check_instr(b: &[u8; INSTR_BYTES], pc: usize, dlog: &Dlog) -> Result<Inst
     let opcode = byte(b, 0);
     let mode = byte(b, 1);
     if !is_unit_opcode(opcode) {
-        return refuse(Rule::R2, "opcode not allowed in a v1 unit");
+        return refuse(Rule::R2, "opcode not allowed in a v2 unit");
     }
     let kind = byte(b, 2);
-    if opcode == op::EFF && kind >= eff::COUNT {
-        return refuse(Rule::R3, "EFF kind reserved");
+    if opcode == op::EFF && !is_eff_kind(kind) {
+        return refuse(Rule::R3, "EFF kind retired or reserved");
     }
     let Some((slots, n, modes)) = layout(opcode, kind) else {
-        return refuse(Rule::R2, "opcode not allowed in a v1 unit");
+        return refuse(Rule::R2, "opcode not allowed in a v2 unit");
     };
     if mode >= 16 || modes & (1 << mode) == 0 {
         return refuse(Rule::R4, "mode not in the opcode's mode set");
@@ -456,7 +496,9 @@ pub fn check_instr(b: &[u8; INSTR_BYTES], pc: usize, dlog: &Dlog) -> Result<Inst
     let mut count = 0;
     for (j, slot) in slots.iter().enumerate() {
         let at = 2 + j;
-        if let Some(run) = slot.run(mode)
+        // PLACEHOLDER(Q31) in validate_ref: an EFF cell operand counts 2 cells, whatever its width.
+        let run = slot.run(mode).map(|run| if opcode == op::EFF { 2 } else { run });
+        if let Some(run) = run
             && usize::from(byte(b, at)) + run > FRAME_CAP
         {
             return refuse(Rule::R5, "cell run over FRAME_CAP");
@@ -468,10 +510,6 @@ pub fn check_instr(b: &[u8; INSTR_BYTES], pc: usize, dlog: &Dlog) -> Result<Inst
             Slot::G2 => match dlog.log(word(b, 16)) {
                 Some(e) => u64::from(e),
                 None => return refuse(Rule::R6, "DEREF o2 is not g^e, e < 2^16"),
-            },
-            Slot::Gl => match dlog.log(word(b, 16)) {
-                Some(e) if (1..=16).contains(&e) => u64::from(e),
-                _ => return refuse(Rule::R7, "EMIT_LOG len not in 1..16"),
             },
             Slot::Z | Slot::F(_) => continue,
         };
@@ -511,8 +549,8 @@ pub fn validate_unit_with(code: &[u8], dlog: &Dlog) -> Result<Vec<Instr>, Refuse
 }
 
 /// The admitted opcode set (`encode_ref.opset_bytes`): per unit opcode `[op, slots, mode mask (2
-/// bytes LE), slot codes..]`; per EFF kind `[18, kind, slots, mode mask, slot codes..]`; then the
-/// kind count.
+/// bytes LE), slot codes..]`; per allocated EFF kind `[30, kind, slots, mode mask, slot codes..]`;
+/// then the number of allocated kinds (15).
 pub fn opset_bytes() -> Vec<u8> {
     let mut out = Vec::new();
     for (opcode, slots, modes) in UNIT_SPEC {
@@ -520,11 +558,11 @@ pub fn opset_bytes() -> Vec<u8> {
         out.extend_from_slice(&modes.to_le_bytes());
         out.extend(slots.iter().map(|s| s.code()));
     }
-    for (kind, (slots, modes)) in EFF_SPEC.iter().enumerate() {
-        out.extend_from_slice(&[op::EFF, kind as u8, slots.len() as u8, *modes as u8]);
+    for (kind, slots, modes) in EFF_SPEC {
+        out.extend_from_slice(&[op::EFF, kind, slots.len() as u8, modes as u8]);
         out.extend(slots.iter().map(|s| s.code()));
     }
-    out.push(eff::COUNT);
+    out.push(EFF_SPEC.len() as u8);
     out
 }
 
@@ -560,8 +598,8 @@ mod bind {
     ];
 
     /// The opcode-ABI version FNLEAF binds, a protocol constant (E-interface.md §3i (1), encoding
-    /// v2's `abiv`, `proto::abiv()`): `0fe0a66c…f6bab649`. It is not [`abiv`], the digest of this
-    /// validator's encoding v1 opset.
+    /// v2's `abiv`, `proto::abiv()`): `0fe0a66c…f6bab649`, which [`abiv`] derives from this
+    /// validator's opset (a test checks it).
     pub const FNLEAF_ABIV: [u8; 32] = [
         0x0f, 0xe0, 0xa6, 0x6c, 0xb7, 0x40, 0x44, 0xe3, 0xb6, 0xf6, 0x15, 0xa6, 0x64, 0x5f, 0xa5,
         0x99, 0xe4, 0xac, 0x9d, 0x8b, 0xad, 0xe8, 0x33, 0x97, 0x57, 0x03, 0xb6, 0x09, 0xf6, 0xba,
@@ -573,9 +611,9 @@ mod bind {
         *blake3::keyed_hash(&CODE_KEY, code).as_bytes()
     }
 
-    /// The ABI version digest `abiv` v2 of this validator's encoding v1 opset (`encode_ref.abiv` at
-    /// vm-code fe3f49335e): BLAKE3 of 32 u32 LE words: "RV4U", "NABI", the versions and bounds, the
-    /// opset hash, `BLAKE3(KEY_CTX)`. The function leaf binds [`FNLEAF_ABIV`] instead.
+    /// The ABI version digest `abiv` v2 of this validator's encoding v2 opset (`encode_ref.abiv` at
+    /// leanVM-bake r4-merkle-t253 df5d5a506e): BLAKE3 of 32 u32 LE words: "RV4U", "NABI", the
+    /// versions and bounds, the opset hash, `BLAKE3(KEY_CTX)`. It equals [`FNLEAF_ABIV`].
     pub fn abiv() -> [u8; 32] {
         let head: [u32; 16] = [
             u32::from_le_bytes(*b"RV4U"),
