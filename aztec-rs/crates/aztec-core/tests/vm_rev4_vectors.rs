@@ -1,4 +1,4 @@
-//! Turbo's pq1-fr hashing against the VM rev 4 vectors (leanVM-bake r4-estream-on-g8fix baa5709c8a,
+//! Turbo's pq1-fr hashing against the VM rev 4 vectors (leanVM-bake r4-archive-off 22b6371b0b,
 //! `docs/vm-rev4/e_vectors_v3.json`, copied to `data/vm_rev4_e_vectors_v3.json`): every key the VM
 //! shares with Turbo's `Domain`, each shared domain's preimage, raw digest and T253 output, the leaf
 //! slots, the siloing chain and the protocol nullifier. The VM's own domains (statement, effects,
