@@ -31,6 +31,7 @@ use aztec_epoch::{EpochError, Route, VerifyError};
 use std::vec::Vec;
 
 pub mod agg;
+mod b3;
 pub use agg::{LeanVmAggEpoch, LeanVmAggVerifier};
 
 /// The tx base's output, which every route returns (`aztec_epoch::kernel`).
@@ -57,20 +58,44 @@ pub fn kind_byte(kind: TxKind) -> u8 {
 ///
 /// with each field as its canonical value in 32 little-endian bytes.
 pub fn statement_digest(kind: TxKind, fields: &[Fr]) -> [u8; 32] {
-    let key = blake3::derive_key(STATEMENT_CONTEXT, b"");
-    let mut hasher = blake3::Hasher::new_keyed(&key);
-    let mut header = [0u8; 32];
-    header[..4].copy_from_slice(b"AZTS");
-    header[4] = STATEMENT_VERSION;
-    header[5] = kind_byte(kind);
-    header[8..12].copy_from_slice(&(fields.len() as u32).to_le_bytes());
-    hasher.update(&header);
+    let mut hasher = statement_hasher(kind, fields.len());
     for field in fields {
         let mut le = field.to_be_bytes();
         le.reverse();
         hasher.update(&le);
     }
-    *hasher.finalize().as_bytes()
+    hasher.finalize()
+}
+
+/// The statement key, `BLAKE3.derive_key(STATEMENT_CONTEXT, b"")` (SPEC-statement.md v1).
+pub const STATEMENT_KEY: [u8; 32] = [
+    0xaf, 0x9f, 0xbf, 0x2c, 0x88, 0xf6, 0x04, 0x29, 0x8f, 0x9c, 0x46, 0x24, 0xb6, 0x7f, 0xf1, 0x54,
+    0xcd, 0xf2, 0xb8, 0xe4, 0x05, 0xf5, 0x3a, 0x8d, 0x2b, 0x40, 0x42, 0x01, 0x76, 0x34, 0x83, 0x86,
+];
+
+fn statement_hasher(kind: TxKind, n: usize) -> b3::KeyedHasher {
+    let mut hasher = b3::KeyedHasher::new(&STATEMENT_KEY);
+    let mut header = [0u8; 32];
+    header[..4].copy_from_slice(b"AZTS");
+    header[4] = STATEMENT_VERSION;
+    header[5] = kind_byte(kind);
+    header[8..12].copy_from_slice(&(n as u32).to_le_bytes());
+    hasher.update(&header);
+    hasher
+}
+
+/// [`statement_digest`] of a kernel public inputs frame ([`decode_fields`]'s input, each field 32
+/// big-endian bytes), which must be canonical: the same digest without the fields' round trip.
+pub fn statement_digest_of_frame(kind: TxKind, frame: &[u8]) -> [u8; 32] {
+    let (chunks, rest) = frame.as_chunks::<32>();
+    assert!(rest.is_empty(), "whole fields");
+    let mut hasher = statement_hasher(kind, chunks.len());
+    for chunk in chunks {
+        let mut le = *chunk;
+        le.reverse();
+        hasher.update(&le);
+    }
+    hasher.finalize()
 }
 
 /// The fields of a kernel public inputs frame: 32 big-endian bytes each, each canonical.
@@ -300,6 +325,14 @@ mod tests {
             blake3::derive_key(STATEMENT_CONTEXT, b""),
             hex32("af9fbf2c88f604298f9c4624b67ff154cdf2b8e405f53a8d2b40420176348386")
         );
+        assert_eq!(STATEMENT_KEY, blake3::derive_key(STATEMENT_CONTEXT, b""));
+        for (kind, n) in [(TxKind::Private, 1282), (TxKind::Public, 2785)] {
+            let fields = counting(n);
+            assert_eq!(
+                statement_digest_of_frame(kind, &encode_fields(&fields)),
+                statement_digest(kind, &fields)
+            );
+        }
         let v1 = [Fr::ONE, Fr::from_u64(2), -Fr::ONE];
         assert_eq!(
             statement_digest(TxKind::Private, &v1),

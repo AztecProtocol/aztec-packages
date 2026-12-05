@@ -10,7 +10,6 @@ publish.workspace = true
 aztec-chonk.workspace = true
 aztec-crypto.workspace = true
 aztec-epoch.workspace = true
-blake3 = { version = "1.8", default-features = false }
 # leanvm-bake's portable verifier (std only, no dependencies), from a leanvm-bake checkout beside
 # this one's aztec-packages checkout (aztec_turbo/README.md in leanvm-bake).
 verifier = { path = "../../../../leanvm-bake/crates/verifier" }
@@ -18,6 +17,7 @@ verifier = { path = "../../../../leanvm-bake/crates/verifier" }
 turbo-agg-verifier = { path = "../../../../leanvm-bake/crates/turbo_agg_verifier" }
 
 [dev-dependencies]
+blake3 = { version = "1.8", default-features = false }
 aztec-epoch-builder.workspace = true
 aztec-epoch-chonk.workspace = true
 leanvm-epoch-input-builder = { path = "../../input-builders/leanvm-epoch-input-builder" }

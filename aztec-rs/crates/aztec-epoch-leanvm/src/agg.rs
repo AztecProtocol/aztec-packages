@@ -27,7 +27,7 @@ use aztec_epoch::kernel::TxKind;
 use aztec_epoch::{EpochError, Route, VerifyError};
 use std::vec::Vec;
 
-use crate::{decode_fields, kind_byte, statement_digest, tx_base_output};
+use crate::{decode_fields, kind_byte, statement_digest, statement_digest_of_frame, tx_base_output};
 
 pub use turbo_agg_verifier::{AggError, AggKey};
 
