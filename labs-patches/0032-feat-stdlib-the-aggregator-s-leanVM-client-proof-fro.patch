@@ -11,6 +11,10 @@ keyed(K_EFF, effects)) with a BLAKE3 keyed hash in TypeScript.
 leanVmClientProofAccessor keeps the earlier stub field when no library
 is configured.
 
+LeanVmProgramLibrary.fromIndexed builds the library from each program's key index (as the leanVM addon's loadLibrary
+reads the aggregator's manifest; indexes need not be dense) and refuses repeated ids or indexes; equals compares two
+libraries. The BLAKE3 test vectors build their inputs with times (lint: prefer-times).
+
 Claude-Session: https://claude.ai/code/session_01Q1AhUbnhwWAdHt1cKpHZPj
 
 diff --git a/yarn-project/stdlib/src/proofs/index.ts b/yarn-project/stdlib/src/proofs/index.ts
@@ -24,11 +28,13 @@ index 6b456cfb45feaa881fe1826138f13b4779f68c3d..1fb5b40c8e7482093501918c6b7e4318
 +export * from './leanvm_tx_client_proof.js';
 diff --git a/yarn-project/stdlib/src/proofs/leanvm_tx_client_proof.test.ts b/yarn-project/stdlib/src/proofs/leanvm_tx_client_proof.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..9d5a32716d5145f09993d5416399f696b1830bae
+index 0000000000000000000000000000000000000000..fb5cd65a2cb14989237fc8af00c19ebf25e7903c
 --- /dev/null
 +++ b/yarn-project/stdlib/src/proofs/leanvm_tx_client_proof.test.ts
-@@ -0,0 +1,72 @@
+@@ -0,0 +1,101 @@
 +import { Buffer32 } from '@aztec-labs/foundation/buffer';
++import { times } from '@aztec-labs/foundation/collection';
++import { Buffer } from 'buffer';
 +
 +import { LeanVmClientProof, LeanVmTxStatement } from './leanvm_merge_job.js';
 +import {
@@ -48,8 +54,8 @@ index 0000000000000000000000000000000000000000..9d5a32716d5145f09993d5416399f696
 +
 +describe('leanVM client proofs from the node transaction', () => {
 +  it('BLAKE3 keyed hash matches the reference at chunk and block boundaries', () => {
-+    const key = Buffer.from(Array.from({ length: 32 }, (_, i) => i));
-+    const data = Buffer.from(Array.from({ length: 3075 }, (_, i) => i % 251));
++    const key = Buffer.from(times(32, i => i));
++    const data = Buffer.from(times(3075, i => i % 251));
 +    const vectors: [number, string][] = [
 +      [0, '73492b19995d71cdb1e9d74decc09809eb732f1b00bc95c27cb15f9dd4d6478f'],
 +      [1, 'd08b45c6b127ee94f3f8527a0b82a5f80be1695a0eaec6022e772c0eb95a7e8b'],
@@ -90,6 +96,33 @@ index 0000000000000000000000000000000000000000..9d5a32716d5145f09993d5416399f696
 +    ).toThrow(/not in the aggregate's library/);
 +  });
 +
++  it('builds a library from key indexes, which may skip other roles, and refuses repeats', () => {
++    const a = Buffer.alloc(32, 1);
++    const b = Buffer.alloc(32, 2);
++    const lib = LeanVmProgramLibrary.fromIndexed([
++      { index: 0, id: a },
++      { index: 3, id: b },
++    ]);
++    expect(lib.indexOf(b)).toBe(3);
++    expect(lib.indexOf(Buffer.alloc(32, 9))).toBeUndefined();
++    expect(lib.equals(LeanVmProgramLibrary.fromHexList(a.toString('hex')))).toBe(false);
++    const single = LeanVmProgramLibrary.fromIndexed([{ index: 0, id: a }]);
++    expect(single.equals(LeanVmProgramLibrary.fromHexList(a.toString('hex')))).toBe(true);
++    expect(() =>
++      LeanVmProgramLibrary.fromIndexed([
++        { index: 0, id: a },
++        { index: 1, id: a },
++      ]),
++    ).toThrow('repeats');
++    expect(() =>
++      LeanVmProgramLibrary.fromIndexed([
++        { index: 0, id: a },
++        { index: 0, id: b },
++      ]),
++    ).toThrow('repeats');
++    expect(() => LeanVmProgramLibrary.fromIndexed([{ index: 255, id: a }])).toThrow('0 to 254');
++  });
++
 +  it('keeps the stub field without a library', () => {
 +    const stub = new LeanVmClientProof(new LeanVmTxStatement(0, Buffer32.fromString(D_A)), Buffer.from([9]));
 +    expect(leanVmClientProofAccessor(undefined)({ leanVmClientProof: stub })).toBe(stub);
@@ -102,11 +135,12 @@ index 0000000000000000000000000000000000000000..9d5a32716d5145f09993d5416399f696
 +});
 diff --git a/yarn-project/stdlib/src/proofs/leanvm_tx_client_proof.ts b/yarn-project/stdlib/src/proofs/leanvm_tx_client_proof.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..a87912f96163aabca0b0615a1b27d25b21a5e706
+index 0000000000000000000000000000000000000000..26e196bb2754e04f76f98960b6cd5e773b242711
 --- /dev/null
 +++ b/yarn-project/stdlib/src/proofs/leanvm_tx_client_proof.ts
-@@ -0,0 +1,210 @@
+@@ -0,0 +1,241 @@
 +import { Buffer32 } from '@aztec-labs/foundation/buffer';
++import { Buffer } from 'buffer';
 +
 +import { LeanVmClientProof, LeanVmTxStatement, getLeanVmClientProof } from './leanvm_merge_job.js';
 +
@@ -157,6 +191,36 @@ index 0000000000000000000000000000000000000000..a87912f96163aabca0b0615a1b27d25b
 +      .filter(s => s.length > 0)
 +      .map(s => Buffer.from(s, 'hex'));
 +    return new LeanVmProgramLibrary(ids);
++  }
++
++  /**
++   * The library from each client program's key index and id, as the leanVM addon's `loadLibrary` reads the aggregator's
++   * manifest: indexes need not be dense (the key's library may hold programs of other roles).
++   */
++  static fromIndexed(entries: readonly { index: number; id: Buffer }[]): LeanVmProgramLibrary {
++    if (entries.length === 0) {
++      throw new Error('A leanVM program library holds 1 to 255 programs, got 0');
++    }
++    const lib = new LeanVmProgramLibrary([entries[0].id]);
++    lib.index.clear();
++    for (const { index, id } of entries) {
++      if (!Number.isInteger(index) || index < 0 || index > 254) {
++        throw new Error(`A leanVM library index is 0 to 254, got ${index}`);
++      }
++      if (id.length !== 32) {
++        throw new Error(`A leanVM program id is 32 bytes, got ${id.length}`);
++      }
++      if (lib.index.has(id.toString('hex')) || [...lib.index.values()].includes(index)) {
++        throw new Error(`A leanVM program library repeats program ${id.toString('hex')} or index ${index}`);
++      }
++      lib.index.set(id.toString('hex'), index);
++    }
++    return lib;
++  }
++
++  /** Whether both libraries give every program the same index. */
++  equals(other: LeanVmProgramLibrary): boolean {
++    return this.index.size === other.index.size && [...this.index].every(([id, i]) => other.index.get(id) === i);
 +  }
 +
 +  /** The library index of `programId`, if it is one of the library's. */

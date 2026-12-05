@@ -9,13 +9,30 @@ index and v1a statement to the epoch builder service started with
 --route leanvm-agg-v1a, the LeanVmAggregator reads the tx's real
 leanVmProof, and the epoch's aggregate is passed to the builder's finish.
 
+PROVER_NODE_LEANVM_LIBRARY_MANIFEST: the prover node derives the client program ids and key indexes from the
+aggregator library's manifest with the leanVM addon (LEANVM_VERIFIER_ADDON, loadLibrary: the manifest's client entries
+compiled as the aggregator compiles them), checked against PROVER_NODE_LEANVM_PROGRAM_IDS when both are set
+(leanvm_library.ts, from aztec-node zkvm/r3-node f39ea3613e; the addon is loaded here, as labs has no node verifier).
+
 Claude-Session: https://claude.ai/code/session_01Q1AhUbnhwWAdHt1cKpHZPj
 
 diff --git a/CHANGELOG-OPERATORS.md b/CHANGELOG-OPERATORS.md
-index 9a86954893f48f8b79c247949add56c1e0898033..24c67c6dc828d8386fda9ad36bc24c0dd140143a 100644
+index 9a86954893f48f8b79c247949add56c1e0898033..21a24ff48838aa647d78efe1f7842e39aff09ca3 100644
 --- a/CHANGELOG-OPERATORS.md
 +++ b/CHANGELOG-OPERATORS.md
-@@ -38,6 +38,12 @@ With `PROVER_NODE_EPOCH_PROOF=zkvm` and `PROVER_NODE_LEANVM_AGGREGATE=1`, the pr
+@@ -32,12 +32,24 @@ setting it starts with the default of 30s rather than the value it was given.
+ 
+ ## Unreleased
+ 
++### `PROVER_NODE_LEANVM_LIBRARY_MANIFEST`: the client program ids and key indexes from the aggregator's library
++
++`PROVER_NODE_LEANVM_LIBRARY_MANIFEST` names the aggregator library's manifest (the aggregation key's `BAKE_LIB`). The prover node derives each client program's id and key index from it with the leanVM addon (`LEANVM_VERIFIER_ADDON`, `loadLibrary`), as the aggregator compiles them, instead of a typed `PROVER_NODE_LEANVM_PROGRAM_IDS`; with both set they must agree. A node's `LEANVM_PROGRAMS_FILE` may name the same manifest (`{ "library": "<manifest>", "classes": [] }`, the node's leanVM verifier), so it admits proofs of exactly the programs the prover node can merge. Library proofs carry no size class yet, so such an entry needs `LEANVM_ALLOW_ANY_PROOF=1` (devnets and tests).
++
++**Migration**: none; off by default.
++
+ ### `PROVER_NODE_LEANVM_AGGREGATE` and `LEANVM_AGGREGATOR_BIN_PATH`: the prover node merges leanVM client proofs
+ 
+ With `PROVER_NODE_EPOCH_PROOF=zkvm` and `PROVER_NODE_LEANVM_AGGREGATE=1`, the prover node merges each epoch's leanVM client proofs into one aggregate as its checkpoints arrive: every merge is a `LEANVM_MERGE` job at the broker, which prover agents run with the leanVM aggregator (`LEANVM_AGGREGATOR_BIN_PATH`, `LEANVM_AGGREGATOR_LIB`, `LEANVM_AGGREGATOR_THREADS`; each agent keeps one aggregator process). The epoch's input is then written by `PROVER_NODE_LEANVM_AGG_INPUT_BUILDER_BIN`. An agent without the aggregator configured fails `LEANVM_MERGE` jobs without retrying them.
  
  **Migration**: none; off by default.
  
@@ -29,36 +46,46 @@ index 9a86954893f48f8b79c247949add56c1e0898033..24c67c6dc828d8386fda9ad36bc24c0d
  
  The combination was refused with "Starting a prover broker with --node, --sequencer, ... is not supported", because `--prover-node` implies `--node`. It now starts a prover node with an in-process proving broker, as `--prover-node` with `--prover-broker-url` already worked against a remote one. A broker next to `--sequencer`, `--p2p-bootstrap` or `--txe`, or next to a plain `--node` without `--prover-node`, is still refused.
 diff --git a/yarn-project/foundation/src/config/env_var.ts b/yarn-project/foundation/src/config/env_var.ts
-index cec1008126e3ab735cae54ca9b1130b90d1a3284..6ffd8f26be6907404a671660a11c19e9fe0ea1c6 100644
+index cec1008126e3ab735cae54ca9b1130b90d1a3284..abbf3d14f3e844e95fc47ac4ca431e819de5a221 100644
 --- a/yarn-project/foundation/src/config/env_var.ts
 +++ b/yarn-project/foundation/src/config/env_var.ts
-@@ -204,6 +204,10 @@ export type EnvVar =
+@@ -204,6 +204,11 @@ export type EnvVar =
    | 'PROVER_NODE_EPOCH_BUILDER_BIN'
    | 'PROVER_NODE_LEANVM_AGGREGATE'
    | 'PROVER_NODE_LEANVM_AGG_INPUT_BUILDER_BIN'
 +  | 'PROVER_NODE_LEANVM_AGG_KEY_DIR'
 +  | 'PROVER_NODE_LEANVM_PROGRAM_IDS'
++  | 'PROVER_NODE_LEANVM_LIBRARY_MANIFEST'
 +  | 'PROVER_NODE_LEANVM_TX_PROOF'
 +  | 'PROVER_NODE_LEANVM_VK_TREE_ROOT'
    | 'PROVER_NODE_PROOF_SUBMISSION_TARGET_ADDRESS'
    | 'PROVER_ID'
    | 'PROVER_NODE_POLLING_INTERVAL_MS'
+@@ -427,4 +432,5 @@ export type EnvVar =
+   | 'EPOCH_PROVE_BIN_PATH'
+   | 'LEANVM_AGGREGATOR_BIN_PATH'
+   | 'LEANVM_AGGREGATOR_LIB'
+-  | 'LEANVM_AGGREGATOR_THREADS';
++  | 'LEANVM_AGGREGATOR_THREADS'
++  | 'LEANVM_VERIFIER_ADDON';
 diff --git a/yarn-project/prover-node/src/config.ts b/yarn-project/prover-node/src/config.ts
-index ac5297ddc7928ae70bf3036af9c744d34a8b6947..1e6391cbaff8ec64efe61750b3c514cdbfce0e28 100644
+index ac5297ddc7928ae70bf3036af9c744d34a8b6947..1fafd7dc4cb6960f302af5c35867d79f287e044c 100644
 --- a/yarn-project/prover-node/src/config.ts
 +++ b/yarn-project/prover-node/src/config.ts
-@@ -63,6 +63,10 @@ export type SpecificProverNodeConfig = {
+@@ -63,6 +63,12 @@ export type SpecificProverNodeConfig = {
    proverNodeEpochBuilderBin?: string;
    proverNodeLeanVmAggregate?: boolean;
    proverNodeLeanVmAggInputBuilderBin?: string;
 +  proverNodeLeanVmTxProof?: boolean;
 +  proverNodeLeanVmProgramIds?: string;
++  /** The aggregator library's manifest; the program ids and key indexes are derived from it. */
++  proverNodeLeanVmLibraryManifest?: string;
 +  proverNodeLeanVmAggKeyDir?: string;
 +  proverNodeLeanVmVkTreeRoot?: string;
  };
  
  export const specificProverNodeConfigMappings: ConfigMappingsType<SpecificProverNodeConfig> = {
-@@ -165,6 +169,33 @@ export const specificProverNodeConfigMappings: ConfigMappingsType<SpecificProver
+@@ -165,6 +171,41 @@ export const specificProverNodeConfigMappings: ConfigMappingsType<SpecificProver
        'PROVER_NODE_LEANVM_AGGREGATE.',
      defaultValue: undefined,
    },
@@ -75,6 +102,14 @@ index ac5297ddc7928ae70bf3036af9c744d34a8b6947..1e6391cbaff8ec64efe61750b3c514cd
 +    description:
 +      "The leanVM client program ids (32-byte hex, comma-separated) in the aggregate key's library order. Required " +
 +      'with PROVER_NODE_LEANVM_TX_PROOF.',
++    defaultValue: undefined,
++  },
++  proverNodeLeanVmLibraryManifest: {
++    env: 'PROVER_NODE_LEANVM_LIBRARY_MANIFEST',
++    description:
++      "The aggregator library's manifest (the aggregation key's BAKE_LIB), from which the client program ids and their " +
++      'key indexes are derived with the leanVM addon (LEANVM_VERIFIER_ADDON). Replaces PROVER_NODE_LEANVM_PROGRAM_IDS; ' +
++      'with both set they must agree.',
 +    defaultValue: undefined,
 +  },
 +  proverNodeLeanVmAggKeyDir: {
@@ -449,14 +484,14 @@ index 7bb0f4ed17b71996bee4f832af60b3aaf685e78a..e430c7402096736b9f9509293b975f0c
      });
      const exited = new Promise<never>((_, reject) => {
 diff --git a/yarn-project/prover-node/src/factory.ts b/yarn-project/prover-node/src/factory.ts
-index 10bb2b348949c47176b25cc31943a40142a71444..4813359c226b422f7902daece49fc684bf7a68b1 100644
+index 10bb2b348949c47176b25cc31943a40142a71444..c998acf4fa683044f145f0bea94566a05e688a12 100644
 --- a/yarn-project/prover-node/src/factory.ts
 +++ b/yarn-project/prover-node/src/factory.ts
-@@ -29,13 +29,19 @@ import type {
+@@ -29,13 +29,20 @@ import type {
    Service,
    WorldStateSynchronizer,
  } from '@aztec-labs/stdlib/interfaces/server';
-+import { LeanVmProgramLibrary, leanVmClientProofAccessor } from '@aztec-labs/stdlib/proofs';
++import { leanVmClientProofAccessor } from '@aztec-labs/stdlib/proofs';
  import { L1Metrics, type TelemetryClient, getTelemetryClient } from '@aztec-labs/telemetry-client';
  import { createPublicClient } from 'viem';
  
@@ -471,17 +506,18 @@ index 10bb2b348949c47176b25cc31943a40142a71444..4813359c226b422f7902daece49fc684
 +  LeanVmNativeInputSource,
 +  binaryTranscoder,
 +} from './leanvm-agg/index.js';
++import { leanVmProgramLibraryOf, loadLeanVmLibraryAddon } from './leanvm_library.js';
  import { ProverNode } from './prover-node.js';
  import { ProverPublisherFactory } from './prover-publisher-factory.js';
  
-@@ -91,7 +97,27 @@ export async function createProverNode(
+@@ -91,7 +98,27 @@ export async function createProverNode(
    // Now create the prover client configuration from this.
    const proverClientConfig: ProverClientConfig = { ...config, proverId };
  
 -  const epochInputFeeder = await createEpochInputFeeder(config, proverId, archiver, worldStateSynchronizer, log);
 +  const leanVmLibrary =
 +    config.proverNodeLeanVmAggregate && config.proverNodeLeanVmTxProof
-+      ? LeanVmProgramLibrary.fromHexList(config.proverNodeLeanVmProgramIds ?? '')
++      ? leanVmProgramLibraryOf(config, loadLeanVmLibraryAddon)
 +      : undefined;
 +  const leanVmRoute = leanVmLibrary && {
 +    library: leanVmLibrary,
@@ -503,7 +539,7 @@ index 10bb2b348949c47176b25cc31943a40142a71444..4813359c226b422f7902daece49fc684
  
    const broker = deps.broker ?? (await createAndStartProvingBroker(config, telemetry));
  
-@@ -99,7 +125,10 @@ export async function createProverNode(
+@@ -99,7 +126,10 @@ export async function createProverNode(
    // client runs, and the epoch's input is the builder's with the aggregate in place of the transactions' proofs.
    let leanVmAggregator: LeanVmAggregator | undefined;
    let epochInputSource: EpochInputSource | undefined = epochInputFeeder;
@@ -515,7 +551,7 @@ index 10bb2b348949c47176b25cc31943a40142a71444..4813359c226b422f7902daece49fc684
      if (!config.proverNodeLeanVmAggInputBuilderBin) {
        throw new Error('PROVER_NODE_LEANVM_AGG_INPUT_BUILDER_BIN must be set with PROVER_NODE_LEANVM_AGGREGATE');
      }
-@@ -219,6 +248,7 @@ async function createEpochInputFeeder(
+@@ -219,6 +249,7 @@ async function createEpochInputFeeder(
    archiver: Pick<Archiver, 'getL1Constants'> & ContractDataSource,
    worldState: Pick<WorldStateSynchronizer, 'getCommitted' | 'syncImmediate'>,
    log: Logger,
@@ -523,7 +559,7 @@ index 10bb2b348949c47176b25cc31943a40142a71444..4813359c226b422f7902daece49fc684
  ): Promise<EpochInputFeeder | undefined> {
    if (config.proverNodeEpochProof !== 'zkvm') {
      return undefined;
-@@ -227,7 +257,7 @@ async function createEpochInputFeeder(
+@@ -227,7 +258,7 @@ async function createEpochInputFeeder(
      throw new Error("PROVER_NODE_EPOCH_BUILDER_BIN must be set when PROVER_NODE_EPOCH_PROOF is 'zkvm'");
    }
    const feeder = new EpochInputFeeder(
@@ -657,3 +693,120 @@ index 75ba37694c298908c5e09bfa1d5f1b51cf0d1187..91fb65a7ef4c469fce53a60d1ea9fcf3
  /** Runs Turbo's `leanvm-agg-epoch-input-builder --chonk-input <in> --aggregate <agg> -o <out>`. */
  export function binaryTranscoder(binary: string): AggInputTranscoder {
    return (chonkInput, aggregate, outPath) =>
+diff --git a/yarn-project/prover-node/src/leanvm_library.test.ts b/yarn-project/prover-node/src/leanvm_library.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..4f2de6fdb2ab9549c601a2561b440e1ecb3ec93b
+--- /dev/null
++++ b/yarn-project/prover-node/src/leanvm_library.test.ts
+@@ -0,0 +1,47 @@
++import { LeanVmProgramLibrary } from '@aztec-labs/stdlib/proofs';
++import { Buffer } from 'buffer';
++
++import { leanVmProgramLibraryOf } from './leanvm_library.js';
++
++describe('leanVmProgramLibraryOf', () => {
++  const a = Buffer.alloc(32, 1);
++  const b = Buffer.alloc(32, 2);
++  const addon = () => ({
++    loadLibrary: () => [
++      { index: 0, name: 'a', id: a },
++      { index: 1, name: 'b', id: b },
++    ],
++  });
++
++  it('derives the ids and key indexes from the library manifest with the addon', () => {
++    const lib = leanVmProgramLibraryOf({ proverNodeLeanVmLibraryManifest: 'lib/manifest' }, addon, 'addon.node');
++    expect(lib.indexOf(b)).toBe(1);
++  });
++
++  it('takes a listed library that agrees with the manifest and refuses one that does not', () => {
++    const agree = `${a.toString('hex')},${b.toString('hex')}`;
++    const disagree = `${b.toString('hex')},${a.toString('hex')}`;
++    expect(
++      leanVmProgramLibraryOf(
++        { proverNodeLeanVmLibraryManifest: 'm', proverNodeLeanVmProgramIds: agree },
++        addon,
++        'addon.node',
++      ).equals(LeanVmProgramLibrary.fromHexList(agree)),
++    ).toBe(true);
++    expect(() =>
++      leanVmProgramLibraryOf(
++        { proverNodeLeanVmLibraryManifest: 'm', proverNodeLeanVmProgramIds: disagree },
++        addon,
++        'addon.node',
++      ),
++    ).toThrow('disagrees');
++  });
++
++  it('needs a manifest or a list, and the addon for a manifest', () => {
++    expect(() => leanVmProgramLibraryOf({}, addon, 'addon.node')).toThrow('must be set');
++    expect(() => leanVmProgramLibraryOf({ proverNodeLeanVmLibraryManifest: 'm' }, addon, undefined)).toThrow(
++      'LEANVM_VERIFIER_ADDON',
++    );
++    expect(leanVmProgramLibraryOf({ proverNodeLeanVmProgramIds: a.toString('hex') }, addon).indexOf(a)).toBe(0);
++  });
++});
+diff --git a/yarn-project/prover-node/src/leanvm_library.ts b/yarn-project/prover-node/src/leanvm_library.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..ea5b1926a2a8a35aa4cdd1d7d026d8616b0b4733
+--- /dev/null
++++ b/yarn-project/prover-node/src/leanvm_library.ts
+@@ -0,0 +1,58 @@
++import { getEnv } from '@aztec-labs/foundation/config/env';
++import { LeanVmProgramLibrary } from '@aztec-labs/stdlib/proofs';
++import { Buffer } from 'buffer';
++import { createRequire } from 'node:module';
++import * as path from 'node:path';
++
++import type { SpecificProverNodeConfig } from './config.js';
++
++/**
++ * The part of the leanVM addon (leanVM-bake `crates/node_verifier_napi`, class `LeanVmNodeVerifier`) the prover node
++ * needs: `loadLibrary` compiles a `BAKE_LIB` manifest's client entries as the aggregator does and returns each one's key
++ * index, name and id. Absent from addons that predate it.
++ */
++export interface LeanVmLibraryAddon {
++  loadLibrary?(manifest: string, classes: number[]): { index: number; name: string; id: Buffer }[];
++}
++
++/** Loads the leanVM addon at `addonPath` (`LEANVM_VERIFIER_ADDON`), strict: it never reads `BAKE_*` switches. */
++export function loadLeanVmLibraryAddon(addonPath: string): LeanVmLibraryAddon {
++  const require = createRequire(import.meta.url);
++  const addon = require(path.resolve(addonPath)) as {
++    LeanVmNodeVerifier: new (allowBakeEnv?: boolean) => LeanVmLibraryAddon;
++  };
++  return new addon.LeanVmNodeVerifier(false);
++}
++
++/**
++ * The aggregate key's client programs and their key indexes: derived from the aggregator library's manifest with the
++ * leanVM addon (so a node and the aggregator agree on every id), or listed in PROVER_NODE_LEANVM_PROGRAM_IDS. With
++ * both set they must agree.
++ */
++export function leanVmProgramLibraryOf(
++  config: Pick<SpecificProverNodeConfig, 'proverNodeLeanVmLibraryManifest' | 'proverNodeLeanVmProgramIds'>,
++  loadAddon: (addonPath: string) => LeanVmLibraryAddon,
++  addonPath = getEnv().LEANVM_VERIFIER_ADDON,
++): LeanVmProgramLibrary {
++  const listed = config.proverNodeLeanVmProgramIds
++    ? LeanVmProgramLibrary.fromHexList(config.proverNodeLeanVmProgramIds)
++    : undefined;
++  if (!config.proverNodeLeanVmLibraryManifest) {
++    if (!listed) {
++      throw new Error('PROVER_NODE_LEANVM_LIBRARY_MANIFEST or PROVER_NODE_LEANVM_PROGRAM_IDS must be set');
++    }
++    return listed;
++  }
++  if (!addonPath) {
++    throw new Error('PROVER_NODE_LEANVM_LIBRARY_MANIFEST needs LEANVM_VERIFIER_ADDON');
++  }
++  const native = loadAddon(addonPath);
++  if (!native.loadLibrary) {
++    throw new Error('the leanVM addon predates library programs');
++  }
++  const derived = LeanVmProgramLibrary.fromIndexed(native.loadLibrary(config.proverNodeLeanVmLibraryManifest, []));
++  if (listed && !listed.equals(derived)) {
++    throw new Error('PROVER_NODE_LEANVM_PROGRAM_IDS disagrees with the library manifest');
++  }
++  return derived;
++}
