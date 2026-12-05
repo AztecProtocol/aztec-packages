@@ -1,21 +1,36 @@
 //! The hash flavours of the world-state trees, with their empty subtrees' hashes as constants: a
 //! guest would otherwise spend a permutation per level and flavour computing them.
+//!
+//! With the `pq1fr` feature the note hash, nullifier, public data and L1-to-L2 message trees hash
+//! with pq1-fr ([`super::zero_pq1fr`]); [`MERKLE`], the archive's, stays Poseidon2.
 
 use aztec_crypto::Fr;
 
 use super::Flavour;
-use crate::constants::{
-    DOM_SEP__MERKLE_HASH, DOM_SEP__NULLIFIER_MERKLE, DOM_SEP__PUBLIC_DATA_MERKLE,
-};
+use crate::constants::DOM_SEP__MERKLE_HASH;
+#[cfg(not(feature = "pq1fr"))]
+use crate::constants::{DOM_SEP__NULLIFIER_MERKLE, DOM_SEP__PUBLIC_DATA_MERKLE};
 
-/// The note hash, L1-to-L2 message and archive trees' nodes.
-pub const MERKLE: Flavour = Flavour { separator: DOM_SEP__MERKLE_HASH, zeros: &MERKLE_ZEROS };
+/// The archive tree's nodes, and without the `pq1fr` feature the note hash and L1-to-L2 message
+/// trees'.
+pub const MERKLE: Flavour = Flavour::poseidon2(DOM_SEP__MERKLE_HASH, &MERKLE_ZEROS);
+
+/// The note hash tree's nodes.
+#[cfg(not(feature = "pq1fr"))]
+pub const NOTE_HASH: Flavour = MERKLE;
+/// The L1-to-L2 message tree's nodes.
+#[cfg(not(feature = "pq1fr"))]
+pub const L1_TO_L2: Flavour = MERKLE;
 /// The nullifier tree's nodes.
-pub const NULLIFIER: Flavour =
-    Flavour { separator: DOM_SEP__NULLIFIER_MERKLE, zeros: &NULLIFIER_ZEROS };
+#[cfg(not(feature = "pq1fr"))]
+pub const NULLIFIER: Flavour = Flavour::poseidon2(DOM_SEP__NULLIFIER_MERKLE, &NULLIFIER_ZEROS);
 /// The public data tree's nodes.
+#[cfg(not(feature = "pq1fr"))]
 pub const PUBLIC_DATA: Flavour =
-    Flavour { separator: DOM_SEP__PUBLIC_DATA_MERKLE, zeros: &PUBLIC_DATA_ZEROS };
+    Flavour::poseidon2(DOM_SEP__PUBLIC_DATA_MERKLE, &PUBLIC_DATA_ZEROS);
+
+#[cfg(feature = "pq1fr")]
+pub use super::zero_pq1fr::{L1_TO_L2, NOTE_HASH, NULLIFIER, PUBLIC_DATA};
 
 const fn fr(limbs: [u64; 4]) -> Fr {
     Fr::from_canonical_limbs_const(limbs)
@@ -69,6 +84,7 @@ static MERKLE_ZEROS: [Fr; 43] = [
 ];
 
 #[rustfmt::skip]
+#[cfg_attr(feature = "pq1fr", allow(dead_code))]
 static NULLIFIER_ZEROS: [Fr; 43] = [
     fr([0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000]),
     fr([0xa0216fb537fb37d9, 0xae6156a9846a5598, 0x4da0851d0f9b631f, 0x19b8970c3845d224]),
@@ -116,6 +132,7 @@ static NULLIFIER_ZEROS: [Fr; 43] = [
 ];
 
 #[rustfmt::skip]
+#[cfg_attr(feature = "pq1fr", allow(dead_code))]
 static PUBLIC_DATA_ZEROS: [Fr; 41] = [
     fr([0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000]),
     fr([0xffadffd06bda94ec, 0x84623db01479b1b7, 0xbd94db29340650e5, 0x0783d20e10238ae5]),
@@ -167,13 +184,12 @@ mod tests {
     use core::fmt::Write;
 
     use super::*;
-    use crate::trees::node_hash;
 
-    fn zeros(separator: Fr, height: usize) -> Vec<Fr> {
+    fn zeros(flavour: Flavour, height: usize) -> Vec<Fr> {
         let mut out = alloc::vec![Fr::ZERO];
         for _ in 0..height {
             let z = *out.last().unwrap();
-            out.push(node_hash(separator, z, z));
+            out.push(flavour.node(z, z));
         }
         out
     }
@@ -212,15 +228,19 @@ mod tests {
     fn the_empty_subtree_hashes_are_the_computed_ones() {
         let cases = [
             ("MERKLE_ZEROS", MERKLE, 42),
+            ("NOTE_HASH_ZEROS", NOTE_HASH, 42),
+            ("L1_TO_L2_ZEROS", L1_TO_L2, 36),
             ("NULLIFIER_ZEROS", NULLIFIER, 42),
             ("PUBLIC_DATA_ZEROS", PUBLIC_DATA, 40),
         ];
         let mut expected = String::new();
         let mut equal = true;
         for (name, flavour, height) in cases {
-            let computed = zeros(flavour.separator, height);
+            let computed = zeros(flavour, height);
             expected.push_str(&source(name, &computed));
-            equal &= flavour.zeros == computed.as_slice();
+            // A flavour may hold more levels than its tree (the L1-to-L2 tree shares the note hash
+            // tree's without `pq1fr`).
+            equal &= flavour.zeros.get(..=height) == Some(computed.as_slice());
         }
         assert!(equal, "the constants differ from the computed hashes:\n{expected}");
     }

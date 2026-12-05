@@ -289,7 +289,12 @@ mod tests {
         let private_log = [f(101), f(102), f(103)];
         let public = [PublicLog { fields: alloc::vec![f(201), f(202)], contract_address: f(200) }];
         let class_fields = [301, 302, 303, 304, 305, 306, 307].map(f);
-        let (header, payload) = class_fields.split_first_chunk().expect("a header");
+        let (header, payload): (&[Fr; 5], _) = class_fields.split_first_chunk().expect("a header");
+        // The fixture's log hash is the protocol's Poseidon2 one in both builds: the leaf hashes
+        // whatever hash the kernel gave, and this test pins the leaf, not the log hash.
+        let digest = aztec_core::hashing::contract_class_log_payload_digest(payload);
+        let mut log_hash_inputs = header.to_vec();
+        log_hash_inputs.push(digest);
         let effect = TxEffect {
             reverted: true,
             tx_hash: f(0x1234),
@@ -302,10 +307,7 @@ mod tests {
             public_logs: &public,
             contract_class_log: Some(ClassLog {
                 contract_address: f(77),
-                hash: aztec_core::hashing::contract_class_log_hash(
-                    header,
-                    &aztec_core::hashing::contract_class_log_payload_digest(payload),
-                ),
+                hash: aztec_crypto::poseidon2::hash(&log_hash_inputs),
                 fields: &class_fields,
             }),
         };

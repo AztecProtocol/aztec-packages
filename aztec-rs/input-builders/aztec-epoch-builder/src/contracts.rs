@@ -27,7 +27,9 @@ use aztec_core::types::{
     AztecAddress, ContractClassId, ContractClassLog, ContractDeploymentData, ContractInstance,
     PrivateLog, PublicKeys, PublishedContractClass,
 };
-use aztec_crypto::{Fr, FrKey, Point};
+#[cfg(not(feature = "pq1fr"))]
+use aztec_crypto::Point;
+use aztec_crypto::{Fr, FrKey};
 use aztec_epoch::tie::parse_tx_hash;
 
 use crate::seed::ContractBase;
@@ -46,6 +48,13 @@ fn instance_published_tag() -> Fr {
 
 /// The version an instance event must carry.
 const INSTANCE_VERSION: u64 = 2;
+/// The fields of an instance registry event: tag, address, version, salt, class id,
+/// initialization hash, immutables hash, the public keys (the incoming viewing key a point of two
+/// fields, or with pq1-fr its hash, one field) and the deployer.
+#[cfg(not(feature = "pq1fr"))]
+const INSTANCE_EVENT_FIELDS: usize = 15;
+#[cfg(feature = "pq1fr")]
+const INSTANCE_EVENT_FIELDS: usize = 14;
 
 /// A published event the contract DB cannot take.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -176,6 +185,7 @@ fn parse_instance(
     if log.fields.first() != Some(&instance_published_tag()) {
         return Ok(None);
     }
+    #[cfg(not(feature = "pq1fr"))]
     let Some(
         &[
             _,
@@ -194,9 +204,32 @@ fn parse_instance(
             fbpk,
             deployer,
         ],
-    ) = log.fields.get(..15)
+    ) = log.fields.get(..INSTANCE_EVENT_FIELDS)
     else {
         return Err(EventError("an instance event of fewer than 15 fields".into()));
+    };
+    // pq1-fr: the incoming viewing key hash, one field, where the point's two were.
+    #[cfg(feature = "pq1fr")]
+    let Some(
+        &[
+            _,
+            address,
+            version,
+            salt,
+            class_id,
+            initialization_hash,
+            immutables_hash,
+            npk,
+            ivpk_hash,
+            ovpk,
+            tpk,
+            mspk,
+            fbpk,
+            deployer,
+        ],
+    ) = log.fields.get(..INSTANCE_EVENT_FIELDS)
+    else {
+        return Err(EventError("an instance event of fewer than 14 fields".into()));
     };
     if version.to_u64() != Some(INSTANCE_VERSION) {
         return Err(EventError(format!("an instance event of version {version:?}")));
@@ -210,7 +243,10 @@ fn parse_instance(
         immutables_hash,
         public_keys: PublicKeys {
             nullifier_key_hash: npk,
+            #[cfg(not(feature = "pq1fr"))]
             incoming_viewing_key: Point { x: ivpk_x, y: ivpk_y },
+            #[cfg(feature = "pq1fr")]
+            incoming_viewing_key_hash: ivpk_hash,
             outgoing_viewing_key_hash: ovpk,
             tagging_key_hash: tpk,
             message_signing_key_hash: mspk,
@@ -375,6 +411,7 @@ mod tests {
             Fr::from_u64(102),
             Fr::from_u64(103),
             Fr::from_u64(104),
+            #[cfg(not(feature = "pq1fr"))]
             Fr::from_u64(105),
             Fr::from_u64(106),
             Fr::from_u64(107),
@@ -433,7 +470,10 @@ mod tests {
         assert_eq!(instance.initialization_hash, Fr::from_u64(101));
         assert_eq!(instance.immutables_hash, Fr::from_u64(102));
         assert_eq!(instance.public_keys.nullifier_key_hash, Fr::from_u64(103));
+        #[cfg(not(feature = "pq1fr"))]
         assert_eq!(instance.public_keys.incoming_viewing_key.y, Fr::from_u64(105));
+        #[cfg(feature = "pq1fr")]
+        assert_eq!(instance.public_keys.incoming_viewing_key_hash, Fr::from_u64(104));
         assert_eq!(instance.public_keys.fallback_key_hash, Fr::from_u64(109));
         assert_eq!(instance.deployer, Fr::from_u64(110));
     }

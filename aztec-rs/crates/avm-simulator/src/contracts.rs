@@ -4,7 +4,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
 
 use aztec_crypto::advice::Advisor;
-use aztec_crypto::{Fr, FrKey, poseidon2};
+use aztec_crypto::{Fr, FrKey};
 
 use crate::db::{ContractDb, MerkleDb};
 use crate::errors::{BytecodeRetrievalError, FetchError, SimulationError, StepError};
@@ -17,7 +17,7 @@ use aztec_core::constants::{
 };
 use aztec_core::hashing::{
     compute_contract_address, compute_contract_class_id, contract_update_hash_leaf_slot,
-    sha256_to_field,
+    delayed_public_mutable_values_hash, sha256_to_field,
 };
 use aztec_core::types::{AztecAddress, ContractClassId, ContractInstance, ProtocolContracts};
 
@@ -136,7 +136,7 @@ pub fn check_current_class_id<C: ContractDb, M: MerkleDb>(
         let Some([metadata, pre, post]) = contract_db.get_contract_update_preimage(address)? else {
             return invalid("the class updates' preimage is missing");
         };
-        if poseidon2::hash(&[metadata, pre, post]) != hash {
+        if delayed_public_mutable_values_hash(&[metadata, pre, post]) != hash {
             return invalid("the class updates' preimage does not hash to their hash");
         }
         if metadata.num_bits() > UPDATES_DELAYED_PUBLIC_MUTABLE_METADATA_BIT_SIZE {
@@ -401,13 +401,22 @@ mod tests {
 
         let header: [Fr; CONTRACT_CLASS_LOG_HEADER_LENGTH] =
             [0x1234, 0x5678, 1, 0xabc, 0xdef].map(Fr::from_u64);
-        assert_eq!(
-            contract_class_log_hash(&header, &digest),
-            fr("0x0d41c56a68bffc8d8de53b75ffd86f3f2d4e7408f823aad6afca7dc4600803d5")
-        );
+        // Poseidon2, or with `pq1fr` the reference `pq1fr.py`'s H_CONTRACT_CLASS_LOG_HASH.
+        let log_hash = if cfg!(feature = "pq1fr") {
+            "0x0ff99555bd2cae1a46f2c2a6be355dcee81985df32e6c330b8dc8f1036fd8ec6"
+        } else {
+            "0x0d41c56a68bffc8d8de53b75ffd86f3f2d4e7408f823aad6afca7dc4600803d5"
+        };
+        assert_eq!(contract_class_log_hash(&header, &digest), fr(log_hash));
+        // Poseidon2, or with `pq1fr` the reference `pq1fr.py`'s H_CONTRACT_CLASS_ID.
+        let class_id = if cfg!(feature = "pq1fr") {
+            "0x199e4c0db6dd8ff613937c534a93549cba7c06d07873d2d550ddbbe0e7670c7a"
+        } else {
+            "0x068a9ef81fff9fea058de0cd1dea0fef6c41d0452e78ed8ed301892db6921343"
+        };
         assert_eq!(
             compute_contract_class_id(&Fr::from_u64(0xa11ce), &Fr::from_u64(0xb0b), &digest),
-            fr("0x068a9ef81fff9fea058de0cd1dea0fef6c41d0452e78ed8ed301892db6921343")
+            fr(class_id)
         );
     }
 
@@ -426,7 +435,7 @@ mod tests {
         let leaf_slot = contract_update_hash_leaf_slot(&address);
         if let Some(preimage) = update {
             contracts.updates.insert(address.key(), preimage);
-            let hash = stored.unwrap_or_else(|| poseidon2::hash(&preimage));
+            let hash = stored.unwrap_or_else(|| delayed_public_mutable_values_hash(&preimage));
             trees.public_data.insert(leaf_slot.key(), hash);
         }
         let instance = ContractInstance {

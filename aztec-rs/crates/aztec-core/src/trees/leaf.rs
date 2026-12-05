@@ -2,9 +2,12 @@
 
 use alloc::vec::Vec;
 
-use aztec_crypto::{Fr, poseidon2};
+use aztec_crypto::Fr;
+#[cfg(not(feature = "pq1fr"))]
+use aztec_crypto::poseidon2;
 use serde::{Deserialize, Serialize};
 
+#[cfg(not(feature = "pq1fr"))]
 use super::partial::IV3;
 use super::witness::Words;
 use crate::types::{IndexedLeaf, NullifierLeafValue, PublicDataLeafValue};
@@ -113,13 +116,28 @@ impl Leaf for NullifierLeaf {
         if self.is_empty() {
             return Fr::ZERO;
         }
-        let input = [self.leaf.nullifier, self.next_key, Fr::from_u64(self.next_index), IV3];
-        let [hash, ..] = poseidon2::permutation(input);
-        hash
+        #[cfg(feature = "pq1fr")]
+        {
+            let input = [self.leaf.nullifier, self.next_key, Fr::from_u64(self.next_index)];
+            crate::pq1fr::hash(crate::pq1fr::Domain::NullifierLeaf, &input)
+        }
+        #[cfg(not(feature = "pq1fr"))]
+        {
+            let input = [self.leaf.nullifier, self.next_key, Fr::from_u64(self.next_index), IV3];
+            let [hash, ..] = poseidon2::permutation(input);
+            hash
+        }
     }
 
+    /// With `pq1fr`, BLAKE3 compressions: 96 bytes are two blocks.
     fn hash_permutations(&self) -> u64 {
-        u64::from(!self.is_empty())
+        if self.is_empty() {
+            0
+        } else if cfg!(feature = "pq1fr") {
+            2
+        } else {
+            1
+        }
     }
 
     fn read(words: &mut Words<'_>) -> Option<NullifierLeaf> {
@@ -168,9 +186,14 @@ impl Leaf for PublicDataLeaf {
             return Fr::ZERO;
         }
         let PublicDataLeafValue { slot, value } = self.leaf;
-        poseidon2::hash(&[slot, value, self.next_key, Fr::from_u64(self.next_index)])
+        let input = [slot, value, self.next_key, Fr::from_u64(self.next_index)];
+        #[cfg(feature = "pq1fr")]
+        return crate::pq1fr::hash(crate::pq1fr::Domain::PublicDataLeaf, &input);
+        #[cfg(not(feature = "pq1fr"))]
+        poseidon2::hash(&input)
     }
 
+    /// With `pq1fr`, BLAKE3 compressions: 128 bytes are two blocks.
     fn hash_permutations(&self) -> u64 {
         if self.is_empty() { 0 } else { 2 }
     }
@@ -221,6 +244,7 @@ impl KeyedLeaf for PublicDataLeaf {
 mod tests {
     use super::*;
 
+    #[cfg(not(feature = "pq1fr"))]
     #[test]
     fn indexed_leaves_hash_as_the_protocol_does() {
         let nullifier = IndexedLeaf {
@@ -230,6 +254,27 @@ mod tests {
         };
         let expected = poseidon2::hash(&[Fr::from_u64(5), Fr::from_u64(7), Fr::from_u64(9)]);
         assert_eq!(nullifier.hash(), expected);
+        assert_eq!(NullifierLeaf::default().hash(), Fr::ZERO);
+        assert_eq!(PublicDataLeaf::default().hash(), Fr::ZERO);
+    }
+
+    #[cfg(feature = "pq1fr")]
+    #[test]
+    fn indexed_leaves_hash_with_pq1fr() {
+        use crate::pq1fr::{Domain, hash};
+        let f = Fr::from_u64;
+        let nullifier = IndexedLeaf {
+            leaf: NullifierLeafValue { nullifier: f(5) },
+            next_index: 9,
+            next_key: f(7),
+        };
+        assert_eq!(nullifier.hash(), hash(Domain::NullifierLeaf, &[f(5), f(7), f(9)]));
+        let public_data = IndexedLeaf {
+            leaf: PublicDataLeafValue { slot: f(1), value: f(2) },
+            next_index: 4,
+            next_key: f(3),
+        };
+        assert_eq!(public_data.hash(), hash(Domain::PublicDataLeaf, &[f(1), f(2), f(3), f(4)]));
         assert_eq!(NullifierLeaf::default().hash(), Fr::ZERO);
         assert_eq!(PublicDataLeaf::default().hash(), Fr::ZERO);
     }

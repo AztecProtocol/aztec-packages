@@ -3,8 +3,8 @@
 use aztec_crypto::Fr;
 
 use super::{
-    IndexedTree, MERKLE, NULLIFIER, NullifierTree, PUBLIC_DATA, PartialTree, Permutations,
-    PublicDataTree, TreeError,
+    IndexedTree, L1_TO_L2, NOTE_HASH, NULLIFIER, NullifierTree, PUBLIC_DATA, PartialTree,
+    Permutations, PublicDataTree, TreeError,
 };
 use crate::constants::{
     L1_TO_L2_MSG_TREE_HEIGHT, NOTE_HASH_TREE_HEIGHT, NULLIFIER_TREE_HEIGHT, PUBLIC_DATA_TREE_HEIGHT,
@@ -29,7 +29,7 @@ impl WorldTrees {
             note_hash: PartialTree::new(
                 MerkleTreeId::NoteHashTree,
                 NOTE_HASH_TREE_HEIGHT,
-                MERKLE,
+                NOTE_HASH,
                 start.note_hash_tree,
             ),
             nullifier: IndexedTree::new(PartialTree::new(
@@ -47,7 +47,7 @@ impl WorldTrees {
             l1_to_l2: PartialTree::new(
                 MerkleTreeId::L1ToL2MessageTree,
                 L1_TO_L2_MSG_TREE_HEIGHT,
-                MERKLE,
+                L1_TO_L2,
                 start.l1_to_l2_message_tree,
             ),
             checkpoints: 0,

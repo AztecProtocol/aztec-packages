@@ -31,14 +31,16 @@ mod tests;
 mod witness;
 mod world;
 mod zero;
+#[cfg(feature = "pq1fr")]
+mod zero_pq1fr;
 
 pub use eager::{EagerTree, low_leaf_index};
-pub use indexed::{IndexedTree, LowLeaf, NullifierTree, PublicDataTree};
+pub use indexed::{IndexedTree, LowLeaf, NullifierTree, PublicDataTree, TAIL_NEXT_KEY};
 pub use leaf::{KeyedLeaf, Leaf, LeafPreimage, NullifierLeaf, PublicDataLeaf};
 pub use partial::{Flavour, MAX_HEIGHT, PartialTree, node_hash};
 pub use witness::{LoadedLeaves, Recording, Witness, WitnessReplay, WitnessSource, Words};
 pub use world::WorldTrees;
-pub use zero::{MERKLE, NULLIFIER, PUBLIC_DATA};
+pub use zero::{L1_TO_L2, MERKLE, NOTE_HASH, NULLIFIER, PUBLIC_DATA};
 
 use serde::{Deserialize, Serialize};
 

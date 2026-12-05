@@ -3,11 +3,11 @@
 //! (`public_tx_base_inputs_validator.nr`), here against the AVM's `Tx`, and the calldata of each
 //! enqueued call against its request's calldata hash, which the simulator does not check.
 
-use aztec_core::constants::generated::DOM_SEP__PUBLIC_CALLDATA;
+use aztec_core::hashing::public_calldata_hash;
 use aztec_core::types::{
     GasFees, GasSettings, PublicCallRequest, PublicCallRequestWithCalldata, Tx,
 };
-use aztec_crypto::{Fr, poseidon2};
+use aztec_crypto::Fr;
 
 use crate::EpochError;
 use crate::kernel::{Half, Kernel};
@@ -30,9 +30,10 @@ pub fn effective_gas_fees(
     })
 }
 
-/// The number of Poseidon2 permutations of a hash of `n` fields.
+/// The number of Poseidon2 permutations of a hash of `n` fields. With `pq1fr` the hashes this
+/// counts (calldata, protocol contracts) are BLAKE3 hashes, so none.
 pub fn permutations(n: usize) -> usize {
-    n.div_ceil(3).max(1)
+    if cfg!(feature = "pq1fr") { 0 } else { n.div_ceil(3).max(1) }
 }
 
 /// Checks `tx` against `kernel` and the block's gas fees, and returns the number of Poseidon2
@@ -110,16 +111,16 @@ fn padded_eq(padded: &[Fr], items: &[Fr]) -> bool {
 }
 
 /// Checks a call's calldata against its request's hash (`compute_calldata_hash`) and returns the
-/// number of permutations the hash took.
+/// number of permutations the hash took. Calldata holds the function selector first, so it is
+/// never empty; the pq1-fr calldata hash refuses an empty list, so empty calldata is refused here.
 fn check_calldata(call: &PublicCallRequestWithCalldata) -> Result<usize, EpochError> {
-    let n = 1 + call.calldata.len();
-    let mut sponge = poseidon2::Sponge::new(n);
-    sponge.absorb(Fr::from_u128(DOM_SEP__PUBLIC_CALLDATA));
-    call.calldata.iter().for_each(|f| sponge.absorb(*f));
-    if sponge.squeeze() != call.request.calldata_hash {
+    if call.calldata.is_empty() {
+        return Err(EpochError::Input("an enqueued call with empty calldata"));
+    }
+    if public_calldata_hash(&call.calldata) != call.request.calldata_hash {
         return Err(EpochError::Mismatch("calldata hash"));
     }
-    Ok(permutations(n))
+    Ok(permutations(1 + call.calldata.len()))
 }
 
 /// A tx hash as the AVM's `Tx` holds it: `0x` and up to 64 hexadecimal digits.
@@ -170,5 +171,51 @@ mod tests {
         );
         let block = GasFees { fee_per_da_gas: 11, fee_per_l2_gas: 4 };
         assert!(effective_gas_fees(&block, &settings).is_err());
+    }
+
+    /// Runs [`check`] on a public tx whose kernel and `Tx` agree everywhere, with one app logic call
+    /// holding `calldata`, whose request in the kernel carries `calldata_hash`.
+    fn check_one_call(
+        calldata: alloc::vec::Vec<Fr>,
+        calldata_hash: Fr,
+    ) -> Result<usize, EpochError> {
+        use crate::kernel::{PublicFields, TxKind};
+        let request = PublicCallRequest {
+            msg_sender: Fr::from_u64(1),
+            contract_address: Fr::from_u64(2),
+            is_static_call: false,
+            calldata_hash,
+        };
+        let mut fields = PublicFields::new();
+        fields.public_call_request(Some(Half::Revertible), 0, &request);
+        let kernel = Kernel::new(TxKind::Public, &fields.0)?;
+        let tx = Tx {
+            hash: "0x0".into(),
+            app_logic_enqueued_calls: alloc::vec![PublicCallRequestWithCalldata {
+                request,
+                calldata
+            }],
+            ..Default::default()
+        };
+        check(&kernel, &GasFees::default(), &tx)
+    }
+
+    #[test]
+    fn empty_calldata_is_refused_before_it_is_hashed() {
+        assert_eq!(
+            check_one_call(alloc::vec![], Fr::ZERO),
+            Err(EpochError::Input("an enqueued call with empty calldata"))
+        );
+    }
+
+    #[test]
+    fn calldata_is_checked_against_its_hash() {
+        let calldata = alloc::vec![Fr::from_u64(0x1234_5678), Fr::from_u64(9)];
+        let hash = public_calldata_hash(&calldata);
+        assert!(check_one_call(calldata.clone(), hash).is_ok());
+        assert_eq!(
+            check_one_call(calldata, hash + Fr::ONE),
+            Err(EpochError::Mismatch("calldata hash"))
+        );
     }
 }
