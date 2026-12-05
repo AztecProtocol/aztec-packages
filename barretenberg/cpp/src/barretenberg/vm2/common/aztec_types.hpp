@@ -85,6 +85,44 @@ enum class ContractInstanceMember : uint8_t {
 // Keys, Instances, Classes
 ////////////////////////////////////////////////////////////////////////////
 
+#ifdef AZTEC_PQ1FR
+// pq1-fr (leanvm-bake aztec_state/pq1fr/SPEC.md §4, §8.6): all six keys are field hashes. The incoming viewing key is
+// `T253(SHA3-256(ek))` of the account's ML-KEM-768 encapsulation key, carried on the wire as `ivpkMHash`; there is no
+// key point, and the address is H_CONTRACT_ADDRESS(public_keys_hash, partial_address), not a curve point's x.
+struct PublicKeys {
+    FF nullifier_key_hash;
+    FF incoming_viewing_key_hash;
+    FF outgoing_viewing_key_hash;
+    FF tagging_key_hash;
+    FF message_signing_key_hash;
+    FF fallback_key_hash;
+
+    std::vector<FF> to_fields() const
+    {
+        return { nullifier_key_hash, incoming_viewing_key_hash, outgoing_viewing_key_hash,
+                 tagging_key_hash,   message_signing_key_hash,  fallback_key_hash };
+    }
+
+    bool operator==(const PublicKeys& other) const = default;
+
+    // Custom msgpack with TS camelCase field names (stdlib PqPublicKeys)
+    void msgpack(auto pack_fn)
+    {
+        pack_fn("npkMHash",
+                nullifier_key_hash,
+                "ivpkMHash",
+                incoming_viewing_key_hash,
+                "ovpkMHash",
+                outgoing_viewing_key_hash,
+                "tpkMHash",
+                tagging_key_hash,
+                "mspkMHash",
+                message_signing_key_hash,
+                "fbpkMHash",
+                fallback_key_hash);
+    }
+};
+#else
 // Only `incoming_viewing_key` is exposed as a point (since address derivation
 // needs the curve point in-circuit); the other five keys are exposed as their hashes.
 struct PublicKeys {
@@ -121,6 +159,7 @@ struct PublicKeys {
                 fallback_key_hash);
     }
 };
+#endif
 
 struct ContractInstance {
     FF salt = 0;

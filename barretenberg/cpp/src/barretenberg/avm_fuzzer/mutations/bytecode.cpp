@@ -212,7 +212,11 @@ void mutate_contract_instances(std::vector<ContractInstance>& contract_instances
         break;
     case 4:
         // Mutate incoming viewing key
+#ifdef AZTEC_PQ1FR
+        mutate_field(instance.public_keys.incoming_viewing_key_hash, rng, BASIC_FIELD_MUTATION_CONFIGURATION);
+#else
         mutate_point(instance.public_keys.incoming_viewing_key, rng);
+#endif
         break;
     case 5:
         // Mutate outgoing viewing key

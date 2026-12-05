@@ -23,6 +23,9 @@ using simulation::PurePoseidon2;
 
 TEST(AvmSimulationClassIdDerivationTest, Positive)
 {
+#ifdef AZTEC_PQ1FR
+    GTEST_SKIP() << "pins Poseidon2 hashes; pq1-fr coverage is in the simulation tests";
+#endif
     EventEmitter<ClassIdDerivationEvent> class_id_derivation_event_emitter;
     PurePoseidon2 poseidon2 = PurePoseidon2();
 

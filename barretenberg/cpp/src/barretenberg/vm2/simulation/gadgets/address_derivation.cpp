@@ -43,6 +43,31 @@ void AddressDerivation::assert_derivation(const AztecAddress& address, const Con
         return;
     }
 
+#ifdef AZTEC_PQ1FR
+    // pq1-fr (SPEC §4): the address is a hash, not a curve point. The BLAKE3 steps have no Poseidon2 or ECC gadget
+    // events; the event keeps preaddress = address and leaves the points at infinity.
+    {
+        // The Poseidon2 and ECC gadgets take no part in a pq1-fr derivation.
+        static_cast<void>(poseidon2);
+        static_cast<void>(ecc);
+        const FF salted_initialization_hash = simulation::compute_salted_initialization_hash(instance);
+        const FF partial_address = simulation::compute_partial_address(instance, salted_initialization_hash);
+        const FF public_keys_hash = simulation::hash_public_keys(instance.public_keys);
+        const FF derived = simulation::compute_contract_address(instance);
+        BB_ASSERT_EQ(address, derived, "Address derivation mismatch");
+        cached_derivations.insert(address);
+        events.emit({
+            .address = address,
+            .instance = instance,
+            .salted_initialization_hash = salted_initialization_hash,
+            .partial_address = partial_address,
+            .incoming_viewing_key_hash = instance.public_keys.incoming_viewing_key_hash,
+            .public_keys_hash = public_keys_hash,
+            .preaddress = derived,
+        });
+        return;
+    }
+#else
     // First time seeing this address - do the actual derivation.
     // Emits Poseidon2HashEvents and Poseidon2PermutationEvents, see #[SALTED_INITIALIZATION_HASH_POSEIDON2_i] in
     // address_derivation.pil.
@@ -104,6 +129,7 @@ void AddressDerivation::assert_derivation(const AztecAddress& address, const Con
         .preaddress_public_key = preaddress_public_key,
         .address_point = address_point,
     });
+#endif
 }
 
 } // namespace bb::avm2::simulation

@@ -27,6 +27,12 @@ FF compute_avm_bytecode_commitment(std::span<const uint8_t> bytecode);
 FF compute_contract_class_id(const FF& artifact_hash, const FF& private_fn_root, const FF& public_bytecode_commitment);
 FF hash_public_keys(const PublicKeys& public_keys);
 FF compute_contract_address(const ContractInstance& contract_instance);
+#ifdef AZTEC_PQ1FR
+// pq1-fr address preimage steps (SPEC §3-4): H_SALTED_INITIALIZATION_HASH(salt, init_hash, deployer, immutables_hash)
+// and H_PARTIAL_ADDRESS(original_class_id, salted_initialization_hash).
+FF compute_salted_initialization_hash(const ContractInstance& contract_instance);
+FF compute_partial_address(const ContractInstance& contract_instance, const FF& salted_initialization_hash);
+#endif
 FF compute_calldata_hash(std::span<const FF> calldata);
 
 } // namespace bb::avm2::simulation

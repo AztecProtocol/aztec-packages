@@ -36,6 +36,9 @@ namespace {
 
 TEST(AvmSimulationUpdateCheck, NeverWritten)
 {
+#ifdef AZTEC_PQ1FR
+    GTEST_SKIP() << "pins Poseidon2 hashes; pq1-fr coverage is in the simulation tests";
+#endif
     uint64_t current_timestamp = 100;
     ContractInstance instance = testing::random_contract_instance();
     instance.current_contract_class_id = instance.original_contract_class_id;
@@ -160,6 +163,9 @@ class UpdateCheckHashNonzeroTest : public TestWithParam<TestParams> {};
 
 TEST_P(UpdateCheckHashNonzeroTest, WithHash)
 {
+#ifdef AZTEC_PQ1FR
+    GTEST_SKIP() << "pins Poseidon2 hashes; pq1-fr coverage is in the simulation tests";
+#endif
     const auto& param = GetParam();
 
     uint64_t current_timestamp = 100;
@@ -267,6 +273,9 @@ INSTANTIATE_TEST_SUITE_P(AvmSimulationUpdateCheck, UpdateCheckHashNonzeroTest, :
 
 TEST(AvmSimulationUpdateCheck, HashMismatch)
 {
+#ifdef AZTEC_PQ1FR
+    GTEST_SKIP() << "pins Poseidon2 hashes; pq1-fr coverage is in the simulation tests";
+#endif
     uint64_t current_timestamp = 100;
     ContractInstance instance = testing::random_contract_instance();
     instance.current_contract_class_id = instance.original_contract_class_id;

@@ -304,3 +304,31 @@ TEST(Pq1Fr, NoteHashPath)
     }
     EXPECT_EQ(full_root("NOTE_HASH_NODE", 42, leaves), fr(PATH_ROOT));
 }
+
+// The address domains (SPEC §3-4) against vectors.json "contract" and "genesis_canonical" (rev 3).
+TEST(Pq1Fr, ContractAddressDomains)
+{
+    EXPECT_EQ(hex(pq1fr::SaltedInitializationHash::key()),
+              "19d4c19ac135ffdf62bbda56e25c0b22fc49be7b73410125697a5d22bb22062f");
+    EXPECT_EQ(hex(pq1fr::PartialAddress::key()), "e1dbb6e25f435d8ae86971048af41d851aa0cddedf63c8d40893fee28aef6370");
+    EXPECT_EQ(hex(pq1fr::PublicKeysHash::key()), "43d6b8d3bf0c9b77bed8dd616136bcb3fe02db2e87bede88461a5deadeab6c68");
+    EXPECT_EQ(hex(pq1fr::ContractAddress::key()), "f8c928f30d582844e690e4d697b78b68a2c8a2eeb467bff69b3a2227c59233e9");
+
+    // vectors.json "contract": six key hashes (sk 0x5ec2e7, stand-in ek), salt 0x5a17, init 0x1717, deployer 0xde9.
+    const std::vector<fr> keys = { fr("0x00da93183e7de8b188ff0f9a078fe53e952a5ef87f47e7d0ce65cae38cbe210e"),
+                                   fr("0x16ed3869781d9cd96950919d134331c91dc506229a3edbc4a4395bfdee8de4aa"),
+                                   fr("0x1c99102debd2bd77d465061e8fecd7055e9244c3fb32e12fc013000475f8c637"),
+                                   fr("0x0cfe210c6e99044b41e69f5c9895fe55591cf865e9a3b68fbbcd47a40cf4acec"),
+                                   fr("0x15c9f14d60bf819399f170150d4f9a74735fb9049d0e6fa4f95506f949ddca79"),
+                                   fr::zero() };
+    const fr keys_hash = pq1fr::hash<pq1fr::PublicKeysHash>(keys);
+    EXPECT_EQ(keys_hash, fr("0x0612d4bf3f2f4ae046cc3a18439f85a368c6a4641ce1f2dabfb79b2224e38d2c"));
+    const std::vector<fr> salted_in = { fr(0x5a17), fr(0x1717), fr(0xde9), fr::zero() };
+    const fr salted = pq1fr::hash<pq1fr::SaltedInitializationHash>(salted_in);
+    const std::vector<fr> partial_in = { fr("0x0d437dd92fd89d7933fb10ca29b7690f660036d8a80b02d5e5399cca9a33aa5c"),
+                                         salted };
+    const fr partial = pq1fr::hash<pq1fr::PartialAddress>(partial_in);
+    const std::vector<fr> address_in = { keys_hash, partial };
+    EXPECT_EQ(pq1fr::hash<pq1fr::ContractAddress>(address_in),
+              fr("0x1bdcb43a45a924f3a83e3b19ef12fce42ad229b32521d16d3970b9460bb4ca9c"));
+}

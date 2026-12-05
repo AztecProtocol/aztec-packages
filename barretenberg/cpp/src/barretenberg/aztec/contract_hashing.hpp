@@ -3,6 +3,9 @@
 #include "barretenberg/aztec/aztec_constants.hpp"
 #include "barretenberg/common/serialize.hpp"
 #include "barretenberg/crypto/poseidon2/poseidon2.hpp"
+#ifdef AZTEC_PQ1FR
+#include "barretenberg/crypto/pq1fr/pq1fr.hpp"
+#endif
 #include "barretenberg/crypto/sha256/sha256.hpp"
 #include "barretenberg/ecc/curves/bn254/fr.hpp"
 
@@ -70,14 +73,26 @@ inline fr compute_contract_class_id(const fr& artifact_hash,
                                     const fr& private_functions_root,
                                     const fr& public_bytecode_commitment)
 {
+#ifdef AZTEC_PQ1FR
+    static const auto key = crypto::pq1fr::domain_key("CONTRACT_CLASS_ID");
+    const std::array<fr, 3> inputs = { artifact_hash, private_functions_root, public_bytecode_commitment };
+    return crypto::pq1fr::hash(key, inputs);
+#else
     return crypto::Poseidon2<crypto::Poseidon2Bn254ScalarFieldParams>::hash(
         { DOM_SEP__CONTRACT_CLASS_ID, artifact_hash, private_functions_root, public_bytecode_commitment });
+#endif
 }
 
 inline fr silo_nullifier(const fr& contract_address, const fr& nullifier)
 {
+#ifdef AZTEC_PQ1FR
+    static const auto key = crypto::pq1fr::domain_key("SILOED_NULLIFIER");
+    const std::array<fr, 2> inputs = { contract_address, nullifier };
+    return crypto::pq1fr::hash(key, inputs);
+#else
     return crypto::Poseidon2<crypto::Poseidon2Bn254ScalarFieldParams>::hash(
         { DOM_SEP__SILOED_NULLIFIER, contract_address, nullifier });
+#endif
 }
 
 } // namespace bb::aztec

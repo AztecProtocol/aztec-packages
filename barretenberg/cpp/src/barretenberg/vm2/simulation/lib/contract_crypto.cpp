@@ -4,6 +4,9 @@
 #include "barretenberg/aztec/contract_hashing.hpp"
 #include "barretenberg/crypto/poseidon2/poseidon2.hpp"
 #include "barretenberg/crypto/poseidon2/poseidon2_params.hpp"
+#ifdef AZTEC_PQ1FR
+#include "barretenberg/crypto/pq1fr/pq1fr.hpp"
+#endif
 
 namespace bb::avm2::simulation {
 
@@ -33,6 +36,38 @@ FF compute_contract_class_id(const FF& artifact_hash, const FF& private_fn_root,
     return aztec::compute_contract_class_id(artifact_hash, private_fn_root, public_bytecode_commitment);
 }
 
+#ifdef AZTEC_PQ1FR
+// pq1-fr (SPEC §4): public_keys_hash = H_PUBLIC_KEYS_HASH over the six key hashes, with no empty-keys special case;
+// address = H_CONTRACT_ADDRESS(public_keys_hash, partial_address). No point, so no on-curve check.
+FF hash_public_keys(const PublicKeys& public_keys)
+{
+    const auto fields = public_keys.to_fields();
+    return crypto::pq1fr::hash<crypto::pq1fr::PublicKeysHash>(fields);
+}
+
+FF compute_salted_initialization_hash(const ContractInstance& contract_instance)
+{
+    const std::array<FF, 4> inputs = { contract_instance.salt,
+                                       contract_instance.initialization_hash,
+                                       contract_instance.deployer,
+                                       contract_instance.immutables_hash };
+    return crypto::pq1fr::hash<crypto::pq1fr::SaltedInitializationHash>(inputs);
+}
+
+FF compute_partial_address(const ContractInstance& contract_instance, const FF& salted_initialization_hash)
+{
+    const std::array<FF, 2> inputs = { contract_instance.original_contract_class_id, salted_initialization_hash };
+    return crypto::pq1fr::hash<crypto::pq1fr::PartialAddress>(inputs);
+}
+
+FF compute_contract_address(const ContractInstance& contract_instance)
+{
+    const FF partial_address =
+        compute_partial_address(contract_instance, compute_salted_initialization_hash(contract_instance));
+    const std::array<FF, 2> inputs = { hash_public_keys(contract_instance.public_keys), partial_address };
+    return crypto::pq1fr::hash<crypto::pq1fr::ContractAddress>(inputs);
+}
+#else
 // public_keys_hash combines the six hashes (with the ivpk_m one computed in-circuit
 // from its (x, y) coordinates) under DOM_SEP__PUBLIC_KEYS_HASH.
 FF hash_public_keys(const PublicKeys& public_keys)
@@ -68,6 +103,7 @@ FF compute_contract_address(const ContractInstance& contract_instance)
               "Incoming viewing key is not on the curve when computing contract address");
     return (grumpkin::g1::affine_one * h_fq + contract_instance.public_keys.incoming_viewing_key).x;
 }
+#endif
 
 FF compute_calldata_hash(std::span<const FF> calldata)
 {

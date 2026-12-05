@@ -117,7 +117,11 @@ std::optional<ContractInstance> HintedRawContractDB::get_contract_instance(const
         .public_keys =
             PublicKeys{
                 .nullifier_key_hash = contract_instance_hint.public_keys.npk_m_hash,
+#ifdef AZTEC_PQ1FR
+                .incoming_viewing_key_hash = contract_instance_hint.public_keys.ivpk_m_hash,
+#else
                 .incoming_viewing_key = contract_instance_hint.public_keys.ivpk_m,
+#endif
                 .outgoing_viewing_key_hash = contract_instance_hint.public_keys.ovpk_m_hash,
                 .tagging_key_hash = contract_instance_hint.public_keys.tpk_m_hash,
                 .message_signing_key_hash = contract_instance_hint.public_keys.mspk_m_hash,

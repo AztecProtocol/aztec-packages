@@ -28,6 +28,9 @@ namespace {
 
 TEST(AvmSimulationIndexedTreeCheck, ReadExists)
 {
+#ifdef AZTEC_PQ1FR
+    GTEST_SKIP() << "pins Poseidon2 hashes; pq1-fr coverage is in the simulation tests";
+#endif
     StrictMock<MockPoseidon2> poseidon2;
     StrictMock<MockMerkleCheck> merkle_check;
     StrictMock<MockFieldGreaterThan> field_gt;
@@ -72,6 +75,9 @@ TEST(AvmSimulationIndexedTreeCheck, ReadExists)
 
 TEST(AvmSimulationIndexedTreeCheck, ReadNotExistsLowPointsToInfinity)
 {
+#ifdef AZTEC_PQ1FR
+    GTEST_SKIP() << "pins Poseidon2 hashes; pq1-fr coverage is in the simulation tests";
+#endif
     StrictMock<MockPoseidon2> poseidon2;
     StrictMock<MockMerkleCheck> merkle_check;
     StrictMock<MockFieldGreaterThan> field_gt;
@@ -122,6 +128,9 @@ TEST(AvmSimulationIndexedTreeCheck, ReadNotExistsLowPointsToInfinity)
 
 TEST(AvmSimulationIndexedTreeCheck, ReadNotExistsLowPointsToAnotherLeaf)
 {
+#ifdef AZTEC_PQ1FR
+    GTEST_SKIP() << "pins Poseidon2 hashes; pq1-fr coverage is in the simulation tests";
+#endif
     StrictMock<MockPoseidon2> poseidon2;
     StrictMock<MockMerkleCheck> merkle_check;
     StrictMock<MockFieldGreaterThan> field_gt;
@@ -173,6 +182,9 @@ TEST(AvmSimulationIndexedTreeCheck, ReadNotExistsLowPointsToAnotherLeaf)
 
 TEST(AvmSimulationIndexedTreeCheck, WriteExists)
 {
+#ifdef AZTEC_PQ1FR
+    GTEST_SKIP() << "pins Poseidon2 hashes; pq1-fr coverage is in the simulation tests";
+#endif
     StrictMock<MockPoseidon2> poseidon2;
     StrictMock<MockMerkleCheck> merkle_check;
     StrictMock<MockFieldGreaterThan> field_gt;
@@ -221,6 +233,9 @@ TEST(AvmSimulationIndexedTreeCheck, WriteExists)
 
 TEST(AvmSimulationIndexedTreeCheck, Siloing)
 {
+#ifdef AZTEC_PQ1FR
+    GTEST_SKIP() << "pins Poseidon2 hashes; pq1-fr coverage is in the simulation tests";
+#endif
     StrictMock<MockPoseidon2> poseidon2;
     StrictMock<MockMerkleCheck> merkle_check;
     StrictMock<MockFieldGreaterThan> field_gt;
@@ -288,6 +303,9 @@ TEST(AvmSimulationIndexedTreeCheck, Siloing)
 
 TEST(AvmSimulationIndexedTreeCheck, WriteAppend)
 {
+#ifdef AZTEC_PQ1FR
+    GTEST_SKIP() << "pins Poseidon2 hashes; pq1-fr coverage is in the simulation tests";
+#endif
     StrictMock<MockPoseidon2> poseidon2;
     StrictMock<MockMerkleCheck> merkle_check;
     StrictMock<MockFieldGreaterThan> field_gt;

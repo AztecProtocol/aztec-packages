@@ -136,7 +136,11 @@ ContractInstance FuzzerContractDB::from_logs(const PrivateLog& log) const
     FF initialization_hash = log.fields[offset++];
     PublicKeys public_keys = {
         .nullifier_key_hash = log.fields[offset++],
+#ifdef AZTEC_PQ1FR
+        .incoming_viewing_key_hash = log.fields[offset++], // one field: the instance event has 14 fields (SPEC §8.6)
+#else
         .incoming_viewing_key = { log.fields[offset++], log.fields[offset++] },
+#endif
         .outgoing_viewing_key_hash = log.fields[offset++],
         .tagging_key_hash = log.fields[offset++],
     };

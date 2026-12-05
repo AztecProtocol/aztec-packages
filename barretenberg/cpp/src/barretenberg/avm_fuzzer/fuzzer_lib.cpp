@@ -262,7 +262,11 @@ ContractArtifacts build_bytecode_and_artifacts(FuzzerData& fuzzer_data)
         .original_contract_class_id = class_id,
         .public_keys = {
             .nullifier_key_hash = 0,
+#ifdef AZTEC_PQ1FR
+            .incoming_viewing_key_hash = 0,
+#else
             .incoming_viewing_key = grumpkin::g1::element::one(),
+#endif
             .outgoing_viewing_key_hash = 0,
             .tagging_key_hash =  0,
         },

@@ -160,7 +160,11 @@ ContractInstance random_contract_instance()
                                   .immutables_hash = FF::random_element(),
                                   .public_keys = PublicKeys{
                                       .nullifier_key_hash = FF::random_element(),
+#ifdef AZTEC_PQ1FR
+                                      .incoming_viewing_key_hash = FF::random_element(),
+#else
                                       .incoming_viewing_key = AffinePoint::random_element(),
+#endif
                                       .outgoing_viewing_key_hash = FF::random_element(),
                                       .tagging_key_hash = FF::random_element(),
                                       .message_signing_key_hash = FF::random_element(),

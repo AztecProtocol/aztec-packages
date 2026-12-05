@@ -1,4 +1,5 @@
 #include "barretenberg/vm2/simulation/gadgets/note_hash_tree_check.hpp"
+#include "barretenberg/vm2/simulation/lib/protocol_hash.hpp"
 
 #include "barretenberg/aztec/aztec_constants.hpp"
 
@@ -26,7 +27,7 @@ bool NoteHashTreeCheck::note_hash_exists(const FF& unique_note_hash,
                                          std::span<const FF> sibling_path,
                                          const AppendOnlyTreeSnapshot& snapshot)
 {
-    merkle_check.assert_membership(DOM_SEP__MERKLE_HASH, leaf_value, leaf_index, sibling_path, snapshot.root);
+    merkle_check.assert_membership(NOTE_HASH_TREE_MERKLE_SEP, leaf_value, leaf_index, sibling_path, snapshot.root);
     events.emit(NoteHashTreeReadWriteEvent{ .note_hash = unique_note_hash,
                                             .existing_leaf_value = leaf_value,
                                             .leaf_index = leaf_index,
@@ -46,7 +47,7 @@ bool NoteHashTreeCheck::note_hash_exists(const FF& unique_note_hash,
  */
 FF NoteHashTreeCheck::make_siloed(AztecAddress contract_address, const FF& note_hash) const
 {
-    return poseidon2.hash({ DOM_SEP__SILOED_NOTE_HASH, contract_address, note_hash });
+    return protocol_hash(poseidon2, { DOM_SEP__SILOED_NOTE_HASH, contract_address, note_hash });
 }
 
 /**
@@ -59,7 +60,7 @@ FF NoteHashTreeCheck::make_siloed(AztecAddress contract_address, const FF& note_
  */
 FF NoteHashTreeCheck::make_nonce(uint64_t note_hash_counter) const
 {
-    return poseidon2.hash({ DOM_SEP__NOTE_HASH_NONCE, first_nullifier, note_hash_counter });
+    return protocol_hash(poseidon2, { DOM_SEP__NOTE_HASH_NONCE, first_nullifier, note_hash_counter });
 }
 
 /**
@@ -73,7 +74,7 @@ FF NoteHashTreeCheck::make_nonce(uint64_t note_hash_counter) const
  */
 FF NoteHashTreeCheck::make_unique(const FF& siloed_note_hash, const FF& nonce) const
 {
-    return poseidon2.hash({ DOM_SEP__UNIQUE_NOTE_HASH, nonce, siloed_note_hash });
+    return protocol_hash(poseidon2, { DOM_SEP__UNIQUE_NOTE_HASH, nonce, siloed_note_hash });
 }
 
 /**
@@ -188,7 +189,7 @@ AppendOnlyTreeSnapshot NoteHashTreeCheck::append_note_hash_internal(FF note_hash
     }
 
     FF next_root = merkle_check.write(
-        DOM_SEP__MERKLE_HASH, 0, note_hash, prev_snapshot.next_available_leaf_index, sibling_path, prev_snapshot.root);
+        NOTE_HASH_TREE_MERKLE_SEP, 0, note_hash, prev_snapshot.next_available_leaf_index, sibling_path, prev_snapshot.root);
     AppendOnlyTreeSnapshot next_snapshot = AppendOnlyTreeSnapshot{
         .root = next_root,
         .next_available_leaf_index = prev_snapshot.next_available_leaf_index + 1,

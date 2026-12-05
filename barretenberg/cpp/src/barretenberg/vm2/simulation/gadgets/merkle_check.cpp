@@ -1,4 +1,5 @@
 #include "barretenberg/vm2/simulation/gadgets/merkle_check.hpp"
+#include "barretenberg/vm2/simulation/lib/protocol_hash.hpp"
 
 #include <cassert>
 #include <stdexcept>
@@ -34,8 +35,8 @@ void MerkleCheck::assert_membership(uint64_t domain_separator,
     for (const auto& sibling : sibling_path) {
         bool index_is_even = (curr_index % 2 == 0);
 
-        curr_value = index_is_even ? poseidon2.hash({ FF(domain_separator), curr_value, sibling })
-                                   : poseidon2.hash({ FF(domain_separator), sibling, curr_value });
+        curr_value = index_is_even ? protocol_hash(poseidon2, { FF(domain_separator), curr_value, sibling })
+                                   : protocol_hash(poseidon2, { FF(domain_separator), sibling, curr_value });
 
         // Halve the index (to get the parent index) as we move up the tree.
         curr_index >>= 1;
@@ -92,10 +93,10 @@ FF MerkleCheck::write(uint64_t domain_separator,
     for (const auto& sibling : sibling_path) {
         bool index_is_even = (curr_index % 2 == 0);
 
-        read_value = index_is_even ? poseidon2.hash({ FF(domain_separator), read_value, sibling })
-                                   : poseidon2.hash({ FF(domain_separator), sibling, read_value });
-        write_value = index_is_even ? poseidon2.hash({ FF(domain_separator), write_value, sibling })
-                                    : poseidon2.hash({ FF(domain_separator), sibling, write_value });
+        read_value = index_is_even ? protocol_hash(poseidon2, { FF(domain_separator), read_value, sibling })
+                                   : protocol_hash(poseidon2, { FF(domain_separator), sibling, read_value });
+        write_value = index_is_even ? protocol_hash(poseidon2, { FF(domain_separator), write_value, sibling })
+                                    : protocol_hash(poseidon2, { FF(domain_separator), sibling, write_value });
 
         // Halve the index (to get the parent index) as we move up the tree.
         curr_index >>= 1;

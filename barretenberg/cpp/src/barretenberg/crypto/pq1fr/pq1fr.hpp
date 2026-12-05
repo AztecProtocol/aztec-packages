@@ -129,6 +129,11 @@ BB_PQ1FR_DOMAIN(PublicDataNode, "PUBLIC_DATA_NODE")
 BB_PQ1FR_DOMAIN(L1ToL2Node, "L1_TO_L2_NODE")
 BB_PQ1FR_DOMAIN(NullifierLeaf, "NULLIFIER_LEAF")
 BB_PQ1FR_DOMAIN(PublicDataLeaf, "PUBLIC_DATA_LEAF")
+// Contract address derivation (SPEC §3-4), used by the AVM's address check under AZTEC_PQ1FR.
+BB_PQ1FR_DOMAIN(SaltedInitializationHash, "SALTED_INITIALIZATION_HASH")
+BB_PQ1FR_DOMAIN(PartialAddress, "PARTIAL_ADDRESS")
+BB_PQ1FR_DOMAIN(PublicKeysHash, "PUBLIC_KEYS_HASH")
+BB_PQ1FR_DOMAIN(ContractAddress, "CONTRACT_ADDRESS")
 #undef BB_PQ1FR_DOMAIN
 
 template <typename Domain> bb::fr hash(std::span<const bb::fr> inputs)

@@ -1,4 +1,5 @@
 #include "barretenberg/vm2/simulation/gadgets/indexed_tree_check.hpp"
+#include "barretenberg/vm2/simulation/lib/protocol_hash.hpp"
 
 #include <stdexcept>
 
@@ -15,7 +16,7 @@ namespace bb::avm2::simulation {
  */
 FF IndexedTreeCheck::silo(const FF& value, IndexedTreeSiloingParameters siloing_params)
 {
-    return poseidon2.hash({ siloing_params.siloing_separator, siloing_params.address, value });
+    return protocol_hash(poseidon2, { siloing_params.siloing_separator, siloing_params.address, value });
 }
 
 /**
@@ -92,7 +93,7 @@ void IndexedTreeCheck::assert_read(const FF& source_value,
         };
     }
     // Low leaf membership
-    FF low_leaf_hash = poseidon2.hash(low_leaf_preimage.get_hash_inputs());
+    FF low_leaf_hash = indexed_leaf_hash(poseidon2, merkle_hash_domain_separator, low_leaf_preimage.get_hash_inputs());
     merkle_check.assert_membership(
         merkle_hash_domain_separator, low_leaf_hash, low_leaf_index, sibling_path, snapshot.root);
 
@@ -159,7 +160,7 @@ AppendOnlyTreeSnapshot IndexedTreeCheck::write(const FF& source_value,
     AppendOnlyTreeSnapshot next_snapshot = prev_snapshot;
     std::optional<IndexedLeafAppendData> append_data = std::nullopt;
 
-    FF low_leaf_hash = poseidon2.hash(low_leaf_preimage.get_hash_inputs());
+    FF low_leaf_hash = indexed_leaf_hash(poseidon2, merkle_hash_domain_separator, low_leaf_preimage.get_hash_inputs());
 
     if (exists) {
         merkle_check.assert_membership(
@@ -169,7 +170,7 @@ AppendOnlyTreeSnapshot IndexedTreeCheck::write(const FF& source_value,
         IndexedTreeLeafData updated_low_leaf_preimage = low_leaf_preimage;
         updated_low_leaf_preimage.next_index = prev_snapshot.next_available_leaf_index;
         updated_low_leaf_preimage.next_value = value;
-        FF updated_low_leaf_hash = poseidon2.hash(updated_low_leaf_preimage.get_hash_inputs());
+        FF updated_low_leaf_hash = indexed_leaf_hash(poseidon2, merkle_hash_domain_separator, updated_low_leaf_preimage.get_hash_inputs());
 
         FF intermediate_root = merkle_check.write(merkle_hash_domain_separator,
                                                   low_leaf_hash,
@@ -185,7 +186,7 @@ AppendOnlyTreeSnapshot IndexedTreeCheck::write(const FF& source_value,
             .next_index = low_leaf_preimage.next_index,
         };
 
-        FF new_leaf_hash = poseidon2.hash(new_leaf_preimage.get_hash_inputs());
+        FF new_leaf_hash = indexed_leaf_hash(poseidon2, merkle_hash_domain_separator, new_leaf_preimage.get_hash_inputs());
 
         FF write_root = merkle_check.write(merkle_hash_domain_separator,
                                            FF(0),

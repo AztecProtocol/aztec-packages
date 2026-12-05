@@ -1,4 +1,5 @@
 #include "barretenberg/vm2/simulation/gadgets/class_id_derivation.hpp"
+#include "barretenberg/vm2/simulation/lib/protocol_hash.hpp"
 
 #include <cassert>
 
@@ -33,7 +34,7 @@ void ClassIdDerivation::assert_derivation(const ContractClassWithCommitment& kla
     // First time seeing this class_id - do the actual derivation.
     // Emits Poseidon2HashEvent and Poseidon2PermutationEvents, see #[CLASS_ID_POSEIDON2_i]
     // lookups in class_id_derivation.pil.
-    FF computed_class_id = poseidon2.hash({ DOM_SEP__CONTRACT_CLASS_ID,
+    FF computed_class_id = protocol_hash(poseidon2, { DOM_SEP__CONTRACT_CLASS_ID,
                                             klass.artifact_hash,
                                             klass.private_functions_root,
                                             klass.public_bytecode_commitment });

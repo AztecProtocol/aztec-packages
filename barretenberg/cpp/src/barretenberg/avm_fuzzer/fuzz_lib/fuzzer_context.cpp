@@ -41,7 +41,11 @@ ContractInstance create_default_instance(const ContractClassId& class_id)
         .public_keys =
             PublicKeys{
                 .nullifier_key_hash = 0,
+#ifdef AZTEC_PQ1FR
+                .incoming_viewing_key_hash = 0,
+#else
                 .incoming_viewing_key = affine_one,
+#endif
                 .outgoing_viewing_key_hash = 0,
                 .tagging_key_hash = 0,
                 .message_signing_key_hash = 0,

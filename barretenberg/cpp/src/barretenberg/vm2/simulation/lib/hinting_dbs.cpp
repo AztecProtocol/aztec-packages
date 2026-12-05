@@ -33,7 +33,11 @@ std::optional<ContractInstance> HintingContractsDB::get_contract_instance(const 
             .initialization_hash = instance->initialization_hash,
             .immutables_hash = instance->immutables_hash,
             .public_keys = PublicKeysHint{ .npk_m_hash = instance->public_keys.nullifier_key_hash,
+#ifdef AZTEC_PQ1FR
+                                           .ivpk_m_hash = instance->public_keys.incoming_viewing_key_hash,
+#else
                                            .ivpk_m = instance->public_keys.incoming_viewing_key,
+#endif
                                            .ovpk_m_hash = instance->public_keys.outgoing_viewing_key_hash,
                                            .tpk_m_hash = instance->public_keys.tagging_key_hash,
                                            .mspk_m_hash = instance->public_keys.message_signing_key_hash,

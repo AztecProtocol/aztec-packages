@@ -85,7 +85,11 @@ AvmProvingInputs make_random_proving_inputs()
             .public_keys =
                 PublicKeysHint{
                     .npk_m_hash = FF::random_element(),
+#ifdef AZTEC_PQ1FR
+                    .ivpk_m_hash = FF::random_element(),
+#else
                     .ivpk_m = AffinePoint::random_element(),
+#endif
                     .ovpk_m_hash = FF::random_element(),
                     .tpk_m_hash = FF::random_element(),
                     .mspk_m_hash = FF::random_element(),

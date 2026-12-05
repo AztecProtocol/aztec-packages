@@ -28,6 +28,9 @@ namespace bb::avm2::simulation {
 
 namespace {
 
+// Poseidon2 + Grumpkin address derivation; the pq1-fr derivation is tested in simulation/lib/pq1fr_address.test.cpp.
+#ifndef AZTEC_PQ1FR
+
 using simulation::PurePoseidon2;
 
 TEST(AvmSimulationAddressDerivationTest, Positive)
@@ -159,6 +162,8 @@ TEST(AvmSimulationAddressDerivationTest, Negative)
     address_derivation.assert_derivation(address_point.x(), instance);
     EXPECT_THAT(address_derivation_event_emitter.dump_events(), IsEmpty());
 }
+
+#endif // AZTEC_PQ1FR
 
 } // namespace
 } // namespace bb::avm2::simulation

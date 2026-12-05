@@ -1,4 +1,5 @@
 #include "barretenberg/vm2/simulation/gadgets/public_data_tree_check.hpp"
+#include "barretenberg/vm2/simulation/lib/protocol_hash.hpp"
 
 #include <algorithm>
 #include <limits>
@@ -18,7 +19,7 @@ namespace bb::avm2::simulation {
  */
 FF PublicDataTreeCheck::compute_leaf_slot(const AztecAddress& contract_address, const FF& slot)
 {
-    return poseidon2.hash({ DOM_SEP__PUBLIC_LEAF_SLOT, contract_address, slot });
+    return protocol_hash(poseidon2, { DOM_SEP__PUBLIC_LEAF_SLOT, contract_address, slot });
 }
 
 /**
@@ -70,7 +71,7 @@ void PublicDataTreeCheck::assert_read(const FF& slot,
 {
     FF leaf_slot = compute_leaf_slot(contract_address, slot);
     // Low leaf membership
-    FF low_leaf_hash = poseidon2.hash(low_leaf_preimage.get_hash_inputs());
+    FF low_leaf_hash = indexed_leaf_hash(poseidon2, DOM_SEP__PUBLIC_DATA_MERKLE, low_leaf_preimage.get_hash_inputs());
     merkle_check.assert_membership(
         DOM_SEP__PUBLIC_DATA_MERKLE, low_leaf_hash, low_leaf_index, sibling_path, snapshot.root);
 
@@ -136,7 +137,7 @@ AppendOnlyTreeSnapshot PublicDataTreeCheck::write(const FF& slot,
     }
 
     // Low leaf update
-    FF low_leaf_hash = poseidon2.hash(low_leaf_preimage.get_hash_inputs());
+    FF low_leaf_hash = indexed_leaf_hash(poseidon2, DOM_SEP__PUBLIC_DATA_MERKLE, low_leaf_preimage.get_hash_inputs());
 
     PublicDataTreeLeafPreimage updated_low_leaf_preimage = low_leaf_preimage;
     if (exists) {
@@ -148,7 +149,7 @@ AppendOnlyTreeSnapshot PublicDataTreeCheck::write(const FF& slot,
         updated_low_leaf_preimage.nextKey = leaf_slot;
     }
 
-    FF updated_low_leaf_hash = poseidon2.hash(updated_low_leaf_preimage.get_hash_inputs());
+    FF updated_low_leaf_hash = indexed_leaf_hash(poseidon2, DOM_SEP__PUBLIC_DATA_MERKLE, updated_low_leaf_preimage.get_hash_inputs());
 
     FF intermediate_root = merkle_check.write(DOM_SEP__PUBLIC_DATA_MERKLE,
                                               low_leaf_hash,
@@ -168,7 +169,7 @@ AppendOnlyTreeSnapshot PublicDataTreeCheck::write(const FF& slot,
         new_leaf = PublicDataTreeLeafPreimage(
             PublicDataLeafValue(leaf_slot, value), low_leaf_preimage.nextIndex, low_leaf_preimage.nextKey);
 
-        new_leaf_hash = poseidon2.hash(new_leaf.get_hash_inputs());
+        new_leaf_hash = indexed_leaf_hash(poseidon2, DOM_SEP__PUBLIC_DATA_MERKLE, new_leaf.get_hash_inputs());
         next_snapshot.root = merkle_check.write(DOM_SEP__PUBLIC_DATA_MERKLE,
                                                 FF(0),
                                                 new_leaf_hash,

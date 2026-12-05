@@ -19,6 +19,9 @@ namespace {
 
 TEST(AvmSimulationL1ToL2MessageTree, Read)
 {
+#ifdef AZTEC_PQ1FR
+    GTEST_SKIP() << "pins Poseidon2 hashes; pq1-fr coverage is in the simulation tests";
+#endif
     StrictMock<MockMerkleCheck> merkle_check;
 
     EventEmitter<L1ToL2MessageTreeCheckEvent> event_emitter;

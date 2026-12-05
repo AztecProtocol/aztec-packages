@@ -1,4 +1,5 @@
 #include "barretenberg/vm2/simulation/gadgets/update_check.hpp"
+#include "barretenberg/vm2/simulation/lib/protocol_hash.hpp"
 
 #include "barretenberg/vm2/common/constants.hpp"
 #include "barretenberg/vm2/common/stringify.hpp"
@@ -45,7 +46,7 @@ void UpdateCheck::check_current_class_id(const AztecAddress& address, const Cont
 {
     // Compute the public data tree slots
     FF delayed_public_mutable_slot =
-        poseidon2.hash({ DOM_SEP__PUBLIC_STORAGE_MAP_SLOT, UPDATED_CLASS_IDS_SLOT, address });
+        protocol_hash(poseidon2, { DOM_SEP__PUBLIC_STORAGE_MAP_SLOT, UPDATED_CLASS_IDS_SLOT, address });
     FF delayed_public_mutable_hash_slot = delayed_public_mutable_slot + UPDATES_DELAYED_PUBLIC_MUTABLE_VALUES_LEN;
     // Read the hash from the tree. We do a trick with delayed public mutables (updates are delayed public mutables)
     // where we store in one public data tree slot the hash of the whole structure. This is nice because in circuits you
@@ -85,7 +86,11 @@ void UpdateCheck::check_current_class_id(const AztecAddress& address, const Cont
 
         // Double check that the unconstrained reads match the hash. This is just a sanity check, if slow, can be
         // removed.
+#ifdef AZTEC_PQ1FR
+        FF reconstructed_hash = pq1fr_hash_named("DPM_VALUES", update_preimage);
+#else
         FF reconstructed_hash = poseidon2.hash(update_preimage);
+#endif
         if (update_hash != reconstructed_hash) {
             throw std::runtime_error("Stored hash does not match preimage hash");
         }

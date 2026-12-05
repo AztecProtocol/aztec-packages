@@ -28,6 +28,9 @@ namespace {
 
 TEST(AvmSimulationPublicDataTree, ReadExists)
 {
+#ifdef AZTEC_PQ1FR
+    GTEST_SKIP() << "pins Poseidon2 hashes; pq1-fr coverage is in the simulation tests";
+#endif
     StrictMock<MockExecutionIdManager> execution_id_manager;
     StrictMock<MockPoseidon2> poseidon2;
     StrictMock<MockMerkleCheck> merkle_check;
@@ -81,6 +84,9 @@ TEST(AvmSimulationPublicDataTree, ReadExists)
 
 TEST(AvmSimulationPublicDataTree, ReadNotExistsLowPointsToInfinity)
 {
+#ifdef AZTEC_PQ1FR
+    GTEST_SKIP() << "pins Poseidon2 hashes; pq1-fr coverage is in the simulation tests";
+#endif
     StrictMock<MockExecutionIdManager> execution_id_manager;
     StrictMock<MockPoseidon2> poseidon2;
     StrictMock<MockMerkleCheck> merkle_check;
@@ -141,6 +147,9 @@ TEST(AvmSimulationPublicDataTree, ReadNotExistsLowPointsToInfinity)
 
 TEST(AvmSimulationPublicDataTree, ReadNotExistsLowPointsToAnotherLeaf)
 {
+#ifdef AZTEC_PQ1FR
+    GTEST_SKIP() << "pins Poseidon2 hashes; pq1-fr coverage is in the simulation tests";
+#endif
     StrictMock<MockExecutionIdManager> execution_id_manager;
     StrictMock<MockPoseidon2> poseidon2;
     StrictMock<MockMerkleCheck> merkle_check;
@@ -201,6 +210,9 @@ TEST(AvmSimulationPublicDataTree, ReadNotExistsLowPointsToAnotherLeaf)
 
 TEST(AvmSimulationPublicDataTree, WriteExists)
 {
+#ifdef AZTEC_PQ1FR
+    GTEST_SKIP() << "pins Poseidon2 hashes; pq1-fr coverage is in the simulation tests";
+#endif
     StrictMock<MockExecutionIdManager> execution_id_manager;
     StrictMock<MockPoseidon2> poseidon2;
     StrictMock<MockMerkleCheck> merkle_check;
@@ -282,6 +294,9 @@ TEST(AvmSimulationPublicDataTree, WriteExists)
 
 TEST(AvmSimulationPublicDataTree, WriteAndUpdate)
 {
+#ifdef AZTEC_PQ1FR
+    GTEST_SKIP() << "pins Poseidon2 hashes; pq1-fr coverage is in the simulation tests";
+#endif
     StrictMock<MockExecutionIdManager> execution_id_manager;
     StrictMock<MockPoseidon2> poseidon2;
     StrictMock<MockMerkleCheck> merkle_check;

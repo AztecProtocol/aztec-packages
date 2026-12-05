@@ -21,6 +21,9 @@ namespace {
 
 TEST(AvmSimulationNoteHashTree, Exists)
 {
+#ifdef AZTEC_PQ1FR
+    GTEST_SKIP() << "pins Poseidon2 hashes; pq1-fr coverage is in the simulation tests";
+#endif
     StrictMock<MockPoseidon2> poseidon2;
     StrictMock<MockMerkleCheck> merkle_check;
 
@@ -59,6 +62,9 @@ TEST(AvmSimulationNoteHashTree, Exists)
 
 TEST(AvmSimulationNoteHashTree, WriteUnique)
 {
+#ifdef AZTEC_PQ1FR
+    GTEST_SKIP() << "pins Poseidon2 hashes; pq1-fr coverage is in the simulation tests";
+#endif
     StrictMock<MockPoseidon2> poseidon2;
     StrictMock<MockMerkleCheck> merkle_check;
 
@@ -94,6 +100,9 @@ TEST(AvmSimulationNoteHashTree, WriteUnique)
 
 TEST(AvmSimulationNoteHashTree, WriteSiloed)
 {
+#ifdef AZTEC_PQ1FR
+    GTEST_SKIP() << "pins Poseidon2 hashes; pq1-fr coverage is in the simulation tests";
+#endif
     StrictMock<MockPoseidon2> poseidon2;
     StrictMock<MockMerkleCheck> merkle_check;
 
@@ -146,6 +155,9 @@ TEST(AvmSimulationNoteHashTree, WriteSiloed)
 
 TEST(AvmSimulationNoteHashTree, WriteRaw)
 {
+#ifdef AZTEC_PQ1FR
+    GTEST_SKIP() << "pins Poseidon2 hashes; pq1-fr coverage is in the simulation tests";
+#endif
     StrictMock<MockPoseidon2> poseidon2;
     StrictMock<MockMerkleCheck> merkle_check;
 

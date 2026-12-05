@@ -1,4 +1,8 @@
 #include "barretenberg/vm2/testing/public_tx_simulation_tester.hpp"
+#ifdef AZTEC_PQ1FR
+#include "barretenberg/vm2/simulation/lib/merkle.hpp"
+#include "barretenberg/vm2/simulation/lib/protocol_hash.hpp"
+#endif
 
 #include "barretenberg/aztec/aztec_constants.hpp"
 #include "barretenberg/crypto/merkle_tree/indexed_leaf.hpp"
@@ -142,7 +146,11 @@ DeployedContract PublicTxSimulationTester::deploy_contract(std::span<const uint8
         .public_keys =
             PublicKeys{
                 .nullifier_key_hash = 0,
+#ifdef AZTEC_PQ1FR
+                .incoming_viewing_key_hash = 0,
+#else
                 .incoming_viewing_key = AffinePoint::one(),
+#endif
                 .outgoing_viewing_key_hash = 0,
                 .tagging_key_hash = 0,
                 .message_signing_key_hash = 0,
@@ -188,9 +196,15 @@ void PublicTxSimulationTester::fund_fee_payer(const AztecAddress& fee_payer)
     if (fee_payer.is_zero()) {
         return;
     }
+#ifdef AZTEC_PQ1FR
+    const std::array<FF, 2> map_inputs = { FF(FEE_JUICE_BALANCES_SLOT), fee_payer };
+    const FF fee_juice_balance_slot = simulation::pq1fr_hash_named("PUBLIC_STORAGE_MAP_SLOT", map_inputs);
+    const FF leaf_slot = simulation::unconstrained_compute_leaf_slot(FF(FEE_JUICE_ADDRESS), fee_juice_balance_slot);
+#else
     const FF fee_juice_balance_slot =
         Poseidon2::hash({ DOM_SEP__PUBLIC_STORAGE_MAP_SLOT, FEE_JUICE_BALANCES_SLOT, fee_payer });
     const FF leaf_slot = Poseidon2::hash({ DOM_SEP__PUBLIC_LEAF_SLOT, FF(FEE_JUICE_ADDRESS), fee_juice_balance_slot });
+#endif
     merkle_db_.insert_indexed_leaves_public_data_tree(PublicDataLeafValue(leaf_slot, FEE_PAYER_BALANCE));
 }
 

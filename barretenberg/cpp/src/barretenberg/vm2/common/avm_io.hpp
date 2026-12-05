@@ -84,6 +84,22 @@ struct PublicInputs {
 ////////////////////////////////////////////////////////////////////////////
 // Hints (contracts)
 ////////////////////////////////////////////////////////////////////////////
+#ifdef AZTEC_PQ1FR
+// pq1-fr (SPEC §8.6): six field hashes; the msgpack key `ivpkMHash` (one field) replaces the point `ivpkM`, so a
+// decoder of the other format fails instead of misreading it.
+struct PublicKeysHint {
+    FF npk_m_hash;
+    FF ivpk_m_hash;
+    FF ovpk_m_hash;
+    FF tpk_m_hash;
+    FF mspk_m_hash;
+    FF fbpk_m_hash;
+
+    bool operator==(const PublicKeysHint& other) const = default;
+
+    MSGPACK_CAMEL_CASE_FIELDS(npk_m_hash, ivpk_m_hash, ovpk_m_hash, tpk_m_hash, mspk_m_hash, fbpk_m_hash);
+};
+#else
 // Only ivpk_m is sent as a point; the others are field-element hashes.
 struct PublicKeysHint {
     FF npk_m_hash;
@@ -97,6 +113,7 @@ struct PublicKeysHint {
 
     MSGPACK_CAMEL_CASE_FIELDS(npk_m_hash, ivpk_m, ovpk_m_hash, tpk_m_hash, mspk_m_hash, fbpk_m_hash);
 };
+#endif
 
 struct ContractInstanceHint {
     uint32_t hint_key;

@@ -89,6 +89,9 @@ using UpdatableTree = IndexedMemoryTree<UpdatableLeafValue, aztec::NullifierMerk
 
 TEST(IndexedMemoryTree, Append)
 {
+#ifdef AZTEC_PQ1FR
+    GTEST_SKIP() << "pins Poseidon2 hashes; pq1-fr coverage is in the simulation tests";
+#endif
     Tree tree(5, 1);
     auto prev_snapshot = tree.get_snapshot();
 
@@ -140,6 +143,9 @@ TEST(IndexedMemoryTree, Append)
 
 TEST(IndexedMemoryTree, Update)
 {
+#ifdef AZTEC_PQ1FR
+    GTEST_SKIP() << "pins Poseidon2 hashes; pq1-fr coverage is in the simulation tests";
+#endif
     UpdatableTree tree(5, 1);
     auto prev_snapshot = tree.get_snapshot();
 
@@ -205,6 +211,9 @@ TEST(IndexedMemoryTree, GetLeaves)
 
 TEST(IndexedMemoryTree, GetSiblingPath)
 {
+#ifdef AZTEC_PQ1FR
+    GTEST_SKIP() << "pins Poseidon2 hashes; pq1-fr coverage is in the simulation tests";
+#endif
     Tree tree(5, 1);
     LeafValue leaf(100);
     tree.insert_indexed_leaves({ { leaf } });
