@@ -150,3 +150,22 @@ Reproduce: `AZTEC_LEANVM_{REAL,MULTI}_*` as above with `/home/user/wt/g/data/agg
 `agg-expiry-out/agg_n4.proof`, `key-expiry`, out `expiry-epoch`; the guest built with
 `AZTEC_LEANVM_AGG_KEY_DIR=key-expiry`. The guest negatives are byte patches of `input.bin` that the
 test writes (the builder refuses to build them).
+
+## 5. On leanVM-bake main's wire (`zkvm/turbo-main`, leanVM-bake `pq-turbo-main`)
+
+leanVM-bake `pq-turbo-main` 3da0d8af8 is main 3173cd5bb (PROTOCOL_VERSION 5: every proof starts with `LVMp` + version) with `pq-turbo-expiry` merged in. The route's path dependencies (`../../../../leanvm-bake`) resolve to that checkout when this worktree sits beside it (`/home/user/wt/m/{ap-main,leanvm-bake}`). This branch is `zkvm/turbo-expiry` with the node thread's 0030 fix (`zkvm/turbo-r3-node` 5f12b2158e) folded into the labs-patches commit, and 0032/0033 updated from aztec-node `zkvm/r3-node` f39ea3613e (`PROVER_NODE_LEANVM_LIBRARY_MANIFEST`) plus 0032's prefer-times lint fix.
+
+- The client programs are byte-identical, so key v3 is unchanged (same `key.txt` and `merge.hdr`). The client proofs are 8 B longer and the n = 4 aggregate is 438,445 B (its two VM proofs carry the header); `L_4 = 3fcad04a…4e0ee7` as before. The old headerless aggregate is refused at decode.
+- Native epoch (4 txs, one block): digest `00e6d100…4ac06a` (unchanged), 450,240 B input, preflight ok.
+
+| run | result |
+|---|---|
+| ziskemu `input.bin` | **124,072,251** steps, output = native digest |
+| ziskemu `at_expiration.bin` | ok, 124,071,962 steps |
+| ziskemu `expired.bin` | `Mismatch("a transaction that expired before its block")` at step 1.0 M |
+| ziskemu `anchor_ts.bin` | `Input("a transaction's v1a statement is refused")` at step 0.48 M |
+| ziskemu `flipped.bin` / `swapped.bin` | `the epoch's aggregate proof does not verify` |
+
+The guest costs 191k steps (0.15%) more than on `pq-turbo-expiry` (123,880,922).
+
+Tests: `aztec-epoch-leanvm` all pass (`builder_agg` 4/4, `real_clients` 1/1, `epoch72` 3/3, `epoch72_agg` 3/3, `fixtures` 2/2, `stmt_v3` 6/6, unit 8/8); `aztec-epoch-builder --features leanvm` 34 passed. `builder_agg`'s single-client test wants clients that share nullifiers (the double spend), so `AZTEC_LEANVM_REAL_*` there is the unseeded a, b, c (`real3`, n = 3 and n = 1 aggregates); `real_clients` wants 4 txs, so it runs on the seeded four (`agg-main`). Data in `/home/user/wt/m/data` (`agg-main`, `agg-main-out`, `real3`, `real3-out{,1}`, `key-main`, `main-epoch`); guest built with `AZTEC_LEANVM_AGG_KEY_DIR=key-main`.
