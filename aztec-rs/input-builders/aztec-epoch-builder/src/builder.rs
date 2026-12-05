@@ -465,10 +465,14 @@ impl<'r> EpochBuilder<'r> {
 
         let started = Instant::now();
         let global_variables = block.header.global_variables.clone();
+        // With aztec-epoch's `validated-class` the frame also carries class preimages, which this
+        // builder does not have yet (PLAN R4): none, the update's default.
+        #[allow(clippy::needless_update)]
         let frame = BlockFrame {
             global_variables: global_variables.clone(),
             l1_to_l2_messages: block.l1_to_l2_messages.clone(),
             txs: block.txs.iter().map(|tx| tx.kind).collect(),
+            ..Default::default()
         };
         let mut steps = Vec::with_capacity(block.txs.len());
         let mut frame_simulations: Vec<PublicSimulationInput<'static>> = Vec::new();
@@ -946,7 +950,7 @@ fn hex(bytes: &[u8]) -> String {
 
 /// The fields in which the computed block header differs from the node's, with both values.
 fn header_diff(computed: &BlockHeader, node: &BlockHeader) -> String {
-    const NAMES: [&str; BLOCK_HEADER_LENGTH] = [
+    const NAMES: [&str; 25] = [
         "last archive root",
         "last archive next index",
         "L1-to-L2 root",
@@ -970,8 +974,12 @@ fn header_diff(computed: &BlockHeader, node: &BlockHeader) -> String {
         "fee per L2 gas",
         "total fees",
         "total mana used",
+        // With aztec-epoch's `validated-class` (PLAN R4).
+        "validated-class root",
+        "validated-class next index",
     ];
     let (a, b) = (computed.fields(), node.fields());
+    let _: [Fr; BLOCK_HEADER_LENGTH] = a;
     NAMES
         .iter()
         .zip(a.iter().zip(&b))

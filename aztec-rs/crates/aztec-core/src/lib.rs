@@ -10,6 +10,7 @@
 
 extern crate alloc;
 
+pub mod class_validator;
 pub mod constants;
 pub mod fixed_vec;
 pub mod hashing;

@@ -1,5 +1,11 @@
 //! The block header (`types/src/abis/block_header.nr`): what every client-side proof anchors to,
 //! and what the archive holds the hashes of, one leaf per block at index = block number.
+//!
+//! With the `validated-class` feature (PLAN R4) the header has 25 fields: Aztec's 23 in their
+//! order, then the validated-class tree's snapshot (root, next index) as fields 23 and 24
+//! (leanVM-bake `aztec_state/SPEC.md` §4). VM rev 4's CLASS table opens a called class's id against
+//! field 23 of its anchor header. The hash is still Poseidon2 with `DOM_SEP__BLOCK_HEADER_HASH`,
+//! over the 25 fields, so the archive's leaves change with the header.
 
 use aztec_core::constants::DOM_SEP__BLOCK_HEADER_HASH;
 use aztec_core::types::{AppendOnlyTreeSnapshot, GasFees, GlobalVariables, TreeSnapshots};
@@ -7,7 +13,11 @@ use aztec_crypto::{Fr, poseidon2};
 use serde::{Deserialize, Serialize};
 
 /// The number of fields of a serialized header (`BLOCK_HEADER_LENGTH`).
+#[cfg(not(feature = "validated-class"))]
 pub const BLOCK_HEADER_LENGTH: usize = 23;
+/// The number of fields of a serialized header: Aztec's 23 and the validated-class snapshot.
+#[cfg(feature = "validated-class")]
+pub const BLOCK_HEADER_LENGTH: usize = 25;
 
 #[derive(Clone, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
 pub struct BlockHeader {
@@ -22,6 +32,9 @@ pub struct BlockHeader {
     pub global_variables: GlobalVariables,
     pub total_fees: Fr,
     pub total_mana_used: Fr,
+    /// The validated-class tree after the block (fields 23 and 24).
+    #[cfg(feature = "validated-class")]
+    pub validated_class: AppendOnlyTreeSnapshot,
 }
 
 fn snapshot(s: &AppendOnlyTreeSnapshot) -> [Fr; 2] {
@@ -42,6 +55,8 @@ impl BlockHeader {
         let [n0, n1] = snapshot(&s.note_hash_tree);
         let [u0, u1] = snapshot(&s.nullifier_tree);
         let [p0, p1] = snapshot(&s.public_data_tree);
+        #[cfg(feature = "validated-class")]
+        let [v0, v1] = snapshot(&self.validated_class);
         [
             a0,
             a1,
@@ -66,6 +81,10 @@ impl BlockHeader {
             Fr::from_u128(gv.gas_fees.fee_per_l2_gas),
             self.total_fees,
             self.total_mana_used,
+            #[cfg(feature = "validated-class")]
+            v0,
+            #[cfg(feature = "validated-class")]
+            v1,
         ]
     }
 
@@ -95,7 +114,7 @@ impl BlockHeader {
             l2,
             fees,
             mana,
-        ] = *f;
+        ] = *f.first_chunk::<23>()?;
         Some(BlockHeader {
             last_archive: snapshot_from(a0, a1)?,
             state: TreeSnapshots {
@@ -118,6 +137,8 @@ impl BlockHeader {
             },
             total_fees: fees,
             total_mana_used: mana,
+            #[cfg(feature = "validated-class")]
+            validated_class: snapshot_from(*f.get(23)?, *f.get(24)?)?,
         })
     }
 
@@ -135,6 +156,7 @@ mod tests {
     use super::*;
 
     /// `hash_of_empty_block_header_match_typescript` in `block_header.nr`.
+    #[cfg(not(feature = "validated-class"))]
     #[test]
     fn the_empty_header_hashes_as_the_protocol_does() {
         let expected = [
@@ -152,5 +174,52 @@ mod tests {
         header.global_variables.block_number = 7;
         header.total_mana_used = Fr::from_u64(9);
         assert_eq!(BlockHeader::from_fields(&header.fields()), Some(header));
+    }
+
+    /// Fields 23 and 24 are the validated-class snapshot, after Aztec's 23 in their order, and
+    /// the hash is the Poseidon2 sponge of the separator and the 25 fields.
+    #[cfg(feature = "validated-class")]
+    #[test]
+    fn the_validated_class_snapshot_is_fields_23_and_24() {
+        let header = BlockHeader {
+            total_mana_used: Fr::from_u64(9),
+            validated_class: AppendOnlyTreeSnapshot {
+                root: Fr::from_u64(0xc1a55),
+                next_available_leaf_index: 3,
+            },
+            ..Default::default()
+        };
+        let fields = header.fields();
+        assert_eq!(fields.len(), 25);
+        assert_eq!(fields[22], Fr::from_u64(9));
+        assert_eq!(fields[23..], [Fr::from_u64(0xc1a55), Fr::from_u64(3)]);
+        assert_eq!(BlockHeader::from_fields(&fields), Some(header.clone()));
+
+        let mut sponge = poseidon2::Sponge::new(26);
+        sponge.absorb(DOM_SEP__BLOCK_HEADER_HASH);
+        fields.iter().for_each(|f| sponge.absorb(*f));
+        assert_eq!(header.hash(), sponge.squeeze());
+        // A header that differs only in the snapshot hashes differently.
+        let mut other = header.clone();
+        other.validated_class.next_available_leaf_index = 4;
+        assert_ne!(other.hash(), header.hash());
+        // Its first 23 fields are the 23-field header's, so a 23-field reader of them is unchanged.
+        assert_eq!(fields[..23], other.fields()[..23]);
+    }
+
+    /// The 25-field empty header's hash, pinned: it is no longer the protocol's
+    /// (`hash_of_empty_block_header_match_typescript`), which hashes 23 fields.
+    #[cfg(feature = "validated-class")]
+    #[test]
+    fn the_empty_25_field_header_hash_is_pinned() {
+        let protocol_23 = [
+            0x27, 0x06, 0x29, 0xa7, 0x87, 0x8b, 0x72, 0x70, 0x9d, 0x36, 0x00, 0xbf, 0x6f, 0x84,
+            0x45, 0x88, 0x49, 0xd7, 0x0b, 0xeb, 0x86, 0x50, 0x6b, 0xbd, 0xfa, 0x05, 0xba, 0x9f,
+            0xe0, 0xe1, 0x30, 0xc9,
+        ];
+        let hash = BlockHeader::default().hash().to_be_bytes();
+        assert_ne!(hash, protocol_23);
+        let hex: alloc::string::String = hash.iter().map(|b| alloc::format!("{b:02x}")).collect();
+        assert_eq!(hex, "2c9843638c0b105c49dd7e55641fba85f12fc04caa7824396a5f2f23a4f3f8a3");
     }
 }

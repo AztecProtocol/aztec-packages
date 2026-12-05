@@ -98,6 +98,9 @@ pub const PUBLIC_DATA_TREE_HEIGHT: u32 = to_u32(g::PUBLIC_DATA_TREE_HEIGHT);
 pub const L1_TO_L2_MSG_TREE_HEIGHT: u32 = to_u32(g::L1_TO_L2_MSG_TREE_HEIGHT);
 pub const ARCHIVE_HEIGHT: u32 = to_u32(g::ARCHIVE_HEIGHT);
 pub const OUT_HASH_TREE_HEIGHT: u32 = to_u32(g::OUT_HASH_TREE_HEIGHT);
+/// The validated-class tree's height (pq1 `aztec_state/SPEC.md` §4, PLAN R4): 2^20 classes. Not an
+/// Aztec constant: the tree is the PQ addition that VM rev 4's CLASS table opens.
+pub const VALIDATED_CLASS_TREE_HEIGHT: u32 = 20;
 /// The root of the out hash tree of an epoch without L2-to-L1 messages.
 pub const EMPTY_EPOCH_OUT_HASH: Fr = fr_from_hex(g::EMPTY_EPOCH_OUT_HASH);
 

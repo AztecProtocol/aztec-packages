@@ -81,6 +81,9 @@ pub enum MerkleTreeId {
     PublicDataTree = 2,
     L1ToL2MessageTree = 3,
     Archive = 4,
+    /// The validated-class tree (PLAN R4, with `aztec-epoch`'s `validated-class` feature): only the
+    /// epoch program's state has it, so it is never decoded from a wire ([`MerkleTreeId::from_u8`]).
+    ValidatedClass = 5,
 }
 
 impl MerkleTreeId {
@@ -97,14 +100,15 @@ impl MerkleTreeId {
 }
 
 impl TreeSnapshots {
-    /// The snapshot of `tree`; `None` for the archive, which is not part of the simulated state.
+    /// The snapshot of `tree`; `None` for the archive and the validated-class tree, which are not part
+    /// of the simulated state.
     pub fn get(&self, tree: MerkleTreeId) -> Option<&AppendOnlyTreeSnapshot> {
         match tree {
             MerkleTreeId::NullifierTree => Some(&self.nullifier_tree),
             MerkleTreeId::NoteHashTree => Some(&self.note_hash_tree),
             MerkleTreeId::PublicDataTree => Some(&self.public_data_tree),
             MerkleTreeId::L1ToL2MessageTree => Some(&self.l1_to_l2_message_tree),
-            MerkleTreeId::Archive => None,
+            MerkleTreeId::Archive | MerkleTreeId::ValidatedClass => None,
         }
     }
 
@@ -114,7 +118,7 @@ impl TreeSnapshots {
             MerkleTreeId::NoteHashTree => Some(&mut self.note_hash_tree),
             MerkleTreeId::PublicDataTree => Some(&mut self.public_data_tree),
             MerkleTreeId::L1ToL2MessageTree => Some(&mut self.l1_to_l2_message_tree),
-            MerkleTreeId::Archive => None,
+            MerkleTreeId::Archive | MerkleTreeId::ValidatedClass => None,
         }
     }
 }

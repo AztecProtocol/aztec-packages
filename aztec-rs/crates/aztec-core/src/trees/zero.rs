@@ -30,7 +30,7 @@ pub const PUBLIC_DATA: Flavour =
     Flavour::poseidon2(DOM_SEP__PUBLIC_DATA_MERKLE, &PUBLIC_DATA_ZEROS);
 
 #[cfg(feature = "pq1fr")]
-pub use super::zero_pq1fr::{L1_TO_L2, NOTE_HASH, NULLIFIER, PUBLIC_DATA};
+pub use super::zero_pq1fr::{L1_TO_L2, NOTE_HASH, NULLIFIER, PUBLIC_DATA, VALIDATED_CLASS};
 
 const fn fr(limbs: [u64; 4]) -> Fr {
     Fr::from_canonical_limbs_const(limbs)
@@ -232,6 +232,8 @@ mod tests {
             ("L1_TO_L2_ZEROS", L1_TO_L2, 36),
             ("NULLIFIER_ZEROS", NULLIFIER, 42),
             ("PUBLIC_DATA_ZEROS", PUBLIC_DATA, 40),
+            #[cfg(feature = "pq1fr")]
+            ("VALIDATED_CLASS_ZEROS", VALIDATED_CLASS, 20),
         ];
         let mut expected = String::new();
         let mut equal = true;

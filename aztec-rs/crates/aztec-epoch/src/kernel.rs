@@ -33,7 +33,8 @@ const fn n(constant: u128) -> usize {
     constant as usize
 }
 
-const BLOCK_HEADER: usize = 23;
+/// The anchor block header's fields: 25 with `validated-class` (PLAN R4, S1 open item 1).
+const BLOCK_HEADER: usize = crate::header::BLOCK_HEADER_LENGTH;
 const GAS_SETTINGS: usize = 8;
 const TX_CONTEXT: usize = 2 + GAS_SETTINGS;
 const TX_CONSTANT_DATA: usize = BLOCK_HEADER + TX_CONTEXT + 2;
@@ -461,12 +462,16 @@ fn half_offset(half: Half) -> usize {
 mod tests {
     use super::*;
 
+    /// The anchor header's extra fields (PLAN R4): 0, or the validated-class snapshot's 2.
+    const EXTRA: usize = crate::header::BLOCK_HEADER_LENGTH - 23;
+
     #[test]
     fn lengths_match_the_protocol_constants() {
         // PRIVATE_TO_ROLLUP_KERNEL_CIRCUIT_PUBLIC_INPUTS_LENGTH and
-        // PRIVATE_TO_PUBLIC_KERNEL_CIRCUIT_PUBLIC_INPUTS_LENGTH.
-        assert_eq!(TxKind::Private.kernel_length(), 1282);
-        assert_eq!(TxKind::Public.kernel_length(), 2785);
+        // PRIVATE_TO_PUBLIC_KERNEL_CIRCUIT_PUBLIC_INPUTS_LENGTH, with `validated-class` each 2
+        // more: the anchor header's validated-class snapshot.
+        assert_eq!(TxKind::Private.kernel_length(), 1282 + EXTRA);
+        assert_eq!(TxKind::Public.kernel_length(), 2785 + EXTRA);
     }
 
     #[test]
@@ -492,7 +497,8 @@ mod tests {
     fn a_tx_hash_takes_exactly_the_kernel() {
         let public_inputs = PrivateFields::new().0;
         assert!(compute_tx_hash(TxKind::Private, &public_inputs).is_err());
-        assert!(compute_tx_hash(TxKind::Public, &public_inputs[..1282]).is_err());
-        assert!(compute_tx_hash(TxKind::Private, &public_inputs[..1282]).is_ok());
+        let n = 1282 + EXTRA;
+        assert!(compute_tx_hash(TxKind::Public, &public_inputs[..n]).is_err());
+        assert!(compute_tx_hash(TxKind::Private, &public_inputs[..n]).is_ok());
     }
 }

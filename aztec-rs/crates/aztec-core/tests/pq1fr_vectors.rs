@@ -17,7 +17,7 @@ use aztec_core::pq1fr::{self, Domain, INDEXED_TAIL_NEXT};
 use aztec_core::trees::{
     EagerTree, Flavour, IndexedTree, KeyedLeaf, L1_TO_L2, Leaf, NOTE_HASH, NULLIFIER,
     NullifierLeaf, PUBLIC_DATA, PartialTree, PublicDataLeaf, Recording, TAIL_NEXT_KEY,
-    WitnessReplay,
+    VALIDATED_CLASS, WitnessReplay,
 };
 use aztec_core::types::{
     ContractInstance, IndexedLeaf, MerkleTreeId, NullifierLeafValue, PublicDataLeafValue,
@@ -58,19 +58,8 @@ fn flavour(tree: &str) -> (Flavour, MerkleTreeId) {
         "NULLIFIER" => (NULLIFIER, MerkleTreeId::NullifierTree),
         "PUBLIC_DATA" => (PUBLIC_DATA, MerkleTreeId::PublicDataTree),
         "L1_TO_L2" => (L1_TO_L2, MerkleTreeId::L1ToL2MessageTree),
-        // Rev 2's validated-class tree (PLAN R4) is not one of Turbo's trees: a flavour over its
-        // node domain, with its empty subtrees computed here (the tree id only labels the tree).
-        "VALIDATED_CLASS" => {
-            let mut zeros = vec![Fr::ZERO];
-            for _ in 0..20 {
-                let z = *zeros.last().unwrap();
-                zeros.push(pq1fr::hash2(Domain::ValidatedClassNode, &z, &z));
-            }
-            let zeros: &'static [Fr] = Box::leak(zeros.into_boxed_slice());
-            let flavour =
-                Flavour { separator: Fr::ZERO, zeros, pq1fr: Some(Domain::ValidatedClassNode) };
-            (flavour, MerkleTreeId::Archive)
-        }
+        // Rev 2's validated-class tree (PLAN R4): its own flavour and tree id.
+        "VALIDATED_CLASS" => (VALIDATED_CLASS, MerkleTreeId::ValidatedClass),
         _ => panic!("tree {tree}"),
     }
 }

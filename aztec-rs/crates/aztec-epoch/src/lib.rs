@@ -73,6 +73,8 @@ pub mod state;
 pub mod tie;
 pub mod tx_effects;
 pub mod unbalanced;
+#[cfg(feature = "validated-class")]
+pub mod validated_class;
 
 use alloc::vec::Vec;
 
@@ -638,6 +640,8 @@ mod tests {
                         Vec::new()
                     },
                     txs: Vec::new(),
+                    #[cfg(feature = "validated-class")]
+                    class_preimages: Vec::new(),
                 };
                 epoch.block(&block, Vec::new(), &mut env, &InPlace)?;
             }

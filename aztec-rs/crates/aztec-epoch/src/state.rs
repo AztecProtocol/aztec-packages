@@ -56,6 +56,8 @@ use crate::blobs::{CheckpointData, DataChain};
 use crate::header::BlockHeader;
 use crate::input::{BlockFrame, Hints};
 use crate::kernel::{Half, Kernel, TxKind};
+#[cfg(feature = "validated-class")]
+use crate::validated_class::{self, Outcome};
 use crate::{inbox, out_hash, tie, tx_effects};
 
 /// Where the transition's witness and public simulations come from.
@@ -114,6 +116,10 @@ pub struct Transition {
     pub checkpoint_out_hashes: Vec<Fr>,
     /// Each checkpoint's inbox rolling hash, after its blocks' L1-to-L2 messages ([`crate::inbox`]).
     pub inbox_rolling_hashes: Vec<Fr>,
+    /// Each class the epoch's blocks published, in order, and what became of it
+    /// ([`crate::validated_class`]).
+    #[cfg(feature = "validated-class")]
+    pub classes: Vec<(Fr, Outcome)>,
 }
 
 fn first_touch(trees: &WorldTrees, archive: &PartialTree<Fr>) -> u64 {
@@ -126,6 +132,9 @@ fn first_touch(trees: &WorldTrees, archive: &PartialTree<Fr>) -> u64 {
 pub struct State {
     archive: PartialTree<Fr>,
     trees: WorldTrees,
+    /// The validated-class tree (PLAN R4).
+    #[cfg(feature = "validated-class")]
+    validated_class: PartialTree<Fr>,
     batch: BatchCache,
     transition: Transition,
     inbox_rolling_hash: Fr,
@@ -159,6 +168,13 @@ impl State {
         Ok(State {
             archive,
             trees: WorldTrees::new(&previous.state),
+            #[cfg(feature = "validated-class")]
+            validated_class: PartialTree::new(
+                MerkleTreeId::ValidatedClass,
+                aztec_core::constants::VALIDATED_CLASS_TREE_HEIGHT,
+                aztec_core::trees::VALIDATED_CLASS,
+                previous.validated_class,
+            ),
             batch: BatchCache::default(),
             transition: Transition::default(),
             inbox_rolling_hash: hints.previous_inbox_rolling_hash,
@@ -210,6 +226,8 @@ impl State {
         let mut fields = Vec::new();
         let mut tx_out_hashes = Vec::with_capacity(txs.len());
         let mut tx_leaves = Vec::with_capacity(txs.len());
+        #[cfg(feature = "validated-class")]
+        let mut preimages_used = alloc::vec![false; block.class_preimages.len()];
         for tx in txs {
             let index = self.txs;
             self.txs += 1;
@@ -222,7 +240,7 @@ impl State {
                 return Err(EpochError::Mismatch("a transaction's anchor block"));
             }
             check_validity(&tx.kernel, gv)?;
-            let (fee, l2_gas, (tx_out_hash, tx_leaf)) = match &tx.simulation {
+            let (fee, l2_gas, (tx_out_hash, tx_leaf, published)) = match &tx.simulation {
                 None => {
                     let (fee, l2_gas, write) = private_only(
                         &mut self.trees,
@@ -244,6 +262,12 @@ impl State {
                     (result.public_tx_effect.transaction_fee, gas, effect)
                 }
             };
+            #[cfg(feature = "validated-class")]
+            if let (Some((address, digest)), Some(fields)) = (published, tx.class_log) {
+                self.publish(address, fields, digest, block, &mut preimages_used, env)?;
+            }
+            #[cfg(not(feature = "validated-class"))]
+            let _ = published;
             tx_out_hashes.push(tx_out_hash);
             tx_leaves.push(tx_leaf);
             fees += fee;
@@ -252,6 +276,12 @@ impl State {
             self.transition.tx_first_touch.push(touched);
         }
 
+        #[cfg(feature = "validated-class")]
+        if preimages_used.contains(&false) {
+            return Err(EpochError::Input(
+                "a class preimage of a class the block does not publish",
+            ));
+        }
         let header = BlockHeader {
             last_archive,
             state: self.trees.snapshots()?,
@@ -260,6 +290,8 @@ impl State {
             global_variables: gv.clone(),
             total_fees: fees,
             total_mana_used: Fr::from_u64(mana),
+            #[cfg(feature = "validated-class")]
+            validated_class: self.validated_class.snapshot()?,
         };
         fields.extend(block_end_fields(
             gv,
@@ -275,6 +307,40 @@ impl State {
         self.transition.headers.push(header);
         self.transition.header_hashes.push(hash);
         self.block_out_hashes.push(out_hash::block_out_hash(&tx_out_hashes));
+        Ok(())
+    }
+
+    /// The class that a transaction's contract class log, of `address`, `fields` and payload digest
+    /// `digest`, publishes, if the log is the registry's: validated against its preimage in `block`
+    /// (marked used), and appended to the validated-class tree if every unit passes.
+    #[cfg(feature = "validated-class")]
+    fn publish<E: Env>(
+        &mut self,
+        address: Fr,
+        fields: &[Fr],
+        digest: Fr,
+        block: &BlockFrame,
+        used: &mut [bool],
+        env: &mut E,
+    ) -> Result<(), EpochError> {
+        let Some(class) = validated_class::published_class(address, fields, digest)? else {
+            return Ok(());
+        };
+        let found = block.class_preimages.iter().position(|p| p.class_id == class.class_id);
+        if let Some(i) = found {
+            match used.get_mut(i) {
+                Some(u) if !*u => *u = true,
+                _ => return Err(EpochError::Input("a class preimage used twice")),
+            }
+        }
+        let preimage = found.and_then(|i| block.class_preimages.get(i));
+        let outcome = match validated_class::validate(&class, preimage)? {
+            None => {
+                Outcome::Appended(self.validated_class.append(class.class_id, &mut env.witness())?)
+            }
+            Some(refused) => refused,
+        };
+        self.transition.classes.push((class.class_id, outcome));
         Ok(())
     }
 
@@ -302,6 +368,10 @@ impl State {
         let [a, b, c, d] = self.trees.permutations();
         self.transition.permutations = [a, b, c, d, self.archive.permutations()];
         self.transition.nodes = self.trees.node_count() + self.archive.node_count();
+        #[cfg(feature = "validated-class")]
+        {
+            self.transition.nodes += self.validated_class.node_count();
+        }
         Ok(self.transition)
     }
 }
@@ -375,7 +445,7 @@ fn private_only<W: Witness>(
 fn class_log(
     log: Option<crate::kernel::ContractClassLogHash>,
     hint: Option<&[Fr]>,
-) -> Result<Option<ClassLog<'_>>, EpochError> {
+) -> Result<Option<(ClassLog<'_>, Fr)>, EpochError> {
     match (log, hint) {
         (None, None) => Ok(None),
         (Some(log), Some(fields)) => {
@@ -397,22 +467,27 @@ fn class_log(
             if contract_class_log_hash(header, &digest) != log.value {
                 return Err(EpochError::Mismatch("a contract class log that is not the kernel's"));
             }
-            Ok(Some(ClassLog { contract_address: log.contract_address, hash: log.value, fields }))
+            let log = ClassLog { contract_address: log.contract_address, hash: log.value, fields };
+            Ok(Some((log, digest)))
         }
         (None, Some(_)) => Err(EpochError::Input("a contract class log hint without a log")),
         (Some(_), None) => Err(EpochError::Input("a contract class log without its hint")),
     }
 }
 
+/// The contract address and payload digest of the contract class log a transaction's effects hold.
+type Published = Option<(Fr, Fr)>;
+
 /// Appends a private-only transaction's blob fields, as the private tx base builds its effects, and
-/// returns its out hash, of the message hashes the fields hold, and its tx effects tree leaf.
+/// returns its out hash, of the message hashes the fields hold, its tx effects tree leaf and its
+/// contract class log's address and payload digest.
 fn private_effect(
     kernel: &Kernel<'_>,
     fee: Fr,
     fee_write: PublicDataWrite,
     class_log_hint: Option<&[Fr]>,
     out: &mut Vec<Fr>,
-) -> Result<(Fr, Fr), EpochError> {
+) -> Result<(Fr, Fr, Published), EpochError> {
     let dense = |values: &'_ [Fr]| values.iter().take_while(|v| !v.is_zero()).count();
     let note_hashes = kernel.note_hashes(Half::NonRevertible);
     let nullifiers = kernel.nullifiers(Half::NonRevertible);
@@ -421,6 +496,7 @@ fn private_effect(
         .map(|m| l2_to_l1_message_hash(&m, kernel.version(), kernel.chain_id()))
         .collect();
     let private_logs = kernel.private_logs(Half::NonRevertible)?;
+    let log = class_log(kernel.contract_class_log(Half::NonRevertible)?, class_log_hint)?;
     let leaf = TxEffect {
         reverted: false,
         tx_hash: kernel.tx_hash(),
@@ -431,26 +507,24 @@ fn private_effect(
         public_data_writes: &[fee_write],
         private_logs: &private_logs,
         public_logs: &[],
-        contract_class_log: class_log(
-            kernel.contract_class_log(Half::NonRevertible)?,
-            class_log_hint,
-        )?,
+        contract_class_log: log.map(|(log, _)| log),
     }
     .write(out)?;
-    Ok((out_hash::tx_out_hash(&messages), leaf))
+    let published = log.map(|(log, digest)| (log.contract_address, digest));
+    Ok((out_hash::tx_out_hash(&messages), leaf, published))
 }
 
 /// Appends a public transaction's blob fields, as the public tx base builds its effects: the
 /// simulation's, with the kernel's private logs and contract class log, the revertible ones only
 /// if the transaction did not revert. Returns its out hash, of the message hashes the fields hold,
-/// and its tx effects tree leaf.
+/// its tx effects tree leaf and its contract class log's address and payload digest.
 fn public_effect(
     kernel: &Kernel<'_>,
     result: &TxSimulationResult,
     gv: &GlobalVariables,
     class_log_hint: Option<&[Fr]>,
     out: &mut Vec<Fr>,
-) -> Result<(Fr, Fr), EpochError> {
+) -> Result<(Fr, Fr, Published), EpochError> {
     let reverted = result.revert_code != RevertCode::Ok;
     let effect = &result.public_tx_effect;
     let messages: Vec<Fr> = effect
@@ -466,6 +540,7 @@ fn public_effect(
             log = kernel.contract_class_log(Half::Revertible)?;
         }
     }
+    let log = class_log(log, class_log_hint)?;
     let leaf = TxEffect {
         reverted,
         tx_hash: kernel.tx_hash(),
@@ -476,10 +551,11 @@ fn public_effect(
         public_data_writes: &effect.public_data_writes,
         private_logs: &private_logs,
         public_logs: &effect.public_logs,
-        contract_class_log: class_log(log, class_log_hint)?,
+        contract_class_log: log.map(|(log, _)| log),
     }
     .write(out)?;
-    Ok((out_hash::tx_out_hash(&messages), leaf))
+    let published = log.map(|(log, digest)| (log.contract_address, digest));
+    Ok((out_hash::tx_out_hash(&messages), leaf, published))
 }
 
 /// The guest's [`Env`]: it replays the input's witness, and each public transaction's contract DB
@@ -572,6 +648,8 @@ pub(crate) mod tests {
         txs: Vec<TxKind>,
         /// The fields of the contract class log of the transaction at the index.
         contract_class_logs: Vec<(u32, Vec<Fr>)>,
+        #[cfg(feature = "validated-class")]
+        class_preimages: Vec<crate::validated_class::ClassPreimage>,
     }
 
     #[derive(Clone, Default)]
@@ -612,6 +690,8 @@ pub(crate) mod tests {
                     global_variables: block.global_variables.clone(),
                     l1_to_l2_messages: block.l1_to_l2_messages.clone(),
                     txs: block.txs.clone(),
+                    #[cfg(feature = "validated-class")]
+                    class_preimages: block.class_preimages.clone(),
                 };
                 state.block(&frame, range, env, advisor)?;
             }
@@ -631,6 +711,8 @@ pub(crate) mod tests {
         public_data: EagerTree<PublicDataLeaf>,
         l1_to_l2: EagerTree<Fr>,
         archive: EagerTree<Fr>,
+        #[cfg(feature = "validated-class")]
+        pub(crate) validated_class: EagerTree<Fr>,
     }
 
     impl Start {
@@ -641,6 +723,10 @@ pub(crate) mod tests {
                 MerkleTreeId::PublicDataTree => &mut self.public_data,
                 MerkleTreeId::L1ToL2MessageTree => &mut self.l1_to_l2,
                 MerkleTreeId::Archive => &mut self.archive,
+                #[cfg(feature = "validated-class")]
+                MerkleTreeId::ValidatedClass => &mut self.validated_class,
+                #[cfg(not(feature = "validated-class"))]
+                MerkleTreeId::ValidatedClass => unreachable!("no validated-class tree"),
             }
         }
     }
@@ -694,6 +780,13 @@ pub(crate) mod tests {
     }
 
     pub(crate) const PREVIOUS: u32 = 9;
+    /// The classes the test world's validated-class tree holds before the epoch.
+    #[cfg(feature = "validated-class")]
+    pub(crate) const GENESIS_CLASSES: [Fr; 3] = [
+        Fr::from_canonical_limbs_const([0xc1, 0, 0, 0]),
+        Fr::from_canonical_limbs_const([0xc2, 0, 0, 0]),
+        Fr::from_canonical_limbs_const([0xc3, 0, 0, 0]),
+    ];
     const FEE_PAYER: Fr = Fr::from_canonical_limbs_const([0xfee, 0, 0, 0]);
 
     fn nullifier(key: Fr) -> NullifierLeaf {
@@ -744,6 +837,12 @@ pub(crate) mod tests {
             ..Default::default()
         };
         previous.global_variables.block_number = PREVIOUS;
+        #[cfg(feature = "validated-class")]
+        let validated_class = crate::validated_class::genesis_tree(&GENESIS_CLASSES);
+        #[cfg(feature = "validated-class")]
+        {
+            previous.validated_class = validated_class.snapshot();
+        }
         let mut archive = EagerTree::new(MerkleTreeId::Archive, ARCHIVE_HEIGHT, MERKLE);
         for n in 0..PREVIOUS {
             archive.append(Fr::from_u64(7000 + u64::from(n)));
@@ -767,8 +866,15 @@ pub(crate) mod tests {
                 }],
             }],
         };
-        let start =
-            Start { note_hash, nullifier: nullifiers, public_data: public, l1_to_l2, archive };
+        let start = Start {
+            note_hash,
+            nullifier: nullifiers,
+            public_data: public,
+            l1_to_l2,
+            archive,
+            #[cfg(feature = "validated-class")]
+            validated_class,
+        };
         (start, header)
     }
 
@@ -1159,5 +1265,314 @@ pub(crate) mod tests {
         assert_eq!(transition(100, &fields).err(), Some(anchor));
         fields.anchor(3, Fr::from_u64(7004));
         assert_eq!(transition(100, &fields).err(), Some(anchor));
+    }
+
+    /// The validated-class tree in the transition (PLAN R4): a class a block publishes through the
+    /// registry's contract class log is validated against its preimage and appended if every unit
+    /// passes R1-R9.
+    #[cfg(feature = "validated-class")]
+    mod validated_class {
+        use aztec_core::class_validator::{
+            ClassRefusal, PrivateFunction, Refused, Rule, encode_instr, functions_root, g_pow, op,
+        };
+        use aztec_core::constants::VALIDATED_CLASS_TREE_HEIGHT;
+        use aztec_core::hashing::compute_contract_class_id;
+        use aztec_core::trees::VALIDATED_CLASS;
+
+        use super::*;
+        use crate::validated_class::{ClassPreimage, Outcome};
+
+        const REGISTRY: u64 = 1;
+
+        fn instr(opcode: u8, mode: u8, operands: &[u64]) -> Vec<u8> {
+            encode_instr(opcode, mode, operands).expect("encodes").to_vec()
+        }
+
+        fn end() -> Vec<u8> {
+            instr(op::END, 0, &[34, 36])
+        }
+
+        /// A unit that passes: SET, then END.
+        fn good_unit(k: u64) -> Vec<u8> {
+            [instr(op::SET, 0, &[2, k, 0]), end()].concat()
+        }
+
+        /// A unit, ending in END but for R9's, whose first instruction breaks `rule` (R1: empty).
+        fn bad_unit(rule: Rule) -> Vec<u8> {
+            let mut first = instr(op::MUL, 0, &[2, 2, 3]);
+            match rule {
+                Rule::R1 => return Vec::new(),
+                Rule::R2 => first[0] = op::DOT,
+                Rule::R3 => first = [op::EFF, 0, 16].iter().copied().chain([0; 29]).collect(),
+                Rule::R4 => first[1] = 1,
+                Rule::R5 => first[2] = 128,
+                Rule::R6 => {
+                    first = instr(op::DEREF, 1, &[4, 2, 5]);
+                    first[16..24].copy_from_slice(&3u64.to_le_bytes());
+                }
+                Rule::R7 => {
+                    first = instr(op::EFF, 0, &[5, 3, 42, 43]);
+                    first[16..24].copy_from_slice(&g_pow(17).to_le_bytes());
+                }
+                Rule::R8 => first[14] = 1,
+                Rule::R9 => return first,
+            }
+            [first, end()].concat()
+        }
+
+        fn function(selector: u64, code: Vec<u8>) -> PrivateFunction {
+            PrivateFunction { selector: Fr::from_u64(selector), code }
+        }
+
+        /// The registry's class log publishing a class of `functions` (artifact hash 0xa7), its
+        /// hash, and the class id.
+        fn publication(functions: &[PrivateFunction]) -> (Vec<Fr>, Fr, Fr) {
+            let payload = [Fr::from_u64(3), Fr::from_u64(0xabc)];
+            let digest = contract_class_log_payload_digest(&payload);
+            let root = functions_root(functions).expect("fits");
+            let artifact = Fr::from_u64(0xa7);
+            let class_id = compute_contract_class_id(&artifact, &root, &digest);
+            let header = [Fr::from_u64(0x3a61c), class_id, Fr::ONE, artifact, root];
+            let hash = contract_class_log_hash(&header, &digest);
+            ([header.as_slice(), payload.as_slice()].concat(), hash, class_id)
+        }
+
+        /// The epoch of one block of one private-only transaction that publishes a class of
+        /// `functions` from `address`, with `preimages` in the block's frame; then a second block
+        /// without transactions. Returns the transition and the class id.
+        fn publish(
+            functions: &[PrivateFunction],
+            address: u64,
+            preimages: impl FnOnce(Fr) -> Vec<ClassPreimage>,
+        ) -> (Result<Run, EpochError>, Fr) {
+            let (log, hash, class_id) = publication(functions);
+            let mut fields = tx(Fr::from_u64(300));
+            fields.class_log(hash, log.len() as u32, Fr::from_u64(address));
+            let (start, mut header) = world(100);
+            let mut second = header.checkpoints[0].blocks[0].clone();
+            second.global_variables.block_number += 1;
+            second.txs = Vec::new();
+            let block = &mut header.checkpoints[0].blocks[0];
+            block.contract_class_logs = alloc::vec![(0, log)];
+            block.class_preimages = preimages(class_id);
+            header.checkpoints[0].blocks.push(second);
+            let kernel = match Kernel::new(TxKind::Private, &fields.0) {
+                Ok(kernel) => kernel,
+                Err(e) => return (Err(e), class_id),
+            };
+            let mut txs = [TxIn { kernel, class_log: None, simulation: None }];
+            let mut env = Recorder { stream: Vec::new(), start };
+            let result = run(&header, &mut txs, &mut env, &InPlace);
+            (result.map(|t| (t, env.start, env.stream)), class_id)
+        }
+
+        /// The transition, the trees at the start, and the recorded witness.
+        type Run = (Transition, Start, Vec<u64>);
+
+        fn with(functions: &[PrivateFunction]) -> impl FnOnce(Fr) -> Vec<ClassPreimage> {
+            let functions = functions.to_vec();
+            move |class_id| alloc::vec![ClassPreimage { class_id, functions }]
+        }
+
+        fn genesis() -> EagerTree<Fr> {
+            crate::validated_class::genesis_tree(&GENESIS_CLASSES)
+        }
+
+        #[test]
+        fn a_valid_class_is_appended_and_the_headers_hold_the_tree() {
+            let functions = [function(2, good_unit(7)), function(1, good_unit(8))];
+            let (result, class_id) = publish(&functions, REGISTRY, with(&functions));
+            let (transition, start, _) = result.expect("runs");
+            assert_eq!(transition.classes, [(class_id, Outcome::Appended(3))]);
+            let mut expected = genesis();
+            expected.append(class_id);
+            assert_eq!(start.validated_class.snapshot(), genesis().snapshot(), "the witness");
+            for header in &transition.headers {
+                assert_eq!(header.validated_class, expected.snapshot());
+                let fields = header.fields();
+                assert_eq!(fields.len(), 25);
+                assert_eq!(fields[23], expected.root());
+                assert_eq!(fields[24], Fr::from_u64(4));
+            }
+            // Each block's archive leaf is its 25-field header's hash, and the next block's last
+            // archive holds it.
+            assert_eq!(transition.header_hashes[0], transition.headers[0].hash());
+            let mut archive = start.archive.clone();
+            archive.append(transition.header_hashes[0]);
+            assert_eq!(transition.headers[1].last_archive, archive.snapshot());
+            archive.append(transition.header_hashes[1]);
+            assert_eq!(transition.new_archive_root, archive.root());
+        }
+
+        /// The replayed witness, as the guest reads it, gives the same transition.
+        #[test]
+        fn the_recorded_witness_replays_to_the_same_transition() {
+            let functions = [function(5, good_unit(1))];
+            let (log, hash, class_id) = publication(&functions);
+            let mut fields = tx(Fr::from_u64(300));
+            fields.class_log(hash, log.len() as u32, Fr::from_u64(REGISTRY));
+            let (start, mut header) = world(100);
+            header.checkpoints[0].blocks[0].contract_class_logs = alloc::vec![(0, log)];
+            header.checkpoints[0].blocks[0].class_preimages =
+                alloc::vec![ClassPreimage { class_id, functions: functions.to_vec() }];
+            let kernel = Kernel::new(TxKind::Private, &fields.0).expect("ok");
+            let mut txs = [TxIn { kernel, class_log: None, simulation: None }];
+            let mut env = Recorder { stream: Vec::new(), start };
+            let recorded = run(&header, &mut txs, &mut env, &InPlace).expect("runs");
+            let kernel = Kernel::new(TxKind::Private, &fields.0).expect("ok");
+            let mut txs = [TxIn { kernel, class_log: None, simulation: None }];
+            let mut replay = Replayed::new(&env.stream);
+            let replayed = run(&header, &mut txs, &mut replay, &InPlace).expect("replays");
+            assert!(replay.is_finished());
+            assert_eq!(replayed, recorded);
+        }
+
+        /// PLAN R4's acceptance: a class that breaks each of R1-R9 is refused at publication. Its
+        /// transaction stays valid; the tree does not change.
+        #[test]
+        fn a_class_that_breaks_each_rule_is_refused_at_publication() {
+            let rules = [
+                Rule::R1,
+                Rule::R2,
+                Rule::R3,
+                Rule::R4,
+                Rule::R5,
+                Rule::R6,
+                Rule::R7,
+                Rule::R8,
+                Rule::R9,
+            ];
+            for rule in rules {
+                let functions = [function(1, good_unit(7)), function(2, bad_unit(rule))];
+                let (result, class_id) = publish(&functions, REGISTRY, with(&functions));
+                let (transition, _, _) = result.expect("runs");
+                let [(id, Outcome::Refused(ClassRefusal::Unit(1, Refused { rule: at, .. })))] =
+                    transition.classes[..]
+                else {
+                    panic!("{rule:?}: {:?}", transition.classes);
+                };
+                assert_eq!((id, at), (class_id, rule));
+                for header in &transition.headers {
+                    assert_eq!(header.validated_class, genesis().snapshot(), "{rule:?}");
+                }
+            }
+        }
+
+        #[test]
+        fn a_class_with_a_selector_twice_is_refused() {
+            let functions = [function(1, good_unit(7)), function(1, good_unit(8))];
+            let (result, class_id) = publish(&functions, REGISTRY, with(&functions));
+            let transition = result.expect("runs").0;
+            assert_eq!(
+                transition.classes,
+                [(class_id, Outcome::Refused(ClassRefusal::DuplicateSelector))]
+            );
+        }
+
+        #[test]
+        fn a_class_without_a_preimage_is_not_appended() {
+            let functions = [function(1, good_unit(7))];
+            let (result, class_id) = publish(&functions, REGISTRY, |_| Vec::new());
+            let transition = result.expect("runs").0;
+            assert_eq!(transition.classes, [(class_id, Outcome::NoPreimage)]);
+            assert_eq!(transition.headers[1].validated_class, genesis().snapshot());
+        }
+
+        /// The code that the prover hints must be the class's: another code, valid or not, is a
+        /// malformed input, so a valid class cannot be refused with a bad unit in its place.
+        #[test]
+        fn a_preimage_that_is_not_the_classs_is_rejected() {
+            let functions = [function(1, good_unit(7))];
+            let not_the_classs = EpochError::Input("a class preimage that is not its class's");
+            for other in [good_unit(8), bad_unit(Rule::R8)] {
+                let swapped = [function(1, other)];
+                let (result, _) = publish(&functions, REGISTRY, with(&swapped));
+                assert_eq!(result.err(), Some(not_the_classs));
+            }
+            let (result, _) = publish(&functions, REGISTRY, |class_id| {
+                let mut extra = [function(1, good_unit(7)), function(2, good_unit(9))].to_vec();
+                extra.truncate(2);
+                alloc::vec![ClassPreimage { class_id, functions: extra }]
+            });
+            assert_eq!(result.err(), Some(not_the_classs));
+        }
+
+        #[test]
+        fn a_preimage_of_a_class_the_block_does_not_publish_is_rejected() {
+            let functions = [function(1, good_unit(7))];
+            let (result, _) = publish(&functions, REGISTRY, |class_id| {
+                let mut preimages = with(&functions)(class_id);
+                preimages
+                    .push(ClassPreimage { class_id: class_id + Fr::ONE, functions: Vec::new() });
+                preimages
+            });
+            assert_eq!(
+                result.err(),
+                Some(EpochError::Input("a class preimage of a class the block does not publish"))
+            );
+            // A class log of another contract publishes nothing.
+            let (result, _) = publish(&functions, 0xadd, with(&functions));
+            assert_eq!(
+                result.err(),
+                Some(EpochError::Input("a class preimage of a class the block does not publish"))
+            );
+            let (result, _) = publish(&functions, 0xadd, |_| Vec::new());
+            assert_eq!(result.expect("runs").0.classes, []);
+        }
+
+        #[test]
+        fn a_published_class_id_must_derive_from_its_header() {
+            let functions = [function(1, good_unit(7))];
+            let (mut log, _, class_id) = publication(&functions);
+            log[1] = class_id + Fr::ONE;
+            let hash = contract_class_log_hash(
+                log.first_chunk::<5>().unwrap(),
+                &contract_class_log_payload_digest(&log[5..]),
+            );
+            let mut fields = tx(Fr::from_u64(300));
+            fields.class_log(hash, log.len() as u32, Fr::from_u64(REGISTRY));
+            let (start, mut header) = world(100);
+            header.checkpoints[0].blocks[0].contract_class_logs = alloc::vec![(0, log)];
+            let kernel = Kernel::new(TxKind::Private, &fields.0).expect("ok");
+            let mut txs = [TxIn { kernel, class_log: None, simulation: None }];
+            let mut env = Recorder { stream: Vec::new(), start };
+            assert_eq!(
+                run(&header, &mut txs, &mut env, &InPlace).err(),
+                Some(EpochError::Mismatch("a published class id that does not derive"))
+            );
+        }
+
+        /// The tree starts from the previous header's fields 23 and 24, which the archive binds: a
+        /// previous header with another snapshot is not the archive's leaf (leanVM-bake's "class
+        /// tree start differs from the previous header" negative).
+        #[test]
+        fn the_tree_starts_from_the_previous_headers_snapshot() {
+            let (start, mut header) = world(100);
+            header.previous_block.validated_class.next_available_leaf_index += 1;
+            let mut env = Recorder { stream: Vec::new(), start };
+            assert_eq!(
+                State::start(&header.previous_block, &header.hints, &mut env).err(),
+                Some(EpochError::Mismatch("the previous block's header"))
+            );
+        }
+
+        /// Genesis seeds the tree from a list of class ids, in order.
+        #[test]
+        fn genesis_seeds_the_tree() {
+            let empty = crate::validated_class::genesis(&[]).expect("fits");
+            assert_eq!(empty.next_available_leaf_index, 0);
+            assert_eq!(empty.root, VALIDATED_CLASS.zeros[VALIDATED_CLASS_TREE_HEIGHT as usize]);
+            let seeded = crate::validated_class::genesis(&GENESIS_CLASSES).expect("fits");
+            let mut tree = EagerTree::<Fr>::new(
+                MerkleTreeId::ValidatedClass,
+                VALIDATED_CLASS_TREE_HEIGHT,
+                VALIDATED_CLASS,
+            );
+            GENESIS_CLASSES.iter().for_each(|c| {
+                tree.append(*c);
+            });
+            assert_eq!(seeded, tree.snapshot());
+            assert_eq!(seeded.next_available_leaf_index, 3);
+        }
     }
 }

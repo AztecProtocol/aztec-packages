@@ -24,6 +24,9 @@ sha2.workspace = true
 # pq1-fr's hashes and PublicKeys (see aztec-core): with it, an instance registry event carries the
 # incoming viewing key hash, one field, where the point's two were (14 fields, not 15).
 pq1fr = ["aztec-core/pq1fr", "aztec-epoch/pq1fr", "avm-simulator/pq1fr"]
+# aztec-epoch's 25-field header and validated-class tree (PLAN R4). The builder has no class
+# preimages and no validated-class witness yet: it builds, and runs blocks without publications.
+validated-class = ["pq1fr", "aztec-epoch/validated-class"]
 
 # The workspace forbids unsafe code; here it is denied instead, so that the memory test alone can
 # count allocations with a global allocator.

@@ -19,6 +19,9 @@ pub const NULLIFIER: Flavour = pq1fr(Domain::NullifierNode, &NULLIFIER_ZEROS);
 pub const PUBLIC_DATA: Flavour = pq1fr(Domain::PublicDataNode, &PUBLIC_DATA_ZEROS);
 /// The L1-to-L2 message tree's nodes.
 pub const L1_TO_L2: Flavour = pq1fr(Domain::L1ToL2Node, &L1_TO_L2_ZEROS);
+/// The validated-class tree's nodes (SPEC rev 2 §7.7, PLAN R4): append-only, height
+/// [`crate::constants::VALIDATED_CLASS_TREE_HEIGHT`], each leaf a class id, the empty leaf 0.
+pub const VALIDATED_CLASS: Flavour = pq1fr(Domain::ValidatedClassNode, &VALIDATED_CLASS_ZEROS);
 
 const fn fr(limbs: [u64; 4]) -> Fr {
     Fr::from_canonical_limbs_const(limbs)
@@ -202,4 +205,29 @@ static L1_TO_L2_ZEROS: [Fr; 37] = [
     fr([0x78e212b03bfe81d4, 0x4425d6f321a7cd5c, 0xaf0d6dcb6d5bcd27, 0x027500f270a4d184]),
     fr([0x6a963bf7323e957b, 0x806b6828e553719e, 0xff1063cdc5527bbd, 0x0038ac11398cc39e]),
     fr([0xae6a149ea536c391, 0x45bf9b359f382502, 0xecd80934dc1df717, 0x173de2b8c4b0b6ad]),
+];
+
+#[rustfmt::skip]
+static VALIDATED_CLASS_ZEROS: [Fr; 21] = [
+    fr([0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000]),
+    fr([0x17d3b5787960ba80, 0x0ad98078b6422691, 0x135e0c9f3315ab40, 0x17fed26b91f508bc]),
+    fr([0x6377c9237a7709ce, 0xab0fc421f612a426, 0x1bed556f23cda140, 0x141d85e28736cf75]),
+    fr([0x266ada1a74974ff1, 0x54f3079ab27d1bca, 0x3caaf4843e4c5ec9, 0x0dd0d903ff7cd2c9]),
+    fr([0x45f82c854ed6a82d, 0xdcf9cc75642b99f6, 0xf24d005cd414a1c2, 0x1910ea6deb8e8ebd]),
+    fr([0x07a1b3d65c4763ec, 0x683a51d53161b7ba, 0x20098d90f0bd4c9d, 0x0cdefed9e385a50f]),
+    fr([0x6a955fae25bef0bb, 0xcbf7d3ff8e101612, 0xa98b083a915837c4, 0x0c3c722b2e590fae]),
+    fr([0x0928d4be374b3c7e, 0x1951982cc4971803, 0xa7daac57c99aeb97, 0x1cd1e7c09da52c11]),
+    fr([0x3a0da461d8a44862, 0xaf3f03aa70fc63d3, 0x2eac807071a2d490, 0x11cc2196b1c5f4bf]),
+    fr([0xf8f35ceb9f625fdd, 0xc908168ada8c4335, 0x906e14fef4aa1bd7, 0x02aceba8c50711aa]),
+    fr([0xdf9bf4f898da0022, 0xa237569b502fa42f, 0xa4aaebc471270392, 0x135bc20bd1a2d8d9]),
+    fr([0x7f62bc61aadc296e, 0x2a9078e303bef80e, 0xc3cf657a3e6dcab0, 0x1f63986a5b55a8ec]),
+    fr([0xbd0303b6e52c7bc8, 0x0c9cdb2d4d242989, 0xa914bae1e38751b1, 0x1a7c46e2105082f1]),
+    fr([0x2d9aa97d09f63bb4, 0x27dfcaeb74041717, 0x25853ef976c507f2, 0x00464c0b6b827510]),
+    fr([0x8a1b6504c7a793d6, 0x61afc9f3263d764f, 0x7355e235dea2fd4b, 0x131a608de14a61b6]),
+    fr([0xc6f37ea1281f7ffd, 0xa143581246969926, 0x2d79403aa538623d, 0x0320c626c0e22bf2]),
+    fr([0x06b88b24a98ad1c1, 0x319a6f45b66f79fa, 0x786b1d803515519a, 0x0fbe3a28e2987eee]),
+    fr([0xa946d396f3ee3e4a, 0x13ce2a22711ed9d8, 0x648b5d517823bbe1, 0x137cddf6f0eeb29c]),
+    fr([0xf13ca6dab14f12fa, 0x55bfc19d903f177c, 0x8bff9e2f2b212bc9, 0x173be666d40fb3d5]),
+    fr([0x61a4653f895f4c2d, 0xa9ed2010bf5b8858, 0x170189f567c3b18a, 0x0a20458fe40427d3]),
+    fr([0x046e7dce7e8ed4a1, 0x24058b3371f189b4, 0x6ed5c65d9ff96173, 0x093a15cdf6de32bf]),
 ];

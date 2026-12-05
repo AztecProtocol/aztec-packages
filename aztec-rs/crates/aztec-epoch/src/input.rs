@@ -57,7 +57,12 @@ pub const TOO_MANY_L1_TO_L2_MESSAGES: EpochError =
     EpochError::Input("more L1-to-L2 messages than a block holds");
 
 /// The version of the input's encoding, the frames', that this program accepts.
+#[cfg(not(feature = "validated-class"))]
 pub const FORMAT_VERSION: u32 = 13;
+/// The version of the input's encoding with the `validated-class` feature: 25-field headers and
+/// the block frame's class preimages.
+#[cfg(feature = "validated-class")]
+pub const FORMAT_VERSION: u32 = 14;
 
 /// The epoch's constants. Every transaction is checked against them.
 #[derive(Clone, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
@@ -120,6 +125,10 @@ pub struct BlockFrame {
     pub l1_to_l2_messages: Vec<Fr>,
     /// The kinds of the block's transactions, in order.
     pub txs: Vec<TxKind>,
+    /// The private functions of classes the block publishes (PLAN R4): each class with one is
+    /// validated, and appended to the validated-class tree if every unit passes.
+    #[cfg(feature = "validated-class")]
+    pub class_preimages: Vec<crate::validated_class::ClassPreimage>,
 }
 
 /// The hints of a checkpoint's blobs, which end it.

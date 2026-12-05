@@ -87,8 +87,69 @@ fn the_canonical_genesis_matches_its_constants() {
     println!("genesis block header hash {header_hash:?}");
     println!("genesis archive root {archive_root:?}");
     assert_eq!(state.nullifier_tree.root, GENESIS_NULLIFIER_TREE_ROOT);
-    assert_eq!(header_hash, GENESIS_BLOCK_HEADER_HASH);
-    assert_eq!(archive_root, GENESIS_ARCHIVE_ROOT);
+    // With `validated-class` the header has 25 fields, so its hash and the archive's root are not
+    // the 23-field constants: `the_25_field_genesis_is_pinned` checks them.
+    #[cfg(not(feature = "validated-class"))]
+    {
+        assert_eq!(header_hash, GENESIS_BLOCK_HEADER_HASH);
+        assert_eq!(archive_root, GENESIS_ARCHIVE_ROOT);
+    }
+    #[cfg(feature = "validated-class")]
+    let _ = (header_hash, archive_root, GENESIS_BLOCK_HEADER_HASH, GENESIS_ARCHIVE_ROOT);
+}
+
+/// PLAN R4: the 25-field genesis header, its validated-class tree seeded from a list of class ids
+/// (here none, then the three protocol contracts' pq1-fr class ids of `genesis.py`, PROVISIONAL as
+/// their program ids are); its hash and the archive's root over it, pinned. Every other field is
+/// the 23-field genesis header's.
+#[cfg(feature = "validated-class")]
+#[test]
+fn the_25_field_genesis_is_pinned() {
+    use aztec_epoch::validated_class;
+    let hex = |s: &str| {
+        let mut bytes = [0u8; 32];
+        for (i, b) in bytes.iter_mut().enumerate() {
+            *b = u8::from_str_radix(&s[2 + 2 * i..4 + 2 * i], 16).unwrap();
+        }
+        Fr::from_be_bytes_canonical(&bytes).unwrap()
+    };
+    let protocol_classes = [
+        hex("0x1675353a34953da0f92e6a6babf01bd142a9966451893d094753b9d9ecaac59d"),
+        hex("0x1fea6a8046099f3bdc19787f93d7535c1e62f47943abea92121ad977345cc80f"),
+        hex("0x1c7bfe9b76e5774ca784a48c95182e185543bc15909285be4598db406d6be4b6"),
+    ];
+    let (state, _, _) = genesis();
+    let empty = [
+        "0x23318502eba23c34fc5ee9ccb76a0d9afd519edb089d6a0b65a1a7722bb5c94f",
+        "0x2a89c58927e766f20df6864bd702dc63ea14c44d0391da1f3e939ccfbe1e3306",
+    ];
+    let seeded = [
+        "0x03413c51ed2188246b970235f41c8e17dbf2a43bf6fa6f95023db26d68d9d107",
+        "0x18a1957a85c4c8e0357365b2cbc88c87cb32b667e863f9acd7731b2e3dcfbc53",
+    ];
+    for (classes, expected) in [(&[][..], empty), (&protocol_classes[..], seeded)] {
+        let validated_class = validated_class::genesis(classes).unwrap();
+        assert_eq!(validated_class.next_available_leaf_index, classes.len() as u64);
+        if classes.is_empty() {
+            // pq1-fr's `trees.VALIDATED_CLASS.empty_root` (vectors.json).
+            assert_eq!(
+                validated_class.root,
+                hex("0x093a15cdf6de32bf6ed5c65d9ff9617324058b3371f189b4046e7dce7e8ed4a1")
+            );
+        }
+        let header = BlockHeader { state, validated_class, ..Default::default() };
+        let header_hash = header.hash();
+        let mut archive = EagerTree::<Fr>::new(MerkleTreeId::Archive, ARCHIVE_HEIGHT, MERKLE);
+        archive.append(header_hash);
+        println!(
+            "{} classes: validated-class root {:?}, header hash {header_hash:?}, archive root {:?}",
+            classes.len(),
+            validated_class.root,
+            archive.root()
+        );
+        assert_eq!(header_hash, hex(expected[0]));
+        assert_eq!(archive.root(), hex(expected[1]));
+    }
 }
 
 /// pq1-fr's other genesis values, from `genesis.py` (leanVM-bake `aztec_state/pq1fr`).
