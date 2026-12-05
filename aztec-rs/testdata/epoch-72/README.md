@@ -23,6 +23,12 @@ It commits a 32-byte digest, which L1 checks. What it checks and assumes is in
 | `manifest.json` | The schedule (transactions per checkpoint), counts, and the program input's size and sha256 |
 | `vks/` | The two hiding-kernel verification keys the transactions' proofs verify against; the program compiles in the same ones |
 
+**Gas schedule.** The node recorded this epoch under the AVM gas schedule before the ZisK-derived
+one (`constants.nr`, `AVM_*_L2_GAS`). Public gas sets each transaction's fee, so the fees, mana
+used and public data root of its 32 headers follow the old schedule. Under the current schedule
+the builder rejects the epoch at block 32's header, until the epoch is recorded again by a node on
+the same schedule.
+
 The program's input itself (27 MB) is not committed. Most of it is the precomputed slopes of the IPA
 check, which do not compress. Step 1 rebuilds it in seconds.
 
