@@ -3,6 +3,7 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
+#include <array>
 #include <memory>
 
 #include "barretenberg/vm2/common/aztec_types.hpp"
@@ -19,6 +20,7 @@
 #include "barretenberg/vm2/simulation/lib/call_stack_metadata_collector.hpp"
 #include "barretenberg/vm2/simulation/lib/instruction_info.hpp"
 #include "barretenberg/vm2/simulation/lib/serialization.hpp"
+#include "barretenberg/vm2/simulation/standalone/pure_memory.hpp"
 #include "barretenberg/vm2/simulation/testing/mock_alu.hpp"
 #include "barretenberg/vm2/simulation/testing/mock_bitwise.hpp"
 #include "barretenberg/vm2/simulation/testing/mock_bytecode_manager.hpp"
@@ -1242,6 +1244,136 @@ TEST_F(ExecutionSimulationTest, Sha256Compression)
     EXPECT_CALL(sha256, compression(_, state_address, input_address, dst_address));
 
     execution.sha256_compression(context, dst_address, state_address, input_address);
+}
+
+// BLAKE3COMPRESSION reads and writes memory itself, so these tests run it on a real memory.
+class ExecutionBlake3CompressionTest : public ExecutionSimulationTest {
+  protected:
+    static constexpr MemoryAddress CV_ADDR = 10;
+    static constexpr MemoryAddress BLOCK_ADDR = 20;
+    static constexpr MemoryAddress PARAMS_ADDR = 40;
+    static constexpr MemoryAddress OUTPUT_ADDR = 50;
+
+    // pq1-fr NOTE_HASH_NODE(0x12345c9, 0x2468b30): a keyed hash of one 64-byte root block.
+    static constexpr std::array<uint32_t, 8> KEY = { 0xa051a4c6, 0xe2132d76, 0xc1d40ff0, 0x8f0ae3b8,
+                                                     0xda919a1e, 0x83c1e475, 0xfbababbe, 0x0835d63a };
+    static constexpr std::array<uint32_t, 16> BLOCK = {
+        0x012345c9, 0, 0, 0, 0, 0, 0, 0, 0x02468b30, 0, 0, 0, 0, 0, 0, 0
+    };
+    // counter_lo, counter_hi, block_len, CHUNK_START | CHUNK_END | ROOT | KEYED_HASH.
+    static constexpr std::array<uint32_t, 4> PARAMS = { 0, 0, 64, 27 };
+    static constexpr std::array<uint32_t, 8> EXPECTED = { 0xfc30d262, 0x3bf59097, 0xd26245d2, 0x9680aebb,
+                                                          0xef2baf4a, 0x68f4ba1b, 0x0fcbed85, 0x7ce8de67 };
+
+    ExecutionBlake3CompressionTest()
+    {
+        write_u32s(CV_ADDR, KEY);
+        write_u32s(BLOCK_ADDR, BLOCK);
+        write_u32s(PARAMS_ADDR, PARAMS);
+    }
+
+    template <size_t N> void write_u32s(MemoryAddress start, const std::array<uint32_t, N>& words)
+    {
+        for (size_t i = 0; i < N; ++i) {
+            real_memory.set(static_cast<MemoryAddress>(start + i), MemoryValue::from<uint32_t>(words[i]));
+        }
+    }
+
+    void expect_one_run()
+    {
+        EXPECT_CALL(gas_tracker, consume_gas(Gas{ 0, 0 }));
+        EXPECT_CALL(context, get_memory()).WillRepeatedly(ReturnRef(real_memory));
+    }
+
+    void expect_output_untouched()
+    {
+        for (MemoryAddress i = 0; i < 8; ++i) {
+            EXPECT_EQ(real_memory.get(OUTPUT_ADDR + i), MemoryValue::from<FF>(0));
+        }
+    }
+
+    MemoryStore real_memory;
+};
+
+TEST_F(ExecutionBlake3CompressionTest, Pq1FrNoteHashNodeVector)
+{
+    expect_one_run();
+    execution.blake3_compression(context, OUTPUT_ADDR, CV_ADDR, BLOCK_ADDR, PARAMS_ADDR);
+
+    for (size_t i = 0; i < 8; ++i) {
+        const MemoryValue& out = real_memory.get(static_cast<MemoryAddress>(OUTPUT_ADDR + i));
+        EXPECT_EQ(out.get_tag(), MemoryTag::U32);
+        EXPECT_EQ(out.as<uint32_t>(), EXPECTED[i]) << "output word " << i;
+    }
+}
+
+// The output may overlap the inputs: every input is read before the first output word is written.
+TEST_F(ExecutionBlake3CompressionTest, OutputOverwritesChainingValue)
+{
+    expect_one_run();
+    execution.blake3_compression(context, CV_ADDR, CV_ADDR, BLOCK_ADDR, PARAMS_ADDR);
+
+    for (size_t i = 0; i < 8; ++i) {
+        EXPECT_EQ(real_memory.get(static_cast<MemoryAddress>(CV_ADDR + i)), MemoryValue::from<uint32_t>(EXPECTED[i]));
+    }
+}
+
+TEST_F(ExecutionBlake3CompressionTest, InvalidChainingValueTagThrows)
+{
+    expect_one_run();
+    real_memory.set(CV_ADDR + 3, MemoryValue::from<uint64_t>(KEY[3]));
+
+    EXPECT_THROW_WITH_MESSAGE(execution.blake3_compression(context, OUTPUT_ADDR, CV_ADDR, BLOCK_ADDR, PARAMS_ADDR),
+                              "Blake3 Compression failed: invalid tag for an input value.");
+    expect_output_untouched();
+}
+
+TEST_F(ExecutionBlake3CompressionTest, InvalidBlockTagThrows)
+{
+    expect_one_run();
+    real_memory.set(BLOCK_ADDR + 15, MemoryValue::from<FF>(0));
+
+    EXPECT_THROW_WITH_MESSAGE(execution.blake3_compression(context, OUTPUT_ADDR, CV_ADDR, BLOCK_ADDR, PARAMS_ADDR),
+                              "Blake3 Compression failed: invalid tag for an input value.");
+    expect_output_untouched();
+}
+
+TEST_F(ExecutionBlake3CompressionTest, InvalidParamsTagThrows)
+{
+    expect_one_run();
+    real_memory.set(PARAMS_ADDR + 2, MemoryValue::from<uint8_t>(64));
+
+    EXPECT_THROW_WITH_MESSAGE(execution.blake3_compression(context, OUTPUT_ADDR, CV_ADDR, BLOCK_ADDR, PARAMS_ADDR),
+                              "Blake3 Compression failed: invalid tag for an input value.");
+    expect_output_untouched();
+}
+
+// Each range is checked before memory is touched; the highest valid start of each range still runs.
+TEST_F(ExecutionBlake3CompressionTest, AddressOutOfRangeThrows)
+{
+    const std::string MESSAGE = "Blake3 Compression failed: memory address out of range.";
+    EXPECT_CALL(gas_tracker, consume_gas(Gas{ 0, 0 })).Times(4);
+    EXPECT_CALL(context, get_memory()).Times(0);
+
+    EXPECT_THROW_WITH_MESSAGE(
+        execution.blake3_compression(context, OUTPUT_ADDR, AVM_HIGHEST_MEM_ADDRESS - 6, BLOCK_ADDR, PARAMS_ADDR),
+        MESSAGE);
+    EXPECT_THROW_WITH_MESSAGE(
+        execution.blake3_compression(context, OUTPUT_ADDR, CV_ADDR, AVM_HIGHEST_MEM_ADDRESS - 14, PARAMS_ADDR),
+        MESSAGE);
+    EXPECT_THROW_WITH_MESSAGE(
+        execution.blake3_compression(context, OUTPUT_ADDR, CV_ADDR, BLOCK_ADDR, AVM_HIGHEST_MEM_ADDRESS - 2), MESSAGE);
+    EXPECT_THROW_WITH_MESSAGE(
+        execution.blake3_compression(context, AVM_HIGHEST_MEM_ADDRESS - 6, CV_ADDR, BLOCK_ADDR, PARAMS_ADDR), MESSAGE);
+}
+
+TEST_F(ExecutionBlake3CompressionTest, HighestInRangeOutputRuns)
+{
+    expect_one_run();
+    constexpr MemoryAddress output_addr = AVM_HIGHEST_MEM_ADDRESS - 7;
+    execution.blake3_compression(context, output_addr, CV_ADDR, BLOCK_ADDR, PARAMS_ADDR);
+
+    EXPECT_EQ(real_memory.get(AVM_HIGHEST_MEM_ADDRESS), MemoryValue::from<uint32_t>(EXPECTED[7]));
 }
 
 } // namespace

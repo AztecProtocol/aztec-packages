@@ -288,6 +288,10 @@ Instruction sha256compression(uint16_t out, uint16_t state, uint16_t inputs)
 {
     return IB(WireOpCode::SHA256COMPRESSION).operand(out).operand(state).operand(inputs).build();
 }
+Instruction blake3compression(uint16_t out, uint16_t cv, uint16_t block, uint16_t params)
+{
+    return IB(WireOpCode::BLAKE3COMPRESSION).operand(out).operand(cv).operand(block).operand(params).build();
+}
 Instruction keccakf1600(uint16_t dst, uint16_t input)
 {
     return IB(WireOpCode::KECCAKF1600).operand(dst).operand(input).build();
@@ -635,6 +639,15 @@ std::vector<SpamConfig> get_spam_configs()
         add(SpamConfig{ .label = "SHA256COMPRESSION",
                         .setup = std::move(setup),
                         .target = { sha256compression(/*out=*/0, /*state=*/0, /*inputs=*/8) } });
+    }
+    {
+        std::vector<Instruction> setup;
+        for (uint16_t i = 0; i < 28; ++i) {
+            setup.push_back(set_mem(i, MemoryTag::U32, next_value()));
+        }
+        add(SpamConfig{ .label = "BLAKE3COMPRESSION",
+                        .setup = std::move(setup),
+                        .target = { blake3compression(/*out=*/0, /*cv=*/0, /*block=*/8, /*params=*/24) } });
     }
     {
         std::vector<Instruction> setup;
