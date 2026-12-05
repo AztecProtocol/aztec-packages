@@ -28,6 +28,10 @@ use serde_json::Value;
 /// Domains defined by addenda that `vectors.json` does not hold yet, each with its own vector test.
 const ADDENDUM_DOMAINS: [Domain; 0] = [];
 
+/// Client-side domains the reference defines that Turbo's epoch program never computes (ACIR public
+/// inputs, the app hash, the app outgoing and tagging secret keys), so `Domain` leaves them out.
+const REFERENCE_ONLY: [&str; 4] = ["ACIR_PUBLIC", "APP_HASH", "OVSK_APP", "TSK_APP"];
+
 fn vectors() -> Value {
     serde_json::from_str(include_str!("data/pq1fr_vectors.json")).expect("parses the vectors")
 }
@@ -119,8 +123,8 @@ fn every_domain_key_matches() {
     assert_eq!(TAIL_NEXT_KEY, INDEXED_TAIL_NEXT);
     let keys = v["keys"].as_object().unwrap();
     // Domains added by addenda after the reference's table are checked by their own tests.
-    assert_eq!(keys.len(), Domain::ALL.len() - ADDENDUM_DOMAINS.len());
-    for (name, key) in keys {
+    assert_eq!(keys.len(), Domain::ALL.len() - ADDENDUM_DOMAINS.len() + REFERENCE_ONLY.len());
+    for (name, key) in keys.iter().filter(|(n, _)| !REFERENCE_ONLY.contains(&n.as_str())) {
         assert_eq!(domain(name).key(), &bytes32(key.as_str().unwrap()), "{name}");
     }
 }
@@ -129,6 +133,10 @@ fn every_domain_key_matches() {
 fn every_domain_sample_matches() {
     let v = vectors();
     let samples = v["H"].as_array().unwrap();
+    let samples: Vec<&Value> = samples
+        .iter()
+        .filter(|s| !REFERENCE_ONLY.contains(&s["domain"].as_str().unwrap()))
+        .collect();
     assert_eq!(samples.len(), Domain::ALL.len() - ADDENDUM_DOMAINS.len() + 3);
     for sample in samples {
         let name = sample["domain"].as_str().unwrap();
