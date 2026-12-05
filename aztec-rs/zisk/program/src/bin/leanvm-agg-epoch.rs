@@ -64,7 +64,7 @@ fn main() {
         key_file!("lib0.prep"),
         key_file!("lib1.prep"),
     ];
-    let verifier = aztec_epoch_leanvm::LeanVmAggVerifier::from_parts(KEY_TXT, &programs)
+    let verifier = aztec_epoch_leanvm::LeanVmAggVerifier::from_parts_trusted(KEY_TXT, &programs)
         .unwrap_or_else(|e| panic!("epoch program failed: the aggregate's key: {e:?}"));
     let route = aztec_epoch_leanvm::LeanVmAggEpoch { verifier };
     let digest = aztec_epoch::run_frames(&mut ZiskFrames, &route, &ZiskPairing, &FreeCalls)

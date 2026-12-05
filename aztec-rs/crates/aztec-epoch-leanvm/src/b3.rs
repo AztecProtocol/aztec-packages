@@ -37,7 +37,15 @@ pub struct KeyedHasher {
 impl KeyedHasher {
     pub fn new(key: &[u8; 32]) -> KeyedHasher {
         let key = words(key);
-        KeyedHasher { key, cv: key, chunk: 0, blocks: 0, buf: [0; 64], buf_len: 0, stack: Vec::new() }
+        KeyedHasher {
+            key,
+            cv: key,
+            chunk: 0,
+            blocks: 0,
+            buf: [0; 64],
+            buf_len: 0,
+            stack: Vec::new(),
+        }
     }
 
     fn parent(&self, left: &[u32; 8], right: &[u32; 8], flags: u32) -> [u32; 8] {
@@ -112,13 +120,19 @@ mod tests {
     fn matches_the_blake3_crate() {
         let key: [u8; 32] = core::array::from_fn(|i| (7 * i + 3) as u8);
         let data: Vec<u8> = (0..20_000u32).map(|i| (i * 31 + i / 7) as u8).collect();
-        for len in [0, 1, 63, 64, 65, 1023, 1024, 1025, 2048, 2049, 3072, 4096, 5000, 8192, 8193, 20_000] {
+        for len in
+            [0, 1, 63, 64, 65, 1023, 1024, 1025, 2048, 2049, 3072, 4096, 5000, 8192, 8193, 20_000]
+        {
             for split in [1usize, 7, 64, 1000] {
                 let mut h = KeyedHasher::new(&key);
                 for part in data[..len].chunks(split) {
                     h.update(part);
                 }
-                assert_eq!(h.finalize(), *blake3::keyed_hash(&key, &data[..len]).as_bytes(), "{len} {split}");
+                assert_eq!(
+                    h.finalize(),
+                    *blake3::keyed_hash(&key, &data[..len]).as_bytes(),
+                    "{len} {split}"
+                );
             }
         }
     }

@@ -33,7 +33,7 @@ fn main() {
         key_file!("lib0.prep"),
         key_file!("lib1.prep"),
     ];
-    let verifier = aztec_epoch_leanvm::LeanVmAggVerifier::from_parts(KEY_TXT, &programs)
+    let verifier = aztec_epoch_leanvm::LeanVmAggVerifier::from_parts_trusted(KEY_TXT, &programs)
         .unwrap_or_else(|e| panic!("the aggregate's key: {e:?}"));
     let l_n: [u8; 32] = ziskos::io::read_slice().try_into().expect("a 32-byte statement");
     let proof = ziskos::io::read_slice();

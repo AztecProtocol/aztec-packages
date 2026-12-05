@@ -27,7 +27,9 @@ use aztec_epoch::kernel::TxKind;
 use aztec_epoch::{EpochError, Route, VerifyError};
 use std::vec::Vec;
 
-use crate::{decode_fields, kind_byte, statement_digest, statement_digest_of_frame, tx_base_output};
+use crate::{
+    decode_fields, kind_byte, statement_digest, statement_digest_of_frame, tx_base_output,
+};
 
 pub use turbo_agg_verifier::{AggError, AggKey};
 
@@ -82,6 +84,19 @@ impl LeanVmAggVerifier {
         programs: &[&'static [u64]],
     ) -> Result<LeanVmAggVerifier, EpochError> {
         let key = AggKey::from_parts(key_txt, programs).map_err(|_| BAD_AGG_KEY)?;
+        if key.seeds().len() != 2 {
+            return Err(BAD_AGG_KEY);
+        }
+        Ok(LeanVmAggVerifier { key })
+    }
+
+    /// [`Self::from_parts`] for a guest's compiled-in key, whose prepared programs a host has
+    /// checked (`turbo_agg_verifier::AggKey::from_parts_trusted`).
+    pub fn from_parts_trusted(
+        key_txt: &str,
+        programs: &[&'static [u64]],
+    ) -> Result<LeanVmAggVerifier, EpochError> {
+        let key = AggKey::from_parts_trusted(key_txt, programs).map_err(|_| BAD_AGG_KEY)?;
         if key.seeds().len() != 2 {
             return Err(BAD_AGG_KEY);
         }
