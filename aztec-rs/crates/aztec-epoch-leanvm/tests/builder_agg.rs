@@ -1194,7 +1194,10 @@ mod pq1fr {
             .err()
             .expect("an expired transaction is refused");
         assert!(format!("{e:?}").contains("expired before its block"), "{e:?}");
-        eprintln!("NEG expired (block ts {} > expiration {min_exp}): refused natively", min_exp + 1);
+        eprintln!(
+            "NEG expired (block ts {} > expiration {min_exp}): refused natively",
+            min_exp + 1
+        );
         let ts_at: Vec<usize> = {
             let pat = header.global_variables.timestamp.to_le_bytes();
             honest.windows(8).enumerate().filter(|(_, w)| *w == pat).map(|(i, _)| i).collect()
