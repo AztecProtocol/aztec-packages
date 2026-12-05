@@ -26,8 +26,26 @@ const ROUND_CONSTANTS: [u32; 64] = [
     0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ];
 
-/// Compresses one 512-bit block into the state.
+/// Compresses one 512-bit block into the state, with ZisK's SHA256F precompile in ZisK guests (the
+/// AVM's SHA256COMPRESSION opcode, whose gas is calibrated on that cost).
 pub fn sha256_compression(state: &[u32; 8], input: &[u32; 16]) -> [u32; 8] {
+    #[cfg(zkvm = "zisk")]
+    {
+        let mut block = [0u8; BLOCK_BYTES];
+        for (chunk, w) in block.chunks_mut(4).zip(input) {
+            chunk.copy_from_slice(&w.to_be_bytes());
+        }
+        let mut st = State::new(state);
+        st.compress(&block);
+        st.words()
+    }
+    #[cfg(not(zkvm = "zisk"))]
+    sha256_compression_portable(state, input)
+}
+
+/// The portable compression.
+#[cfg_attr(zkvm = "zisk", allow(dead_code))]
+fn sha256_compression_portable(state: &[u32; 8], input: &[u32; 16]) -> [u32; 8] {
     let mut w = [0u32; 64];
     w[..16].copy_from_slice(input);
     for i in 16..64 {
