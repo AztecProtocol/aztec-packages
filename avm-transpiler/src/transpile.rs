@@ -1,4 +1,4 @@
-use acvm::acir::brillig::lengths::SemiFlattenedLength;
+use acvm::acir::brillig::lengths::{SemanticLength, SemiFlattenedLength};
 use acvm::acir::brillig::{BitSize, IntegerBitSize, Opcode as BrilligOpcode};
 use fxhash::{FxHashMap as HashMap, FxHashSet as HashSet};
 use std::collections::BTreeMap;
@@ -600,6 +600,9 @@ fn handle_foreign_call(
         "aztec_avm_storageRead" => handle_storage_read(avm_instrs, destinations, inputs),
         "aztec_avm_storageWrite" => handle_storage_write(avm_instrs, destinations, inputs),
         "aztec_misc_log" => handle_debug_log(avm_instrs, destinations, inputs),
+        "aztec_blake3Compression" => {
+            handle_blake3_compression(avm_instrs, destinations, inputs, input_value_types);
+        }
         // Getters.
         _ if inputs.is_empty() && destinations.len() == 1 => {
             handle_getter_instruction(avm_instrs, function, destinations, inputs);
@@ -611,6 +614,75 @@ fn handle_foreign_call(
         // Anything else.
         _ => panic!("Transpiler doesn't know how to process ForeignCall function {}", function),
     }
+}
+
+/// Emits a BLAKE3COMPRESSION for BLAKE3's compression function, truncated to the chaining value.
+// #[oracle(aztec_blake3Compression)]
+// unconstrained fn blake3_compression_oracle(
+//     cv: [u32; 8],
+//     block: [u32; 16],
+//     params: [u32; 4], // [counter_lo, counter_hi, block_len, flags]
+// ) -> [u32; 8] {}
+fn handle_blake3_compression(
+    avm_instrs: &mut Vec<AvmInstruction>,
+    destinations: &[ValueOrArray],
+    inputs: &[ValueOrArray],
+    input_value_types: &[HeapValueType],
+) {
+    let u32_array = |size: u32| HeapValueType::Array {
+        value_types: vec![HeapValueType::Simple(BitSize::Integer(IntegerBitSize::U32))],
+        size: SemanticLength(size),
+    };
+    assert_eq!(
+        input_value_types,
+        [u32_array(8), u32_array(16), u32_array(4)],
+        "Transpiler expects ForeignCall::BLAKE3COMPRESSION input types to be [[u32; 8], [u32; 16], [u32; 4]]"
+    );
+    let heap_array = |value: &ValueOrArray, size: u32, what: &str| match value {
+        ValueOrArray::HeapArray(HeapArray { pointer, size: actual })
+            if *actual == SemiFlattenedLength(size) =>
+        {
+            *pointer
+        }
+        _ => panic!(
+            "Transpiler expects ForeignCall::BLAKE3COMPRESSION {what} to be a HeapArray of size {size}, got {value:?}"
+        ),
+    };
+    let (cv, block, params) = match inputs {
+        [cv, block, params] => (
+            heap_array(cv, 8, "cv"),
+            heap_array(block, 16, "block"),
+            heap_array(params, 4, "params"),
+        ),
+        _ => panic!(
+            "Transpiler expects ForeignCall::BLAKE3COMPRESSION to have 3 inputs, got {inputs:?}"
+        ),
+    };
+    let output = match destinations {
+        [output] => heap_array(output, 8, "output"),
+        _ => panic!(
+            "Transpiler expects ForeignCall::BLAKE3COMPRESSION to have 1 destination, got {destinations:?}"
+        ),
+    };
+
+    avm_instrs.push(AvmInstruction {
+        opcode: AvmOpcode::BLAKE3COMPRESSION,
+        addressing_mode: Some(
+            AddressingModeBuilder::default()
+                .indirect_operand(&output)
+                .indirect_operand(&cv)
+                .indirect_operand(&block)
+                .indirect_operand(&params)
+                .build(),
+        ),
+        operands: vec![
+            AvmOperand::U16 { value: output.to_u32() as u16 },
+            AvmOperand::U16 { value: cv.to_u32() as u16 },
+            AvmOperand::U16 { value: block.to_u32() as u16 },
+            AvmOperand::U16 { value: params.to_u32() as u16 },
+        ],
+        ..Default::default()
+    });
 }
 
 /// Validates the Brillig input-type layout for a `[Field]` argument: `[U32, Vector<Field>]`.
@@ -1865,4 +1937,77 @@ fn handle_success_copy(
         operands: vec![AvmOperand::U16 { value: dst_offset.to_u32() as u16 }],
         ..Default::default()
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn u32_array(size: u32) -> HeapValueType {
+        HeapValueType::Array {
+            value_types: vec![HeapValueType::Simple(BitSize::Integer(IntegerBitSize::U32))],
+            size: SemanticLength(size),
+        }
+    }
+
+    fn heap_array(pointer: u32, size: u32) -> ValueOrArray {
+        ValueOrArray::HeapArray(HeapArray {
+            pointer: MemoryAddress::direct(pointer),
+            size: SemiFlattenedLength(size),
+        })
+    }
+
+    /// The ForeignCall `blake3_compression_oracle(cv, block, params) -> [u32; 8]` as Brillig
+    /// emits it: each array argument and the result are HeapArrays behind pointer cells.
+    fn blake3_call(cv_size: u32) -> (Vec<ValueOrArray>, Vec<ValueOrArray>, Vec<HeapValueType>) {
+        (
+            vec![heap_array(40, 8)],
+            vec![heap_array(10, cv_size), heap_array(11, 16), heap_array(12, 4)],
+            vec![u32_array(cv_size), u32_array(16), u32_array(4)],
+        )
+    }
+
+    #[test]
+    fn blake3_compression_foreign_call() {
+        let (destinations, inputs, types) = blake3_call(8);
+        let mut instrs = Vec::new();
+        handle_foreign_call(&mut instrs, "aztec_blake3Compression", &destinations, &inputs, &types);
+        assert_eq!(instrs.len(), 1);
+        assert_eq!(instrs[0].opcode, AvmOpcode::BLAKE3COMPRESSION);
+        // Opcode 68, all four operands indirect (bits 0, 2, 4, 6), then output, cv, block, params.
+        assert_eq!(instrs[0].to_bytes(), vec![68, 0b0101_0101, 0, 40, 0, 10, 0, 11, 0, 12]);
+    }
+
+    #[test]
+    #[should_panic(expected = "input types to be [[u32; 8], [u32; 16], [u32; 4]]")]
+    fn blake3_compression_refuses_a_wrong_shape() {
+        let (destinations, inputs, types) = blake3_call(7);
+        handle_foreign_call(
+            &mut Vec::new(),
+            "aztec_blake3Compression",
+            &destinations,
+            &inputs,
+            &types,
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "output to be a HeapArray of size 8")]
+    fn blake3_compression_refuses_a_wrong_output() {
+        let (_, inputs, types) = blake3_call(8);
+        handle_foreign_call(
+            &mut Vec::new(),
+            "aztec_blake3Compression",
+            &[heap_array(40, 16)],
+            &inputs,
+            &types,
+        );
+    }
+
+    #[test]
+    fn blake3_compression_is_the_last_opcode() {
+        assert_eq!(AvmOpcode::TORADIXBE as u8, 67);
+        assert_eq!(AvmOpcode::BLAKE3COMPRESSION as u8, 68);
+        assert_eq!(AvmOpcode::BLAKE3COMPRESSION.name(), "BLAKE3COMPRESSION");
+    }
 }

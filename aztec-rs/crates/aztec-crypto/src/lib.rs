@@ -47,6 +47,7 @@ macro_rules! borrowed_operand_ops {
 
 pub mod advice;
 mod affine;
+pub mod blake3;
 pub mod bls12_381;
 pub mod buckets;
 mod fq;
@@ -67,6 +68,7 @@ mod zisk;
 borrowed_operand_ops!(Fr);
 borrowed_operand_ops!(Fq);
 
+pub use blake3::blake3_compression;
 pub use fq::Fq;
 pub use fr::{Fr, FrKey};
 pub use g1::{G1, G1Adder};

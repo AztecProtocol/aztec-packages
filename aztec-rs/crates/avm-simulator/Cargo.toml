@@ -11,6 +11,10 @@ aztec-core.workspace = true
 aztec-crypto.workspace = true
 serde.workspace = true
 
+[dev-dependencies]
+# The official BLAKE3, to check BLAKE3COMPRESSION against.
+blake3 = { version = "1.8", default-features = false }
+
 [features]
 # See aztec-crypto.
 sp1 = ["aztec-core/sp1"]

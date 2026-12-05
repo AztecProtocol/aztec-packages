@@ -261,6 +261,7 @@ version = "0.1.0"
 dependencies = [
  "aztec-core",
  "aztec-crypto",
+ "blake3",
  "serde",
 ]
 
@@ -312,6 +313,7 @@ dependencies = [
  "ark-ff",
  "ark-grumpkin",
  "ark-serialize",
+ "blake3",
  "serde",
 ]
 

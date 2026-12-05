@@ -1,6 +1,7 @@
 //! ZisK's precompiles, for ZisK guests built with the `zisk` feature: the 256-bit and 384-bit
 //! modular multiply-adds (`ARITH256_MOD`, `ARITH384_MOD`), SHA-256's compression (`SHA256F`),
-//! BN254's and BLS12-381's G1 additions and doublings, and Keccak-f[1600] (`KECCAKF`). The program links `ziskos`, which provides the
+//! BN254's and BLS12-381's G1 additions and doublings, Keccak-f[1600] (`KECCAKF`) and BLAKE3's
+//! seven rounds (`BLAKE3F`). The program links `ziskos`, which provides the
 //! syscalls.
 #![allow(unsafe_code)]
 
@@ -60,6 +61,9 @@ unsafe extern "C" {
     fn syscall_bn254_curve_dbl(p: *mut [u64; 8]);
     /// Applies Keccak-f[1600] to the 25 lanes at `state`, lane `(x, y)` at index `x + 5 * y`.
     fn syscall_keccak_f(state: *mut [u64; 25]);
+    /// Runs BLAKE3's seven rounds on the 16-word state at `state` (`v`, two 32-bit words to each
+    /// 64-bit word, the first in the low half) with the 16-word message block at `input`.
+    fn syscall_blake3f(state: *mut [u64; 8], input: *const [u64; 8]);
     /// Sets `*d = (*a * *b + *c) mod *module`, all little-endian 384-bit values; `d` is reduced.
     fn syscall_arith384_mod(params: *mut Params384);
     /// Sets `*p1 = *p1 + *p2` on BLS12-381's G1, each point as `x` then `y` in six little-endian
@@ -96,6 +100,23 @@ pub(crate) fn bls12_381_add(p: &mut G1, q: &G1) {
 pub(crate) fn bls12_381_double(p: &mut G1) {
     // SAFETY: as in `bls12_381_add`.
     unsafe { syscall_bls12_381_curve_dbl(ptr::from_mut(p).cast()) };
+}
+
+/// BLAKE3's seven rounds on `v` with message block `m`, in place.
+pub(crate) fn blake3_f(v: &mut [u32; 16], m: &[u32; 16]) {
+    let mut state = [0u64; 8];
+    let mut input = [0u64; 8];
+    for i in 0..8 {
+        state[i] = u64::from(v[2 * i]) | (u64::from(v[2 * i + 1]) << 32);
+        input[i] = u64::from(m[2 * i]) | (u64::from(m[2 * i + 1]) << 32);
+    }
+    // SAFETY: both pointers are valid and aligned to 8 bytes for the 64 bytes the syscall reads,
+    // and `state` for the 64 bytes it writes.
+    unsafe { syscall_blake3f(&mut state, &input) };
+    for i in 0..8 {
+        v[2 * i] = state[i] as u32;
+        v[2 * i + 1] = (state[i] >> 32) as u32;
+    }
 }
 
 /// Keccak-f[1600] in place.

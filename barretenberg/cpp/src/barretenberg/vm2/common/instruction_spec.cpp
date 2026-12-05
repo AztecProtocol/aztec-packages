@@ -139,6 +139,7 @@ const std::unordered_map<WireOpCode, WireInstructionSpec>& get_wire_instruction_
         { WireOpCode::ECADD, { .exec_opcode = ExecutionOpCode::ECADD, .size_in_bytes = 13 } },
         // Conversions
         { WireOpCode::TORADIXBE, { .exec_opcode = ExecutionOpCode::TORADIXBE, .size_in_bytes = 13 } },
+        { WireOpCode::BLAKE3COMPRESSION, { .exec_opcode = ExecutionOpCode::BLAKE3COMPRESSION, .size_in_bytes = 10 } },
     };
     return WIRE_INSTRUCTION_SPEC;
 }
@@ -454,6 +455,9 @@ const std::unordered_map<ExecutionOpCode, ExecInstructionSpec>& get_exec_instruc
                                                          /*radix*/ ValueTag::U32,
                                                          /*num_limbs*/ ValueTag::U32,
                                                          /*is_output_bit*/ ValueTag::U1 }) } },
+        { ExecutionOpCode::BLAKE3COMPRESSION,
+          { .num_addresses = 4,
+            .gas_cost = { .opcode_gas = AVM_BLAKE3COMPRESSION_BASE_L2_GAS, .base_da = 0, .dyn_l2 = 0, .dyn_da = 0 } } },
     };
     return EXEC_INSTRUCTION_SPEC;
 }

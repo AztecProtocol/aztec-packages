@@ -22,7 +22,7 @@ barretenberg_module_with_sources(
   TEST_SOURCE_FILES ${VM2_TEST_SOURCE_FILES}
   BENCH_SOURCE_FILES ${VM2_BENCH_SOURCE_FILES}
   FUZZERS_SOURCE_FILES ${VM2_FUZZERS_SOURCE_FILES}
-  DEPENDENCIES crypto_merkle_tree world_state_reference
+  DEPENDENCIES crypto_merkle_tree crypto_blake3s world_state_reference
 )
 
 set_target_properties(vm2_sim_objects PROPERTIES POSITION_INDEPENDENT_CODE ON)

@@ -1144,6 +1144,9 @@ pub global AVM_REVERT_BASE_L2_GAS: u32 = 9;
 pub global AVM_DEBUGLOG_BASE_L2_GAS: u32 = 9;
 pub global AVM_POSEIDON2_BASE_L2_GAS: u32 = 24 * 15; // SLOW_SIM_MUL = 15
 pub global AVM_SHA256COMPRESSION_BASE_L2_GAS: u32 = 12288;
+// SHA256COMPRESSION's gas scaled by the simulators' cost ratio, BLAKE3 / SHA-256 compression = 0.443
+// (x86 instructions per compression, 1800 / 4067).
+pub global AVM_BLAKE3COMPRESSION_BASE_L2_GAS: u32 = 5440;
 pub global AVM_KECCAKF1600_BASE_L2_GAS: u32 = 58176;
 pub global AVM_ECADD_BASE_L2_GAS: u32 = 18 * 10; // SLOW_SIM_MUL = 10
 pub global AVM_TORADIXBE_BASE_L2_GAS: u32 = 24;

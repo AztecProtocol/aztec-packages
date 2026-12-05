@@ -83,6 +83,7 @@ pub enum ExecutionOpCode {
     KeccakF1600,
     EcAdd,
     ToRadixBe,
+    Blake3Compression,
 }
 
 macro_rules! wire_opcodes {
@@ -193,6 +194,8 @@ wire_opcodes! {
     KeccakF1600 = KeccakF1600, 6, [Indirect8, U16, U16];
     EcAdd = EcAdd, 13, [Indirect16, U16, U16, U16, U16, U16];
     ToRadixBe = ToRadixBe, 13, [Indirect16, U16, U16, U16, U16, U16];
+    // Appended after the original 68 so that no opcode byte moves.
+    Blake3Compression = Blake3Compression, 10, [Indirect8, U16, U16, U16, U16];
 }
 
 /// Gas costs of an operation. Base L2 gas is `opcode_gas` plus the addressing gas.
@@ -342,6 +345,7 @@ impl ExecutionOpCode {
                 g::AVM_TORADIXBE_DYN_L2_GAS,
                 0,
             ),
+            E::Blake3Compression => spec(4, g::AVM_BLAKE3COMPRESSION_BASE_L2_GAS, &[], false),
         }
     }
 }
@@ -352,12 +356,13 @@ mod tests {
 
     #[test]
     fn wire_opcodes_are_dense_and_round_trip() {
-        assert_eq!(WireOpCode::ALL.len(), 68);
+        assert_eq!(WireOpCode::ALL.len(), 69);
+        assert_eq!(WireOpCode::Blake3Compression as u8, 68);
         for (i, op) in WireOpCode::ALL.iter().enumerate() {
             assert_eq!(*op as usize, i);
             assert_eq!(WireOpCode::from_u8(i as u8), Some(*op));
         }
-        assert_eq!(WireOpCode::from_u8(68), None);
+        assert_eq!(WireOpCode::from_u8(69), None);
         assert_eq!(WireOpCode::from_u8(0xff), None);
     }
 

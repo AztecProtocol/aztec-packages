@@ -188,6 +188,11 @@ class Execution : public ExecutionInterface {
                             MemoryAddress output_addr,
                             MemoryAddress state_addr,
                             MemoryAddress input_addr);
+    void blake3_compression(ContextInterface& context,
+                            MemoryAddress output_addr,
+                            MemoryAddress cv_addr,
+                            MemoryAddress block_addr,
+                            MemoryAddress params_addr);
     void shr(ContextInterface& context, MemoryAddress a_addr, MemoryAddress b_addr, MemoryAddress dst_addr);
     void shl(ContextInterface& context, MemoryAddress a_addr, MemoryAddress b_addr, MemoryAddress dst_addr);
 

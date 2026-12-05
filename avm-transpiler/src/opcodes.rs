@@ -80,6 +80,8 @@ pub enum AvmOpcode {
     ECADD,
     // Conversions
     TORADIXBE,
+    // Gadgets appended after the original opcodes, so that no opcode byte moves.
+    BLAKE3COMPRESSION,
 }
 
 impl AvmOpcode {
@@ -176,6 +178,7 @@ impl AvmOpcode {
             AvmOpcode::ECADD => "ECADD",
             // Conversions
             AvmOpcode::TORADIXBE => "TORADIXBE",
+            AvmOpcode::BLAKE3COMPRESSION => "BLAKE3COMPRESSION",
         }
     }
 }

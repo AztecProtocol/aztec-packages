@@ -212,6 +212,9 @@ std::ostream& operator<<(std::ostream& os, const WireOpCode& op)
     case WireOpCode::TORADIXBE:
         os << "TORADIXBE";
         break;
+    case WireOpCode::BLAKE3COMPRESSION:
+        os << "BLAKE3COMPRESSION";
+        break;
     case WireOpCode::LAST_OPCODE_SENTINEL:
         os << "LAST_OPCODE_SENTINEL";
         break;
@@ -359,6 +362,9 @@ std::ostream& operator<<(std::ostream& os, const ExecutionOpCode& op)
         break;
     case ExecutionOpCode::TORADIXBE:
         os << "TORADIXBE";
+        break;
+    case ExecutionOpCode::BLAKE3COMPRESSION:
+        os << "BLAKE3COMPRESSION";
         break;
     }
     return os;

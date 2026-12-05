@@ -63,6 +63,7 @@ pub enum Op {
     KeccakF1600,
     EcAdd,
     ToRadixBe,
+    Blake3Compression,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -193,6 +194,7 @@ pub fn decode(bytecode: &[u8], pc: u32) -> Result<Instruction, FetchError> {
         E::KeccakF1600 => Op::KeccakF1600,
         E::EcAdd => Op::EcAdd,
         E::ToRadixBe => Op::ToRadixBe,
+        E::Blake3Compression => Op::Blake3Compression,
     };
 
     Ok(Instruction { opcode, op, addressing_mode, addresses })
@@ -253,7 +255,7 @@ mod tests {
         assert_eq!(decode(&code, 4), Err(FetchError::PcOutOfRange));
         assert_eq!(decode(&code, u32::MAX), Err(FetchError::PcOutOfRange));
         assert_eq!(decode(&code, 0), Err(FetchError::InstructionOutOfRange));
-        assert_eq!(decode(&[68], 0), Err(FetchError::OpcodeOutOfRange));
+        assert_eq!(decode(&[69], 0), Err(FetchError::OpcodeOutOfRange));
         assert_eq!(
             decode(&[WireOpCode::Cast8 as u8, 0, 1, 2, 7], 0),
             Err(FetchError::TagOutOfRange)

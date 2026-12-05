@@ -199,6 +199,12 @@ const std::unordered_map<WireOpCode, std::vector<OperandType>>& get_wire_opcode_
             OperandType::UINT16,
             OperandType::UINT16,
             OperandType::UINT16 } },
+        { WireOpCode::BLAKE3COMPRESSION,
+          { OperandType::INDIRECT8,
+            OperandType::UINT16,     // output
+            OperandType::UINT16,     // cv
+            OperandType::UINT16,     // block
+            OperandType::UINT16 } }, // params: counter_lo, counter_hi, block_len, flags
     };
     return WireOpCode_WIRE_FORMAT;
 }

@@ -16,6 +16,8 @@ serde.workspace = true
 
 [dev-dependencies]
 ark-serialize = { version = "0.6.0", default-features = false }
+# The official BLAKE3, to check `blake3_compression` against.
+blake3 = { version = "1.8", default-features = false }
 
 [features]
 # Multiply field elements with SP1's precompile in SP1 guests (target riscv64im-succinct-zkvm-elf);

@@ -94,6 +94,8 @@ enum class WireOpCode : uint8_t {
     ECADD,
     // Conversions
     TORADIXBE,
+    // Gadgets appended after the original opcodes, so that no opcode byte moves.
+    BLAKE3COMPRESSION,
 
     // Sentinel
     LAST_OPCODE_SENTINEL,
@@ -151,7 +153,8 @@ enum class ExecutionOpCode : uint8_t {
     KECCAKF1600,
     ECADD,
     TORADIXBE,
-    MAX = TORADIXBE, // Keep this at the end. Serves looping over all opcodes.
+    BLAKE3COMPRESSION,
+    MAX = BLAKE3COMPRESSION, // Keep this at the end. Serves looping over all opcodes.
 };
 
 std::ostream& operator<<(std::ostream& os, const ExecutionOpCode& op);

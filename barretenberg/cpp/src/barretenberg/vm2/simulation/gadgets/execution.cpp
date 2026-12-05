@@ -38,6 +38,7 @@
 #include "barretenberg/vm2/simulation/interfaces/poseidon2.hpp"
 #include "barretenberg/vm2/simulation/interfaces/sha256.hpp"
 #include "barretenberg/vm2/simulation/interfaces/to_radix.hpp"
+#include "barretenberg/vm2/simulation/lib/blake3_compression.hpp"
 #include "barretenberg/vm2/simulation/lib/call_stack_metadata_collector.hpp"
 #include "barretenberg/vm2/simulation/lib/side_effect_tracker.hpp"
 
@@ -1703,6 +1704,59 @@ void Execution::sha256_compression(ContextInterface& context,
 }
 
 /**
+ * @brief BLAKE3COMPRESSION execution opcode handler: BLAKE3's compression function, truncated to the chaining
+ *        value. Checks and reads its inputs in the same order as SHA256COMPRESSION.
+ *
+ * @param context The context.
+ * @param output_addr The resolved address of the 8 output words.
+ * @param cv_addr The resolved address of the 8-word chaining value.
+ * @param block_addr The resolved address of the 16-word message block.
+ * @param params_addr The resolved address of [counter_lo, counter_hi, block_len, flags].
+ *
+ * @throws OutOfGasException if the gas limit is exceeded.
+ * @throws OpcodeExecutionException if an input or output range leaves the address space, or an input is not U32.
+ */
+void Execution::blake3_compression(ContextInterface& context,
+                                   MemoryAddress output_addr,
+                                   MemoryAddress cv_addr,
+                                   MemoryAddress block_addr,
+                                   MemoryAddress params_addr)
+{
+    BB_BENCH_NAME("Execution::blake3_compression");
+    get_gas_tracker().consume_gas();
+
+    if (static_cast<uint64_t>(cv_addr) + 7 > AVM_HIGHEST_MEM_ADDRESS ||
+        static_cast<uint64_t>(block_addr) + 15 > AVM_HIGHEST_MEM_ADDRESS ||
+        static_cast<uint64_t>(params_addr) + 3 > AVM_HIGHEST_MEM_ADDRESS ||
+        static_cast<uint64_t>(output_addr) + 7 > AVM_HIGHEST_MEM_ADDRESS) {
+        throw OpcodeExecutionException("Blake3 Compression failed: memory address out of range.");
+    }
+
+    auto& memory = context.get_memory();
+    auto read_u32s = [&memory](MemoryAddress start, auto& out) {
+        for (size_t i = 0; i < out.size(); ++i) {
+            const MemoryValue& val = memory.get(static_cast<MemoryAddress>(start + i));
+            if (val.get_tag() != MemoryTag::U32) {
+                throw OpcodeExecutionException("Blake3 Compression failed: invalid tag for an input value.");
+            }
+            out[i] = val.as<uint32_t>();
+        }
+    };
+    std::array<uint32_t, 8> cv;
+    std::array<uint32_t, 16> block;
+    std::array<uint32_t, 4> params;
+    read_u32s(cv_addr, cv);
+    read_u32s(block_addr, block);
+    read_u32s(params_addr, params);
+
+    const uint64_t counter = static_cast<uint64_t>(params[0]) | (static_cast<uint64_t>(params[1]) << 32);
+    const std::array<uint32_t, 8> output = simulation::blake3_compression(cv, block, counter, params[2], params[3]);
+    for (size_t i = 0; i < 8; ++i) {
+        memory.set(static_cast<MemoryAddress>(output_addr + i), MemoryValue::from<uint32_t>(output[i]));
+    }
+}
+
+/**
  * @brief Execute a top-level enqueued call.
  *
  * @param enqueued_call_context The unique pointer to a top-level enqueued call context.
@@ -2115,6 +2169,9 @@ void Execution::dispatch_opcode(ExecutionOpCode opcode,
         break;
     case ExecutionOpCode::SHA256COMPRESSION:
         call_with_operands(&Execution::sha256_compression, context, resolved_operands);
+        break;
+    case ExecutionOpCode::BLAKE3COMPRESSION:
+        call_with_operands(&Execution::blake3_compression, context, resolved_operands);
         break;
     default:
         // NOTE: Keep this a `std::runtime_error` so that the main loop panics.

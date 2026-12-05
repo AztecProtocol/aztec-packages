@@ -7,7 +7,7 @@
 use alloc::vec::Vec;
 
 use aztec_crypto::advice::Advisor;
-use aztec_crypto::{Fr, Point, keccakf1600, sha256_compression};
+use aztec_crypto::{Fr, Point, blake3_compression, keccakf1600, sha256_compression};
 
 use crate::addressing;
 use crate::alu;
@@ -101,6 +101,18 @@ fn new_context_id(contexts_created: &mut u32) -> Result<(), SimulationError> {
 /// Whether the `len` cells starting at `start` are addressable.
 fn range_fits(start: MemoryAddress, len: u64) -> bool {
     u64::from(start) + len <= MEMORY_SIZE
+}
+
+/// Reads `out.len()` u32-tagged cells starting at `start`; any other tag halts the call. The
+/// caller has checked that the range fits the address space.
+fn read_u32s(memory: &Memory, start: MemoryAddress, out: &mut [u32]) -> Result<(), StepError> {
+    for (i, x) in (0u32..).zip(out.iter_mut()) {
+        match memory.get(start + i) {
+            TaggedValue::U32(v) => *x = v,
+            _ => return halt(ExecutionError::Other),
+        }
+    }
+    Ok(())
 }
 
 /// Copies `size` values from a source of `src_size` values at `src_offset` (an address in the
@@ -653,21 +665,36 @@ impl<'tx, C: ContractDb, M: MerkleDb> Machine<'tx, C, M> {
                 {
                     return halt(ExecutionError::MemoryOutOfRange);
                 }
-                let read_u32s =
-                    |memory: &Memory, start: u32, out: &mut [u32]| -> Result<(), StepError> {
-                        for (i, x) in (0u32..).zip(out.iter_mut()) {
-                            match memory.get(start + i) {
-                                TaggedValue::U32(v) => *x = v,
-                                _ => return halt(ExecutionError::Other),
-                            }
-                        }
-                        Ok(())
-                    };
                 let mut state = [0u32; 8];
                 let mut input = [0u32; 16];
                 read_u32s(&frame.memory, state_addr, &mut state)?;
                 read_u32s(&frame.memory, input_addr, &mut input)?;
                 for (i, v) in (0u32..).zip(sha256_compression(&state, &input)) {
+                    frame.memory.set(output + i, TaggedValue::U32(v));
+                }
+                Ok(Effect::Continue)
+            }
+            Op::Blake3Compression => {
+                charge(frame, no_dynamic)?;
+                let (output, cv_addr, block_addr, params_addr) = (a0, a1, a2, a3);
+                if !range_fits(cv_addr, 8)
+                    || !range_fits(block_addr, 16)
+                    || !range_fits(params_addr, 4)
+                    || !range_fits(output, 8)
+                {
+                    return halt(ExecutionError::MemoryOutOfRange);
+                }
+                let mut cv = [0u32; 8];
+                let mut block = [0u32; 16];
+                let mut params = [0u32; 4];
+                read_u32s(&frame.memory, cv_addr, &mut cv)?;
+                read_u32s(&frame.memory, block_addr, &mut block)?;
+                read_u32s(&frame.memory, params_addr, &mut params)?;
+                let [counter_lo, counter_hi, block_len, flags] = params;
+                let counter = u64::from(counter_lo) | (u64::from(counter_hi) << 32);
+                for (i, v) in
+                    (0u32..).zip(blake3_compression(&cv, &block, counter, block_len, flags))
+                {
                     frame.memory.set(output + i, TaggedValue::U32(v));
                 }
                 Ok(Effect::Continue)
@@ -759,6 +786,8 @@ impl<'tx, C: ContractDb, M: MerkleDb> Machine<'tx, C, M> {
 
 #[cfg(test)]
 mod tests {
+    extern crate std;
+
     use super::*;
     use crate::opcodes::WireOpCode;
     use crate::tagged_value::Tag;
@@ -829,6 +858,27 @@ mod tests {
         trees: &mut Trees,
         address: &AztecAddress,
     ) -> (CallResult, u64) {
+        run_with_l2_gas(contracts, trees, address, 100_000)
+    }
+
+    /// [`run`] with an L2 gas limit of `l2_gas`.
+    fn run_with_l2_gas(
+        contracts: &mut Contracts,
+        trees: &mut Trees,
+        address: &AztecAddress,
+        l2_gas: u32,
+    ) -> (CallResult, u64) {
+        run_with_calldata(contracts, trees, address, l2_gas, &[])
+    }
+
+    /// [`run_with_l2_gas`] with `calldata`.
+    fn run_with_calldata(
+        contracts: &mut Contracts,
+        trees: &mut Trees,
+        address: &AztecAddress,
+        l2_gas: u32,
+        calldata: &[Fr],
+    ) -> (CallResult, u64) {
         let world = WorldState::new(trees, Fr::from_u64(1));
         let mut batch = BatchCache::default();
         let (globals, protocol_contracts) = (GlobalVariables::default(), Default::default());
@@ -840,8 +890,8 @@ mod tests {
                 msg_sender: Fr::from_u64(0x5e4d),
                 transaction_fee: Fr::ZERO,
                 is_static: false,
-                calldata: &[],
-                gas_limit: Gas { l2_gas: 100_000, da_gas: 100_000 },
+                calldata,
+                gas_limit: Gas { l2_gas, da_gas: 100_000 },
                 gas_used: Gas { l2_gas: 7, da_gas: 3 },
             })
             .unwrap();
@@ -919,5 +969,320 @@ mod tests {
         assert_eq!(copy_data(&mut memory, 0, 4, 0, u32::MAX - 1, 10, read), Ok(()));
         assert_eq!(memory.get(1), TaggedValue::FF(Fr::from_u64(2)));
         assert_eq!(memory.get(2), TaggedValue::FF(Fr::ZERO));
+    }
+
+    /// Deploys `code` alone and runs it with an L2 gas limit of `l2_gas`.
+    fn run_code(code: Vec<u8>, l2_gas: u32) -> (CallResult, u64) {
+        let (mut contracts, mut trees) = (Contracts::default(), Trees::default());
+        let address = contracts.deploy(&mut trees, code);
+        run_with_l2_gas(&mut contracts, &mut trees, &address, l2_gas)
+    }
+
+    fn set_u32s(start: u16, values: &[u32]) -> Vec<u8> {
+        (0u16..).zip(values).flat_map(|(i, v)| set32(start + i, *v)).collect()
+    }
+
+    /// `JUMPI` to the `RETURN` (of nothing) past a `REVERT` if the U1 at `condition` is set, so
+    /// the call succeeds exactly when the condition holds. Starts at `pc`. Uses cell 999.
+    fn return_if(pc: usize, condition: u16) -> Vec<u8> {
+        let mut code = set32(999, 0);
+        let jumpi_pc = pc + code.len();
+        code.extend(jumpi(condition, (jumpi_pc + 8 + 6) as u32));
+        code.extend(op16(WireOpCode::Revert16, 1, &[999, 0]));
+        code.extend(op16(WireOpCode::Return, 1, &[999, 0]));
+        code
+    }
+
+    /// Appends to `code` a check that the eight u32 cells at `out` equal `expected`, then
+    /// returns if they do and reverts if not. Uses cells 900..=920.
+    fn check_words(mut code: Vec<u8>, out: u16, expected: &[u32; 8]) -> Vec<u8> {
+        code.extend(set_u32s(900, expected));
+        code.extend(set32(920, 1));
+        code.extend(op16(WireOpCode::Eq16, 1, &[920, 920, 910]));
+        for i in 0..8 {
+            code.extend(op16(WireOpCode::Eq16, 1, &[out + i, 900 + i, 911]));
+            code.extend(op16(WireOpCode::And16, 1, &[910, 911, 910]));
+        }
+        let pc = code.len();
+        code.extend(return_if(pc, 910));
+        code
+    }
+
+    const OUT: u16 = 100;
+    const CV: u16 = 200;
+    const BLOCK: u16 = 300;
+    const PARAMS: u16 = 400;
+
+    /// Sets the compression's inputs at `CV`, `BLOCK` and `PARAMS`.
+    fn blake3_inputs(cv: &[u32; 8], block: &[u32; 16], params: &[u32; 4]) -> Vec<u8> {
+        [set_u32s(CV, cv), set_u32s(BLOCK, block), set_u32s(PARAMS, params)].concat()
+    }
+
+    fn blake3_op(mode: u8, operands: [u16; 4]) -> Vec<u8> {
+        let mut code = alloc::vec![WireOpCode::Blake3Compression as u8, mode];
+        for operand in operands {
+            code.extend(operand.to_be_bytes());
+        }
+        code
+    }
+
+    fn le_words<const N: usize>(bytes: &[u8]) -> [u32; N] {
+        core::array::from_fn(|i| u32::from_le_bytes(bytes[4 * i..4 * i + 4].try_into().unwrap()))
+    }
+
+    struct Rng(u64);
+    impl Rng {
+        fn next(&mut self) -> u64 {
+            self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+            let mut z = self.0;
+            z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+            z ^ (z >> 31)
+        }
+    }
+
+    /// The opcode on random inputs computes the official BLAKE3's chaining values: each case is a
+    /// keyed chunk of one block at a random chunk counter, checked against `blake3::hazmat`.
+    #[test]
+    fn blake3_compression_matches_the_official_blake3() {
+        use blake3::hazmat::HasherExt;
+        let mut rng = Rng(0xb1a4e3);
+        for _ in 0..40 {
+            let key: [u8; 32] = core::array::from_fn(|_| rng.next() as u8);
+            let len = 1 + (rng.next() % 64) as usize;
+            let mut block = [0u8; 64];
+            for b in &mut block[..len] {
+                *b = rng.next() as u8;
+            }
+            let counter = rng.next() >> 10;
+            let mut hasher = blake3::Hasher::new_keyed(&key);
+            hasher.set_input_offset(counter * 1024).update(&block[..len]);
+            let expected: [u32; 8] = le_words(&hasher.finalize_non_root());
+
+            let params = [counter as u32, (counter >> 32) as u32, len as u32, 0b1_0011];
+            let code = [
+                blake3_inputs(&le_words(&key), &le_words(&block), &params),
+                blake3_op(0, [OUT, CV, BLOCK, PARAMS]),
+            ]
+            .concat();
+            let (result, _) = run_code(check_words(code.clone(), OUT, &expected), 100_000);
+            assert!(result.success);
+            // And the check itself refuses a wrong output.
+            let mut wrong = expected;
+            wrong[(rng.next() % 8) as usize] ^= 1 << (rng.next() % 32);
+            let (result, _) = run_code(check_words(code, OUT, &wrong), 100_000);
+            assert!(!result.success);
+            assert!(result.gas_used.l2_gas < 100_000, "a revert, not an exceptional halt");
+        }
+    }
+
+    /// The full pq1-fr keyed hash `NOTE_HASH_NODE(0x12345c9, 0x2468b30)` as AVM bytecode: one
+    /// `BLAKE3COMPRESSION` (64-byte input, one root block), the T253 mask on the top word, then
+    /// the eight words folded into a field and compared with `vectors.json`'s output.
+    #[test]
+    fn pq1fr_note_hash_node_through_the_opcode() {
+        let key = [
+            0xc6, 0xa4, 0x51, 0xa0, 0x76, 0x2d, 0x13, 0xe2, 0xf0, 0x0f, 0xd4, 0xc1, 0xb8, 0xe3,
+            0x0a, 0x8f, 0x1e, 0x9a, 0x91, 0xda, 0x75, 0xe4, 0xc1, 0x83, 0xbe, 0xab, 0xab, 0xfb,
+            0x3a, 0xd6, 0x35, 0x08,
+        ];
+        let expected = Fr::from_be_bytes_reduce(&[
+            0x1c, 0xe8, 0xde, 0x67, 0x0f, 0xcb, 0xed, 0x85, 0x68, 0xf4, 0xba, 0x1b, 0xef, 0x2b,
+            0xaf, 0x4a, 0x96, 0x80, 0xae, 0xbb, 0xd2, 0x62, 0x45, 0xd2, 0x3b, 0xf5, 0x90, 0x97,
+            0xfc, 0x30, 0xd2, 0x62,
+        ]);
+        // LE32(left) || LE32(right).
+        let mut block = [0u32; 16];
+        block[0] = 0x0123_45c9;
+        block[8] = 0x0246_8b30;
+        // CHUNK_START | CHUNK_END | ROOT | KEYED_HASH.
+        let params = [0, 0, 64, 0b1_1011];
+
+        let program = |expected: Fr| {
+            let mut code = [
+                blake3_inputs(&le_words(&key), &block, &params),
+                blake3_op(0, [OUT, CV, BLOCK, PARAMS]),
+                set32(500, 0x1fff_ffff),
+                op16(WireOpCode::And16, 1, &[OUT + 7, 500, OUT + 7]),
+                set_ff(501, Fr::from_u64(1 << 32)),
+                set_ff(502, Fr::ZERO),
+            ]
+            .concat();
+            for i in (0..8).rev() {
+                code.extend(op16(WireOpCode::Mul16, 1, &[502, 501, 502]));
+                code.push(WireOpCode::Cast16 as u8);
+                code.push(0);
+                code.extend((OUT + i).to_be_bytes());
+                code.extend(503u16.to_be_bytes());
+                code.push(tag(Tag::FF));
+                code.extend(op16(WireOpCode::Add16, 1, &[502, 503, 502]));
+            }
+            code.extend(set_ff(504, expected));
+            code.extend(op16(WireOpCode::Eq16, 1, &[502, 504, 505]));
+            let pc = code.len();
+            code.extend(return_if(pc, 505));
+            code
+        };
+        let (result, _) = run_code(program(expected), 100_000);
+        assert!(result.success);
+        let (result, _) = run_code(program(expected + Fr::from_u64(1)), 100_000);
+        assert!(!result.success);
+    }
+
+    /// Runs `inputs` then `op`, returning the result and the instructions executed. The program
+    /// returns nothing after `op`.
+    fn run_op(inputs: Vec<u8>, op: Vec<u8>, l2_gas: u32) -> (CallResult, u64) {
+        let code = [inputs, op, set32(999, 0), op16(WireOpCode::Return, 1, &[999, 0])].concat();
+        run_code(code, l2_gas)
+    }
+
+    fn sha256_op(operands: [u16; 3]) -> Vec<u8> {
+        op16(WireOpCode::Sha256Compression, 1, &operands)
+    }
+
+    /// A halt that consumes all the call's gas at the instruction after `setup` instructions.
+    fn assert_exceptional_halt((result, executed): (CallResult, u64), setup: u64, l2_gas: u32) {
+        assert!(!result.success);
+        assert_eq!(result.gas_used.l2_gas, l2_gas);
+        assert_eq!(executed, setup + 1);
+    }
+
+    #[test]
+    fn blake3_compression_gas() {
+        let inputs = blake3_inputs(&[1; 8], &[2; 16], &[3, 4, 64, 0]);
+        let (with, _) = run_op(inputs.clone(), blake3_op(0, [OUT, CV, BLOCK, PARAMS]), 100_000);
+        let (without, _) = run_op(inputs.clone(), alloc::vec![], 100_000);
+        assert!(with.success);
+        assert_eq!(
+            with.gas_used.l2_gas - without.gas_used.l2_gas,
+            gas_of(WireOpCode::Blake3Compression)
+        );
+        assert_eq!(gas_of(WireOpCode::Blake3Compression), 5440);
+
+        // Exactly enough gas succeeds; one less halts at the opcode, like SHA256COMPRESSION.
+        let exact = with.gas_used.l2_gas;
+        let setup = (8 + 16 + 4) as u64;
+        let op = || blake3_op(0, [OUT, CV, BLOCK, PARAMS]);
+        let (result, _) = run_op(inputs.clone(), op(), exact);
+        assert!(result.success);
+        let return_gas = gas_of(WireOpCode::Set32) + gas_of(WireOpCode::Return);
+        let short = exact - return_gas - 1;
+        assert_exceptional_halt(run_op(inputs, op(), short), setup, short);
+
+        let sha_inputs = [set_u32s(CV, &[1; 8]), set_u32s(BLOCK, &[2; 16])].concat();
+        let (sha, _) = run_op(sha_inputs.clone(), sha256_op([OUT, CV, BLOCK]), 100_000);
+        let short = sha.gas_used.l2_gas - return_gas - 1;
+        assert_exceptional_halt(run_op(sha_inputs, sha256_op([OUT, CV, BLOCK]), short), 24, short);
+    }
+
+    /// Any input cell that is not u32-tagged halts exceptionally, as for SHA256COMPRESSION.
+    #[test]
+    fn blake3_compression_refuses_wrong_tags() {
+        let setup = (8 + 16 + 4 + 1) as u64;
+        for cell in [CV, CV + 7, BLOCK, BLOCK + 15, PARAMS, PARAMS + 3] {
+            let mut as_u64 = alloc::vec![WireOpCode::Set64 as u8, 0];
+            as_u64.extend(cell.to_be_bytes());
+            as_u64.push(tag(Tag::U64));
+            as_u64.extend(1u64.to_be_bytes());
+            for wrong in [set_ff(cell, Fr::from_u64(1)), as_u64] {
+                let inputs = [blake3_inputs(&[1; 8], &[2; 16], &[3, 4, 64, 0]), wrong].concat();
+                let op = blake3_op(0, [OUT, CV, BLOCK, PARAMS]);
+                assert_exceptional_halt(run_op(inputs, op, 100_000), setup, 100_000);
+            }
+        }
+        // SHA256COMPRESSION, the same way.
+        let inputs = [set_u32s(CV, &[1; 8]), set_u32s(BLOCK, &[2; 16]), set_ff(CV, Fr::ZERO)];
+        let op = sha256_op([OUT, CV, BLOCK]);
+        assert_exceptional_halt(run_op(inputs.concat(), op, 100_000), 25, 100_000);
+    }
+
+    /// An input or output range past the top of memory halts exceptionally. Operand `i` is made
+    /// indirect, pointing at an address `len - 1` cells below the top, so only `len - 1` fit.
+    #[test]
+    fn blake3_compression_refuses_out_of_range_addresses() {
+        let top = AVM_HIGHEST_MEM_ADDRESS;
+        let operands = [OUT, CV, BLOCK, PARAMS];
+        for (i, len) in [(0, 8u32), (1, 8), (2, 16), (3, 4)] {
+            for (start, fits) in [(top - len + 2, false), (top - len + 1, true)] {
+                let mut inputs = blake3_inputs(&[1; 8], &[2; 16], &[3, 4, 64, 0]);
+                // An input range at the top must hold valid inputs when it fits.
+                let values: Vec<u32> = match i {
+                    1 => alloc::vec![1; 8],
+                    2 => alloc::vec![2; 16],
+                    3 => alloc::vec![3, 4, 64, 0],
+                    _ => alloc::vec![],
+                };
+                let mut indirect = alloc::vec![];
+                // Write the range's values through indirect SET32s: cell 600 holds the address.
+                for (k, v) in (0u32..).zip(&values) {
+                    if u64::from(start) + u64::from(k) > u64::from(top) {
+                        break;
+                    }
+                    indirect.extend(set32(600, start + k));
+                    let mut set = set32(600, *v);
+                    set[1] = 1;
+                    indirect.extend(set);
+                }
+                inputs.extend(indirect);
+                inputs.extend(set32(601, start));
+                let mut ops = operands;
+                ops[i] = 601;
+                let setup = (inputs.len() / 9) as u64;
+                let op = blake3_op(1 << (2 * i), ops);
+                let run = run_op(inputs, op, 100_000);
+                if fits {
+                    assert!(run.0.success, "operand {i} at the top");
+                } else {
+                    assert_exceptional_halt(run, setup, 100_000);
+                }
+            }
+        }
+    }
+
+    /// Public bytecode that avm-transpiler made from a Noir contract whose `public_dispatch(mode, left, right,
+    /// expected)` runs aztec-nr's pq1-fr hint `__pq1_fr_hash_hint(K_NOTE_HASH_NODE, [left, right])` and asserts the
+    /// result equals `expected`. Mode 0 is the hint with the `aztec_blake3Compression` oracle (one BLAKE3COMPRESSION
+    /// per block); mode 1 the same hint with the pure-Noir compression it replaces. Source in
+    /// `testdata/h4_pq1fr_note_hash_node`; rebuild with `nargo compile` (Noir 1.0.0-rc.5), then `avm-transpiler
+    /// target/h4_avm-H4.json out.json`, and write `public_dispatch`'s base64-decoded bytecode here.
+    const PQ1FR_NOTE_HASH_NODE_BYTECODE: &[u8] =
+        include_bytes!("../testdata/h4_pq1fr_note_hash_node.avm");
+
+    fn run_transpiled_note_hash_node(mode: u64, expected: Fr) -> (CallResult, u64) {
+        let (mut contracts, mut trees) = (Contracts::default(), Trees::default());
+        let address = contracts.deploy(&mut trees, PQ1FR_NOTE_HASH_NODE_BYTECODE.to_vec());
+        let calldata =
+            [Fr::from_u64(mode), Fr::from_u64(0x12345c9), Fr::from_u64(0x2468b30), expected];
+        run_with_calldata(&mut contracts, &mut trees, &address, 10_000_000, &calldata)
+    }
+
+    /// The transpiled pq1-fr hint computes `vectors.json`'s NOTE_HASH_NODE(0x12345c9, 0x2468b30), the value private
+    /// code computes, with the opcode and without it.
+    #[test]
+    fn transpiled_pq1fr_hint_matches_the_vectors() {
+        let expected = Fr::from_be_bytes_reduce(&[
+            0x1c, 0xe8, 0xde, 0x67, 0x0f, 0xcb, 0xed, 0x85, 0x68, 0xf4, 0xba, 0x1b, 0xef, 0x2b,
+            0xaf, 0x4a, 0x96, 0x80, 0xae, 0xbb, 0xd2, 0x62, 0x45, 0xd2, 0x3b, 0xf5, 0x90, 0x97,
+            0xfc, 0x30, 0xd2, 0x62,
+        ]);
+        let (with_opcode, opcode_instructions) = run_transpiled_note_hash_node(0, expected);
+        assert!(with_opcode.success);
+        let (pure_noir, noir_instructions) = run_transpiled_note_hash_node(1, expected);
+        assert!(pure_noir.success);
+        // A wrong expectation reverts (the assertion), in both modes.
+        let wrong = expected + Fr::from_u64(1);
+        for mode in [0, 1] {
+            let (result, _) = run_transpiled_note_hash_node(mode, wrong);
+            assert!(!result.success);
+            assert!(result.gas_used.l2_gas < 10_000_000, "a revert, not an exceptional halt");
+        }
+        // One 64-byte block: the opcode replaces the compression's AVM instructions.
+        std::println!(
+            "pq1-fr NOTE_HASH_NODE in public: {opcode_instructions} instructions, {} L2 gas with \
+             BLAKE3COMPRESSION; {noir_instructions} instructions, {} L2 gas in pure Noir",
+            with_opcode.gas_used.l2_gas,
+            pure_noir.gas_used.l2_gas
+        );
+        assert!(opcode_instructions * 4 < noir_instructions);
     }
 }
