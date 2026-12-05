@@ -70,9 +70,12 @@ pub enum Domain {
     ContractClassLogHash,
     /// Rev 3 (H5): the protocol contracts hash over the `MAX_PROTOCOL_CONTRACTS` derived addresses.
     ProtocolContracts,
+    /// Rev 4: the inner hash of the protocol nullifier, `(origin, chain_id, version, salt)`
+    /// (leanVM-bake `docs/integration/pq1fr-protocol-nullifier.md`).
+    ProtocolNullifier,
 }
 
-const DOMAIN_COUNT: usize = 39;
+const DOMAIN_COUNT: usize = 40;
 
 impl Domain {
     /// Every domain, in the order of the reference's table.
@@ -116,6 +119,7 @@ impl Domain {
         Domain::PublicCalldata,
         Domain::ContractClassLogHash,
         Domain::ProtocolContracts,
+        Domain::ProtocolNullifier,
     ];
 
     /// The domain's name, `D` in its key derivation.
@@ -160,6 +164,7 @@ impl Domain {
             Domain::PublicCalldata => "PUBLIC_CALLDATA",
             Domain::ContractClassLogHash => "CONTRACT_CLASS_LOG_HASH",
             Domain::ProtocolContracts => "PROTOCOL_CONTRACTS",
+            Domain::ProtocolNullifier => "PROTOCOL_NULLIFIER",
         }
     }
 
@@ -205,6 +210,7 @@ impl Domain {
             Domain::PublicCalldata => None,
             Domain::ContractClassLogHash => None,
             Domain::ProtocolContracts => Some(11),
+            Domain::ProtocolNullifier => Some(4),
         }
     }
 
@@ -352,6 +358,8 @@ const KEYS: [[u8; 32]; DOMAIN_COUNT] = [
     [0x02, 0x9e, 0x8d, 0xa9, 0x85, 0x5f, 0x1e, 0x3d, 0x18, 0xf5, 0xda, 0x14, 0x9f, 0xce, 0x66, 0x0d, 0x98, 0x46, 0xce, 0xc7, 0x59, 0x76, 0xd7, 0xda, 0x5d, 0xdb, 0x5d, 0x5f, 0x0d, 0x7d, 0x5a, 0xeb],
     // PROTOCOL_CONTRACTS
     [0x89, 0x20, 0xdb, 0xa7, 0xa7, 0xcc, 0xc8, 0x23, 0xd4, 0xf7, 0x79, 0xd1, 0xc3, 0xf2, 0x83, 0xc0, 0x7d, 0x50, 0x2e, 0xc9, 0x91, 0x85, 0x33, 0x1c, 0x63, 0x0f, 0xdf, 0xa8, 0x1d, 0xa1, 0xe1, 0xbf],
+    // PROTOCOL_NULLIFIER
+    [0x14, 0x7d, 0x26, 0x22, 0x03, 0x8a, 0xa1, 0xa3, 0xfc, 0x62, 0x03, 0x43, 0x9d, 0x80, 0xc7, 0x2c, 0x43, 0x60, 0xa9, 0xab, 0x1d, 0xc3, 0xbe, 0x33, 0x26, 0x3a, 0x7a, 0xd9, 0x37, 0x8e, 0xdc, 0x4c],
 ];
 
 #[cfg(test)]

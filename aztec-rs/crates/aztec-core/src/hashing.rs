@@ -272,6 +272,26 @@ pub fn silo_nullifier(contract_address: &AztecAddress, nullifier: &Fr) -> Fr {
     poseidon2::hash(&[DOM_SEP__SILOED_NULLIFIER, *contract_address, *nullifier])
 }
 
+/// The NULL_MSG_SENDER contract address, `r - 1`: no derived address (a T253 output, below 2^253)
+/// or protocol contract equals it.
+#[cfg(feature = "pq1fr")]
+pub const NULL_MSG_SENDER_CONTRACT_ADDRESS: AztecAddress = Fr::from_canonical_limbs_const([
+    0x43e1_f593_f000_0000,
+    0x2833_e848_79b9_7091,
+    0xb850_45b6_8181_585d,
+    0x3064_4e72_e131_a029,
+]);
+
+/// The protocol nullifier, a transaction's first nullifier and note-nonce generator (pq1-fr
+/// addendum, leanVM-bake `docs/integration/pq1fr-protocol-nullifier.md`): Aztec's
+/// `compute_protocol_nullifier` with both Poseidon2 calls replaced,
+/// `H_SILOED_NULLIFIER(r - 1, H_PROTOCOL_NULLIFIER(origin, chain_id, version, salt))`.
+#[cfg(feature = "pq1fr")]
+pub fn compute_protocol_nullifier(origin: &AztecAddress, chain_id: &Fr, version: &Fr, salt: &Fr) -> Fr {
+    let inner = pq1fr::hash(Domain::ProtocolNullifier, &[*origin, *chain_id, *version, *salt]);
+    silo_nullifier(&NULL_MSG_SENDER_CONTRACT_ADDRESS, &inner)
+}
+
 pub fn silo_note_hash(contract_address: &AztecAddress, note_hash: &Fr) -> Fr {
     #[cfg(feature = "pq1fr")]
     return pq1fr::hash2(Domain::SiloedNoteHash, contract_address, note_hash);

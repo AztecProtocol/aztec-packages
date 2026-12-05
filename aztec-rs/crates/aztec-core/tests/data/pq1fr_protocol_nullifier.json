@@ -1,0 +1,80 @@
+{
+ "domain": "PROTOCOL_NULLIFIER",
+ "key": "147d2622038aa1a3fc6203439d80c72c4360a9ab1dc3be33263a7ad9378edc4c",
+ "silo_domain": "SILOED_NULLIFIER",
+ "silo_key": "dc8dd4582c95243da9c7edf8d1536f8a3fc7a5694e5e79ca6a4bfa26e4ab421a",
+ "null_msg_sender": "0x30644e72e131a029b85045b68181585d2833e84879b9709143e1f593f0000000",
+ "encoding": "integers big-endian hex; hash inputs are their 32-byte little-endian encodings",
+ "vectors": [
+  {
+   "name": "small",
+   "origin": "0x2a",
+   "chain_id": "0x7a69",
+   "version": "0x1",
+   "salt": "0x1",
+   "inner_raw_blake3": "a3d810ce4eff643a3c8360268ad8794f2f7cb9744b37e4629775504e760ce16a",
+   "inner": "0xae10c764e50759762e4374b74b97c2f4f79d88a2660833c3a64ff4ece10d8a3",
+   "protocol_nullifier": "0x1e486b9c22189930e68b05de685d337b680d0ba336932a4f1e56ddbbe096021b"
+  },
+  {
+   "name": "zero salt",
+   "origin": "0x1234",
+   "chain_id": "0x1",
+   "version": "0x1",
+   "salt": "0x0",
+   "inner_raw_blake3": "c386ef4f8823a3d4e811200400c8b81af5637d1acdbe9e904837271b70d2b19f",
+   "inner": "0x1fb1d2701b273748909ebecd1a7d63f51ab8c800042011e8d4a323884fef86c3",
+   "protocol_nullifier": "0x1dba536c6d8c1cb797ead1fd4577237a9af15dd943d9548fe2afd455ac602560"
+  },
+  {
+   "name": "asymmetric origin/salt",
+   "origin": "0xf1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a090807060504030201",
+   "chain_id": "0x7a69",
+   "version": "0x1",
+   "salt": "0x10000000000000000000000000000000000000000000000deadbeef00000001",
+   "inner_raw_blake3": "ef7d3a3a5fd8fcc2b7f097f15fe06402712e5b89575f783f695104509785f52d",
+   "inner": "0xdf58597500451693f785f57895b2e710264e05ff197f0b7c2fcd85f3a3a7def",
+   "protocol_nullifier": "0xc605785dbf654823a2582b8a93f41555185da2ddc3514208ec25d8587ff6c0a"
+  },
+  {
+   "name": "asymmetric swapped",
+   "origin": "0x10000000000000000000000000000000000000000000000deadbeef00000001",
+   "chain_id": "0x7a69",
+   "version": "0x1",
+   "salt": "0xf1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a090807060504030201",
+   "inner_raw_blake3": "d1a2fef36b0ebc1eb437f4df3f9aed0b1c6eb4cc962ef21d86d0ded6dab01e21",
+   "inner": "0x11eb0dad6ded0861df22e96ccb46e1c0bed9a3fdff437b41ebc0e6bf3fea2d1",
+   "protocol_nullifier": "0xd3ad90a84435c1043e9a85792dd5180489020cc8dc39df677107b93d41f1483"
+  },
+  {
+   "name": "r-1 everywhere",
+   "origin": "0x30644e72e131a029b85045b68181585d2833e84879b9709143e1f593f0000000",
+   "chain_id": "0x30644e72e131a029b85045b68181585d2833e84879b9709143e1f593f0000000",
+   "version": "0x30644e72e131a029b85045b68181585d2833e84879b9709143e1f593f0000000",
+   "salt": "0x30644e72e131a029b85045b68181585d2833e84879b9709143e1f593f0000000",
+   "inner_raw_blake3": "034ed8d36b6c3631ebcb7cb238cf457c2617c86192ba7e90ef4cbcbb3e18c1a7",
+   "inner": "0x7c1183ebbbc4cef907eba9261c817267c45cf38b27ccbeb31366c6bd3d84e03",
+   "protocol_nullifier": "0x753fc526884f31bfc2a05cd84baffaebef782e576820997a6bfd5530c0ea86c"
+  },
+  {
+   "name": "r-1 origin, mainnet ids",
+   "origin": "0x30644e72e131a029b85045b68181585d2833e84879b9709143e1f593f0000000",
+   "chain_id": "0x1",
+   "version": "0x5",
+   "salt": "0xabcdef",
+   "inner_raw_blake3": "4e78601d4f93674be437390642da1b71c743ad8523afa73e1fdeb0aae88320e5",
+   "inner": "0x52083e8aab0de1f3ea7af2385ad43c7711bda42063937e44b67934f1d60784e",
+   "protocol_nullifier": "0x16dc1db6fe6dd9939a66808bd55c6a43cd598f55508eab08319630f0184b97a8"
+  },
+  {
+   "name": "large chain/version",
+   "origin": "0x1eab497d3813936ec28dcfcf7cb6b85fa3a97f97e816a65adfef79eb6cc2285f",
+   "chain_id": "0xffffffff",
+   "version": "0xffffffff",
+   "salt": "0x30644e72e131a029b85045b68181585d2833e84879b9709143e1f593efffffff",
+   "inner_raw_blake3": "ee9bb7ad70db222b2100f884fad171caf648e6ecfb856a7462dd0f6a8a1c5ce8",
+   "inner": "0x85c1c8a6a0fdd62746a85fbece648f6ca71d1fa84f800212b22db70adb79bee",
+   "protocol_nullifier": "0x1fc1767810f4e2843c54da222fb03108eadf3a7d6e36f9cfbb1bbb6736201594"
+  }
+ ]
+}

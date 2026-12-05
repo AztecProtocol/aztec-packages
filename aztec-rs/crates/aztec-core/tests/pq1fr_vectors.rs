@@ -25,6 +25,9 @@ use aztec_core::types::{
 };
 use serde_json::Value;
 
+/// Domains defined by addenda that `vectors.json` does not hold yet, each with its own vector test.
+const ADDENDUM_DOMAINS: [Domain; 1] = [Domain::ProtocolNullifier];
+
 fn vectors() -> Value {
     serde_json::from_str(include_str!("data/pq1fr_vectors.json")).expect("parses the vectors")
 }
@@ -115,7 +118,8 @@ fn every_domain_key_matches() {
     assert_eq!(fr(&v["INF"]), INDEXED_TAIL_NEXT);
     assert_eq!(TAIL_NEXT_KEY, INDEXED_TAIL_NEXT);
     let keys = v["keys"].as_object().unwrap();
-    assert_eq!(keys.len(), Domain::ALL.len());
+    // Domains added by addenda after the reference's table are checked by their own tests.
+    assert_eq!(keys.len(), Domain::ALL.len() - ADDENDUM_DOMAINS.len());
     for (name, key) in keys {
         assert_eq!(domain(name).key(), &bytes32(key.as_str().unwrap()), "{name}");
     }
@@ -125,7 +129,7 @@ fn every_domain_key_matches() {
 fn every_domain_sample_matches() {
     let v = vectors();
     let samples = v["H"].as_array().unwrap();
-    assert_eq!(samples.len(), Domain::ALL.len() + 3);
+    assert_eq!(samples.len(), Domain::ALL.len() - ADDENDUM_DOMAINS.len() + 3);
     for sample in samples {
         let name = sample["domain"].as_str().unwrap();
         let d = domain(name);
@@ -460,4 +464,35 @@ fn the_new_domains_hash_where_they_are_used() {
         contract_class_log_hash(&header, &digest),
         pq1fr::hash(Domain::ContractClassLogHash, &inputs)
     );
+}
+
+/// The protocol nullifier against the addendum's vectors (leanVM-bake pxe/t253x-1205 e366aa5a2f,
+/// `docs/integration/pq1fr-protocol-nullifier.md`, copied to `data/pq1fr_protocol_nullifier.json`).
+#[test]
+fn protocol_nullifier_matches_the_addendum() {
+    use aztec_core::hashing::{NULL_MSG_SENDER_CONTRACT_ADDRESS, compute_protocol_nullifier};
+    let v: Value = serde_json::from_str(include_str!("data/pq1fr_protocol_nullifier.json"))
+        .expect("parses the vectors");
+    let key = v["key"].as_str().expect("the key");
+    let hex: String = Domain::ProtocolNullifier.key().iter().map(|b| format!("{b:02x}")).collect();
+    assert_eq!(hex, key);
+    assert_eq!(NULL_MSG_SENDER_CONTRACT_ADDRESS, fr(&v["null_msg_sender"]));
+    assert_eq!(NULL_MSG_SENDER_CONTRACT_ADDRESS, -Fr::ONE);
+    let cases = v["vectors"].as_array().expect("vectors");
+    assert_eq!(cases.len(), 7);
+    for case in cases {
+        let (origin, chain_id, version, salt) =
+            (fr(&case["origin"]), fr(&case["chain_id"]), fr(&case["version"]), fr(&case["salt"]));
+        let raw = pq1fr::raw(Domain::ProtocolNullifier, &[origin, chain_id, version, salt]);
+        let raw_hex: String = raw.iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(raw_hex, case["inner_raw_blake3"].as_str().expect("raw"), "{}", case["name"]);
+        let inner = pq1fr::hash(Domain::ProtocolNullifier, &[origin, chain_id, version, salt]);
+        assert_eq!(inner, fr(&case["inner"]), "{}", case["name"]);
+        assert_eq!(
+            compute_protocol_nullifier(&origin, &chain_id, &version, &salt),
+            fr(&case["protocol_nullifier"]),
+            "{}",
+            case["name"]
+        );
+    }
 }
