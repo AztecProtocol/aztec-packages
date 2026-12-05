@@ -444,6 +444,7 @@ dependencies = [
 name = "aztec-zisk-program"
 version = "0.1.0"
 dependencies = [
+ "avm-guest",
  "aztec-chonk",
  "aztec-crypto",
  "aztec-epoch",
