@@ -261,8 +261,14 @@ pub fn raw(domain: Domain, inputs: &[Fr]) -> [u8; 32] {
 
 /// `H_D(inputs)`. Domains that take a fixed number of inputs must be given that number; the empty
 /// argument and return value lists hash to zero.
+///
+/// # Panics
+///
+/// If `inputs` is empty in any other domain: the reference (`pq1fr.py`, SPEC §3d) defines no hash
+/// of an empty list there. Callers that hash untrusted lists refuse empty ones first.
 pub fn hash(domain: Domain, inputs: &[Fr]) -> Fr {
-    if inputs.is_empty() && domain.empty_is_zero() {
+    if inputs.is_empty() {
+        assert!(domain.empty_is_zero(), "pq1-fr: empty input list in domain {}", domain.name());
         return Fr::ZERO;
     }
     t253(&raw(domain, inputs))
@@ -384,6 +390,31 @@ mod tests {
     fn hash2_is_hash_of_two() {
         let (a, b) = (Fr::from_u64(7), -Fr::from_u64(3));
         assert_eq!(hash2(Domain::NoteHashNode, &a, &b), hash(Domain::NoteHashNode, &[a, b]));
+    }
+
+    #[test]
+    fn empty_arguments_and_return_values_hash_to_zero() {
+        assert_eq!(hash(Domain::FunctionArgs, &[]), Fr::ZERO);
+        assert_eq!(hash(Domain::FunctionReturns, &[]), Fr::ZERO);
+    }
+
+    #[test]
+    fn only_arguments_and_return_values_allow_an_empty_list() {
+        let allowed: alloc::vec::Vec<_> =
+            Domain::ALL.into_iter().filter(|d| d.empty_is_zero()).collect();
+        assert_eq!(allowed, [Domain::FunctionArgs, Domain::FunctionReturns]);
+    }
+
+    #[test]
+    #[should_panic(expected = "pq1-fr: empty input list in domain PUBLIC_CALLDATA")]
+    fn an_empty_public_calldata_list_is_refused() {
+        hash(Domain::PublicCalldata, &[]);
+    }
+
+    #[test]
+    #[should_panic(expected = "pq1-fr: empty input list in domain DPM_VALUES")]
+    fn an_empty_dpm_values_list_is_refused() {
+        hash(Domain::DpmValues, &[]);
     }
 
     #[test]
