@@ -1,0 +1,1358 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 5 Dec 2026 02:00:44 +0000
+Subject: [PATCH] feat(prover-node): LeanVmAggregator merges each epoch's
+ leanVM client proofs as its checkpoints arrive
+
+With PROVER_NODE_LEANVM_AGGREGATE, every checkpoint the epoch input feeder accepts appends its transactions to its
+epoch, and every merge of the canonical tree (leanvm-bake turbo_aggregator, tree.ts here) that the prefix fixes goes to
+the broker as a LEANVM_MERGE job. A session's epoch input is the builder's with the root of the tree over its
+checkpoints in place of the transactions' proofs (PROVER_NODE_LEANVM_AGG_INPUT_BUILDER_BIN, Turbo's
+leanvm-agg-epoch-input-builder). Prunes keep the nodes below the last block kept; merges are retried, then fail the
+session; partial sessions share the full nodes.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Q1AhUbnhwWAdHt1cKpHZPj
+
+diff --git a/CHANGELOG-OPERATORS.md b/CHANGELOG-OPERATORS.md
+index 420c722cae6fe25fc49ba8ea7039f2fb0089dbce..9a86954893f48f8b79c247949add56c1e0898033 100644
+--- a/CHANGELOG-OPERATORS.md
++++ b/CHANGELOG-OPERATORS.md
+@@ -32,6 +32,12 @@ setting it starts with the default of 30s rather than the value it was given.
+ 
+ ## Unreleased
+ 
++### `PROVER_NODE_LEANVM_AGGREGATE` and `LEANVM_AGGREGATOR_BIN_PATH`: the prover node merges leanVM client proofs
++
++With `PROVER_NODE_EPOCH_PROOF=zkvm` and `PROVER_NODE_LEANVM_AGGREGATE=1`, the prover node merges each epoch's leanVM client proofs into one aggregate as its checkpoints arrive: every merge is a `LEANVM_MERGE` job at the broker, which prover agents run with the leanVM aggregator (`LEANVM_AGGREGATOR_BIN_PATH`, `LEANVM_AGGREGATOR_LIB`, `LEANVM_AGGREGATOR_THREADS`; each agent keeps one aggregator process). The epoch's input is then written by `PROVER_NODE_LEANVM_AGG_INPUT_BUILDER_BIN`. An agent without the aggregator configured fails `LEANVM_MERGE` jobs without retrying them.
++
++**Migration**: none; off by default.
++
+ ### `aztec start --prover-node --prover-broker` starts the broker in the prover node's process
+ 
+ The combination was refused with "Starting a prover broker with --node, --sequencer, ... is not supported", because `--prover-node` implies `--node`. It now starts a prover node with an in-process proving broker, as `--prover-node` with `--prover-broker-url` already worked against a remote one. A broker next to `--sequencer`, `--p2p-bootstrap` or `--txe`, or next to a plain `--node` without `--prover-node`, is still refused.
+diff --git a/yarn-project/foundation/src/config/env_var.ts b/yarn-project/foundation/src/config/env_var.ts
+index 0212e9e2405d0aaaf3168653b10165e101e81888..cec1008126e3ab735cae54ca9b1130b90d1a3284 100644
+--- a/yarn-project/foundation/src/config/env_var.ts
++++ b/yarn-project/foundation/src/config/env_var.ts
+@@ -202,6 +202,8 @@ export type EnvVar =
+   | 'PROVER_NODE_DISABLE_PROOF_PUBLISH'
+   | 'PROVER_NODE_EPOCH_PROOF'
+   | 'PROVER_NODE_EPOCH_BUILDER_BIN'
++  | 'PROVER_NODE_LEANVM_AGGREGATE'
++  | 'PROVER_NODE_LEANVM_AGG_INPUT_BUILDER_BIN'
+   | 'PROVER_NODE_PROOF_SUBMISSION_TARGET_ADDRESS'
+   | 'PROVER_ID'
+   | 'PROVER_NODE_POLLING_INTERVAL_MS'
+diff --git a/yarn-project/prover-node/src/config.ts b/yarn-project/prover-node/src/config.ts
+index 141b6263273c963bbebf7ffb34e8b17f63d3716d..ac5297ddc7928ae70bf3036af9c744d34a8b6947 100644
+--- a/yarn-project/prover-node/src/config.ts
++++ b/yarn-project/prover-node/src/config.ts
+@@ -61,6 +61,8 @@ export type SpecificProverNodeConfig = {
+   proofSubmissionTargetAddress?: EthAddress;
+   proverNodeEpochProof?: ProverNodeEpochProofMode;
+   proverNodeEpochBuilderBin?: string;
++  proverNodeLeanVmAggregate?: boolean;
++  proverNodeLeanVmAggInputBuilderBin?: string;
+ };
+ 
+ export const specificProverNodeConfigMappings: ConfigMappingsType<SpecificProverNodeConfig> = {
+@@ -149,6 +151,20 @@ export const specificProverNodeConfigMappings: ConfigMappingsType<SpecificProver
+     description: "Path of the aztec-epoch-builder binary. Required when PROVER_NODE_EPOCH_PROOF is 'zkvm'.",
+     defaultValue: undefined,
+   },
++  proverNodeLeanVmAggregate: {
++    env: 'PROVER_NODE_LEANVM_AGGREGATE',
++    description:
++      "With PROVER_NODE_EPOCH_PROOF 'zkvm': merge each epoch's leanVM client proofs into one aggregate as its " +
++      'checkpoints arrive (LEANVM_MERGE jobs), and prove the aggregate route of the epoch program.',
++    ...booleanConfigHelper(false),
++  },
++  proverNodeLeanVmAggInputBuilderBin: {
++    env: 'PROVER_NODE_LEANVM_AGG_INPUT_BUILDER_BIN',
++    description:
++      "Path of Turbo's leanvm-agg-epoch-input-builder, which writes the aggregate route's input. Required with " +
++      'PROVER_NODE_LEANVM_AGGREGATE.',
++    defaultValue: undefined,
++  },
+ };
+ 
+ export const proverNodeConfigMappings: ConfigMappingsType<ProverNodeConfig> = {
+diff --git a/yarn-project/prover-node/src/factory.ts b/yarn-project/prover-node/src/factory.ts
+index 7ec7cf7b21d3373aa7ae086c9847f9b5d9b3ecc7..10bb2b348949c47176b25cc31943a40142a71444 100644
+--- a/yarn-project/prover-node/src/factory.ts
++++ b/yarn-project/prover-node/src/factory.ts
+@@ -14,6 +14,7 @@ import { KeystoreManager } from '@aztec-labs/node-keystore';
+ import { createL1TxUtilsFromSigners } from '@aztec-labs/node-lib/factories';
+ import { type ProverClientConfig, type ProverClientUserConfig, createProverClient } from '@aztec-labs/prover-client';
+ import { createAndStartProvingBroker } from '@aztec-labs/prover-client/broker';
++import type { EpochInputSource } from '@aztec-labs/prover-client/orchestrator';
+ import {
+   type ProverPublisherConfig,
+   type ProverTxSenderConfig,
+@@ -34,6 +35,7 @@ import { createPublicClient } from 'viem';
+ import type { SpecificProverNodeConfig } from './config.js';
+ import { EpochInputFeeder } from './epoch-builder/feeder.js';
+ import { SUBMIT_EPOCH_PROOF_REFERENCE_SEND } from './gas_constants.js';
++import { LeanVmAggInputSource, LeanVmAggregator, binaryTranscoder } from './leanvm-agg/index.js';
+ import { ProverNode } from './prover-node.js';
+ import { ProverPublisherFactory } from './prover-publisher-factory.js';
+ 
+@@ -93,12 +95,28 @@ export async function createProverNode(
+ 
+   const broker = deps.broker ?? (await createAndStartProvingBroker(config, telemetry));
+ 
++  // The aggregate route: the aggregator's merges go through the prover client's broker facade, which exists once the
++  // client runs, and the epoch's input is the builder's with the aggregate in place of the transactions' proofs.
++  let leanVmAggregator: LeanVmAggregator | undefined;
++  let epochInputSource: EpochInputSource | undefined = epochInputFeeder;
++  if (epochInputFeeder && config.proverNodeLeanVmAggregate) {
++    if (!config.proverNodeLeanVmAggInputBuilderBin) {
++      throw new Error('PROVER_NODE_LEANVM_AGG_INPUT_BUILDER_BIN must be set with PROVER_NODE_LEANVM_AGGREGATE');
++    }
++    leanVmAggregator = new LeanVmAggregator(() => prover.getFacade());
++    epochInputSource = new LeanVmAggInputSource(
++      epochInputFeeder,
++      leanVmAggregator,
++      binaryTranscoder(config.proverNodeLeanVmAggInputBuilderBin),
++    );
++  }
++
+   const prover = await createProverClient(
+     proverClientConfig,
+     worldStateSynchronizer,
+     broker,
+     telemetry,
+-    epochInputFeeder,
++    epochInputSource,
+   );
+ 
+   const { l1RpcUrls: rpcUrls, l1ChainId: chainId } = config;
+@@ -163,6 +181,7 @@ export async function createProverNode(
+       'proverNodeDisableFullEpochProving',
+       'proverNodeEpochProof',
+       'proverNodeEpochBuilderBin',
++      'proverNodeLeanVmAggregate',
+       'dataDirectory',
+       'l1ChainId',
+       'rollupVersion',
+@@ -189,6 +208,7 @@ export async function createProverNode(
+     delayer,
+     dateProvider,
+     epochInputFeeder,
++    leanVmAggregator,
+   );
+ }
+ 
+diff --git a/yarn-project/prover-node/src/job/checkpoint-prover.ts b/yarn-project/prover-node/src/job/checkpoint-prover.ts
+index 7f5710c93bd0c9b0b49c34dc356f41708e5f64b5..bc34892d99aaf354894505620ad8ae4b412a567b 100644
+--- a/yarn-project/prover-node/src/job/checkpoint-prover.ts
++++ b/yarn-project/prover-node/src/job/checkpoint-prover.ts
+@@ -12,6 +12,7 @@ import type { ITxProvider } from '@aztec-labs/stdlib/interfaces/server';
+ import type { BlockHeader, Tx, TxHash } from '@aztec-labs/stdlib/tx';
+ 
+ import type { EpochInputFeeder } from '../epoch-builder/feeder.js';
++import type { LeanVmAggregator } from '../leanvm-agg/aggregator.js';
+ import type { ProverNodeJobMetrics } from '../metrics.js';
+ import { sliceMessagesPerBlock } from './slice-messages.js';
+ 
+@@ -29,6 +30,8 @@ export type CheckpointProverDeps = {
+    * transactions are gathered.
+    */
+   epochInputFeeder?: Pick<EpochInputFeeder, 'addTxs' | 'addCheckpoint'>;
++  /** Merges the epoch's leanVM client proofs as its checkpoints are accepted (the aggregate route). */
++  leanVmAggregator?: Pick<LeanVmAggregator, 'addCheckpoint'>;
+   /**
+    * Fired once when the prover's execution rejects for a genuine (non-cancel) reason — a gather or
+    * epoch input builder fault. Useful for performing post mortem on failures.
+@@ -302,6 +305,17 @@ export class CheckpointProver {
+           return;
+         }
+       }
++      // After the feeder: it accepts checkpoints in chain order only, which is the order the aggregate chains them in.
++      this.deps.leanVmAggregator?.addCheckpoint(
++        this.epochNumber,
++        {
++          number: this.checkpoint.number,
++          archiveRoot: this.checkpoint.archive.root.toString(),
++          lastArchiveRoot: this.checkpoint.header.lastArchiveRoot.toString(),
++          lastBlock: this.checkpoint.blocks.at(-1)!.number,
++        },
++        this.checkpoint.blocks.flatMap(block => block.body.txEffects.map(effect => txs.get(effect.txHash.toString())!)),
++      );
+ 
+       this.completed = true;
+       const numTxs = this.checkpoint.blocks.reduce((acc, block) => acc + block.body.txEffects.length, 0);
+diff --git a/yarn-project/prover-node/src/leanvm-agg/aggregator.real.test.ts b/yarn-project/prover-node/src/leanvm-agg/aggregator.real.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..92f0c00126250cb575ee3f1ce9218873fd131605
+--- /dev/null
++++ b/yarn-project/prover-node/src/leanvm-agg/aggregator.real.test.ts
+@@ -0,0 +1,69 @@
++import { EpochNumber } from '@aztec-labs/foundation/branded-types';
++import { Buffer32 } from '@aztec-labs/foundation/buffer';
++import { retryUntil } from '@aztec-labs/foundation/retry';
++import { LeanVmAggregatorBinProver } from '@aztec-labs/prover-client';
++import { LeanVmClientProof, LeanVmTxStatement } from '@aztec-labs/stdlib/proofs';
++import { readFileSync } from 'fs';
++
++import { LeanVmAggregator } from './aggregator.js';
++
++/**
++ * The aggregator against the real `leanvm-aggregator` (leanvm-bake `crates/turbo_aggregator`) on an epoch manifest of
++ * raw client proofs (`aztec_turbo/aggregator/make_manifest.py --raw`): checkpoints arrive one after another and the
++ * root must be the batch aggregate, byte for byte. Skipped unless LEANVM_AGGREGATOR_BIN_PATH, LEANVM_AGGREGATOR_LIB,
++ * LEANVM_AGG_TEST_MANIFEST and LEANVM_AGG_TEST_EXPECTED (the batch aggregate of the manifest's first
++ * LEANVM_AGG_TEST_N txs) are set.
++ */
++const { LEANVM_AGGREGATOR_BIN_PATH: bin, LEANVM_AGGREGATOR_LIB: lib } = process.env;
++const { LEANVM_AGG_TEST_MANIFEST: manifest, LEANVM_AGG_TEST_EXPECTED: expectedPath } = process.env;
++const run = bin && lib && manifest && expectedPath ? it : it.skip;
++
++describe('LeanVmAggregator with leanvm-aggregator', () => {
++  run(
++    'gives the batch aggregate when checkpoints arrive one at a time',
++    async () => {
++      const n = Number(process.env.LEANVM_AGG_TEST_N ?? 8);
++      const entries: { kind: number; d: string; proof: string }[] = JSON.parse(readFileSync(manifest!, 'utf-8')).txs;
++      const txs = entries.slice(0, n).map((e, i) => ({
++        getTxHash: () => `tx${i}`,
++        leanVmClientProof: new LeanVmClientProof(
++          new LeanVmTxStatement(e.kind, Buffer32.fromString(e.d)),
++          readFileSync(e.proof),
++        ),
++      }));
++      const prover = new LeanVmAggregatorBinProver(bin!, lib!);
++      const agg = new LeanVmAggregator(() => prover);
++      const epoch = EpochNumber(72);
++      // Checkpoints of 3, 1, 4, 3, 1, ... txs; the last one only once every merge before it has finished, so the time
++      // after it is the right edge's alone.
++      const sizes = [3, 1, 4];
++      const checkpoints: { number: number; archiveRoot: string }[] = [];
++      let started = Date.now();
++      for (let start = 0, k = 0; start < n; k++) {
++        const size = Math.min(sizes[k % sizes.length], n - start);
++        const number = k + 1;
++        if (start + size === n) {
++          await retryUntil(() => agg.getStatus(epoch).running.length === 0, 'the merges so far', 3600, 0.1);
++        }
++        const tail = Date.now();
++        agg.addCheckpoint(
++          epoch,
++          { number, archiveRoot: `a${number}`, lastArchiveRoot: `a${number - 1}`, lastBlock: number },
++          txs.slice(start, start + size),
++        );
++        checkpoints.push({ number, archiveRoot: `a${number}` });
++        start += size;
++        started = tail;
++      }
++      const proof = await agg.getAggregate(epoch, checkpoints);
++      // eslint-disable-next-line no-console
++      console.log(
++        `aggregate of ${n} txs: ${proof.length} bytes, ${(Date.now() - started) / 1000} s after the last checkpoint (${agg.getStatus(epoch).done.length} nodes)`,
++      );
++      expect(proof.equals(readFileSync(expectedPath!))).toBe(true);
++      await agg.stop();
++      await prover.stop();
++    },
++    3_600_000,
++  );
++});
+diff --git a/yarn-project/prover-node/src/leanvm-agg/aggregator.test.ts b/yarn-project/prover-node/src/leanvm-agg/aggregator.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..3cfa5c55c191e70a28f472c5dc13d6998e0d655c
+--- /dev/null
++++ b/yarn-project/prover-node/src/leanvm-agg/aggregator.test.ts
+@@ -0,0 +1,260 @@
++import { EpochNumber } from '@aztec-labs/foundation/branded-types';
++import { Buffer32 } from '@aztec-labs/foundation/buffer';
++import { type PromiseWithResolvers, promiseWithResolvers } from '@aztec-labs/foundation/promise';
++import { retryFastUntil } from '@aztec-labs/foundation/retry';
++import {
++  LeanVmClientProof,
++  type LeanVmMergeInputs,
++  LeanVmMergeResult,
++  LeanVmTxStatement,
++} from '@aztec-labs/stdlib/proofs';
++import { Buffer } from 'buffer';
++import { createHash } from 'crypto';
++
++import {
++  type AggCheckpoint,
++  LeanVmAggregator,
++  type LeanVmMergeProver,
++  MergeFailedError,
++  MissingClientProofError,
++  StaleAggregateError,
++} from './aggregator.js';
++import { plan } from './tree.js';
++
++/** A stand-in for the chain `L` over a list of tx names: zero for none. */
++const chain = (txs: string[]) =>
++  txs.length === 0 ? Buffer32.ZERO : new Buffer32(createHash('sha256').update(txs.join(',')).digest());
++
++/** A fake node file: 8 zero bytes (no claims), then the JSON of the txs it covers and the chain it starts from. */
++const fakeNode = (prefix: string[], txs: string[]) =>
++  Buffer.concat([Buffer.alloc(8), Buffer.from(JSON.stringify({ prefix, txs }))]);
++const readNode = (node: Buffer): { prefix: string[]; txs: string[] } => JSON.parse(node.subarray(8).toString());
++
++const name = (s: LeanVmTxStatement) => s.digest.toBuffer().toString('utf-8').replace(/\0+$/, '');
++
++/**
++ * Merges the way the guest does, on names: a leaf chains its clients after its prefix; a merge needs its children to
++ * chain and covers both. Jobs can be held (`hold`) and failed (`failures`).
++ */
++class FakeMergeProver implements LeanVmMergeProver {
++  readonly calls: string[] = [];
++  readonly held: { inputs: LeanVmMergeInputs; release: PromiseWithResolvers<void>; signal?: AbortSignal }[] = [];
++  hold = false;
++  /** Failures left by covered tx list (`a,b`). */
++  failures = new Map<string, number>();
++
++  async proveLeanVmMerge(inputs: LeanVmMergeInputs, signal?: AbortSignal): Promise<LeanVmMergeResult> {
++    let prefix: string[];
++    let txs: string[];
++    if (inputs.isLeaf) {
++      prefix = inputs.prefix.map(name);
++      txs = inputs.clients.map(c => name(c.statement));
++    } else {
++      const [l, r] = inputs.merges.map(readNode);
++      if (chain([...l.prefix, ...l.txs]).toString() !== chain(r.prefix).toString()) {
++        throw new Error('children do not chain');
++      }
++      prefix = l.prefix;
++      txs = [...l.txs, ...r.txs];
++    }
++    const label = txs.join('');
++    this.calls.push(label);
++    if (this.hold) {
++      const release = promiseWithResolvers<void>();
++      this.held.push({ inputs, release, signal });
++      await release.promise;
++    }
++    signal?.throwIfAborted();
++    const left = this.failures.get(label) ?? 0;
++    if (left > 0) {
++      this.failures.set(label, left - 1);
++      throw new Error(`merge of ${label} failed`);
++    }
++    return new LeanVmMergeResult(fakeNode(prefix, txs), chain(prefix), chain([...prefix, ...txs]), 1);
++  }
++
++  releaseAll() {
++    for (const h of this.held.splice(0)) {
++      h.release.resolve();
++    }
++  }
++}
++
++const tx = (hash: string, withProof = true) => ({
++  getTxHash: () => hash,
++  leanVmClientProof: withProof
++    ? new LeanVmClientProof(
++        new LeanVmTxStatement(hash.length % 2, new Buffer32(Buffer.from(hash.padEnd(32, '\0')))),
++        Buffer.from('p'),
++      )
++    : undefined,
++});
++
++const cp = (number: number, lastBlock = number): AggCheckpoint => ({
++  number,
++  archiveRoot: `a${number}`,
++  lastArchiveRoot: `a${number - 1}`,
++  lastBlock,
++});
++
++const E1 = EpochNumber(1);
++const E2 = EpochNumber(2);
++
++describe('LeanVmAggregator', () => {
++  let prover: FakeMergeProver;
++  let agg: LeanVmAggregator;
++
++  const txsOf = (names: string) => names.split('').map(c => tx(c));
++  /** The txs the aggregate covers, in order, read back from the root's node. */
++  const covered = (proof: Buffer) => JSON.parse(proof.toString()).txs.join('');
++  const expected = (...numbers: number[]) => numbers.map(n => ({ number: n, archiveRoot: `a${n}` }));
++  const settle = () => retryFastUntil(() => agg.getStatus(E1).running.length === 0, 'the merges settle');
++
++  beforeEach(() => {
++    prover = new FakeMergeProver();
++    agg = new LeanVmAggregator(() => prover, { maxAttempts: 2 });
++  });
++
++  afterEach(() => agg.stop());
++
++  it('merges in the canonical tree as checkpoints arrive and gives the root over the txs in order', async () => {
++    agg.addCheckpoint(E1, cp(1), txsOf('ab'));
++    await retryFastUntil(() => agg.getStatus(E1).done.length === 1, 'the first pair merges');
++    agg.addCheckpoint(E1, cp(2), txsOf('c'));
++    agg.addCheckpoint(E1, cp(3), txsOf('de'));
++
++    const proof = await agg.getAggregate(E1, expected(1, 2, 3));
++
++    expect(covered(proof)).toBe('abcde');
++    // Every node of the tree for 5 txs, each once.
++    expect(prover.calls.length).toBe(plan(5).length);
++    expect(new Set(prover.calls)).toEqual(new Set(['ab', 'cd', 'abcd', 'e', 'abcde']));
++  });
++
++  it('gives the same root whether txs come one checkpoint at a time or all at once', async () => {
++    for (const [i, names] of ['a', 'bc', 'd', 'efg', 'h', 'ij'].entries()) {
++      agg.addCheckpoint(E1, cp(i + 1), txsOf(names));
++    }
++    const incremental = await agg.getAggregate(E1, expected(1, 2, 3, 4, 5, 6));
++
++    const batchProver = new FakeMergeProver();
++    const batch = new LeanVmAggregator(() => batchProver);
++    batch.addCheckpoint(E1, cp(1), txsOf('abcdefghij'));
++    const all = await batch.getAggregate(E1, expected(1));
++
++    expect(incremental.equals(all)).toBe(true);
++    expect(new Set(prover.calls)).toEqual(new Set(batchProver.calls));
++  });
++
++  it('orders checkpoints that arrive out of order', async () => {
++    agg.addCheckpoint(E1, cp(1), txsOf('ab'));
++    agg.addCheckpoint(E1, cp(3), txsOf('ef'));
++    agg.addCheckpoint(E1, cp(2), txsOf('cd'));
++
++    expect(covered(await agg.getAggregate(E1, expected(1, 2, 3)))).toBe('abcdef');
++  });
++
++  it('refuses another checkpoint under a number it holds', () => {
++    agg.addCheckpoint(E1, cp(1), txsOf('ab'));
++    expect(() => agg.addCheckpoint(E1, { ...cp(1), archiveRoot: 'other' }, txsOf('xy'))).toThrow(
++      /different checkpoint/,
++    );
++  });
++
++  it("gives the aggregate of a session over the epoch's first checkpoints, sharing the full nodes", async () => {
++    agg.addCheckpoint(E1, cp(1), txsOf('abc'));
++    agg.addCheckpoint(E1, cp(2), txsOf('de'));
++
++    expect(covered(await agg.getAggregate(E1, expected(1)))).toBe('abc');
++    expect(covered(await agg.getAggregate(E1, expected(1, 2)))).toBe('abcde');
++    expect(prover.calls.filter(c => c === 'ab')).toHaveLength(1);
++  });
++
++  it('refuses a session whose checkpoints it does not hold', async () => {
++    agg.addCheckpoint(E1, cp(1), txsOf('ab'));
++    await expect(agg.getAggregate(E1, [{ number: 1, archiveRoot: 'other' }])).rejects.toThrow(StaleAggregateError);
++    await expect(agg.getAggregate(E1, expected(1, 2))).rejects.toThrow(StaleAggregateError);
++    await expect(agg.getAggregate(E2, expected(1))).rejects.toThrow(StaleAggregateError);
++  });
++
++  it('gives an empty aggregate for an epoch without transactions', async () => {
++    agg.addCheckpoint(E1, cp(1), []);
++    expect((await agg.getAggregate(E1, expected(1))).length).toBe(0);
++  });
++
++  it('keeps the nodes below a prune and remerges the rest over the new txs', async () => {
++    agg.addCheckpoint(E1, cp(1, 1), txsOf('ab'));
++    agg.addCheckpoint(E1, cp(2, 2), txsOf('cd'));
++    await retryFastUntil(() => agg.getStatus(E1).done.includes('L2-0@4'), 'abcd merges');
++
++    agg.prune(1);
++    expect(agg.getStatus(E1).done).toEqual(['L1-0@2']);
++    agg.addCheckpoint(E1, { ...cp(2, 2), archiveRoot: 'b2' }, txsOf('xy'));
++
++    const proof = await agg.getAggregate(E1, [...expected(1), { number: 2, archiveRoot: 'b2' }]);
++    expect(covered(proof)).toBe('abxy');
++    expect(prover.calls.filter(c => c === 'ab')).toHaveLength(1);
++  });
++
++  it('drops the result of a merge pruned while it ran', async () => {
++    prover.hold = true;
++    agg.addCheckpoint(E1, cp(1, 1), txsOf('ab'));
++    agg.addCheckpoint(E1, cp(2, 2), txsOf('cd'));
++    await retryFastUntil(() => prover.held.length === 2, 'both leaves run');
++
++    agg.prune(1);
++    expect(
++      prover.held.find(h => h.inputs.clients.length === 2 && name(h.inputs.clients[0].statement) === 'c')?.signal
++        ?.aborted,
++    ).toBe(true);
++    prover.hold = false;
++    prover.releaseAll();
++    await settle();
++
++    agg.addCheckpoint(E1, { ...cp(2, 2), archiveRoot: 'b2' }, txsOf('z'));
++    expect(covered(await agg.getAggregate(E1, [...expected(1), { number: 2, archiveRoot: 'b2' }]))).toBe('abz');
++    expect(agg.getStatus(E1).done).not.toContain('L1-1@4');
++  });
++
++  it('keeps epochs apart and aborts an expired one', async () => {
++    prover.hold = true;
++    agg.addCheckpoint(E1, cp(1), txsOf('ab'));
++    agg.addCheckpoint(E2, cp(2), txsOf('cd'));
++    await retryFastUntil(() => prover.held.length === 2, 'both epochs merge');
++    const waiting = agg.getAggregate(E1, expected(1));
++    const rejected = expect(waiting).rejects.toThrow(StaleAggregateError);
++
++    agg.expire(E1);
++    await rejected;
++    expect(prover.held[0].signal?.aborted).toBe(true);
++    prover.hold = false;
++    prover.releaseAll();
++
++    expect(covered(await agg.getAggregate(E2, expected(2)))).toBe('cd');
++    expect(agg.getStatus(E1).txs).toBe(0);
++  });
++
++  it('retries a failed merge', async () => {
++    prover.failures.set('cd', 1);
++    agg.addCheckpoint(E1, cp(1), txsOf('abcd'));
++
++    expect(covered(await agg.getAggregate(E1, expected(1)))).toBe('abcd');
++    expect(prover.calls.filter(c => c === 'cd')).toHaveLength(2);
++  });
++
++  it('fails the session once a merge has failed on every attempt, and tries again for the next one', async () => {
++    prover.failures.set('abc', 2);
++    agg.addCheckpoint(E1, cp(1), txsOf('abc'));
++
++    await expect(agg.getAggregate(E1, expected(1))).rejects.toThrow(MergeFailedError);
++    expect(covered(await agg.getAggregate(E1, expected(1)))).toBe('abc');
++  });
++
++  it('merges up to a tx without a client proof and refuses the aggregate over it', async () => {
++    agg.addCheckpoint(E1, cp(1), [...txsOf('abcd'), tx('e', false), ...txsOf('fg')]);
++    await retryFastUntil(() => agg.getStatus(E1).done.includes('L2-0@4'), 'the prefix merges');
++
++    await expect(agg.getAggregate(E1, expected(1))).rejects.toThrow(MissingClientProofError);
++    expect(prover.calls.some(c => c.includes('f'))).toBe(false);
++  });
++});
+diff --git a/yarn-project/prover-node/src/leanvm-agg/aggregator.ts b/yarn-project/prover-node/src/leanvm-agg/aggregator.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..a5b1fa3132e6624b1a92ced36adfd4079aa90c0f
+--- /dev/null
++++ b/yarn-project/prover-node/src/leanvm-agg/aggregator.ts
+@@ -0,0 +1,444 @@
++import type { EpochNumber } from '@aztec-labs/foundation/branded-types';
++import { type Logger, createLogger } from '@aztec-labs/foundation/log';
++import { type PromiseWithResolvers, promiseWithResolvers } from '@aztec-labs/foundation/promise';
++import {
++  type LeanVmClientProof,
++  LeanVmMergeInputs,
++  type LeanVmMergeResult,
++  getLeanVmClientProof,
++} from '@aztec-labs/stdlib/proofs';
++import { Buffer } from 'buffer';
++
++import { type NodeId, type Step, fullNodes, nodeKey, nodeName, plan, range, resolve, root } from './tree.js';
++
++/** Runs one merge of the aggregate: the broker facade in a node, a stand-in in tests. */
++export interface LeanVmMergeProver {
++  /** Merges the inputs' children and returns the node. */
++  proveLeanVmMerge(
++    inputs: LeanVmMergeInputs,
++    signal?: AbortSignal,
++    epochNumber?: EpochNumber,
++  ): Promise<LeanVmMergeResult>;
++}
++
++/** A checkpoint as the aggregator orders it. */
++export interface AggCheckpoint {
++  number: number;
++  archiveRoot: string;
++  /** The archive root before it: its predecessor's `archiveRoot`. */
++  lastArchiveRoot: string;
++  /** Its last block's number, for prunes. */
++  lastBlock: number;
++}
++
++/** A transaction in epoch order: its hash and its client proof (undefined until the tx carries one). */
++export interface AggTx {
++  hash: string;
++  client: LeanVmClientProof | undefined;
++}
++
++/** The checkpoints the aggregator holds for the epoch are not the ones the session expected. */
++export class StaleAggregateError extends Error {
++  readonly retryable = true;
++  constructor(message: string) {
++    super(message);
++    this.name = 'StaleAggregateError';
++  }
++}
++
++/** A transaction of the epoch has no leanVM client proof, so the epoch has no aggregate. */
++export class MissingClientProofError extends Error {
++  constructor(
++    message: string,
++    public readonly txHash: string,
++  ) {
++    super(message);
++    this.name = 'MissingClientProofError';
++  }
++}
++
++/** A merge failed on every attempt. */
++export class MergeFailedError extends Error {
++  constructor(
++    message: string,
++    public readonly node: string,
++  ) {
++    super(message);
++    this.name = 'MergeFailedError';
++  }
++}
++
++type Running = { token: number; controller: AbortController; attempts: number };
++type Target = { n: number; waiters: PromiseWithResolvers<Buffer>[] };
++
++type EpochTree = {
++  epoch: EpochNumber;
++  checkpoints: (AggCheckpoint & { txEnd: number })[];
++  /** Checkpoints that arrived before their predecessor. */
++  pending: { checkpoint: AggCheckpoint; txs: AggTx[] }[];
++  txs: AggTx[];
++  /** Finished nodes by `nodeKey`. */
++  done: Map<string, LeanVmMergeResult>;
++  running: Map<string, Running>;
++  attempts: Map<string, number>;
++  /** Epoch sizes a session waits for the root of. */
++  targets: Map<number, Target>;
++};
++
++export interface LeanVmAggregatorConfig {
++  /** Attempts per merge before the epoch's waiters are failed (the broker retries a failed job on its own too). */
++  maxAttempts?: number;
++}
++
++/**
++ * The prover node's leanVM epoch aggregate (plan node R5). As checkpoints are fed, their transactions are appended to
++ * their epoch in order and every merge of the canonical tree (`tree.ts`) that the prefix fixes goes to the prover as a
++ * `LEANVM_MERGE` job. A session asks for the root of the epoch's first `n` transactions with `getAggregate`, which merges
++ * the right edge for that `n` and resolves with the aggregate proof the epoch program verifies.
++ *
++ * Prunes drop the transactions above the last block kept and every node whose range reaches them; the nodes below
++ * stay. Nothing is persisted: a restarted node merges the epoch again (the broker answers jobs it still holds).
++ */
++export class LeanVmAggregator {
++  private readonly log: Logger;
++  private readonly trees = new Map<EpochNumber, EpochTree>();
++  private nextToken = 1;
++  private readonly maxAttempts: number;
++
++  constructor(
++    private readonly prover: () => LeanVmMergeProver,
++    config: LeanVmAggregatorConfig = {},
++    private readonly clientProofOf: (tx: object) => LeanVmClientProof | undefined = getLeanVmClientProof,
++    log?: Logger,
++  ) {
++    this.log = log ?? createLogger('prover-node:leanvm-aggregator');
++    this.maxAttempts = config.maxAttempts ?? 3;
++  }
++
++  public stop(): Promise<void> {
++    for (const epoch of [...this.trees.keys()]) {
++      this.abort(epoch);
++    }
++    return Promise.resolve();
++  }
++
++  /** Adds a checkpoint's transactions, in block and tx order, to its epoch. Checkpoints may arrive out of order. */
++  public addCheckpoint(
++    epoch: EpochNumber,
++    checkpoint: AggCheckpoint,
++    txs: readonly { getTxHash(): { toString(): string } }[],
++  ) {
++    const tree = this.tree(epoch);
++    const known = tree.checkpoints.find(c => c.number === checkpoint.number);
++    if (known) {
++      if (known.archiveRoot !== checkpoint.archiveRoot) {
++        throw new Error(`Epoch ${epoch} already holds a different checkpoint ${checkpoint.number}; prune it first`);
++      }
++      return;
++    }
++    const entries = txs.map(tx => ({ hash: tx.getTxHash().toString(), client: this.clientProofOf(tx) }));
++    tree.pending = tree.pending.filter(p => p.checkpoint.number !== checkpoint.number);
++    tree.pending.push({ checkpoint, txs: entries });
++    for (let next = this.nextPending(tree); next; next = this.nextPending(tree)) {
++      tree.pending.splice(tree.pending.indexOf(next), 1);
++      tree.txs.push(...next.txs);
++      tree.checkpoints.push({ ...next.checkpoint, txEnd: tree.txs.length });
++    }
++    this.schedule(tree);
++  }
++
++  /**
++   * The aggregate proof of the epoch made of exactly `expected` (its first checkpoints, in order): the root of the
++   * canonical tree over their transactions. Resolves with an empty buffer for an epoch without transactions.
++   */
++  public getAggregate(
++    epoch: EpochNumber,
++    expected: readonly { number: number; archiveRoot: string }[],
++  ): Promise<Buffer> {
++    const tree = this.trees.get(epoch);
++    const have = tree?.checkpoints.slice(0, expected.length) ?? [];
++    if (
++      !tree ||
++      have.length !== expected.length ||
++      have.some((c, i) => c.number !== expected[i].number || c.archiveRoot !== expected[i].archiveRoot)
++    ) {
++      return Promise.reject(
++        new StaleAggregateError(
++          `Epoch ${epoch} holds checkpoints [${have.map(c => c.number).join(', ')}], not [${expected.map(c => c.number).join(', ')}]`,
++        ),
++      );
++    }
++    const n = have.at(-1)?.txEnd ?? 0;
++    if (n === 0) {
++      return Promise.resolve(Buffer.alloc(0));
++    }
++    const missing = tree.txs.slice(0, n).find(tx => !tx.client);
++    if (missing) {
++      return Promise.reject(
++        new MissingClientProofError(
++          `Transaction ${missing.hash} of epoch ${epoch} has no leanVM client proof`,
++          missing.hash,
++        ),
++      );
++    }
++    const target = tree.targets.get(n) ?? { n, waiters: [] };
++    tree.targets.set(n, target);
++    const waiter = promiseWithResolvers<Buffer>();
++    target.waiters.push(waiter);
++    // A new request gets fresh attempts for merges that failed before.
++    tree.attempts.clear();
++    this.schedule(tree);
++    this.settleTargets(tree);
++    return waiter.promise;
++  }
++
++  /** Drops every transaction above `lastKeptBlock` and the nodes whose range reaches one. */
++  public prune(lastKeptBlock: number): void {
++    for (const tree of this.trees.values()) {
++      const keep = tree.checkpoints.filter(c => c.lastBlock <= lastKeptBlock);
++      tree.pending = tree.pending.filter(p => p.checkpoint.lastBlock <= lastKeptBlock);
++      if (keep.length === tree.checkpoints.length) {
++        continue;
++      }
++      const m = keep.at(-1)?.txEnd ?? 0;
++      this.log.info(`Pruning epoch ${tree.epoch}'s aggregate to ${m} transactions`, {
++        epoch: tree.epoch,
++        txs: m,
++        lastKeptBlock,
++      });
++      tree.checkpoints = keep;
++      tree.txs = tree.txs.slice(0, m);
++      for (const key of [...tree.done.keys()]) {
++        if (hiOf(key) > m) {
++          tree.done.delete(key);
++        }
++      }
++      for (const [key, job] of [...tree.running]) {
++        if (hiOf(key) > m) {
++          job.controller.abort();
++          tree.running.delete(key);
++        }
++      }
++      for (const [n, target] of [...tree.targets]) {
++        if (n > m) {
++          tree.targets.delete(n);
++          for (const w of target.waiters) {
++            w.reject(new StaleAggregateError(`Epoch ${tree.epoch} was pruned below ${n} transactions`));
++          }
++        }
++      }
++      this.schedule(tree);
++    }
++  }
++
++  /** Forgets every epoch up to `epoch`, aborting their merges. */
++  public expire(epoch: EpochNumber): void {
++    for (const e of [...this.trees.keys()]) {
++      if (e <= epoch) {
++        this.abort(e);
++      }
++    }
++  }
++
++  /** Forgets the epoch, aborting its merges and failing its waiters. */
++  public abort(epoch: EpochNumber): void {
++    const tree = this.trees.get(epoch);
++    if (!tree) {
++      return;
++    }
++    this.trees.delete(epoch);
++    for (const job of tree.running.values()) {
++      job.controller.abort();
++    }
++    for (const target of tree.targets.values()) {
++      for (const w of target.waiters) {
++        w.reject(new StaleAggregateError(`Epoch ${epoch}'s aggregate was aborted`));
++      }
++    }
++  }
++
++  /** What the aggregator holds for an epoch: for metrics and tests. */
++  public getStatus(epoch: EpochNumber) {
++    const tree = this.trees.get(epoch);
++    return {
++      txs: tree?.txs.length ?? 0,
++      checkpoints: tree?.checkpoints.map(c => c.number) ?? [],
++      done: [...(tree?.done.keys() ?? [])].sort(),
++      running: [...(tree?.running.keys() ?? [])].sort(),
++    };
++  }
++
++  private tree(epoch: EpochNumber): EpochTree {
++    let tree = this.trees.get(epoch);
++    if (!tree) {
++      tree = {
++        epoch,
++        checkpoints: [],
++        pending: [],
++        txs: [],
++        done: new Map(),
++        running: new Map(),
++        attempts: new Map(),
++        targets: new Map(),
++      };
++      this.trees.set(epoch, tree);
++    }
++    return tree;
++  }
++
++  private nextPending(tree: EpochTree) {
++    const last = tree.checkpoints.at(-1);
++    if (!last) {
++      // The epoch's first checkpoint: the feeder hands checkpoints over in chain order, so the lowest one waiting.
++      return tree.pending.reduce<EpochTree['pending'][number] | undefined>(
++        (low, p) => (!low || p.checkpoint.number < low.checkpoint.number ? p : low),
++        undefined,
++      );
++    }
++    return tree.pending.find(
++      p => p.checkpoint.number === last.number + 1 && p.checkpoint.lastArchiveRoot === last.archiveRoot,
++    );
++  }
++
++  /** The number of leading transactions whose client proof is known. */
++  private prefix(tree: EpochTree): number {
++    const i = tree.txs.findIndex(tx => !tx.client);
++    return i === -1 ? tree.txs.length : i;
++  }
++
++  /** Starts every merge whose children are done and that is not running, done or out of attempts. */
++  private schedule(tree: EpochTree): void {
++    if (this.trees.get(tree.epoch) !== tree) {
++      return;
++    }
++    const m = this.prefix(tree);
++    const candidates = new Map<string, { id: NodeId; step: Step; n: number }>();
++    for (const { id, step } of fullNodes(m)) {
++      candidates.set(nodeKey(id, m), { id, step, n: m });
++    }
++    for (const n of tree.targets.keys()) {
++      if (n <= m) {
++        for (const { id, step } of plan(n)) {
++          candidates.set(nodeKey(id, n), { id, step, n });
++        }
++      }
++    }
++    for (const [key, c] of candidates) {
++      if (tree.done.has(key) || tree.running.has(key) || (tree.attempts.get(key) ?? 0) >= this.maxAttempts) {
++        continue;
++      }
++      const inputs = this.inputsOf(tree, c.step, c.n);
++      if (inputs) {
++        this.start(tree, key, c.id, inputs);
++      }
++    }
++  }
++
++  private childOf(tree: EpochTree, id: NodeId, n: number): LeanVmMergeResult | undefined {
++    return tree.done.get(nodeKey(resolve(n, id), n));
++  }
++
++  private inputsOf(tree: EpochTree, step: Step, n: number): LeanVmMergeInputs | undefined {
++    if (step.kind === 'leaf') {
++      const clients = tree.txs.slice(step.lo, step.hi).map(tx => tx.client!);
++      const prefix = tree.txs.slice(0, step.lo).map(tx => tx.client!.statement);
++      return LeanVmMergeInputs.ofClients(clients, prefix);
++    }
++    if (step.kind === 'merge') {
++      const left = this.childOf(tree, step.left, n);
++      const right = this.childOf(tree, step.right, n);
++      if (!left || !right) {
++        return undefined;
++      }
++      return LeanVmMergeInputs.ofMerges(left.node, right.node);
++    }
++    return undefined;
++  }
++
++  private start(tree: EpochTree, key: string, id: NodeId, inputs: LeanVmMergeInputs) {
++    const job: Running = {
++      token: this.nextToken++,
++      controller: new AbortController(),
++      attempts: (tree.attempts.get(key) ?? 0) + 1,
++    };
++    tree.running.set(key, job);
++    tree.attempts.set(key, job.attempts);
++    void this.prover()
++      .proveLeanVmMerge(inputs, job.controller.signal, tree.epoch)
++      .then(
++        result => this.finished(tree, key, id, job, result),
++        err => this.failed(tree, key, job, err),
++      );
++  }
++
++  private isCurrent(tree: EpochTree, key: string, job: Running) {
++    return this.trees.get(tree.epoch) === tree && tree.running.get(key)?.token === job.token;
++  }
++
++  private finished(tree: EpochTree, key: string, id: NodeId, job: Running, result: LeanVmMergeResult) {
++    if (!this.isCurrent(tree, key, job)) {
++      return;
++    }
++    tree.running.delete(key);
++    if (id.level === 1 && range(id, hiOf(key)).lo === 0 && !result.chainIn.isZero()) {
++      this.failed(tree, key, job, new Error(`${nodeName(id)} does not start the chain at zero`));
++      return;
++    }
++    tree.done.set(key, result);
++    this.log.debug(`Merged ${key} of epoch ${tree.epoch}`, { epoch: tree.epoch, node: key, cycles: result.cycles });
++    this.schedule(tree);
++    this.settleTargets(tree);
++  }
++
++  private failed(tree: EpochTree, key: string, job: Running, err: unknown) {
++    if (!this.isCurrent(tree, key, job)) {
++      return;
++    }
++    tree.running.delete(key);
++    const message = err instanceof Error ? err.message : String(err);
++    if (job.attempts < this.maxAttempts) {
++      this.log.warn(`Merge ${key} of epoch ${tree.epoch} failed, retrying`, { epoch: tree.epoch, node: key, message });
++      this.schedule(tree);
++      return;
++    }
++    this.log.error(`Merge ${key} of epoch ${tree.epoch} failed ${job.attempts} times`, err, { node: key });
++    for (const [n, target] of [...tree.targets]) {
++      if (plan(n).some(p => nodeKey(p.id, n) === key)) {
++        tree.targets.delete(n);
++        for (const w of target.waiters) {
++          w.reject(new MergeFailedError(`Merge ${key} of epoch ${tree.epoch} failed: ${message}`, key));
++        }
++      }
++    }
++  }
++
++  private settleTargets(tree: EpochTree) {
++    for (const [n, target] of [...tree.targets]) {
++      const r = resolve(n, root(n));
++      const result = tree.done.get(nodeKey(r, n));
++      if (!result) {
++        continue;
++      }
++      tree.targets.delete(n);
++      if (!result.chainIn.isZero()) {
++        for (const w of target.waiters) {
++          w.reject(new Error(`The root of epoch ${tree.epoch} does not start the chain at zero`));
++        }
++        continue;
++      }
++      const proof = result.aggregateProof();
++      this.log.info(`The aggregate of epoch ${tree.epoch} over ${n} transactions is ready`, {
++        epoch: tree.epoch,
++        txs: n,
++        bytes: proof.length,
++      });
++      for (const w of target.waiters) {
++        w.resolve(proof);
++      }
++    }
++  }
++}
++
++function hiOf(key: string): number {
++  return Number(key.slice(key.indexOf('@') + 1));
++}
+diff --git a/yarn-project/prover-node/src/leanvm-agg/index.ts b/yarn-project/prover-node/src/leanvm-agg/index.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..c1f57b99ce5041f7879730b18e164ec5770fbeb0
+--- /dev/null
++++ b/yarn-project/prover-node/src/leanvm-agg/index.ts
+@@ -0,0 +1,3 @@
++export * from './aggregator.js';
++export * from './input-source.js';
++export * from './tree.js';
+diff --git a/yarn-project/prover-node/src/leanvm-agg/input-source.test.ts b/yarn-project/prover-node/src/leanvm-agg/input-source.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..7df66575118a797cffd9037b55668d8f4e54a5ff
+--- /dev/null
++++ b/yarn-project/prover-node/src/leanvm-agg/input-source.test.ts
+@@ -0,0 +1,69 @@
++import { CheckpointNumber, EpochNumber } from '@aztec-labs/foundation/branded-types';
++import { Fr } from '@aztec-labs/foundation/curves/bn254';
++import { Buffer } from 'buffer';
++import { existsSync } from 'fs';
++import { mkdtemp, readFile, rm, writeFile } from 'fs/promises';
++import { tmpdir } from 'os';
++import { join } from 'path';
++
++import { type AggInputTranscoder, LeanVmAggInputSource } from './input-source.js';
++
++describe('LeanVmAggInputSource', () => {
++  let dir: string;
++  const epoch = EpochNumber(3);
++  const checkpoints = [1, 2].map(n => ({ number: CheckpointNumber(n), archive: { root: new Fr(n) } }));
++  const digest = Buffer.alloc(32, 9);
++
++  const builder = {
++    finish: async (_epoch: EpochNumber, _expected: unknown, outPath: string) => {
++      await writeFile(outPath, 'chonk input');
++      return { outPath, digest };
++    },
++    abort: () => Promise.resolve(),
++  };
++  /** Writes `<chonk input> + <aggregate>` to the output. */
++  const transcode: AggInputTranscoder = async (chonk, aggregate, out) =>
++    writeFile(out, Buffer.concat([await readFile(chonk), Buffer.from(' + '), await readFile(aggregate)]));
++
++  beforeEach(async () => {
++    dir = await mkdtemp(join(tmpdir(), 'agg-input-source-test-'));
++  });
++
++  afterEach(() => rm(dir, { recursive: true, force: true }));
++
++  it("writes the builder's input with the aggregate of the same checkpoints and keeps the builder's digest", async () => {
++    const asked: unknown[] = [];
++    const aggregator = {
++      getAggregate: (e: EpochNumber, expected: readonly { number: number; archiveRoot: string }[]) => {
++        asked.push({ e, expected });
++        return Promise.resolve(Buffer.from('aggregate'));
++      },
++    };
++    const source = new LeanVmAggInputSource(builder, aggregator, transcode);
++    const out = join(dir, 'input.bin');
++
++    const result = await source.finish(epoch, checkpoints, out);
++
++    expect(result.digest.equals(digest)).toBe(true);
++    expect((await readFile(out)).toString()).toBe('chonk input + aggregate');
++    expect(asked).toEqual([
++      {
++        e: epoch,
++        expected: [
++          { number: 1, archiveRoot: new Fr(1).toString() },
++          { number: 2, archiveRoot: new Fr(2).toString() },
++        ],
++      },
++    ]);
++    expect(existsSync(`${out}.chonk`) || existsSync(`${out}.agg`)).toBe(false);
++  });
++
++  it('fails when the aggregate cannot be had, and leaves no file behind', async () => {
++    const aggregator = { getAggregate: () => Promise.reject(new Error('no aggregate')) };
++    const source = new LeanVmAggInputSource(builder, aggregator, transcode);
++    const out = join(dir, 'input.bin');
++
++    await expect(source.finish(epoch, checkpoints, out)).rejects.toThrow('no aggregate');
++    expect(existsSync(out) || existsSync(`${out}.chonk`)).toBe(false);
++  });
++});
+diff --git a/yarn-project/prover-node/src/leanvm-agg/input-source.ts b/yarn-project/prover-node/src/leanvm-agg/input-source.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..75ba37694c298908c5e09bfa1d5f1b51cf0d1187
+--- /dev/null
++++ b/yarn-project/prover-node/src/leanvm-agg/input-source.ts
+@@ -0,0 +1,68 @@
++import type { CheckpointNumber, EpochNumber } from '@aztec-labs/foundation/branded-types';
++import type { Fr } from '@aztec-labs/foundation/curves/bn254';
++import type { EpochInputSource } from '@aztec-labs/prover-client/orchestrator';
++import { spawn } from 'node:child_process';
++import { rm, writeFile } from 'node:fs/promises';
++
++import type { LeanVmAggregator } from './aggregator.js';
++
++/** Writes the leanVM aggregate epoch input from the builder's chonk-epoch input and the epoch's aggregate proof. */
++export type AggInputTranscoder = (chonkInput: string, aggregate: string, outPath: string) => Promise<void>;
++
++/**
++ * The epoch input of the aggregate route: the epoch input builder writes the epoch's input as it does for Chonk
++ * transactions, the aggregator supplies the root of the epoch's leanVM merge tree, and the transcoder replaces each
++ * transaction's proof frames with its kernel public inputs and the tail with the aggregate. The digest is the builder's:
++ * the aggregate route commits to the same output.
++ */
++export class LeanVmAggInputSource implements EpochInputSource {
++  constructor(
++    private readonly builder: EpochInputSource,
++    private readonly aggregator: Pick<LeanVmAggregator, 'getAggregate'>,
++    private readonly transcode: AggInputTranscoder,
++  ) {}
++
++  public async finish(
++    epoch: EpochNumber,
++    expected: readonly { number: CheckpointNumber; archive: { root: Fr } }[],
++    outPath: string,
++  ): Promise<{ outPath: string; digest: Buffer }> {
++    const chonkPath = `${outPath}.chonk`;
++    const aggPath = `${outPath}.agg`;
++    try {
++      const [built, aggregate] = await Promise.all([
++        this.builder.finish(epoch, expected, chonkPath),
++        this.aggregator.getAggregate(
++          epoch,
++          expected.map(c => ({ number: c.number, archiveRoot: c.archive.root.toString() })),
++        ),
++      ]);
++      await writeFile(aggPath, aggregate);
++      await this.transcode(built.outPath, aggPath, outPath);
++      return { outPath, digest: built.digest };
++    } finally {
++      await Promise.all([rm(chonkPath, { force: true }), rm(aggPath, { force: true })]);
++    }
++  }
++
++  /** Releases the builder's epoch. The aggregator keeps its nodes until the epoch expires: a later session reuses them. */
++  public abort(epoch: EpochNumber): Promise<void> {
++    return this.builder.abort(epoch);
++  }
++}
++
++/** Runs Turbo's `leanvm-agg-epoch-input-builder --chonk-input <in> --aggregate <agg> -o <out>`. */
++export function binaryTranscoder(binary: string): AggInputTranscoder {
++  return (chonkInput, aggregate, outPath) =>
++    new Promise((resolve, reject) => {
++      const child = spawn(binary, ['--chonk-input', chonkInput, '--aggregate', aggregate, '-o', outPath], {
++        stdio: ['ignore', 'ignore', 'pipe'],
++      });
++      let stderr = '';
++      child.stderr.on('data', (d: Buffer) => (stderr = (stderr + d.toString()).slice(-4000)));
++      child.on('error', reject);
++      child.on('close', code =>
++        code === 0 ? resolve() : reject(new Error(`${binary} exited with code ${code}: ${stderr.trim()}`)),
++      );
++    });
++}
+diff --git a/yarn-project/prover-node/src/leanvm-agg/tree.test.ts b/yarn-project/prover-node/src/leanvm-agg/tree.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..1e4f3b0dbfc3924badc45fc441c570b5e7f30521
+--- /dev/null
++++ b/yarn-project/prover-node/src/leanvm-agg/tree.test.ts
+@@ -0,0 +1,56 @@
++import { fullNodes, nodeKey, nodeName, plan, resolve, root, step } from './tree.js';
++
++/** The batch tree of `leanvm-bench turbo-agg --arity 2`: pairs at each level, an odd node carried up. */
++function batchMerges(n: number): number {
++  let level = Math.ceil(n / 2);
++  let merges = level;
++  while (level > 1) {
++    merges += Math.floor(level / 2);
++    level = Math.ceil(level / 2);
++  }
++  return merges;
++}
++
++describe('canonical leanVM merge tree', () => {
++  it('has the batch aggregator merge count for every size', () => {
++    for (let n = 1; n < 300; n++) {
++      expect(plan(n).length).toBe(batchMerges(n));
++    }
++  });
++
++  it('builds epoch-72 (79 txs) in 79 merges over 7 levels', () => {
++    const p = plan(79);
++    const perLevel = [1, 2, 3, 4, 5, 6, 7].map(l => p.filter(x => x.id.level === l).length);
++    expect(perLevel).toEqual([40, 20, 10, 5, 2, 1, 1]);
++    expect(root(79)).toEqual({ level: 7, index: 0 });
++    expect(step(79, { level: 1, index: 39 })).toEqual({ kind: 'leaf', lo: 78, hi: 79 });
++  });
++
++  it('carries an odd node up', () => {
++    expect(step(5, { level: 2, index: 1 })).toEqual({ kind: 'carry', child: { level: 1, index: 2 } });
++    expect(resolve(5, { level: 2, index: 1 })).toEqual({ level: 1, index: 2 });
++    expect(nodeName(resolve(1, root(1)))).toBe('L1-0');
++  });
++
++  it('fixes a full node for every larger epoch', () => {
++    for (let m = 1; m < 70; m++) {
++      for (const { id, step: s } of fullNodes(m)) {
++        for (let n = m; n < 140; n += 7) {
++          expect(step(n, id)).toEqual(s);
++          expect(nodeKey(id, n)).toBe(nodeKey(id, m));
++        }
++      }
++    }
++  });
++
++  it('builds the batch tree from the full nodes of the prefixes plus the right edge', () => {
++    for (let n = 1; n < 70; n++) {
++      const keys = new Set<string>();
++      for (let m = 1; m <= n; m++) {
++        fullNodes(m).forEach(({ id }) => keys.add(nodeKey(id, m)));
++      }
++      plan(n).forEach(({ id }) => keys.add(nodeKey(id, n)));
++      expect(keys).toEqual(new Set(plan(n).map(({ id }) => nodeKey(id, n))));
++    }
++  });
++});
+diff --git a/yarn-project/prover-node/src/leanvm-agg/tree.ts b/yarn-project/prover-node/src/leanvm-agg/tree.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..d8568b00928f82cc836d58b691130d02e08c2bf5
+--- /dev/null
++++ b/yarn-project/prover-node/src/leanvm-agg/tree.ts
+@@ -0,0 +1,104 @@
++/**
++ * The canonical merge tree of an epoch aggregate of `n` transactions (leanvm-bake `crates/turbo_aggregator/src/shape.rs`,
++ * `aztec_turbo/AGGREGATOR.md`): fixed by `n`, built left to right.
++ *
++ * Node `(level, index)` covers the transactions `[index * 2^level, min((index + 1) * 2^level, n))` and exists when that
++ * range is not empty. Level 1 merges the client proofs of its range (two, or one for an odd last one) from the chain of
++ * the transactions before it. A higher node merges its two children when the right one exists and otherwise carries its
++ * left child up unchanged. The root is `(level, 0)` for the least `level >= 1` with `2^level >= n`.
++ *
++ * A node whose range is full is the same node for every epoch that contains its range, so it can be merged before the
++ * epoch's size is known: only the right edge waits for it.
++ */
++
++export type NodeId = { level: number; index: number };
++
++export type Step =
++  | { kind: 'leaf'; lo: number; hi: number }
++  | { kind: 'merge'; left: NodeId; right: NodeId }
++  | { kind: 'carry'; child: NodeId };
++
++export const nodeName = (id: NodeId) => `L${id.level}-${id.index}`;
++
++/** The node's range in an epoch of `n` transactions. */
++export function range(id: NodeId, n: number): { lo: number; hi: number } {
++  const size = 2 ** id.level;
++  return { lo: Math.min(id.index * size, n), hi: Math.min((id.index + 1) * size, n) };
++}
++
++export function exists(id: NodeId, n: number): boolean {
++  return id.level >= 1 && id.index * 2 ** id.level < n;
++}
++
++export function rootLevel(n: number): number {
++  if (!Number.isInteger(n) || n < 1) {
++    throw new Error(`An epoch aggregate needs a transaction, got ${n}`);
++  }
++  let level = 1;
++  while (2 ** level < n) {
++    level++;
++  }
++  return level;
++}
++
++export function root(n: number): NodeId {
++  return { level: rootLevel(n), index: 0 };
++}
++
++export function step(n: number, id: NodeId): Step {
++  if (!exists(id, n)) {
++    throw new Error(`${nodeName(id)} is not a node of an epoch of ${n}`);
++  }
++  if (id.level === 1) {
++    return { kind: 'leaf', ...range(id, n) };
++  }
++  const left = { level: id.level - 1, index: 2 * id.index };
++  const right = { level: id.level - 1, index: 2 * id.index + 1 };
++  return exists(right, n) ? { kind: 'merge', left, right } : { kind: 'carry', child: left };
++}
++
++/** The node whose proof stands for `id`: carries followed down. */
++export function resolve(n: number, id: NodeId): NodeId {
++  let s = step(n, id);
++  while (s.kind === 'carry') {
++    id = s.child;
++    s = step(n, id);
++  }
++  return id;
++}
++
++/** Every merge of the epoch's tree (leaves and merges, no carries), children before parents. */
++export function plan(n: number): { id: NodeId; step: Step }[] {
++  const out: { id: NodeId; step: Step }[] = [];
++  for (let level = 1; level <= rootLevel(n); level++) {
++    const count = Math.ceil(n / 2 ** level);
++    for (let index = 0; index < count; index++) {
++      const id = { level, index };
++      const s = step(n, id);
++      if (s.kind !== 'carry') {
++        out.push({ id, step: s });
++      }
++    }
++  }
++  return out;
++}
++
++/** The merges a prefix of `m` transactions fixes: every node whose full range lies in `[0, m)`, children first. */
++export function fullNodes(m: number): { id: NodeId; step: Step }[] {
++  const out: { id: NodeId; step: Step }[] = [];
++  for (let level = 1; 2 ** level <= m; level++) {
++    for (let index = 0; index < Math.floor(m / 2 ** level); index++) {
++      const id = { level, index };
++      out.push({ id, step: step(m, id) });
++    }
++  }
++  return out;
++}
++
++/**
++ * A node's identity across epoch sizes: its position and the end of its range. A full node has the same key in every
++ * epoch that holds its range; a right-edge node's key names the size it was built for.
++ */
++export function nodeKey(id: NodeId, n: number): string {
++  return `${nodeName(id)}@${range(id, n).hi}`;
++}
+diff --git a/yarn-project/prover-node/src/prover-node.ts b/yarn-project/prover-node/src/prover-node.ts
+index 9ddbed3a725740a5a8252f53807b8d32e66b90dc..426285661c1fb3b53b351c9439a3c8c7178c02e7 100644
+--- a/yarn-project/prover-node/src/prover-node.ts
++++ b/yarn-project/prover-node/src/prover-node.ts
+@@ -54,6 +54,7 @@ import type { SpecificProverNodeConfig } from './config.js';
+ import type { EpochInputFeeder } from './epoch-builder/feeder.js';
+ import type { CheckpointProver, CheckpointProverTestHooks } from './job/checkpoint-prover.js';
+ import type { EpochSessionHooks } from './job/epoch-session.js';
++import type { LeanVmAggregator } from './leanvm-agg/aggregator.js';
+ import { ProverNodeJobMetrics, ProverNodeRewardsMetrics } from './metrics.js';
+ import { ProofPublishingService } from './proof-publishing-service.js';
+ import type { ProverPublisherFactory } from './prover-publisher-factory.js';
+@@ -132,6 +133,7 @@ export class ProverNode implements L2BlockStreamEventHandler, ProverNodeApi, Tra
+     private delayer?: Delayer,
+     private readonly dateProvider: DateProvider = new DateProvider(),
+     private readonly epochInputFeeder?: EpochInputFeeder,
++    private readonly leanVmAggregator?: LeanVmAggregator,
+   ) {
+     this.config = {
+       proverNodePollingIntervalMs: 1_000,
+@@ -165,6 +167,7 @@ export class ProverNode implements L2BlockStreamEventHandler, ProverNodeApi, Tra
+         metrics: this.jobMetrics,
+         txGatheringTimeoutMs: this.config.txGatheringTimeoutMs,
+         epochInputFeeder: this.epochInputFeeder,
++        leanVmAggregator: this.leanVmAggregator,
+         // A checkpoint prover that fails (a gather or epoch input builder fault) uploads a
+         // post-mortem for its own checkpoint, independently of any session. Fire-and-forget.
+         onFailed: prover => void this.tryUploadCheckpointFailure(prover),
+@@ -424,6 +427,7 @@ export class ProverNode implements L2BlockStreamEventHandler, ProverNodeApi, Tra
+     }
+ 
+     const affected = this.checkpointStore.cancelAndRemoveAboveBlock(prunedToBlock.number);
++    this.leanVmAggregator?.prune(prunedToBlock.number);
+     await this.epochInputFeeder
+       ?.prune(prunedToBlock.number)
+       .catch(err =>
+@@ -554,6 +558,7 @@ export class ProverNode implements L2BlockStreamEventHandler, ProverNodeApi, Tra
+    */
+   private async expireEpoch(epoch: EpochNumber): Promise<void> {
+     this.checkpointStore.reapExpired(epoch);
++    this.leanVmAggregator?.expire(epoch);
+     await this.epochInputFeeder
+       ?.expire(epoch)
+       .catch(err => this.log.error(`Failed to abort the epoch input builder's runs up to epoch ${epoch}`, err));
+@@ -640,6 +645,7 @@ export class ProverNode implements L2BlockStreamEventHandler, ProverNodeApi, Tra
+       ).catch(err => this.log.warn(`Timed out stopping proof publishing service`, err));
+     }
+     await this.epochInputFeeder?.stop();
++    await this.leanVmAggregator?.stop();
+     await this.checkpointStore.stop();
+     await this.prover.stop();
+     await tryStop(this.publisherFactory);

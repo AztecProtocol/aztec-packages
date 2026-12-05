@@ -1,0 +1,633 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 5 Dec 2026 01:51:20 +0000
+Subject: [PATCH] feat(prover-client): the agent runs LEANVM_MERGE jobs through
+ LEANVM_AGGREGATOR_BIN_PATH
+
+The agent keeps one `leanvm-aggregator serve` process (LEANVM_AGGREGATOR_BIN_PATH, LEANVM_AGGREGATOR_LIB,
+LEANVM_AGGREGATOR_THREADS) and sends it each merge: client proofs are wrapped (`leaf`) and merged from the chain of
+the statements before them (`merge --prefix`), merge nodes are merged as they are. A refused merge is not retried, a
+dead aggregator is, an abort kills it. The facade enqueues merges; the broker ranks them before the epoch proof.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Q1AhUbnhwWAdHt1cKpHZPj
+
+diff --git a/yarn-project/foundation/src/config/env_var.ts b/yarn-project/foundation/src/config/env_var.ts
+index 9c57bc0be66fc5a9b89c82e06aebf7de24247e09..0212e9e2405d0aaaf3168653b10165e101e81888 100644
+--- a/yarn-project/foundation/src/config/env_var.ts
++++ b/yarn-project/foundation/src/config/env_var.ts
+@@ -422,4 +422,7 @@ export type EnvVar =
+   | 'VALIDATOR_HA_POOL_MIN'
+   | 'VALIDATOR_HA_POOL_IDLE_TIMEOUT_MS'
+   | 'VALIDATOR_HA_POOL_CONNECTION_TIMEOUT_MS'
+-  | 'EPOCH_PROVE_BIN_PATH';
++  | 'EPOCH_PROVE_BIN_PATH'
++  | 'LEANVM_AGGREGATOR_BIN_PATH'
++  | 'LEANVM_AGGREGATOR_LIB'
++  | 'LEANVM_AGGREGATOR_THREADS';
+diff --git a/yarn-project/prover-client/src/proving_broker/broker_prover_facade.ts b/yarn-project/prover-client/src/proving_broker/broker_prover_facade.ts
+index cd5f34197f9e6a050c913a28850a7072c761587a..e6d7501d4d856050a824b1e1fd827450f3486673 100644
+--- a/yarn-project/prover-client/src/proving_broker/broker_prover_facade.ts
++++ b/yarn-project/prover-client/src/proving_broker/broker_prover_facade.ts
+@@ -14,7 +14,13 @@ import {
+   type ServerCircuitProver,
+   makeProvingJobId,
+ } from '@aztec-labs/stdlib/interfaces/server';
+-import { type EpochZkvmProofInputs, type EpochZkvmProofResult, ProvingRequestType } from '@aztec-labs/stdlib/proofs';
++import {
++  type EpochZkvmProofInputs,
++  type EpochZkvmProofResult,
++  type LeanVmMergeInputs,
++  type LeanVmMergeResult,
++  ProvingRequestType,
++} from '@aztec-labs/stdlib/proofs';
+ import { createHash } from 'node:crypto';
+ 
+ import { InlineProofStore, type ProofStore } from './proof_store/index.js';
+@@ -379,6 +385,20 @@ export class BrokerCircuitProverFacade implements ServerCircuitProver {
+     );
+   }
+ 
++  public proveLeanVmMerge(
++    inputs: LeanVmMergeInputs,
++    signal?: AbortSignal,
++    epochNumber?: EpochNumber,
++  ): Promise<LeanVmMergeResult> {
++    return this.enqueueJob(
++      this.generateId(ProvingRequestType.LEANVM_MERGE, inputs, epochNumber),
++      ProvingRequestType.LEANVM_MERGE,
++      inputs,
++      epochNumber,
++      signal,
++    );
++  }
++
+   protected generateId(
+     type: ProvingRequestType,
+     inputs: { toBuffer(): Buffer },
+diff --git a/yarn-project/prover-client/src/proving_broker/epoch_zkvm_job.test.ts b/yarn-project/prover-client/src/proving_broker/epoch_zkvm_job.test.ts
+index 6c3e8fd4dcade4a8a1f4f8871ac5a6432907948c..43b0e1a4598635446aba39bfd430f90537e48c2f 100644
+--- a/yarn-project/prover-client/src/proving_broker/epoch_zkvm_job.test.ts
++++ b/yarn-project/prover-client/src/proving_broker/epoch_zkvm_job.test.ts
+@@ -18,7 +18,10 @@ describe('epoch zkVM proving job', () => {
+   let broker: TestBroker;
+   let facade: BrokerCircuitProverFacade;
+ 
+-  const prover: ServerCircuitProver = { proveEpochZkvm: (inputs, signal) => handler(inputs, signal) };
++  const prover: ServerCircuitProver = {
++    proveEpochZkvm: (inputs, signal) => handler(inputs, signal),
++    proveLeanVmMerge: () => Promise.reject(new Error('no merges here')),
++  };
+   const makeInputs = (size = 1024) => new EpochZkvmProofInputs(randomBytes(size), new Buffer32(randomBytes(32)));
+ 
+   beforeEach(async () => {
+diff --git a/yarn-project/prover-client/src/proving_broker/proving_broker.ts b/yarn-project/prover-client/src/proving_broker/proving_broker.ts
+index a8d253845503f8b0fc2009a320bf93f0e4093e58..aa202314a215f8fa5cf13ddc14b117c1984bb0ef 100644
+--- a/yarn-project/prover-client/src/proving_broker/proving_broker.ts
++++ b/yarn-project/prover-client/src/proving_broker/proving_broker.ts
+@@ -859,4 +859,8 @@ function proofTypeComparator(a: ProvingRequestType, b: ProvingRequestType): -1 |
+  * Relative priority of each proof type. Proofs higher up on the list are more important and should be prioritized
+  * over proofs lower on the list.
+  */
+-export const PROOF_TYPES_IN_PRIORITY_ORDER: ProvingRequestType[] = [];
++// Within an epoch, its aggregate's merges come before its epoch proof, which waits for their root anyway.
++export const PROOF_TYPES_IN_PRIORITY_ORDER: ProvingRequestType[] = [
++  ProvingRequestType.LEANVM_MERGE,
++  ProvingRequestType.EPOCH_ZKVM_PROOF,
++];
+diff --git a/yarn-project/prover-client/src/proving_broker/proving_job_controller.ts b/yarn-project/prover-client/src/proving_broker/proving_job_controller.ts
+index 9594434d265fab51adb1be43f511cc1b4dab19be..69df99b4fe6b5a9b474a4ff0e33e41e40b0add56 100644
+--- a/yarn-project/prover-client/src/proving_broker/proving_job_controller.ts
++++ b/yarn-project/prover-client/src/proving_broker/proving_job_controller.ts
+@@ -138,6 +138,10 @@ export class ProvingJobController {
+         return await this.circuitProver.proveEpochZkvm(inputs, signal, this.epochNumber);
+       }
+ 
++      case ProvingRequestType.LEANVM_MERGE: {
++        return await this.circuitProver.proveLeanVmMerge(inputs, signal, this.epochNumber);
++      }
++
+       default: {
+         const _exhaustive: never = type;
+         return Promise.reject(new Error(`Invalid proof request type: ${type}`));
+diff --git a/yarn-project/prover-client/src/test/mock_prover.ts b/yarn-project/prover-client/src/test/mock_prover.ts
+index 4ed011edecbcd3523453d1c839baab8f4d39d3f3..c2caee2d749526d370435665b6313007e8c7215d 100644
+--- a/yarn-project/prover-client/src/test/mock_prover.ts
++++ b/yarn-project/prover-client/src/test/mock_prover.ts
+@@ -1,3 +1,4 @@
++import { Buffer32 } from '@aztec-labs/foundation/buffer';
+ import { times } from '@aztec-labs/foundation/collection';
+ import type {
+   ProvingJob,
+@@ -6,8 +7,14 @@ import type {
+   ProvingJobStatus,
+   ServerCircuitProver,
+ } from '@aztec-labs/stdlib/interfaces/server';
+-import { type EpochZkvmProofInputs, EpochZkvmProofResult } from '@aztec-labs/stdlib/proofs';
++import {
++  type EpochZkvmProofInputs,
++  EpochZkvmProofResult,
++  type LeanVmMergeInputs,
++  LeanVmMergeResult,
++} from '@aztec-labs/stdlib/proofs';
+ import { Buffer } from 'buffer';
++import { createHash } from 'crypto';
+ 
+ import { InlineProofStore, type ProofStore } from '../proving_broker/proof_store/index.js';
+ import { ProvingAgent } from '../proving_broker/proving_agent.js';
+@@ -65,4 +72,10 @@ export class MockProver implements ServerCircuitProver {
+   public proveEpochZkvm(inputs: EpochZkvmProofInputs): Promise<EpochZkvmProofResult> {
+     return Promise.resolve(new EpochZkvmProofResult(Buffer.alloc(0), inputs.expectedDigest, 0));
+   }
++
++  /** A fake node: the sha256 of the inputs behind an empty claims block, chained from and to zero. */
++  public proveLeanVmMerge(inputs: LeanVmMergeInputs): Promise<LeanVmMergeResult> {
++    const node = Buffer.concat([Buffer.alloc(8), createHash('sha256').update(inputs.toBuffer()).digest()]);
++    return Promise.resolve(new LeanVmMergeResult(node, Buffer32.ZERO, Buffer32.ZERO, 0));
++  }
+ }
+diff --git a/yarn-project/prover-client/src/zkvm/config.ts b/yarn-project/prover-client/src/zkvm/config.ts
+index 65ec20ceb0f277d1b4d8f7f9a230ed46458f1726..f3335ae469f9a34974249361dd7ea63dd0a08ac3 100644
+--- a/yarn-project/prover-client/src/zkvm/config.ts
++++ b/yarn-project/prover-client/src/zkvm/config.ts
+@@ -3,6 +3,12 @@ import type { ConfigMappingsType } from '@aztec-labs/foundation/config';
+ export type EpochProveConfig = {
+   /** The path of the epoch prover executable. */
+   epochProveBinPath?: string;
++  /** The path of the leanVM aggregator executable (`leanvm-aggregator`). */
++  leanVmAggregatorBinPath?: string;
++  /** The leanVM program library the aggregator merges client proofs of (`agg.manifest`). */
++  leanVmAggregatorLib?: string;
++  /** Prover threads of the leanVM aggregator (0: one per physical core). */
++  leanVmAggregatorThreads?: number;
+ };
+ 
+ export const epochProveConfigMappings: ConfigMappingsType<EpochProveConfig> = {
+@@ -11,4 +17,19 @@ export const epochProveConfigMappings: ConfigMappingsType<EpochProveConfig> = {
+     description:
+       'The epoch prover executable. It is called as `<bin> prove <input file> <out dir>` and writes `proof` and `digest` to the out dir and a `steps=<n>` line to stdout.',
+   },
++  leanVmAggregatorBinPath: {
++    env: 'LEANVM_AGGREGATOR_BIN_PATH',
++    description:
++      'The leanVM aggregator executable (leanvm-bake `leanvm-aggregator`). The agent keeps one `serve` process of it and sends it the LEANVM_MERGE jobs.',
++  },
++  leanVmAggregatorLib: {
++    env: 'LEANVM_AGGREGATOR_LIB',
++    description: "The leanVM program library (`agg.manifest`) the aggregator merges the epoch's client proofs under.",
++  },
++  leanVmAggregatorThreads: {
++    env: 'LEANVM_AGGREGATOR_THREADS',
++    description: 'Prover threads of the leanVM aggregator (0: one per physical core).',
++    parseEnv: (val: string) => parseInt(val, 10),
++    defaultValue: 0,
++  },
+ };
+diff --git a/yarn-project/prover-client/src/zkvm/epoch_prove_bin_prover.ts b/yarn-project/prover-client/src/zkvm/epoch_prove_bin_prover.ts
+index 237c56908c47ed2c339e5f070c3c707292320b59..d1d40ffbfdd5aa36c587f861bc72e1301e00cb0a 100644
+--- a/yarn-project/prover-client/src/zkvm/epoch_prove_bin_prover.ts
++++ b/yarn-project/prover-client/src/zkvm/epoch_prove_bin_prover.ts
+@@ -4,7 +4,12 @@ import { type Logger, type LoggerBindings, createLogger } from '@aztec-labs/foun
+ import { Timer } from '@aztec-labs/foundation/timer';
+ import { ProvingError } from '@aztec-labs/stdlib/errors';
+ import type { ServerCircuitProver } from '@aztec-labs/stdlib/interfaces/server';
+-import { type EpochZkvmProofInputs, EpochZkvmProofResult } from '@aztec-labs/stdlib/proofs';
++import {
++  type EpochZkvmProofInputs,
++  EpochZkvmProofResult,
++  type LeanVmMergeInputs,
++  type LeanVmMergeResult,
++} from '@aztec-labs/stdlib/proofs';
+ import { Buffer } from 'buffer';
+ import { spawn } from 'child_process';
+ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'fs/promises';
+@@ -12,6 +17,7 @@ import { tmpdir } from 'os';
+ import { basename, join } from 'path';
+ 
+ import type { EpochProveConfig } from './config.js';
++import { LeanVmAggregatorBinProver, UnconfiguredLeanVmAggregator } from './leanvm_aggregator_bin_prover.js';
+ 
+ const OUTPUT_TAIL_CHARS = 2000;
+ const KILL_AFTER_ABORT_MS = 60_000;
+@@ -23,7 +29,7 @@ type ScriptRun = { exitCode: number | null; output: string; spawnError?: Error }
+  * writes the proof L1 takes to `<out dir>/proof`, the digest the program committed to `<out dir>/digest`, and prints a
+  * `steps=<n>` line. The executable runs in its own process group, and an abort sends SIGINT to the group.
+  */
+-export class EpochProveBinProver implements ServerCircuitProver {
++export class EpochProveBinProver implements Pick<ServerCircuitProver, 'proveEpochZkvm'> {
+   private readonly log: Logger;
+ 
+   constructor(
+@@ -127,7 +133,7 @@ export class EpochProveBinProver implements ServerCircuitProver {
+ }
+ 
+ /** The prover of a node without an epoch prover executable configured: every epoch job fails and says what to set. */
+-export class UnconfiguredEpochProver implements ServerCircuitProver {
++export class UnconfiguredEpochProver implements Pick<ServerCircuitProver, 'proveEpochZkvm'> {
+   public proveEpochZkvm(): Promise<EpochZkvmProofResult> {
+     return Promise.reject(
+       new ProvingError('Cannot prove the epoch: set EPOCH_PROVE_BIN_PATH to the epoch prover executable'),
+@@ -135,11 +141,41 @@ export class UnconfiguredEpochProver implements ServerCircuitProver {
+   }
+ }
+ 
+-/** Returns the prover that runs the configured executable, and a prover that rejects when none is configured. */
++/** The agent's prover: the epoch program through one executable, the leanVM aggregate's merges through another. */
++export class ZkvmProver implements ServerCircuitProver {
++  constructor(
++    private readonly epoch: Pick<ServerCircuitProver, 'proveEpochZkvm'>,
++    private readonly merges: Pick<ServerCircuitProver, 'proveLeanVmMerge'>,
++  ) {}
++
++  public proveEpochZkvm(inputs: EpochZkvmProofInputs, signal?: AbortSignal, epochNumber?: number) {
++    return this.epoch.proveEpochZkvm(inputs, signal, epochNumber);
++  }
++
++  public proveLeanVmMerge(
++    inputs: LeanVmMergeInputs,
++    signal?: AbortSignal,
++    epochNumber?: number,
++  ): Promise<LeanVmMergeResult> {
++    return this.merges.proveLeanVmMerge(inputs, signal, epochNumber);
++  }
++}
++
++/** Returns the prover that runs the configured executables; a job whose executable is not configured fails. */
+ export function createZkvmProver(config: EpochProveConfig, bindings?: LoggerBindings): ServerCircuitProver {
+-  return config.epochProveBinPath
++  const epoch = config.epochProveBinPath
+     ? new EpochProveBinProver(config.epochProveBinPath, bindings)
+     : new UnconfiguredEpochProver();
++  const merges =
++    config.leanVmAggregatorBinPath && config.leanVmAggregatorLib
++      ? new LeanVmAggregatorBinProver(
++          config.leanVmAggregatorBinPath,
++          config.leanVmAggregatorLib,
++          config.leanVmAggregatorThreads ?? 0,
++          bindings,
++        )
++      : new UnconfiguredLeanVmAggregator();
++  return new ZkvmProver(epoch, merges);
+ }
+ 
+ function tail(output: string): string {
+diff --git a/yarn-project/prover-client/src/zkvm/index.ts b/yarn-project/prover-client/src/zkvm/index.ts
+index 58cbf68aa8768119bca08799aaeed5ecb36291da..75a6eeec321453e5096680a46ffecc6397ec77f7 100644
+--- a/yarn-project/prover-client/src/zkvm/index.ts
++++ b/yarn-project/prover-client/src/zkvm/index.ts
+@@ -1,2 +1,3 @@
+ export * from './config.js';
+ export * from './epoch_prove_bin_prover.js';
++export * from './leanvm_aggregator_bin_prover.js';
+diff --git a/yarn-project/prover-client/src/zkvm/leanvm_aggregator_bin_prover.test.ts b/yarn-project/prover-client/src/zkvm/leanvm_aggregator_bin_prover.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..64dc9162181bf74536ab59e5434e8b34c721ff87
+--- /dev/null
++++ b/yarn-project/prover-client/src/zkvm/leanvm_aggregator_bin_prover.test.ts
+@@ -0,0 +1,138 @@
++import { Buffer32 } from '@aztec-labs/foundation/buffer';
++import { AbortError } from '@aztec-labs/foundation/error';
++import { retryFastUntil } from '@aztec-labs/foundation/retry';
++import { ProvingError } from '@aztec-labs/stdlib/errors';
++import { LeanVmClientProof, LeanVmMergeInputs, LeanVmTxStatement } from '@aztec-labs/stdlib/proofs';
++import { Buffer } from 'buffer';
++import { existsSync } from 'fs';
++import { chmod, mkdtemp, readFile, rm, writeFile } from 'fs/promises';
++import { tmpdir } from 'os';
++import { join } from 'path';
++
++import { LeanVmAggregatorBinProver } from './leanvm_aggregator_bin_prover.js';
++
++const IN = 'aa'.repeat(32);
++const OUT = 'bb'.repeat(32);
++
++describe('LeanVmAggregatorBinProver', () => {
++  let workDir: string;
++  let prover: LeanVmAggregatorBinProver | undefined;
++
++  beforeEach(async () => {
++    workDir = await mkdtemp(join(tmpdir(), 'leanvm-aggregator-bin-test-'));
++  });
++
++  afterEach(async () => {
++    await prover?.stop();
++    prover = undefined;
++    await rm(workDir, { recursive: true, force: true });
++  });
++
++  /**
++   * An executable standing in for `leanvm-aggregator serve`: it logs its arguments and each command, keeps a copy of
++   * any `--prefix` file, writes `--out`, and answers with `onMerge` (a bash snippet run for `merge`).
++   */
++  const makeServe = async (
++    onMerge = `echo "ok {\\"ms\\":1,\\"cycles\\":7,\\"in\\":\\"${IN}\\",\\"out\\":\\"${OUT}\\"}"`,
++  ) => {
++    const script = join(workDir, 'aggregator.sh');
++    await writeFile(
++      script,
++      [
++        '#!/bin/bash',
++        `echo "$@" >> "${join(workDir, 'argv')}"`,
++        'while read -r cmd rest; do',
++        `  echo "$cmd $rest" >> "${join(workDir, 'commands')}"`,
++        '  set -- $rest; out=""; prefix=""',
++        '  while [ $# -gt 0 ]; do case "$1" in --out) out="$2"; shift 2;; --prefix) prefix="$2"; shift 2;; *) shift;; esac; done',
++        `  [ -n "$prefix" ] && cp "$prefix" "${join(workDir, 'seen-prefix.json')}"`,
++        '  if [ "$cmd" = leaf ]; then echo leafnode > "$out"; echo "ok {\\"op\\":\\"leaf\\"}"; continue; fi',
++        '  printf "\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00node" > "$out"',
++        `  ${onMerge}`,
++        'done',
++      ].join('\n'),
++    );
++    await chmod(script, 0o755);
++    prover = new LeanVmAggregatorBinProver(script, '/lib/agg.manifest', 2);
++    return prover;
++  };
++
++  const statement = (kind: number, byte: number) => new LeanVmTxStatement(kind, new Buffer32(Buffer.alloc(32, byte)));
++  const leafInputs = () =>
++    LeanVmMergeInputs.ofClients(
++      [
++        new LeanVmClientProof(statement(0, 2), Buffer.from('p2')),
++        new LeanVmClientProof(statement(1, 3), Buffer.from('p3')),
++      ],
++      [statement(1, 0), statement(0, 1)],
++    );
++
++  it('wraps the clients, merges them from their prefix and returns the node and its chain pair', async () => {
++    const p = await makeServe();
++
++    const result = await p.proveLeanVmMerge(leafInputs());
++
++    expect(result.chainIn.equals(Buffer32.fromString(IN))).toBe(true);
++    expect(result.chainOut.equals(Buffer32.fromString(OUT))).toBe(true);
++    expect(result.cycles).toBe(7);
++    expect(result.aggregateProof().toString()).toBe('node');
++    const commands = (await readFile(join(workDir, 'commands'), 'utf-8')).trim().split('\n');
++    expect(commands.map(c => c.split(' ')[0])).toEqual(['leaf', 'leaf', 'merge']);
++    expect(commands[0]).toContain(`--kind 0 --d ${'02'.repeat(32)}`);
++    expect(commands[1]).toContain(`--kind 1 --d ${'03'.repeat(32)}`);
++    expect(commands[2]).toMatch(/--left \S+client0.node --right \S+client1.node --prefix/);
++    const prefix = JSON.parse(await readFile(join(workDir, 'seen-prefix.json'), 'utf-8'));
++    expect(prefix.txs).toEqual([
++      { kind: 1, d: '00'.repeat(32) },
++      { kind: 0, d: '01'.repeat(32) },
++    ]);
++    expect(await readFile(join(workDir, 'argv'), 'utf-8')).toBe('--lib /lib/agg.manifest --threads 2 serve\n');
++  });
++
++  it('merges two merge nodes and keeps one process for every job', async () => {
++    const p = await makeServe();
++
++    await p.proveLeanVmMerge(LeanVmMergeInputs.ofMerges(Buffer.from('L'), Buffer.from('R')));
++    await p.proveLeanVmMerge(leafInputs());
++
++    const commands = (await readFile(join(workDir, 'commands'), 'utf-8')).trim().split('\n');
++    expect(commands[0]).toMatch(/^merge --out \S+ --left \S+child0.node --right \S+child1.node$/);
++    expect((await readFile(join(workDir, 'argv'), 'utf-8')).trim().split('\n')).toHaveLength(1);
++  });
++
++  it('fails without a retry when the aggregator refuses the merge', async () => {
++    const p = await makeServe('echo "err the merge refused: ProvingFailed"');
++
++    const err = await p.proveLeanVmMerge(leafInputs()).catch(e => e);
++
++    expect(err).toBeInstanceOf(ProvingError);
++    expect(err.message).toMatch(/the merge refused/);
++    expect(err.retry).toBe(false);
++  });
++
++  it('fails with a retry when the aggregator dies, and starts a new one for the next job', async () => {
++    const marker = join(workDir, 'died-once');
++    const p = await makeServe(
++      `if [ ! -e "${marker}" ]; then touch "${marker}"; exit 1; fi; echo "ok {\\"in\\":\\"${IN}\\",\\"out\\":\\"${OUT}\\"}"`,
++    );
++
++    const err = await p.proveLeanVmMerge(leafInputs()).catch(e => e);
++    expect(err).toBeInstanceOf(ProvingError);
++    expect(err.retry).toBe(true);
++
++    await expect(p.proveLeanVmMerge(leafInputs())).resolves.toBeDefined();
++    expect((await readFile(join(workDir, 'argv'), 'utf-8')).trim().split('\n')).toHaveLength(2);
++  });
++
++  it('kills the aggregator on abort and rejects with an AbortError', async () => {
++    const started = join(workDir, 'merging');
++    const p = await makeServe(`touch "${started}"; sleep 30`);
++    const controller = new AbortController();
++
++    const proving = p.proveLeanVmMerge(leafInputs(), controller.signal);
++    const assertion = expect(proving).rejects.toThrow(AbortError);
++    await retryFastUntil(() => existsSync(started), 'the merge starts');
++    controller.abort();
++    await assertion;
++  });
++});
+diff --git a/yarn-project/prover-client/src/zkvm/leanvm_aggregator_bin_prover.ts b/yarn-project/prover-client/src/zkvm/leanvm_aggregator_bin_prover.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..d7e97f3792dba799303cd7d70903b73bd0229ae1
+--- /dev/null
++++ b/yarn-project/prover-client/src/zkvm/leanvm_aggregator_bin_prover.ts
+@@ -0,0 +1,202 @@
++import { Buffer32 } from '@aztec-labs/foundation/buffer';
++import { AbortError } from '@aztec-labs/foundation/error';
++import { type Logger, type LoggerBindings, createLogger } from '@aztec-labs/foundation/log';
++import { SerialQueue } from '@aztec-labs/foundation/queue';
++import { Timer } from '@aztec-labs/foundation/timer';
++import { ProvingError } from '@aztec-labs/stdlib/errors';
++import { type LeanVmMergeInputs, LeanVmMergeResult } from '@aztec-labs/stdlib/proofs';
++import { Buffer } from 'buffer';
++import { type ChildProcessWithoutNullStreams, spawn } from 'child_process';
++import { mkdtemp, readFile, rm, writeFile } from 'fs/promises';
++import { tmpdir } from 'os';
++import { join } from 'path';
++import { createInterface } from 'readline';
++
++const OUTPUT_TAIL_CHARS = 2000;
++
++/** What one `serve` request answered. */
++type Answer = { ok: true; json: Record<string, unknown> } | { ok: false; error: string };
++
++/**
++ * A `leanvm-aggregator serve` process: one command a line on stdin, one `ok <json>` or `err <message>` line on stdout
++ * per command. The process compiles the merge program once, so it is kept across jobs.
++ */
++class ServeProcess {
++  private readonly answers: ((line: string | undefined) => void)[] = [];
++  private stderr = '';
++  readonly exited: Promise<number | null>;
++
++  constructor(private readonly child: ChildProcessWithoutNullStreams) {
++    const lines = createInterface({ input: child.stdout });
++    lines.on('line', line => this.answers.shift()?.(line));
++    child.stderr.on('data', (d: Buffer) => {
++      this.stderr = (this.stderr + d.toString()).slice(-OUTPUT_TAIL_CHARS);
++    });
++    this.exited = new Promise(resolve => {
++      const done = (code: number | null) => {
++        for (const answer of this.answers.splice(0)) {
++          answer(undefined);
++        }
++        resolve(code);
++      };
++      child.on('close', done);
++      child.on('error', () => done(null));
++    });
++  }
++
++  get alive(): boolean {
++    return this.child.exitCode === null && this.child.signalCode === null && !this.child.killed;
++  }
++
++  request(line: string): Promise<Answer> {
++    return new Promise(resolve => {
++      this.answers.push(answer => {
++        if (answer === undefined) {
++          resolve({ ok: false, error: `the aggregator exited: ${this.stderr.trim()}` });
++        } else if (answer.startsWith('ok ')) {
++          resolve({ ok: true, json: JSON.parse(answer.slice(3)) });
++        } else {
++          resolve({ ok: false, error: answer.replace(/^err /, '') });
++        }
++      });
++      this.child.stdin.write(line + '\n');
++    });
++  }
++
++  /** Kills the process and anything it started (it leads its own process group). */
++  kill() {
++    try {
++      process.kill(-this.child.pid!, 'SIGKILL');
++    } catch {
++      this.child.kill('SIGKILL');
++    }
++  }
++}
++
++/**
++ * Runs the epoch aggregate's merges (`LEANVM_MERGE` jobs) with the leanVM aggregator executable. The agent keeps one
++ * `serve` process and sends it one job at a time: client proofs are wrapped (`leaf`), then merged from the chain of the
++ * statements before them (`merge --prefix`); merge nodes are merged as they are. An abort kills the process; the next
++ * job starts a new one.
++ */
++export class LeanVmAggregatorBinProver {
++  private readonly log: Logger;
++  private process?: ServeProcess;
++  private readonly queue = new SerialQueue();
++
++  constructor(
++    private readonly binPath: string,
++    private readonly lib: string,
++    private readonly threads = 0,
++    bindings?: LoggerBindings,
++  ) {
++    this.log = createLogger('prover-client:leanvm-aggregator-bin', bindings);
++    this.queue.start();
++  }
++
++  public proveLeanVmMerge(inputs: LeanVmMergeInputs, signal?: AbortSignal, epochNumber?: number) {
++    signal?.throwIfAborted();
++    return this.queue.put(() => this.run(inputs, signal, epochNumber));
++  }
++
++  public async stop(): Promise<void> {
++    this.process?.kill();
++    this.process = undefined;
++    await this.queue.end();
++  }
++
++  private serve(): ServeProcess {
++    if (!this.process?.alive) {
++      const child = spawn(this.binPath, ['--lib', this.lib, '--threads', String(this.threads), 'serve'], {
++        stdio: ['pipe', 'pipe', 'pipe'],
++        detached: true,
++      });
++      this.process = new ServeProcess(child);
++    }
++    return this.process;
++  }
++
++  private async run(inputs: LeanVmMergeInputs, signal?: AbortSignal, epochNumber?: number) {
++    signal?.throwIfAborted();
++    const workDir = await mkdtemp(join(tmpdir(), 'leanvm-merge-'));
++    const timer = new Timer();
++    const proc = this.serve();
++    let onAbort = () => {};
++    const aborted = new Promise<never>((_, reject) => {
++      onAbort = () => {
++        proc.kill();
++        reject(new AbortError('The leanVM merge was aborted'));
++      };
++    });
++    aborted.catch(() => {});
++    signal?.addEventListener('abort', onAbort, { once: true });
++    try {
++      const ask = async (line: string) => {
++        const answer = await Promise.race([proc.request(line), aborted]);
++        if (!answer.ok) {
++          // A refused merge (children that do not verify or chain) fails the same way on every agent.
++          const exited = !proc.alive;
++          throw new ProvingError(`leanvm-aggregator: ${answer.error}`, undefined, /* retry */ exited);
++        }
++        return answer.json;
++      };
++      const out = join(workDir, 'out.node');
++      let line = `merge --out ${out}`;
++      if (inputs.isLeaf) {
++        const names = ['left', 'right'];
++        for (const [i, client] of inputs.clients.entries()) {
++          const raw = join(workDir, `client${i}.vm`);
++          const node = join(workDir, `client${i}.node`);
++          await writeFile(raw, client.proof);
++          await ask(
++            `leaf --kind ${client.statement.kind} --d ${client.statement.digest.toString().replace(/^0x/, '')} --proof ${raw} --out ${node}`,
++          );
++          line += ` --${names[i]} ${node}`;
++        }
++        const prefix = join(workDir, 'prefix.json');
++        const txs = inputs.prefix.map(s => ({ kind: s.kind, d: s.digest.toString().replace(/^0x/, '') }));
++        await writeFile(prefix, JSON.stringify({ txs }));
++        line += ` --prefix ${prefix}`;
++      } else {
++        for (const [i, merge] of inputs.merges.entries()) {
++          const node = join(workDir, `child${i}.node`);
++          await writeFile(node, merge);
++          line += ` --${i === 0 ? 'left' : 'right'} ${node}`;
++        }
++      }
++      const json = await ask(line);
++      const result = new LeanVmMergeResult(
++        await readFile(out),
++        Buffer32.fromString(String(json.in)),
++        Buffer32.fromString(String(json.out)),
++        Number(json.cycles ?? 0),
++      );
++      this.log.verbose(`Merged ${inputs.isLeaf ? 'client proofs' : 'merges'}`, {
++        epochNumber,
++        cycles: result.cycles,
++        mergeMs: json.ms,
++        durationMs: timer.ms(),
++      });
++      return result;
++    } finally {
++      signal?.removeEventListener('abort', onAbort);
++      if (signal?.aborted) {
++        this.process = undefined;
++      }
++      await rm(workDir, { recursive: true, force: true });
++    }
++  }
++}
++
++/** The merges of a node without an aggregator configured: every merge fails and says what to set. */
++export class UnconfiguredLeanVmAggregator {
++  public proveLeanVmMerge(): Promise<LeanVmMergeResult> {
++    return Promise.reject(
++      new ProvingError(
++        'Cannot merge leanVM proofs: set LEANVM_AGGREGATOR_BIN_PATH and LEANVM_AGGREGATOR_LIB',
++        undefined,
++        false,
++      ),
++    );
++  }
++}
