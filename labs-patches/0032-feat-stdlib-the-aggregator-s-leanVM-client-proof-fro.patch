@@ -1,0 +1,318 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 5 Dec 2026 09:11:45 +0000
+Subject: [PATCH] feat(stdlib): the aggregator's leanVM client proof from the
+ node's Tx.leanVmProof
+
+leanVmClientProofFromTx reads the transaction's leanVmProof (program id,
+TxStatement v1a, VM proof), maps the program id to its index in the
+aggregate's program library and computes D = keyed(K_TX, head ||
+keyed(K_EFF, effects)) with a BLAKE3 keyed hash in TypeScript.
+leanVmClientProofAccessor keeps the earlier stub field when no library
+is configured.
+
+Claude-Session: https://claude.ai/code/session_01Q1AhUbnhwWAdHt1cKpHZPj
+
+diff --git a/yarn-project/stdlib/src/proofs/index.ts b/yarn-project/stdlib/src/proofs/index.ts
+index 6b456cfb45feaa881fe1826138f13b4779f68c3d..1fb5b40c8e7482093501918c6b7e431812431dec 100644
+--- a/yarn-project/stdlib/src/proofs/index.ts
++++ b/yarn-project/stdlib/src/proofs/index.ts
+@@ -5,3 +5,4 @@ export * from './proof_data.js';
+ export * from './proving_request_type.js';
+ export * from './epoch_zkvm_job.js';
+ export * from './leanvm_merge_job.js';
++export * from './leanvm_tx_client_proof.js';
+diff --git a/yarn-project/stdlib/src/proofs/leanvm_tx_client_proof.test.ts b/yarn-project/stdlib/src/proofs/leanvm_tx_client_proof.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..9d5a32716d5145f09993d5416399f696b1830bae
+--- /dev/null
++++ b/yarn-project/stdlib/src/proofs/leanvm_tx_client_proof.test.ts
+@@ -0,0 +1,72 @@
++import { Buffer32 } from '@aztec-labs/foundation/buffer';
++
++import { LeanVmClientProof, LeanVmTxStatement } from './leanvm_merge_job.js';
++import {
++  LeanVmProgramLibrary,
++  blake3Keyed,
++  digestV1a,
++  leanVmClientProofAccessor,
++  leanVmClientProofFromTx,
++} from './leanvm_tx_client_proof.js';
++
++/** gen.py's pq1-fr transfer a (one input note): its TxStatement v1a and the D node_verifier computes. */
++const STATEMENT_A = Buffer.from(
++  '415a5051010000000000000000000000c25e0ae39718b17b955203789fca0fd75035758d2b66a88e58aa99f8248b4106697a000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000808d5b000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000080c6a47e8d030000000000000000000000000000000000000000000000000000000000000000000000000000000000925c2aaf53d1c2701f1f42ebbe3bec30e6d6c01b6f08a90c4bf50f051dbb6510cc58a9b079e82fa98af696a7ecef53f7540924d19b77b9ab0c0f88dfa210260a0000000000000000000000000000000020600000000000000000000000000000f0882217fdb1e2a2e1657584ec7378b812570f5da55de45b2cf2dbf9a295460f00000000000000000000000000000000cc8d2bfbacded0877296bd1bc60e2cc88c2cdf501e4816b5fc56ebc31d0173100200000000000000000000000000000014ba1b1fb8c5caba46dc55b6b29e2e8a2edbde3b4328179976ca2302f189b20fe1b0407034f85366e89e4dec461e5eaca992076e87c558bdc90efb67579a361a02000000000000000000000000000000062eb919071c94f1f0f70a865926722c59de5dabb83559c210f3e76a102d831e310c785edd852d681bb96d09abcac6f3e6e4c0abab9bf699777713eeab68e51c000000000000000000000000000000000100000000000000000000000000000001000000000000000000000000000000c7f2b0cf30405ac7ce4bb71b7e5c85075029c5963a8b103ed0cc41a3e1fdc90e00000000000000000000000000000000',
++  'hex',
++);
++const D_A = '3d598d64cf338de642539541146254299524c0e6864750a807116da53fc78d56';
++
++describe('leanVM client proofs from the node transaction', () => {
++  it('BLAKE3 keyed hash matches the reference at chunk and block boundaries', () => {
++    const key = Buffer.from(Array.from({ length: 32 }, (_, i) => i));
++    const data = Buffer.from(Array.from({ length: 3075 }, (_, i) => i % 251));
++    const vectors: [number, string][] = [
++      [0, '73492b19995d71cdb1e9d74decc09809eb732f1b00bc95c27cb15f9dd4d6478f'],
++      [1, 'd08b45c6b127ee94f3f8527a0b82a5f80be1695a0eaec6022e772c0eb95a7e8b'],
++      [64, 'cfaf838ff320e0d87301dcba02b1a4bb397d65119f57403df2817a51d4025f9b'],
++      [65, 'd8a45528bfa93a0d9b7bf4c840b68f64af0b9ad3d0bbd6c1421c2a4cf1cdf3b4'],
++      [1024, 'f45a9249a627fdf1fcf13c0e6376f6a9a9b2056d6e1b5693a4b119a3453665f9'],
++      [1025, '82223147a9b804a0c3f9a921b8d8aee250d1a51bb76be72152e6d5e8f27349b3'],
++      [2048, '636bfa717d4f9fc3e59da9b2e5cce6a2b78eb70469c0fce49da38b5419892423'],
++      [3075, 'aea27f25760f81ddf1cdb6675d882aab8194bea31c8c22a722a5fe513277b02c'],
++    ];
++    for (const [n, expected] of vectors) {
++      expect([n, blake3Keyed(key, data.subarray(0, n)).toString('hex')]).toEqual([n, expected]);
++    }
++  });
++
++  it("computes a real v1a statement's D as node_verifier does", () => {
++    expect(digestV1a(STATEMENT_A).toString('hex')).toEqual(D_A);
++    const flipped = Buffer.from(STATEMENT_A);
++    flipped[500] ^= 1;
++    expect(digestV1a(flipped).toString('hex')).not.toEqual(D_A);
++    expect(() => digestV1a(STATEMENT_A.subarray(0, 400))).toThrow();
++  });
++
++  it("maps the node's Tx.leanVmProof to the aggregator's client proof by the library's program index", () => {
++    const ids = [Buffer.alloc(32, 0xa0), Buffer.alloc(32, 0xa1)];
++    const library = LeanVmProgramLibrary.fromHexList(ids.map(id => '0x' + id.toString('hex')).join(','));
++    const vmProof = Buffer.from([1, 2, 3]);
++    const tx = { leanVmProof: { programId: ids[1], statement: STATEMENT_A, proof: vmProof } };
++    const proof = leanVmClientProofFromTx(tx, library)!;
++    expect(proof.statement.equals(new LeanVmTxStatement(1, Buffer32.fromString(D_A)))).toBe(true);
++    expect(proof.proof).toEqual(vmProof);
++    expect(leanVmClientProofFromTx({ leanVmProof: { ...tx.leanVmProof, proof: Buffer.alloc(0) } }, library)).toBe(
++      undefined,
++    );
++    expect(leanVmClientProofFromTx({}, library)).toBeUndefined();
++    expect(() =>
++      leanVmClientProofFromTx({ leanVmProof: { ...tx.leanVmProof, programId: Buffer.alloc(32, 7) } }, library),
++    ).toThrow(/not in the aggregate's library/);
++  });
++
++  it('keeps the stub field without a library', () => {
++    const stub = new LeanVmClientProof(new LeanVmTxStatement(0, Buffer32.fromString(D_A)), Buffer.from([9]));
++    expect(leanVmClientProofAccessor(undefined)({ leanVmClientProof: stub })).toBe(stub);
++    expect(
++      leanVmClientProofAccessor(undefined)({
++        leanVmProof: { programId: Buffer.alloc(32), statement: STATEMENT_A, proof: Buffer.from([1]) },
++      }),
++    ).toBeUndefined();
++  });
++});
+diff --git a/yarn-project/stdlib/src/proofs/leanvm_tx_client_proof.ts b/yarn-project/stdlib/src/proofs/leanvm_tx_client_proof.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..a87912f96163aabca0b0615a1b27d25b21a5e706
+--- /dev/null
++++ b/yarn-project/stdlib/src/proofs/leanvm_tx_client_proof.ts
+@@ -0,0 +1,210 @@
++import { Buffer32 } from '@aztec-labs/foundation/buffer';
++
++import { LeanVmClientProof, LeanVmTxStatement, getLeanVmClientProof } from './leanvm_merge_job.js';
++
++/**
++ * The node's leanVM proof of a transaction (`Tx.leanVmProof` on the leanVM transaction format), as far as the prover
++ * node reads it: the client program's id (its Fiat-Shamir IV), the TxStatement v1a bytes and the raw VM proof. A
++ * transaction without one has an empty proof.
++ */
++export interface NodeLeanVmTxProof {
++  programId: Buffer | { toBuffer(): Buffer };
++  statement: Buffer;
++  proof: Buffer;
++}
++
++/** The node's leanVM proof of `tx`, read from its `leanVmProof` field, if it has a non-empty one. */
++export function getNodeLeanVmTxProof(tx: object): NodeLeanVmTxProof | undefined {
++  const proof = (tx as { leanVmProof?: NodeLeanVmTxProof }).leanVmProof;
++  if (!proof || !Buffer.isBuffer(proof.proof) || proof.proof.length === 0 || !Buffer.isBuffer(proof.statement)) {
++    return undefined;
++  }
++  return proof;
++}
++
++/**
++ * The client programs of the epoch aggregate's key, in its library order: a transaction's client program index (its
++ * `kind` in the aggregate's statement) is the position of its program id here.
++ */
++export class LeanVmProgramLibrary {
++  private readonly index = new Map<string, number>();
++
++  constructor(programIds: readonly Buffer[]) {
++    if (programIds.length === 0 || programIds.length > 255) {
++      throw new Error(`A leanVM program library holds 1 to 255 programs, got ${programIds.length}`);
++    }
++    programIds.forEach((id, i) => {
++      if (id.length !== 32) {
++        throw new Error(`A leanVM program id is 32 bytes, got ${id.length}`);
++      }
++      this.index.set(id.toString('hex'), i);
++    });
++  }
++
++  /** A comma-separated list of 32-byte hex program ids (`PROVER_NODE_LEANVM_PROGRAM_IDS`). */
++  static fromHexList(list: string): LeanVmProgramLibrary {
++    const ids = list
++      .split(',')
++      .map(s => s.trim().replace(/^0x/, ''))
++      .filter(s => s.length > 0)
++      .map(s => Buffer.from(s, 'hex'));
++    return new LeanVmProgramLibrary(ids);
++  }
++
++  /** The library index of `programId`, if it is one of the library's. */
++  indexOf(programId: Buffer): number | undefined {
++    return this.index.get(programId.toString('hex'));
++  }
++}
++
++const programIdBytes = (id: NodeLeanVmTxProof['programId']): Buffer => (Buffer.isBuffer(id) ? id : id.toBuffer());
++
++/**
++ * The aggregator's client proof of a transaction that carries a leanVM proof: its library index, its statement
++ * digest `D = digestV1a(statement)` and its VM proof. Undefined for a transaction without one. Throws for a program the
++ * library does not hold or a statement that is not v1a.
++ */
++export function leanVmClientProofFromTx(tx: object, library: LeanVmProgramLibrary): LeanVmClientProof | undefined {
++  const proof = getNodeLeanVmTxProof(tx);
++  if (!proof) {
++    return undefined;
++  }
++  const id = programIdBytes(proof.programId);
++  const kind = library.indexOf(id);
++  if (kind === undefined) {
++    throw new Error(`The leanVM program ${id.toString('hex')} is not in the aggregate's library`);
++  }
++  return new LeanVmClientProof(new LeanVmTxStatement(kind, new Buffer32(digestV1a(proof.statement))), proof.proof);
++}
++
++/**
++ * The accessor the aggregator reads client proofs with: the node's `Tx.leanVmProof` when `library` is given (the
++ * leanVM transaction format), else the earlier stub field (`getLeanVmClientProof`).
++ */
++export function leanVmClientProofAccessor(
++  library: LeanVmProgramLibrary | undefined,
++): (tx: object) => LeanVmClientProof | undefined {
++  return library ? tx => leanVmClientProofFromTx(tx, library) : getLeanVmClientProof;
++}
++
++/** The v1a statement's head: 26 cells of 16 bytes. */
++const V1A_HEAD_BYTES = 26 * 16;
++/** `derive_key("aztec-pq 2026-12 tx statement v1", "")`. */
++export const V1A_K_TX = Buffer.from('c666554bec2bcf578b7156c36775713bffe561fc760a92181ea6ce098141576f', 'hex');
++/** `derive_key("aztec-pq 2026-12 tx effects v1", "")`. */
++export const V1A_K_EFF = Buffer.from('feda2d3e165aa292ebea5ece34629cd55d5aeaf74f42128e84d12b4255f281f9', 'hex');
++
++/** TxStatement v1a's digest: `D = keyed(K_TX, head || keyed(K_EFF, effects))`, the client proof's public input. */
++export function digestV1a(statement: Buffer): Buffer {
++  if (statement.length <= V1A_HEAD_BYTES || statement.length % 16 !== 0) {
++    throw new Error(`A v1a statement is a head of ${V1A_HEAD_BYTES} bytes and whole cells, got ${statement.length}`);
++  }
++  const effects = blake3Keyed(V1A_K_EFF, statement.subarray(V1A_HEAD_BYTES));
++  return blake3Keyed(V1A_K_TX, Buffer.concat([statement.subarray(0, V1A_HEAD_BYTES), effects]));
++}
++
++const IV = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
++const PERMUTATION = [2, 6, 3, 10, 7, 0, 4, 13, 1, 11, 12, 5, 9, 14, 15, 8];
++const CHUNK_START = 1;
++const CHUNK_END = 2;
++const PARENT = 4;
++const ROOT = 8;
++const KEYED_HASH = 16;
++const BLOCK = 64;
++const CHUNK = 1024;
++
++function compress(cv: Uint32Array, block: Uint32Array, counter: number, blockLen: number, flags: number): Uint32Array {
++  const s = new Uint32Array(16);
++  s.set(cv, 0);
++  s.set(IV.slice(0, 4), 8);
++  s[12] = counter >>> 0;
++  s[13] = Math.floor(counter / 0x100000000) >>> 0;
++  s[14] = blockLen;
++  s[15] = flags;
++  let m = block.slice();
++  const g = (a: number, b: number, c: number, d: number, x: number, y: number) => {
++    s[a] = (s[a] + s[b] + x) >>> 0;
++    s[d] = ((s[d] ^ s[a]) >>> 16) | ((s[d] ^ s[a]) << 16);
++    s[c] = (s[c] + s[d]) >>> 0;
++    s[b] = ((s[b] ^ s[c]) >>> 12) | ((s[b] ^ s[c]) << 20);
++    s[a] = (s[a] + s[b] + y) >>> 0;
++    s[d] = ((s[d] ^ s[a]) >>> 8) | ((s[d] ^ s[a]) << 24);
++    s[c] = (s[c] + s[d]) >>> 0;
++    s[b] = ((s[b] ^ s[c]) >>> 7) | ((s[b] ^ s[c]) << 25);
++  };
++  for (let round = 0; round < 7; round++) {
++    g(0, 4, 8, 12, m[0], m[1]);
++    g(1, 5, 9, 13, m[2], m[3]);
++    g(2, 6, 10, 14, m[4], m[5]);
++    g(3, 7, 11, 15, m[6], m[7]);
++    g(0, 5, 10, 15, m[8], m[9]);
++    g(1, 6, 11, 12, m[10], m[11]);
++    g(2, 7, 8, 13, m[12], m[13]);
++    g(3, 4, 9, 14, m[14], m[15]);
++    m = Uint32Array.from(PERMUTATION, i => m[i]);
++  }
++  const out = new Uint32Array(8);
++  for (let i = 0; i < 8; i++) {
++    out[i] = (s[i] ^ s[i + 8]) >>> 0;
++  }
++  return out;
++}
++
++function words(bytes: Uint8Array, len: number): Uint32Array {
++  const padded = new Uint8Array(len);
++  padded.set(bytes.subarray(0, Math.min(bytes.length, len)));
++  const view = new DataView(padded.buffer);
++  return Uint32Array.from({ length: len / 4 }, (_, i) => view.getUint32(4 * i, true));
++}
++
++function bytesOf(cv: Uint32Array): Buffer {
++  const out = Buffer.alloc(32);
++  cv.forEach((w, i) => out.writeUInt32LE(w, 4 * i));
++  return out;
++}
++
++/** BLAKE3's keyed hash mode (32-byte key, 32-byte output) of `input`. */
++export function blake3Keyed(key: Uint8Array, input: Uint8Array): Buffer {
++  if (key.length !== 32) {
++    throw new Error('A BLAKE3 key is 32 bytes');
++  }
++  const k = words(key, 32);
++  const parent = (left: Uint32Array, right: Uint32Array, root: boolean) => {
++    const block = new Uint32Array(16);
++    block.set(left, 0);
++    block.set(right, 8);
++    return compress(k, block, 0, BLOCK, KEYED_HASH | PARENT | (root ? ROOT : 0));
++  };
++  const chunks = Math.max(1, Math.ceil(input.length / CHUNK));
++  const stack: Uint32Array[] = [];
++  let cv = k;
++  for (let c = 0; c < chunks; c++) {
++    const chunk = input.subarray(c * CHUNK, Math.min(input.length, (c + 1) * CHUNK));
++    const last = c === chunks - 1;
++    const blocks = Math.max(1, Math.ceil(chunk.length / BLOCK));
++    cv = k;
++    for (let b = 0; b < blocks; b++) {
++      const block = chunk.subarray(b * BLOCK, Math.min(chunk.length, (b + 1) * BLOCK));
++      const flags =
++        KEYED_HASH |
++        (b === 0 ? CHUNK_START : 0) |
++        (b === blocks - 1 ? CHUNK_END : 0) |
++        (last && b === blocks - 1 && stack.length === 0 ? ROOT : 0);
++      cv = compress(cv, words(block, BLOCK), c, block.length, flags);
++    }
++    if (!last) {
++      let total = c + 1;
++      while ((total & 1) === 0) {
++        cv = parent(stack.pop()!, cv, false);
++        total >>= 1;
++      }
++      stack.push(cv);
++    } else if (stack.length > 0) {
++      while (stack.length > 1) {
++        cv = parent(stack.pop()!, cv, false);
++      }
++      cv = parent(stack.pop()!, cv, true);
++    }
++  }
++  return bytesOf(cv);
++}
