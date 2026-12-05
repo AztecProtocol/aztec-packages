@@ -680,3 +680,32 @@ fn a_proof_whose_pairing_fails_is_rejected_when_it_is_added_and_when_its_block_i
     assert!(matches!(builder.finish(&scratch.join("never.bin")), Err(BuildError::Failed(_))));
     fs::remove_dir_all(&scratch).expect("removes");
 }
+
+/// The committed `testdata/epoch-72` (request log and seed; its input is not committed) through
+/// the route-generic builder with the default Chonk route: the digest is `input.out`'s, the program
+/// accepts the input it writes, and, with `AZTEC_EPOCH72_INPUT` (an input built before the builder
+/// was generic), the input is byte for byte that one.
+#[test]
+fn epoch_72_testdata_builds_with_the_chonk_route() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/epoch-72");
+    let records = read_records(&dir.join("run.bin")).expect("reads the request log");
+    let seed = Seed::read(&dir.join("seed.bin")).expect("reads the seed");
+    let route = HostChonkEpoch::compiled_in().expect("route");
+    let scratch = scratch("testdata-72");
+    let mut options = Options::new(scratch.join("frames"));
+    options.preflight = true;
+    let builder = drive(&route, &records, &seed, options).expect("builds");
+    let out = scratch.join("input.bin");
+    let report = builder.finish(&out).expect("finishes, and the program accepts the input");
+    eprintln!("epoch-72 (chonk route): {} txs, digest {}", builder.tx_count(), hex(&report.digest));
+    assert_eq!(hex(&report.digest), EPOCH_72_DIGEST);
+    assert_eq!(hex(&report.digest), hex(&fs::read(dir.join("input.out")).expect("reads")));
+    if let Some(recorded) = std::env::var_os("AZTEC_EPOCH72_INPUT") {
+        assert!(
+            fs::read(&out).expect("reads") == fs::read(recorded).expect("reads"),
+            "the input differs"
+        );
+        eprintln!("the input is byte for byte AZTEC_EPOCH72_INPUT's");
+    }
+    fs::remove_dir_all(&scratch).expect("removes");
+}

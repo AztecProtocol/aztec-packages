@@ -10,12 +10,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use crate::route::{FoldSink, HostChonkEpoch, PreparedTx, prepare};
+use crate::route::{HostChonkEpoch, HostRoute};
 use avm_guest::{FORMAT_VERSION as SIMULATION_FORMAT_VERSION, PublicSimulationInput, codec};
-use aztec_chonk::host::ArkworksPairing;
 use aztec_core::types::{ProtocolContracts, SimulationConfig};
 use aztec_crypto::Fr;
-use aztec_crypto::advice::{BatchedSlopeRecorder, InPlace};
+use aztec_crypto::advice::InPlace;
 use aztec_epoch::blobs::CheckpointData;
 use aztec_epoch::checkpoint::CheckpointHeader;
 use aztec_epoch::header::{BLOCK_HEADER_LENGTH, BlockHeader};
@@ -271,6 +270,9 @@ fn words_frame<T: serde::Serialize>(value: &T) -> Result<Frame, String> {
 /// The cache key of a proof: its bytes' hash, and the VK of its kind.
 type ProofKey = ([u8; 32], usize);
 
+/// What the builder keeps of a prepared transaction.
+type Prepared<H> = Arc<<H as HostRoute>::Prepared>;
+
 fn proof_key(tx: &TxInput) -> ProofKey {
     (Sha256::digest(&tx.proof).into(), tx.kind.vk_index())
 }
@@ -285,46 +287,50 @@ enum Logged {
 
 /// The builder's state at a checkpoint boundary, which a rollback restores. The sources and the
 /// proofs' cache are not in it: they answer the same whatever the epoch did.
-struct Snapshot<'r> {
+struct Snapshot<'r, H: HostRoute> {
     /// The number of logged requests it follows.
     log_len: usize,
     blocks: usize,
     frame_len: u64,
-    epoch: Epoch<'r, HostChonkEpoch>,
+    epoch: Epoch<'r, H::Route>,
     contracts: EpochContracts,
 }
 
 /// The builder of one epoch's input. It runs [`Epoch`] block by block, as the program does, with
 /// the trees' witness and the public transactions' contract answers recorded, and appends each
 /// block's frames to a file; [`EpochBuilder::finish`] makes the input of the epoch so far.
-pub struct EpochBuilder<'r> {
-    route: &'r HostChonkEpoch,
-    epoch: Epoch<'r, HostChonkEpoch>,
+///
+/// The builder is generic over its host route ([`HostRoute`]): the Chonk route by default, or
+/// (feature `leanvm`) the leanVM aggregate route, whose transactions carry leanVM statements and
+/// whose finish takes the epoch's aggregate ([`EpochBuilder::finish_with`]).
+pub struct EpochBuilder<'r, H: HostRoute = HostChonkEpoch> {
+    route: &'r H,
+    epoch: Epoch<'r, H::Route>,
     sources: Sources,
     contracts: EpochContracts,
     protocol_contracts: ProtocolContracts,
     prover_id: Fr,
-    prepared: HashMap<ProofKey, Arc<PreparedTx>>,
+    prepared: HashMap<ProofKey, Prepared<H>>,
     frames: FrameFile,
     preflight: bool,
     blob_opener: Option<BlobOpener>,
     failed: Option<BuildError>,
     first_block: u32,
     log: Vec<Logged>,
-    origin: Snapshot<'r>,
-    snapshots: VecDeque<Snapshot<'r>>,
+    origin: Snapshot<'r, H>,
+    snapshots: VecDeque<Snapshot<'r, H>>,
     snapshot_limit: usize,
 }
 
-impl<'r> EpochBuilder<'r> {
+impl<'r, H: HostRoute> EpochBuilder<'r, H> {
     /// Starts the epoch `start` describes, whose previous block's header the start state's
     /// witness binds to its archive; its frames start at `options.frames`.
     pub fn start(
-        route: &'r HostChonkEpoch,
+        route: &'r H,
         start: EpochStart,
         mut sources: Sources,
         options: Options,
-    ) -> Result<EpochBuilder<'r>, BuildError> {
+    ) -> Result<EpochBuilder<'r, H>, BuildError> {
         let fail = |reason: String| BuildError::Start(reason);
         let frame = EpochFrame {
             format_version: FORMAT_VERSION,
@@ -334,7 +340,7 @@ impl<'r> EpochBuilder<'r> {
         };
         let mut contracts = EpochContracts::default();
         let mut env = RecordingEnv::new(&mut *sources.start, &mut *sources.base, &mut contracts);
-        let epoch = Epoch::start(route, &frame, &mut env).map_err(|e| {
+        let epoch = Epoch::start(route.route(), &frame, &mut env).map_err(|e| {
             fail(format!("{e:?}: {}", env.error.borrow().clone().unwrap_or_default()))
         })?;
         let witness = std::mem::take(&mut env.stream);
@@ -380,18 +386,18 @@ impl<'r> EpochBuilder<'r> {
         Err(error)
     }
 
-    /// Reduces `tx`'s Chonk proof, checks its pairing and makes its advice ahead of the block that
-    /// holds it, and keeps them by the proof's hash for [`EpochBuilder::add_block`]. Does nothing
-    /// for a proof already kept.
+    /// Prepares `tx`'s client proof ahead of the block that holds it ([`HostRoute::prepare`]: for
+    /// the Chonk route, reduces it, checks its pairing and makes its advice; for the leanVM
+    /// aggregate route, decodes its statement and maps it to its kernel), and keeps the result by
+    /// the proof's hash for [`EpochBuilder::add_block`]. Does nothing for a proof already kept.
     pub fn add_tx(&mut self, tx: &TxInput) -> Result<(), BuildError> {
         self.check_usable()?;
         let key = proof_key(tx);
         if !self.prepared.contains_key(&key) {
-            let prepared =
-                prepare(&self.route.route, tx.kind, &tx.proof).map_err(|e| BuildError::Block {
-                    number: 0,
-                    reason: format!("proof {}: a Chonk proof: {e:?}", hex(&key.0)),
-                })?;
+            let prepared = self.route.prepare(tx).map_err(|e| BuildError::Block {
+                number: 0,
+                reason: format!("proof {}: {}: {e:?}", hex(&key.0), H::PROOF),
+            })?;
             self.prepared.insert(key, Arc::new(prepared));
         }
         Ok(())
@@ -419,14 +425,11 @@ impl<'r> EpochBuilder<'r> {
             }
         }
         let jobs: Vec<(&ProofKey, &(usize, &TxInput))> = missing.iter().collect();
-        let route = &self.route.route;
-        let results = aztec_ipa_prover::parallel_map(jobs.len(), |i| {
-            let tx = jobs[i].1.1;
-            prepare(route, tx.kind, &tx.proof)
-        });
+        let route = self.route;
+        let results = aztec_ipa_prover::parallel_map(jobs.len(), |i| route.prepare(jobs[i].1.1));
         for ((key, (index, _)), result) in jobs.iter().zip(results) {
             let prepared = result.map_err(|e| {
-                format!("transaction {index} (proof {}): a Chonk proof: {e:?}", hex(&key.0))
+                format!("transaction {index} (proof {}): {}: {e:?}", hex(&key.0), H::PROOF)
             })?;
             self.prepared.insert(**key, Arc::new(prepared));
         }
@@ -475,10 +478,11 @@ impl<'r> EpochBuilder<'r> {
         let mut route_frames = Vec::with_capacity(block.txs.len());
         for (tx, key) in block.txs.iter().zip(&keys) {
             let prepared = &self.prepared[key];
+            let kernel_output = H::kernel(prepared);
             let simulation = match tx.kind {
                 TxKind::Private => None,
                 TxKind::Public => {
-                    let kernel = Kernel::new(tx.kind, &prepared.kernel)
+                    let kernel = Kernel::new(tx.kind, kernel_output)
                         .map_err(|e| format!("a kernel output: {e:?}"))?;
                     let simulated = public_tx(&kernel, &global_variables.gas_fees, tx)
                         .map_err(|e| format!("a public transaction's inputs: {e:?}"))?;
@@ -501,10 +505,10 @@ impl<'r> EpochBuilder<'r> {
                     Some(input)
                 }
             };
-            let class_log = emitted_class_log(tx, &prepared.kernel)?;
+            let class_log = emitted_class_log(tx, kernel_output)?;
             steps.push(TxStep {
-                kernel: prepared.kernel.clone(),
-                reduced: prepared.reduced.clone(),
+                kernel: kernel_output.to_vec(),
+                reduced: H::reduced(prepared),
                 class_log: class_log.clone().filter(|log| !log.is_empty()),
                 simulation,
             });
@@ -556,8 +560,9 @@ impl<'r> EpochBuilder<'r> {
         let mut simulations = simulations.into_iter();
         self.frames.push(words_frame(&Step::Block(frame))?)?;
         for (tx, (prepared, class_log)) in block.txs.iter().zip(route_frames) {
-            self.frames.push(Frame::Bytes(tx.proof.clone()))?;
-            self.frames.push(Frame::Bytes(prepared.advice.clone()))?;
+            for frame in self.route.tx_frames(tx, &prepared)? {
+                self.frames.push(frame)?;
+            }
             self.frames.push(words_frame(&class_log)?)?;
             if tx.kind == TxKind::Public {
                 self.frames.push(Frame::Words(simulations.next().unwrap_or_default()))?;
@@ -772,34 +777,28 @@ impl<'r> EpochBuilder<'r> {
     /// route's tail. The epoch's last block must have ended its checkpoint. The builder is not
     /// consumed: it finishes a copy of the epoch, and goes on from where it was.
     ///
-    /// The route folds the transactions' TripleIPA openings, proves the fold and checks it, the
-    /// stepper finishes, and the blobs' opening is checked as L1's precompile does.
-    pub fn finish(&self, out: &Path) -> Result<FinishReport, BuildError> {
+    /// The route finishes with `input` ([`HostRoute::finish`]: the Chonk route folds the
+    /// transactions' TripleIPA openings, proves the fold and checks it; the leanVM aggregate route
+    /// verifies the epoch's aggregate, `input`, against the epoch statement), the stepper finishes,
+    /// and the blobs' opening is checked as L1's precompile does.
+    pub fn finish_with(
+        &self,
+        out: &Path,
+        input: &H::FinishInput,
+    ) -> Result<FinishReport, BuildError> {
         self.check_usable()?;
-        self.run_finish(out).map_err(BuildError::Finish)
+        self.run_finish(out, input).map_err(BuildError::Finish)
     }
 
-    fn run_finish(&self, out: &Path) -> Result<FinishReport, String> {
+    fn run_finish(&self, out: &Path, input: &H::FinishInput) -> Result<FinishReport, String> {
         let mut timings = Vec::new();
         let started = Instant::now();
         let epoch = self.epoch.clone();
         timings.push(("copy the epoch", started.elapsed()));
 
-        let sink = FoldSink::default();
-        let recorder = BatchedSlopeRecorder::new(InPlace);
-        let started = Instant::now();
-        let outcome = epoch
-            .finish(&sink, &ArkworksPairing::new(), &recorder)
-            .map_err(|e| format!("{e:?}"))?;
-        let finishing = started.elapsed();
-        let slopes: Vec<u64> = recorder.into_slopes().into_iter().flatten().collect();
-        let fold = sink.take();
-        let mut folding = Duration::ZERO;
-        for (name, time) in &fold.timings {
-            folding += *time;
-            timings.push((name, *time));
-        }
-        timings.push(("the rest of the stepper's finish", finishing.saturating_sub(folding)));
+        let finished = self.route.finish(epoch, input)?;
+        timings.extend(finished.timings.iter().copied());
+        let outcome = finished.outcome;
 
         let started = Instant::now();
         let verified = aztec_kzg::verify(&outcome.output.blob_d, &outcome.output.blob_e)
@@ -812,15 +811,13 @@ impl<'r> EpochBuilder<'r> {
         timings.push(("the blobs' KZG check", started.elapsed()));
 
         let started = Instant::now();
-        let slope_words = slopes.len() / 4;
-        let tail = [Frame::Bytes(fold.proof), Frame::Words(slopes)];
         let end = words_frame(&Step::EpochEnd)?;
         fs::copy(&self.frames.path, out).map_err(|e| format!("{}: {e}", out.display()))?;
         let mut file = OpenOptions::new()
             .append(true)
             .open(out)
             .map_err(|e| format!("{}: {e}", out.display()))?;
-        for frame in std::iter::once(&end).chain(&tail) {
+        for frame in std::iter::once(&end).chain(&finished.tail) {
             file.write_all(&frame_bytes(frame)).map_err(|e| format!("{}: {e}", out.display()))?;
         }
         let input_bytes = file.metadata().map_err(|e| e.to_string())?.len();
@@ -829,13 +826,7 @@ impl<'r> EpochBuilder<'r> {
         if self.preflight {
             let started = Instant::now();
             let frames = FileFrames::read(out)?;
-            let digest = aztec_epoch::run_frames(
-                &mut frames.reader(),
-                &self.route.route,
-                &ArkworksPairing::new(),
-                &InPlace,
-            )
-            .map_err(|e| format!("the program rejects the input: {e:?}"))?;
+            let digest = self.route.preflight(&frames)?;
             if digest != outcome.digest {
                 return Err(format!(
                     "the program's digest {} is not the builder's {}",
@@ -849,7 +840,7 @@ impl<'r> EpochBuilder<'r> {
             digest: outcome.digest,
             output: outcome.output,
             input_bytes,
-            slopes: slope_words,
+            slopes: finished.slopes,
             timings,
         })
     }
@@ -903,6 +894,14 @@ impl<'r> EpochBuilder<'r> {
             Record::Block(block) => self.add_block(*block).map(Applied::Block),
             Record::EndCheckpoint(node) => self.end_checkpoint(*node).map(Applied::Checkpoint),
         }
+    }
+}
+
+impl<H: HostRoute<FinishInput = ()>> EpochBuilder<'_, H> {
+    /// [`EpochBuilder::finish_with`] for a route whose finish takes nothing but the epoch (the
+    /// Chonk route's).
+    pub fn finish(&self, out: &Path) -> Result<FinishReport, BuildError> {
+        self.finish_with(out, &())
     }
 }
 

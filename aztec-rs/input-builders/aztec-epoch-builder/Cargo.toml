@@ -19,6 +19,13 @@ aztec-kzg.workspace = true
 avm-simulator.workspace = true
 serde.workspace = true
 sha2.workspace = true
+# The leanVM aggregate host route (feature `leanvm`): needs a leanvm-bake checkout beside this
+# aztec-packages checkout (aztec-epoch-leanvm's path dependencies).
+aztec-epoch-leanvm = { workspace = true, optional = true }
+
+[features]
+# The leanVM aggregate host route, `leanvm::HostLeanVmAgg`.
+leanvm = ["dep:aztec-epoch-leanvm"]
 
 # The workspace forbids unsafe code; here it is denied instead, so that the memory test alone can
 # count allocations with a global allocator.

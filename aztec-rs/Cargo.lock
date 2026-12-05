@@ -336,6 +336,7 @@ dependencies = [
  "aztec-crypto",
  "aztec-epoch",
  "aztec-epoch-chonk",
+ "aztec-epoch-leanvm",
  "aztec-ipa",
  "aztec-ipa-prover",
  "aztec-kzg",
@@ -359,10 +360,12 @@ name = "aztec-epoch-leanvm"
 version = "0.1.0"
 dependencies = [
  "aztec-chonk",
+ "aztec-core",
  "aztec-crypto",
  "aztec-epoch",
  "aztec-epoch-builder",
  "aztec-epoch-chonk",
+ "aztec-kzg",
  "blake3",
  "hex",
  "leanvm-epoch-input-builder",

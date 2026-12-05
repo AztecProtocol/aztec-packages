@@ -18,7 +18,9 @@ turbo-agg-verifier = { path = "../../../../leanvm-bake/crates/turbo_agg_verifier
 
 [dev-dependencies]
 blake3 = { version = "1.8", default-features = false }
-aztec-epoch-builder.workspace = true
+aztec-epoch-builder = { workspace = true, features = ["leanvm"] }
+aztec-core.workspace = true
+aztec-kzg.workspace = true
 aztec-epoch-chonk.workspace = true
 leanvm-epoch-input-builder = { path = "../../input-builders/leanvm-epoch-input-builder" }
 hex.workspace = true

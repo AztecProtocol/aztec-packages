@@ -15,7 +15,9 @@
 //! - [`low_leaf`]: which leaf of an indexed tree a key's low-leaf witness must be;
 //! - [`blob_fields`]: where a field of a checkpoint's blob is, for reports of a mismatch;
 //! - [`builder`]: [`builder::EpochBuilder`], which drives the stepper block by block and writes
-//!   the input.
+//!   the input;
+//! - `leanvm` (feature `leanvm`): the leanVM aggregate host route and its transaction payloads;
+//! - [`genesis`]: a start state held whole in memory, for epochs made up on a host.
 
 pub mod blob_fields;
 pub mod builder;
@@ -23,7 +25,10 @@ pub mod contracts;
 pub mod derive;
 pub mod env;
 pub mod file;
+pub mod genesis;
 pub mod inputs;
+#[cfg(feature = "leanvm")]
+pub mod leanvm;
 pub mod low_leaf;
 pub mod route;
 pub mod seed;
