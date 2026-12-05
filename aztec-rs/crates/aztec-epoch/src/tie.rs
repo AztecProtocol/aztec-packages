@@ -111,8 +111,12 @@ fn padded_eq(padded: &[Fr], items: &[Fr]) -> bool {
 }
 
 /// Checks a call's calldata against its request's hash (`compute_calldata_hash`) and returns the
-/// number of permutations the hash took.
+/// number of permutations the hash took. Calldata holds the function selector first, so it is
+/// never empty; the pq1-fr calldata hash refuses an empty list, so empty calldata is refused here.
 fn check_calldata(call: &PublicCallRequestWithCalldata) -> Result<usize, EpochError> {
+    if call.calldata.is_empty() {
+        return Err(EpochError::Input("an enqueued call with empty calldata"));
+    }
     if public_calldata_hash(&call.calldata) != call.request.calldata_hash {
         return Err(EpochError::Mismatch("calldata hash"));
     }
@@ -167,5 +171,51 @@ mod tests {
         );
         let block = GasFees { fee_per_da_gas: 11, fee_per_l2_gas: 4 };
         assert!(effective_gas_fees(&block, &settings).is_err());
+    }
+
+    /// Runs [`check`] on a public tx whose kernel and `Tx` agree everywhere, with one app logic call
+    /// holding `calldata`, whose request in the kernel carries `calldata_hash`.
+    fn check_one_call(
+        calldata: alloc::vec::Vec<Fr>,
+        calldata_hash: Fr,
+    ) -> Result<usize, EpochError> {
+        use crate::kernel::{PublicFields, TxKind};
+        let request = PublicCallRequest {
+            msg_sender: Fr::from_u64(1),
+            contract_address: Fr::from_u64(2),
+            is_static_call: false,
+            calldata_hash,
+        };
+        let mut fields = PublicFields::new();
+        fields.public_call_request(Some(Half::Revertible), 0, &request);
+        let kernel = Kernel::new(TxKind::Public, &fields.0)?;
+        let tx = Tx {
+            hash: "0x0".into(),
+            app_logic_enqueued_calls: alloc::vec![PublicCallRequestWithCalldata {
+                request,
+                calldata
+            }],
+            ..Default::default()
+        };
+        check(&kernel, &GasFees::default(), &tx)
+    }
+
+    #[test]
+    fn empty_calldata_is_refused_before_it_is_hashed() {
+        assert_eq!(
+            check_one_call(alloc::vec![], Fr::ZERO),
+            Err(EpochError::Input("an enqueued call with empty calldata"))
+        );
+    }
+
+    #[test]
+    fn calldata_is_checked_against_its_hash() {
+        let calldata = alloc::vec![Fr::from_u64(0x1234_5678), Fr::from_u64(9)];
+        let hash = public_calldata_hash(&calldata);
+        assert!(check_one_call(calldata.clone(), hash).is_ok());
+        assert_eq!(
+            check_one_call(calldata, hash + Fr::ONE),
+            Err(EpochError::Mismatch("calldata hash"))
+        );
     }
 }

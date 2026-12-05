@@ -448,6 +448,23 @@ impl PublicFields {
     pub fn private_log_field(&mut self, half: Half, slot: usize, i: usize, v: Fr) {
         self.0[half_offset(half) + PRIVATE_LOGS + slot * PRIVATE_LOG + i] = v;
     }
+
+    /// Sets public call request `i` of `half`, or the teardown call request when `half` is `None`.
+    pub fn public_call_request(
+        &mut self,
+        half: Option<Half>,
+        i: usize,
+        request: &PublicCallRequest,
+    ) {
+        let at = match half {
+            Some(half) => half_offset(half) + PUBLIC_CALL_REQUESTS + i * PUBLIC_CALL_REQUEST,
+            None => TEARDOWN,
+        };
+        self.0[at] = request.msg_sender;
+        self.0[at + 1] = request.contract_address;
+        self.0[at + 2] = Fr::from_u64(u64::from(request.is_static_call));
+        self.0[at + 3] = request.calldata_hash;
+    }
 }
 
 #[cfg(test)]
