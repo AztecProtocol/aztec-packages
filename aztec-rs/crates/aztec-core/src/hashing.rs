@@ -287,7 +287,12 @@ pub const NULL_MSG_SENDER_CONTRACT_ADDRESS: AztecAddress = Fr::from_canonical_li
 /// `compute_protocol_nullifier` with both Poseidon2 calls replaced,
 /// `H_SILOED_NULLIFIER(r - 1, H_PROTOCOL_NULLIFIER(origin, chain_id, version, salt))`.
 #[cfg(feature = "pq1fr")]
-pub fn compute_protocol_nullifier(origin: &AztecAddress, chain_id: &Fr, version: &Fr, salt: &Fr) -> Fr {
+pub fn compute_protocol_nullifier(
+    origin: &AztecAddress,
+    chain_id: &Fr,
+    version: &Fr,
+    salt: &Fr,
+) -> Fr {
     let inner = pq1fr::hash(Domain::ProtocolNullifier, &[*origin, *chain_id, *version, *salt]);
     silo_nullifier(&NULL_MSG_SENDER_CONTRACT_ADDRESS, &inner)
 }
