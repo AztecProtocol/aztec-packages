@@ -49,7 +49,7 @@ use aztec_epoch_leanvm::agg::{
     AggregateVerifier, LeanVmAggEpoch, LeanVmAggEpochV1a, LeanVmAggVerifier, MockAggregateVerifier,
     TxStatement,
 };
-use aztec_epoch_leanvm::stmt_v1a::decode_v1a;
+use aztec_epoch_leanvm::stmt_v1a::{ANCHOR_FIELDS, HEADER_TIMESTAMP, MAX_TX_LIFETIME, decode_v1a};
 
 const EPOCH_72_DIGEST: &str = "ee5ad00bac1e647e9420d151a7e05f8c582442c5803c6e342a689df33033d7ab";
 
@@ -182,9 +182,9 @@ fn fr_le(b: &[u8; 32]) -> Fr {
 const HEADER_BLOCK_NUMBER: usize = 14;
 const PREVIOUS: u32 = 8;
 
-/// The four real transactions, each anchored to its own block 1..=4: a Turbo header whose fields
-/// 0, 4, 6, 8 are the four the client's anchor hash opens, its block number, and other fields
-/// arbitrary (the archive membership of its hash binds them).
+/// The real transactions, each anchored to its own block 1, 2, ...: a Turbo header whose fields
+/// 0, 4, 6, 8 and 16 (the timestamp) are the five the client's anchor hash opens, its block
+/// number, and other fields arbitrary (the archive membership of its hash binds them).
 fn real_txs(dir: &Path) -> Vec<V1aTx> {
     let j: serde_json::Value =
         serde_json::from_slice(&fs::read(dir.join("turbo_txs.json")).unwrap()).unwrap();
@@ -201,7 +201,8 @@ fn real_txs(dir: &Path) -> Vec<V1aTx> {
                 .collect();
             let mut header: Vec<Fr> =
                 (0..23u64).map(|f| Fr::from_u64(1000 * (i as u64 + 1) + f)).collect();
-            for (at, f) in [0, 4, 6, 8].into_iter().zip(&anchor) {
+            assert_eq!(anchor.len(), ANCHOR_FIELDS.len(), "a 5-field anchor (with its timestamp)");
+            for (at, f) in ANCHOR_FIELDS.into_iter().zip(&anchor) {
                 header[at] = *f;
             }
             header[HEADER_BLOCK_NUMBER] = Fr::from_u64(i as u64 + 1);
@@ -214,6 +215,25 @@ fn real_txs(dir: &Path) -> Vec<V1aTx> {
         .collect()
 }
 
+/// The synthetic block's timestamp: an hour after the latest anchor's, which is within every
+/// transaction's lifetime (each expires `MAX_TX_LIFETIME` after its anchor).
+fn block_timestamp(txs: &[V1aTx]) -> u64 {
+    let anchor =
+        txs.iter().map(|t| t.anchor_header[HEADER_TIMESTAMP].to_u64().unwrap()).max().unwrap();
+    let ts = anchor + 3600;
+    for (i, t) in txs.iter().enumerate() {
+        let s = decode_v1a(&t.statement).unwrap();
+        let at = t.anchor_header[HEADER_TIMESTAMP].to_u64().unwrap();
+        assert_eq!(
+            s.expiration_timestamp,
+            at + MAX_TX_LIFETIME,
+            "tx {i}: the PXE's default expiration"
+        );
+        assert!(ts <= s.expiration_timestamp, "tx {i} expires before the block");
+    }
+    ts
+}
+
 /// What a node would have: the block's and the checkpoint's headers, by running the stepper over
 /// a copy of the start state, as the sequencer's world state would.
 fn node_headers<R: HostRoute>(
@@ -222,6 +242,16 @@ fn node_headers<R: HostRoute>(
     trees: &MemoryStart,
     block: &BlockInput,
 ) -> (BlockHeader, CheckpointInput) {
+    node_headers_checked(host, start, trees, block).unwrap()
+}
+
+/// [`node_headers`], with the stepper's refusal of the block as an error.
+fn node_headers_checked<R: HostRoute>(
+    host: &R,
+    start: &EpochStart,
+    trees: &MemoryStart,
+    block: &BlockInput,
+) -> Result<(BlockHeader, CheckpointInput), aztec_epoch::EpochError> {
     let mut trees = trees.clone();
     let mut base = SeededContracts::new(&ContractSeed::default());
     let mut contracts = EpochContracts::default();
@@ -251,7 +281,7 @@ fn node_headers<R: HostRoute>(
         l1_to_l2_messages: block.l1_to_l2_messages.clone(),
         txs: block.txs.iter().map(|t| t.kind).collect(),
     };
-    epoch.block(&block_frame, steps, &mut env, &InPlace).unwrap();
+    epoch.block(&block_frame, steps, &mut env, &InPlace)?;
     let header = epoch.transition().headers.last().unwrap().clone();
     let data = epoch.open_checkpoint_data().unwrap();
     let opening = aztec_kzg::open(&data.fields, &data).unwrap();
@@ -261,7 +291,7 @@ fn node_headers<R: HostRoute>(
     };
     epoch.end_checkpoint(&end, &InPlace).unwrap();
     let checkpoint = CheckpointInput { header: epoch.checkpoint_headers().last().unwrap().clone() };
-    (header, checkpoint)
+    Ok((header, checkpoint))
 }
 
 /// The four real client transactions in a synthetic epoch, through the builder, finished with the
@@ -326,9 +356,9 @@ fn real_v1a_clients_in_a_synthetic_epoch_through_the_builder() {
     header.global_variables = start.previous_block.global_variables.clone();
     header.global_variables.block_number = PREVIOUS + 1;
     header.global_variables.slot_number = Fr::from_u64(u64::from(PREVIOUS) + 1);
-    // The real statements carry expiration 0, which Turbo's tx base reads as "expired at 0"
-    // (only block 1 is exempt): the block's timestamp must be 0 for them to be valid.
-    header.global_variables.timestamp = 0;
+    // The statements carry a real expiration (anchor timestamp + MAX_TX_LIFETIME); the block is an
+    // hour after the anchors, which Turbo's tx base checks against it (only block 1 is exempt).
+    header.global_variables.timestamp = block_timestamp(&txs);
     header.global_variables.gas_fees = GasFees { fee_per_da_gas: 0, fee_per_l2_gas: 0 };
     // gen.py's four transfers spend from the same synthetic state: b, c and d spend notes a, b and c
     // spend too, so they share nullifiers and no valid block holds two of them. The builder refuses
@@ -449,7 +479,7 @@ impl AggregateVerifier for AcceptAny<'_> {
 
 /// The start state of a synthetic epoch around real v1a transactions: each anchor's header hash in
 /// the archive at its block number (1, 2, ...) and each fee payer funded; and the first block's
-/// header before the node's run (timestamp 0: the statements carry expiration 0).
+/// header before the node's run (timestamp [`block_timestamp`], within every tx's expiration).
 fn synthetic_start<V: AggregateVerifier + Sync>(
     host: &HostLeanVmAgg<LeanVmAggEpochV1a<V>>,
     txs: &[V1aTx],
@@ -477,7 +507,7 @@ fn synthetic_start<V: AggregateVerifier + Sync>(
     };
     header.global_variables.block_number = PREVIOUS + 1;
     header.global_variables.slot_number = Fr::from_u64(u64::from(PREVIOUS) + 1);
-    header.global_variables.timestamp = 0;
+    header.global_variables.timestamp = block_timestamp(txs);
     header.global_variables.gas_fees = GasFees { fee_per_da_gas: 0, fee_per_l2_gas: 0 };
     (start, trees, header)
 }
@@ -599,6 +629,71 @@ fn real_v1a_multi_tx_epoch_through_the_builder() {
     let r = build_one_block(&host, &start, &trees, &header, &swapped, &aggregate, &bad);
     assert!(matches!(r, Err(BuildError::Finish(_))), "swapped: {r:?}");
     let _ = fs::remove_file(&bad);
+
+    // Expiry: the block (timestamp an hour after the anchors) is within every tx's lifetime. At
+    // the earliest expiration it is still valid; one second later Turbo's tx base refuses it, in
+    // the stepper and in the builder. A tampered anchor timestamp no longer opens the statement.
+    let inputs: Vec<_> = txs.iter().map(V1aTx::tx_input).collect();
+    let min_exp =
+        txs.iter().map(|t| decode_v1a(&t.statement).unwrap().expiration_timestamp).min().unwrap();
+    eprintln!(
+        "block timestamp {}, anchors {:?}, earliest expiration {min_exp}",
+        header.global_variables.timestamp,
+        txs.iter().map(|t| t.anchor_header[HEADER_TIMESTAMP].to_u64().unwrap()).collect::<Vec<_>>()
+    );
+    let at_ts = |ts: u64| {
+        let mut h = header.clone();
+        h.global_variables.timestamp = ts;
+        BlockInput { header: h, l1_to_l2_messages: Vec::new(), txs: inputs.clone() }
+    };
+    node_headers_checked(&host, &start, &trees, &at_ts(min_exp)).expect("valid at the expiration");
+    let e = node_headers_checked(&host, &start, &trees, &at_ts(min_exp + 1))
+        .err()
+        .expect("an expired transaction is refused");
+    assert!(format!("{e:?}").contains("expired before its block"), "{e:?}");
+    let mut b = EpochBuilder::start(
+        &host,
+        start.clone(),
+        Sources {
+            start: Box::new(trees.clone()),
+            base: Box::new(SeededContracts::new(&ContractSeed::default())),
+        },
+        Options::new(out_dir.join("expired.frames")),
+    )
+    .unwrap();
+    b.add_txs(&inputs).unwrap();
+    let e = b.add_block(at_ts(min_exp + 1)).err().expect("the builder refuses the expired block");
+    assert!(format!("{e}").contains("expired before its block"), "{e}");
+    eprintln!("NEG expired (block ts {} > expiration {min_exp}): {e}", min_exp + 1);
+    for d in [1u64, 3600] {
+        let mut t = txs[0].clone();
+        t.anchor_header[HEADER_TIMESTAMP] += Fr::from_u64(d);
+        let e = host.prepare(&t.tx_input()).err().expect("a tampered anchor timestamp is refused");
+        eprintln!("NEG anchor timestamp +{d}: {e:?}");
+    }
+    let _ = fs::remove_file(out_dir.join("expired.frames"));
+    // The guest's expiry negatives, from the honest input (the builder refuses to write them):
+    // `expired.bin`, the block frame's timestamp (its one u64 little-endian occurrence) set one
+    // second past the earliest expiration; `at_expiration.bin`, set to it (valid); `anchor_ts.bin`,
+    // tx 0's anchor header timestamp (its first 32-byte field occurrence) one second later.
+    let honest = fs::read(&out).unwrap();
+    let find = |pat: &[u8]| -> Vec<usize> {
+        honest.windows(pat.len()).enumerate().filter(|(_, w)| *w == pat).map(|(i, _)| i).collect()
+    };
+    let ts_at = find(&header.global_variables.timestamp.to_le_bytes());
+    assert_eq!(ts_at.len(), 1, "the block timestamp's occurrences: {ts_at:?}");
+    for (name, ts) in [("expired.bin", min_exp + 1), ("at_expiration.bin", min_exp)] {
+        let mut b = honest.clone();
+        b[ts_at[0]..ts_at[0] + 8].copy_from_slice(&ts.to_le_bytes());
+        fs::write(out_dir.join(name), b).unwrap();
+    }
+    let anchor_ts = txs[0].anchor_header[HEADER_TIMESTAMP];
+    let anchor_at = find(&anchor_ts.to_be_bytes());
+    assert!(!anchor_at.is_empty() && anchor_at.len() <= txs.len(), "{anchor_at:?}");
+    let mut b = honest.clone();
+    b[anchor_at[0]..anchor_at[0] + 32].copy_from_slice(&(anchor_ts + Fr::ONE).to_be_bytes());
+    fs::write(out_dir.join("anchor_ts.bin"), b).unwrap();
+
     let accepting = HostLeanVmAgg {
         route: LeanVmAggEpochV1a {
             verifier: AcceptAny(&host.route.verifier),

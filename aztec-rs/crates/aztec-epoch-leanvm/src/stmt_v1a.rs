@@ -21,17 +21,23 @@
 //!   class logs (always 0 here).
 //!
 //! **The map to Turbo's kernel** ([`to_kernel`]) is partial, as v3's is.
-//! - v1a carries the anchor block header's *hash* only. gen.py's ECDSA configs hash 4 fields,
-//!   `ANCHOR = T253(BLAKE3_keyed(K_ANCHOR, archive || note hash root || nullifier root || public data
-//!   root))` with `K_ANCHOR = BLAKE3("aztec-pq/fr1/ANCHOR")`. So the route takes Turbo's 23-field
-//!   anchor header as a second frame. It checks that the header's last-archive root, note hash
-//!   root, nullifier root and public data root (fields 0, 4, 6 and 8) open the statement's anchor
-//!   hash, and that the head's class-registry public data root equals field 8.
-//!   **The other 19 header fields are not bound by the client proof.** In Turbo they are bound by
+//! - v1a carries the anchor block header's *hash* only. gen.py's ECDSA configs (with the real
+//!   expiration, leanvm-bake 131e5f5f2) hash 5 fields, `ANCHOR = T253(BLAKE3_keyed(K_ANCHOR,
+//!   archive || note hash root || nullifier root || public data root || timestamp))` with
+//!   `K_ANCHOR = BLAKE3("aztec-pq/fr1/ANCHOR")`, each a 32-byte little-endian field. So the route
+//!   takes Turbo's 23-field anchor header as a second frame. It checks that the header's
+//!   last-archive root, note hash root, nullifier root, public data root and timestamp (fields 0, 4,
+//!   6, 8 and 16) open the statement's anchor hash, and that the head's class-registry public data
+//!   root equals field 8. (The earlier 4-field anchor, expiration 0, is no longer admitted.)
+//!   **The other 18 header fields are not bound by the client proof.** In Turbo they are bound by
 //!   the tx base's archive membership of the header's hash, as in every route.
+//! - The expiration: the client proves `expiration <= anchor timestamp + MAX_TX_LIFETIME` (the
+//!   kernel tail's cap); the route checks it again against the opened timestamp and refuses
+//!   expiration 0. The epoch's tx base checks `expiration >= the block's timestamp`
+//!   (`aztec_epoch::state::check_validity`, every block but block 1).
 //! - The kernel id is the kernel's `vk_tree_root`: it must equal the route's.
 //! - A tx with L2-to-L1 messages, contract class logs, a log over 16 fields, more than 64 note
-//!   hashes, nullifiers or logs, a zero item, or a nonzero expiration over u64 is refused.
+//!   hashes, nullifiers or logs, a zero item, or an expiration over u64 is refused.
 //!   The real programs emit none of these.
 //!
 //! This module uses `core` and `alloc` only. Its hashes run on leanvm-bake's BLAKE3 compression,
@@ -55,7 +61,7 @@ pub const K_EFF: [u8; 32] = [
     0xfe, 0xda, 0x2d, 0x3e, 0x16, 0x5a, 0xa2, 0x92, 0xeb, 0xea, 0x5e, 0xce, 0x34, 0x62, 0x9c, 0xd5,
     0x5d, 0x5a, 0xea, 0xf7, 0x4f, 0x42, 0x12, 0x8e, 0x84, 0xd1, 0x2b, 0x42, 0x55, 0xf2, 0x81, 0xf9,
 ];
-/// `BLAKE3("aztec-pq/fr1/ANCHOR")`: gen.py's pq1-fr key of its 4-field anchor hash.
+/// `BLAKE3("aztec-pq/fr1/ANCHOR")`: gen.py's pq1-fr key of its 5-field anchor hash.
 pub const K_ANCHOR: [u8; 32] = [
     0xdf, 0xd4, 0xd8, 0x7f, 0xb8, 0x3a, 0x9c, 0xb4, 0xa0, 0x29, 0xcc, 0x3b, 0xb8, 0xa4, 0xf6, 0xda,
     0x9e, 0x5c, 0x90, 0xf4, 0x24, 0x6f, 0x65, 0xa2, 0x42, 0x3c, 0x7c, 0xbd, 0xe2, 0x43, 0x37, 0xb5,
@@ -71,6 +77,14 @@ pub const MAX_NOTE_HASHES: usize = 64;
 pub const MAX_NULLIFIERS: usize = 64;
 pub const MAX_LOGS: usize = 64;
 pub const MAX_LOG_FIELDS: usize = 16;
+/// A tx's lifetime past its anchor block (`MAX_TX_LIFETIME`, noir-protocol-circuits
+/// `constants.nr`, 1 day): the kernel tail caps the expiration at the anchor's timestamp plus it.
+pub const MAX_TX_LIFETIME: u64 = 86400;
+/// The anchor header fields the anchor hash opens: last archive, note hash, nullifier and public
+/// data roots, and the block's timestamp (`aztec_epoch::header`'s field order).
+pub const ANCHOR_FIELDS: [usize; 5] = [0, 4, 6, 8, HEADER_TIMESTAMP];
+/// The timestamp's field in Turbo's block header.
+pub const HEADER_TIMESTAMP: usize = 16;
 
 pub type Field = [u8; 32];
 
@@ -99,6 +113,9 @@ pub enum V1aError {
     Anchor,
     /// The kernel id is not the route's `vk_tree_root`.
     KernelId,
+    /// The expiration is 0, or later than the anchor's timestamp plus `MAX_TX_LIFETIME`, or the
+    /// anchor's timestamp is not a u64.
+    Expiration,
     /// The transaction is not private-only (v1a shape 0 is).
     Kind,
 }
@@ -125,7 +142,8 @@ pub struct Statement {
 }
 
 /// The magic cell: `AZPQ`, version 1, shape 0.
-pub const MAGIC: u128 = u128::from_le_bytes(*b"AZPQ\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00");
+pub const MAGIC: u128 =
+    u128::from_le_bytes(*b"AZPQ\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00");
 
 struct Reader<'a> {
     b: &'a [u8],
@@ -277,10 +295,11 @@ fn fr(f: &Field) -> Fr {
 }
 
 /// gen.py's anchor hash of a Turbo header: its last-archive, note hash, nullifier and public data
-/// roots (fields 0, 4, 6, 8), keyed BLAKE3 at their exact length, truncated to 253 bits.
+/// roots and its timestamp (fields 0, 4, 6, 8, 16), keyed BLAKE3 at their exact length, truncated
+/// to 253 bits.
 pub fn anchor_hash(header: &[Fr]) -> Field {
-    let mut msg = [0u8; 128];
-    for (i, at) in [0usize, 4, 6, 8].into_iter().enumerate() {
+    let mut msg = [0u8; 32 * ANCHOR_FIELDS.len()];
+    for (i, at) in ANCHOR_FIELDS.into_iter().enumerate() {
         msg[32 * i..32 * i + 32].copy_from_slice(&le(&header[at]));
     }
     let mut h = keyed_hash_short(&K_ANCHOR, &msg);
@@ -314,6 +333,12 @@ pub fn to_kernel(s: &Statement, header: &[Fr], vk_tree_root: Fr) -> Result<Vec<F
     }
     if le(&vk_tree_root) != s.kernel_id {
         return Err(V1aError::KernelId);
+    }
+    let anchor_ts = header[HEADER_TIMESTAMP].to_u64().ok_or(V1aError::Expiration)?;
+    if s.expiration_timestamp == 0
+        || u128::from(s.expiration_timestamp) > u128::from(anchor_ts) + u128::from(MAX_TX_LIFETIME)
+    {
+        return Err(V1aError::Expiration);
     }
     let mut k = alloc::vec![Fr::ZERO; TxKind::Private.kernel_length()];
     k[..BLOCK_HEADER].copy_from_slice(header);

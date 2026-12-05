@@ -47,7 +47,7 @@ transaction (v1a decode, anchor opening, `D`, kernel, tree inserts).
 
 ## 2. Expiry
 
-The statements still carry expiration 0, and the synthetic block keeps timestamp 0; the route was
+(Superseded on `zkvm/turbo-expiry`: section 4.) On this branch the statements still carry expiration 0, and the synthetic block keeps timestamp 0; the route was
 not changed (0 is not read as "no expiry").
 
 - The gen.py of these clients (`pq-turbo-r3`, PR 60 head 61b1b58) commits `lit(0)`.
@@ -98,10 +98,55 @@ all passing, `aztec-epoch-service --features leanvm --test service` 9/9.
 
 ## Open
 
-1. A real expiration needs the spec's gen.py and S3 v2 `zkvm_host` merged into the aggregation stack,
-   and a route change for the 5-field anchor (section 2).
+1. Done on `zkvm/turbo-expiry` / leanVM-bake `pq-turbo-expiry` (section 4); S3 v2 was not needed.
 2. The key v4 (ZK-PCS children) guest was not built or run for the multi-tx epoch.
 3. `MemoryStart` is still the minimal genesis, not the canonical pq1-fr genesis.
 4. The ZK c20 proofs used `zkvm_tx`/`leanvm-verify` from `/home/user/wt/real/target-p3fr` (PR 60
    head, the same zkvm_host and node_verifier as this generator). The aggregate used `leanvm-bench`
    from `/home/user/wt/real/target-lvm` (`pq-turbo-real`, the same aggregation sources).
+
+## 4. Real expiration (`zkvm/turbo-expiry`, leanVM-bake `pq-turbo-expiry`)
+
+**Clients.** leanVM-bake `pq-turbo-expiry` (off `pq-turbo-v1a-guest`) cherry-picks the gen.py commits
+only: a103b3115 (vectors), 8f879f5d3 (bounds negatives), 166b2d6b9 (M2/M4/M6), 131e5f5f2 (the
+expiration). Two doc-only conflicts. 131e5f5f2's own gen.py writes the S3 **v1** fixture (ABI 1);
+the ABI 3 fixture that this branch's `zkvm_tx` refused comes from the later #59 merge (`HOST_ADV`,
+which leaves the bytecode unchanged), so no `zkvm_host` change is needed. gen_real_clients.py
+writes the 5-field anchor and the expiration to `turbo_txs.json`.
+
+| tx | config:seed | classed id (c20) | ZK proof | D |
+|---|---|---|---:|---|
+| 0 | a:1 | `cf4e211f…54b7dc` | 349,032 B | `d78f902c…ab4729` |
+| 1 | b:2 | `1d923a32…c1bfd8` | 348,232 B | `e59344ec…bfbcc3` |
+| 2 | c:3 | `726ece0d…5b099f` | 349,544 B | `a0b49ec8…d85ed3` |
+| 3 | a:4 | `cf4e211f…54b7dc` | 349,096 B | `5e7ddc3f…cf513c` |
+
+All verified by `leanvm-verify` (strict, `Classes([1])`); 8,780 to 9,371 cycles (+90 per tx). Each
+carries anchor ts 1798761600 and expiration 1798848000 (`anchor_ts + 86400`).
+
+**Aggregate and key.** The programs changed, so the library seeds and the merge IV changed and the
+key was **re-derived**: `turbo-agg-key v3` (same switches), merge IV `9e714dec…dcd49`, bc root
+`1b6d7125…a4fad84`. Plain aggregate n=4: 3 merges 1.6 s, D5 6.4 s, 438,429 B, verify 11.4 ms,
+`L_4 = 3fcad04a…4e0ee7`; `--negatives` all refused. The new key and `AggregateProof::verify` agree
+(accept it; refuse the old multi4 aggregate).
+
+**Route.** `stmt_v1a::anchor_hash` opens 5 header fields (0, 4, 6, 8, 16 = timestamp), as gen.py's
+`ANCHOR(archive, nh, null, pd, ts)`; `to_kernel` also refuses expiration 0 or above
+`anchor ts + MAX_TX_LIFETIME` (`V1aError::Expiration`). The 4-field anchor is no longer admitted.
+The tests' synthetic block timestamp is the latest anchor's + 3600 (1798765200), and the epoch's tx
+base checks `expiration >= block timestamp` (block 9, not exempt).
+
+| run | result |
+|---|---|
+| native epoch (4 txs, one block) | digest `00e6d100…4ac06a`, 450,224 B, preflight ok |
+| ziskemu `input.bin` | **123,880,922** steps, output = native digest |
+| ziskemu `at_expiration.bin` (block ts = expiration) | ok, 123,880,667 steps |
+| ziskemu `expired.bin` (block ts = expiration + 1) | `Mismatch("a transaction that expired before its block")` at step 1.0 M |
+| ziskemu `anchor_ts.bin` (tx 0 header ts + 1) | `Input("a transaction's v1a statement is refused")` at step 0.48 M |
+| ziskemu `flipped.bin` / `swapped.bin` | `the epoch's aggregate proof does not verify` |
+| native: expired block (stepper and builder), anchor ts +1 / +3600, each of the 5 header fields, expiration over the lifetime or 0 | refused |
+
+Reproduce: `AZTEC_LEANVM_{REAL,MULTI}_*` as above with `/home/user/wt/g/data/agg-expiry`,
+`agg-expiry-out/agg_n4.proof`, `key-expiry`, out `expiry-epoch`; the guest built with
+`AZTEC_LEANVM_AGG_KEY_DIR=key-expiry`. The guest negatives are byte patches of `input.bin` that the
+test writes (the builder refuses to build them).
