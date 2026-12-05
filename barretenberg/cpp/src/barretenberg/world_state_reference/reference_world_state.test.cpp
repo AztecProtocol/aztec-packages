@@ -1,4 +1,5 @@
 #include "barretenberg/world_state_reference/reference_world_state.hpp"
+#include "barretenberg/world_state_reference/canonical_genesis.hpp"
 
 #include "barretenberg/aztec/aztec_constants.hpp"
 
@@ -292,9 +293,9 @@ TEST(ReferenceWorldState, SequentialNullifierWitnessesAreConsistent)
     EXPECT_THROW(ws.sequential_insert_nullifiers(CANONICAL, leaves), std::runtime_error);
     EXPECT_EQ(ws.get_tree_info(LATEST_UNCOMMITTED, MerkleTreeId::NULLIFIER_TREE).root, root);
 #ifdef AZTEC_PQ1FR
-    // The canonical genesis nullifier root under pq1-fr (pq1fr.py; see ReferenceWorldStatePq1Fr below).
+    // The canonical genesis nullifier root under pq1-fr (genesis.py; see ReferenceWorldStatePq1Fr below).
     EXPECT_EQ(ws.get_tree_info(LATEST_COMMITTED, MerkleTreeId::NULLIFIER_TREE).root,
-              FF("0x0894769d212e535bffb91df8cdfb859ee168475cfdf8af245dfe272b7385b995"));
+              FF("0x0351f36bdfd7d9a1f18f8ec786ce477b50af6d38d5bfe7afb8110b7ddbffbb27"));
 #else
     EXPECT_EQ(ws.get_tree_info(LATEST_COMMITTED, MerkleTreeId::NULLIFIER_TREE).root, FF(GENESIS_NULLIFIER_TREE_ROOT));
 #endif
@@ -434,11 +435,19 @@ TEST(ReferenceWorldStatePq1Fr, GenesisRootsMatchVectors)
 
 TEST(ReferenceWorldStatePq1Fr, CanonicalGenesisWithProtocolNullifiers)
 {
-    // Turbo's canonical genesis: 122 padding leaves, then the 6 protocol nullifiers, tail r - 1 (pq1fr.py).
+    // Turbo's canonical genesis: 122 padding leaves, then the 6 pq1-fr protocol nullifiers, tail r - 1 (genesis.py).
     ReferenceWorldState ws;
     auto nullifiers = ws.get_tree_info(LATEST_COMMITTED, MerkleTreeId::NULLIFIER_TREE);
     EXPECT_EQ(nullifiers.size, 128);
-    EXPECT_EQ(nullifiers.root, FF("0x0894769d212e535bffb91df8cdfb859ee168475cfdf8af245dfe272b7385b995"));
+    EXPECT_EQ(nullifiers.root, FF("0x0351f36bdfd7d9a1f18f8ec786ce477b50af6d38d5bfe7afb8110b7ddbffbb27"));
+    // The genesis header hash and archive root: Poseidon2 over the pq1-fr roots. aztec-rs (aztec-epoch
+    // tests/genesis.rs) and aztec-wsdb pin the same values.
+    EXPECT_EQ(ws.get_leaf_value(LATEST_COMMITTED, MerkleTreeId::ARCHIVE, 0),
+              FF("0x07e15d1e3054328caadf04729f8804ecfba6dfca113acdbfdd0a85c35e4cc477"));
+    EXPECT_EQ(ws.get_tree_info(LATEST_COMMITTED, MerkleTreeId::ARCHIVE).root,
+              FF("0x049a3161e244565178aff2ca7946621d2b5152bfabe0c6e32629fb0683edb47a"));
+    EXPECT_EQ(nullifiers.root, genesis_nullifier_tree_root());
+    EXPECT_EQ(ws.get_tree_info(LATEST_COMMITTED, MerkleTreeId::ARCHIVE).root, genesis_archive_root());
 }
 
 TEST(ReferenceWorldStatePq1Fr, AppendsAndInsertsMatchVectors)

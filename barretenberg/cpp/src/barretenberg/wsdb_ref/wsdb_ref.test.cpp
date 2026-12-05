@@ -1,7 +1,7 @@
 #include "barretenberg/wsdb_ref/wsdb_ref_handlers.hpp"
 
 #include "barretenberg/aztec/aztec_constants.hpp"
-#include "barretenberg/world_state_reference/genesis_protocol_nullifiers.hpp"
+#include "barretenberg/world_state_reference/canonical_genesis.hpp"
 #include "barretenberg/wsdb_ref/generated/wsdb_ffi.hpp"
 
 #include <gtest/gtest.h>
@@ -15,15 +15,15 @@ using namespace bb::wsdb_ref;
 
 namespace {
 
-// The canonical genesis this build serves. Under AZTEC_PQ1FR the nullifier root is pq1fr.py's (122 padding leaves, the
-// 6 protocol nullifiers, tail r - 1); the header hash and archive root are Poseidon2 over the pq1-fr roots, as
-// measured here and by aztec-wsdb (native-packages/wsdb) built with the same switch.
+// The canonical genesis this build serves. Under AZTEC_PQ1FR the nullifier root is genesis.py's (122 padding leaves,
+// the 6 pq1-fr protocol nullifiers, tail r - 1); the header hash and archive root are Poseidon2 over the pq1-fr roots,
+// as measured here, by aztec-wsdb (native-packages/wsdb) built with the same switch, and by aztec-rs.
 #ifdef AZTEC_PQ1FR
 const char* const EXPECTED_GENESIS_NULLIFIER_TREE_ROOT =
-    "0x0894769d212e535bffb91df8cdfb859ee168475cfdf8af245dfe272b7385b995";
+    "0x0351f36bdfd7d9a1f18f8ec786ce477b50af6d38d5bfe7afb8110b7ddbffbb27";
 const char* const EXPECTED_GENESIS_BLOCK_HEADER_HASH =
-    "0x25068c64aabf9a830628690f4e330cd142123d4a5cd21ecb715be5bfb92293e1";
-const char* const EXPECTED_GENESIS_ARCHIVE_ROOT = "0x1a332f7967ee6f000d07fb16d9258044b482de0c6972dce5a1829bbb133b77c9";
+    "0x07e15d1e3054328caadf04729f8804ecfba6dfca113acdbfdd0a85c35e4cc477";
+const char* const EXPECTED_GENESIS_ARCHIVE_ROOT = "0x049a3161e244565178aff2ca7946621d2b5152bfabe0c6e32629fb0683edb47a";
 #else
 const char* const EXPECTED_GENESIS_NULLIFIER_TREE_ROOT = GENESIS_NULLIFIER_TREE_ROOT;
 const char* const EXPECTED_GENESIS_BLOCK_HEADER_HASH = GENESIS_BLOCK_HEADER_HASH;

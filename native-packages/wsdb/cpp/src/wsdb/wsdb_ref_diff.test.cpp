@@ -14,7 +14,7 @@
  */
 #include "common/aztec_constants.hpp"
 #include "field/field_element.hpp"
-#include "world_state/genesis_protocol_nullifiers.hpp"
+#include "world_state/canonical_genesis.hpp"
 #include "wsdb/generated/ipc_codegen/msgpack_adaptor.hpp"
 #include "wsdb/generated/wsdb_client.hpp"
 #include "wsdb/generated/wsdb_ffi_backend.hpp"

@@ -7,7 +7,7 @@
 
 #include "barretenberg/aztec/aztec_constants.hpp"
 #include "barretenberg/crypto/merkle_tree/hash.hpp"
-#include "barretenberg/world_state_reference/genesis_protocol_nullifiers.hpp"
+#include "barretenberg/world_state_reference/canonical_genesis.hpp"
 
 namespace bb::world_state {
 

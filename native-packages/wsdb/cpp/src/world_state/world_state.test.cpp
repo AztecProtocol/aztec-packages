@@ -5,8 +5,8 @@
 #include "merkle_tree/indexed_leaf.hpp"
 #include "merkle_tree/response.hpp"
 #include "merkle_tree/tree_meta.hpp"
+#include "world_state/canonical_genesis.hpp"
 #include "world_state/fork.hpp"
-#include "world_state/genesis_protocol_nullifiers.hpp"
 #include "world_state/types.hpp"
 #include <array>
 #include <cstdint>
@@ -1266,15 +1266,19 @@ TEST_F(WorldStateTest, Pq1FrCanonicalGenesisWithProtocolNullifiers)
                   prefilled_nullifiers,
                   initial_header_generator_point);
     EXPECT_EQ(ws.get_tree_info(committed_revision(), MerkleTreeId::NULLIFIER_TREE).meta.root,
-              fr("0x0894769d212e535bffb91df8cdfb859ee168475cfdf8af245dfe272b7385b995"));
+              fr("0x0351f36bdfd7d9a1f18f8ec786ce477b50af6d38d5bfe7afb8110b7ddbffbb27"));
     // The genesis header (Poseidon2 over the pq1-fr roots) and archive root; wsdb-ref's tests pin the same values.
     EXPECT_EQ(ws.get_tree_info(committed_revision(), MerkleTreeId::ARCHIVE).meta.root,
-              fr("0x1a332f7967ee6f000d07fb16d9258044b482de0c6972dce5a1829bbb133b77c9"));
+              fr("0x049a3161e244565178aff2ca7946621d2b5152bfabe0c6e32629fb0683edb47a"));
     assert_leaf_value(ws,
                       committed_revision(),
                       MerkleTreeId::ARCHIVE,
                       0,
-                      fr("0x25068c64aabf9a830628690f4e330cd142123d4a5cd21ecb715be5bfb92293e1"));
+                      fr("0x07e15d1e3054328caadf04729f8804ecfba6dfca113acdbfdd0a85c35e4cc477"));
+    // The same three values as genesis_protocol_nullifiers_pq1fr.hpp states them (what canonical_genesis.hpp serves).
+    EXPECT_EQ(genesis_nullifier_tree_root(), fr("0x0351f36bdfd7d9a1f18f8ec786ce477b50af6d38d5bfe7afb8110b7ddbffbb27"));
+    EXPECT_EQ(genesis_block_header_hash(), fr("0x07e15d1e3054328caadf04729f8804ecfba6dfca113acdbfdd0a85c35e4cc477"));
+    EXPECT_EQ(genesis_archive_root(), fr("0x049a3161e244565178aff2ca7946621d2b5152bfabe0c6e32629fb0683edb47a"));
 }
 
 TEST_F(WorldStateTest, Pq1FrAppendsAndInsertsMatchVectors)
