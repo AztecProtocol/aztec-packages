@@ -818,7 +818,6 @@ pub(crate) mod tests {
                         }
                     })
                     .collect(),
-                ..Default::default()
             })
             .collect();
         let mut env = Recorder { stream: Vec::new(), start: trees };
@@ -959,7 +958,6 @@ pub(crate) mod tests {
         assert_eq!(marker[0] & 0xffff_ffff, 18);
         assert_eq!((marker[0] >> 40) & 0xffff, 7);
 
-        let mut header = header;
         header.checkpoints[0].blocks[0].contract_class_logs = alloc::vec![];
         let mut txs = [TxIn {
             kernel: Kernel::new(TxKind::Private, &fields.0).expect("ok"),

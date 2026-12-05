@@ -45,8 +45,7 @@ fn sample_pairing_points() -> (G1, G1) {
     let vk: [u8; 32] = hex("programVK").try_into().unwrap();
     let recorder = Recorder(ArkworksPairing::new(), RefCell::new(None));
     verify_program(&vk, &hex("publicValues"), &hex("proofBytes"), &recorder, &InPlace).unwrap();
-    let points = recorder.1.borrow().unwrap();
-    points
+    recorder.1.borrow().unwrap()
 }
 
 #[test]
