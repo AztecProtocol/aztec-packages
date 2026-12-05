@@ -143,10 +143,10 @@ fn the_aggregate_route_gives_the_chonk_routes_digest_real_aggregate() {
     // The whole epoch with a kernel public input flipped: refused (by whichever check sees it
     // first; the aggregate's when nothing else does).
     let mut changed = input.clone();
-    let Frame::Bytes(bytes) = &mut changed.checkpoints[3].blocks[0].txs[0].route[0] else {
+    let Frame::Words(words) = &mut changed.checkpoints[3].blocks[0].txs[0].route[0] else {
         panic!()
     };
-    bytes[32 * 40 + 31] ^= 1;
+    words[4 * 40 + 3] ^= 1 << 56;
     let r = run(&changed, &route);
     eprintln!("kernel public input flipped, whole epoch: {r:?}");
     assert!(r.is_err());

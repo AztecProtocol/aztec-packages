@@ -23,29 +23,23 @@ fn words<const N: usize>(bytes: &[u8]) -> [u32; N] {
     core::array::from_fn(|i| u32::from_le_bytes(bytes[4 * i..4 * i + 4].try_into().unwrap()))
 }
 
-/// An incremental keyed BLAKE3 hasher (32-byte output).
+/// An incremental keyed BLAKE3 hasher (32-byte output) of input in 32-byte units, eight
+/// little-endian words each: the statement digest's header and fields.
 pub struct KeyedHasher {
     key: [u32; 8],
     cv: [u32; 8],
     chunk: u64,
     blocks: usize,
-    buf: [u8; 64],
-    buf_len: usize,
+    /// The pending block: none, one or two halves.
+    buf: [u32; 16],
+    halves: usize,
     stack: Vec<[u32; 8]>,
 }
 
 impl KeyedHasher {
     pub fn new(key: &[u8; 32]) -> KeyedHasher {
         let key = words(key);
-        KeyedHasher {
-            key,
-            cv: key,
-            chunk: 0,
-            blocks: 0,
-            buf: [0; 64],
-            buf_len: 0,
-            stack: Vec::new(),
-        }
+        KeyedHasher { key, cv: key, chunk: 0, blocks: 0, buf: [0; 16], halves: 0, stack: Vec::new() }
     }
 
     fn parent(&self, left: &[u32; 8], right: &[u32; 8], flags: u32) -> [u32; 8] {
@@ -55,12 +49,12 @@ impl KeyedHasher {
         compress(&self.key, &block, 0, 64, KEYED_HASH | PARENT | flags)
     }
 
-    /// The buffered (full) block, which is not the input's last.
+    /// The pending (full) block, which is not the input's last.
     fn flush_block(&mut self) {
         let start = if self.blocks == 0 { CHUNK_START } else { 0 };
         let end = if self.blocks == BLOCKS_PER_CHUNK - 1 { CHUNK_END } else { 0 };
-        self.cv = compress(&self.cv, &words(&self.buf), self.chunk, 64, KEYED_HASH | start | end);
-        self.buf_len = 0;
+        self.cv = compress(&self.cv, &self.buf, self.chunk, 64, KEYED_HASH | start | end);
+        self.halves = 0;
         self.blocks += 1;
         if end != 0 {
             let mut cv = self.cv;
@@ -77,28 +71,30 @@ impl KeyedHasher {
         }
     }
 
-    pub fn update(&mut self, mut input: &[u8]) {
-        while !input.is_empty() {
-            if self.buf_len == 64 {
-                self.flush_block();
-            }
-            let take = (64 - self.buf_len).min(input.len());
-            self.buf[self.buf_len..self.buf_len + take].copy_from_slice(&input[..take]);
-            self.buf_len += take;
-            input = &input[take..];
+    /// 32 bytes of input as their eight little-endian words.
+    pub fn update_words(&mut self, half: &[u32; 8]) {
+        if self.halves == 2 {
+            self.flush_block();
         }
+        self.buf[8 * self.halves..8 * self.halves + 8].copy_from_slice(half);
+        self.halves += 1;
+    }
+
+    /// 32 bytes of input.
+    pub fn update32(&mut self, bytes: &[u8; 32]) {
+        self.update_words(&words(bytes));
     }
 
     pub fn finalize(&self) -> [u8; 32] {
-        let mut block = [0u8; 64];
-        block[..self.buf_len].copy_from_slice(&self.buf[..self.buf_len]);
+        let mut block = self.buf;
+        block[8 * self.halves..].fill(0);
+        let len = 32 * self.halves as u32;
         let start = if self.blocks == 0 { CHUNK_START } else { 0 };
         let flags = KEYED_HASH | start | CHUNK_END;
-        let block = words(&block);
         let out = if self.stack.is_empty() {
-            compress(&self.cv, &block, self.chunk, self.buf_len as u32, flags | ROOT)
+            compress(&self.cv, &block, self.chunk, len, flags | ROOT)
         } else {
-            let mut right = compress(&self.cv, &block, self.chunk, self.buf_len as u32, flags);
+            let mut right = compress(&self.cv, &block, self.chunk, len, flags);
             for (i, left) in self.stack.iter().enumerate().rev() {
                 right = self.parent(left, &right, if i == 0 { ROOT } else { 0 });
             }
@@ -119,21 +115,14 @@ mod tests {
     #[test]
     fn matches_the_blake3_crate() {
         let key: [u8; 32] = core::array::from_fn(|i| (7 * i + 3) as u8);
-        let data: Vec<u8> = (0..20_000u32).map(|i| (i * 31 + i / 7) as u8).collect();
-        for len in
-            [0, 1, 63, 64, 65, 1023, 1024, 1025, 2048, 2049, 3072, 4096, 5000, 8192, 8193, 20_000]
-        {
-            for split in [1usize, 7, 64, 1000] {
-                let mut h = KeyedHasher::new(&key);
-                for part in data[..len].chunks(split) {
-                    h.update(part);
-                }
-                assert_eq!(
-                    h.finalize(),
-                    *blake3::keyed_hash(&key, &data[..len]).as_bytes(),
-                    "{len} {split}"
-                );
+        let data: Vec<u8> = (0..100_000u32).map(|i| (i * 31 + i / 7) as u8).collect();
+        for units in [0, 1, 2, 3, 31, 32, 33, 64, 65, 96, 128, 129, 160, 1000, 2786, 3000] {
+            let len = 32 * units;
+            let mut h = KeyedHasher::new(&key);
+            for part in data[..len].as_chunks::<32>().0 {
+                h.update32(part);
             }
+            assert_eq!(h.finalize(), *blake3::keyed_hash(&key, &data[..len]).as_bytes(), "{len}");
         }
     }
 }

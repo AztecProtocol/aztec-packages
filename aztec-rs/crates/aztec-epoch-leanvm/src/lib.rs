@@ -62,7 +62,7 @@ pub fn statement_digest(kind: TxKind, fields: &[Fr]) -> [u8; 32] {
     for field in fields {
         let mut le = field.to_be_bytes();
         le.reverse();
-        hasher.update(&le);
+        hasher.update32(&le);
     }
     hasher.finalize()
 }
@@ -80,7 +80,7 @@ fn statement_hasher(kind: TxKind, n: usize) -> b3::KeyedHasher {
     header[4] = STATEMENT_VERSION;
     header[5] = kind_byte(kind);
     header[8..12].copy_from_slice(&(n as u32).to_le_bytes());
-    hasher.update(&header);
+    hasher.update32(&header);
     hasher
 }
 
@@ -91,11 +91,55 @@ pub fn statement_digest_of_frame(kind: TxKind, frame: &[u8]) -> [u8; 32] {
     assert!(rest.is_empty(), "whole fields");
     let mut hasher = statement_hasher(kind, chunks.len());
     for chunk in chunks {
-        let mut le = *chunk;
-        le.reverse();
-        hasher.update(&le);
+        // The field's 32 little-endian bytes are its big-endian bytes reversed: little-endian word
+        // `j` is the big-endian word `7 - j` of the frame.
+        let be = chunk.as_chunks::<4>().0;
+        hasher.update_words(&core::array::from_fn(|j| u32::from_be_bytes(be[7 - j])));
     }
     hasher.finalize()
+}
+
+/// A kernel public inputs frame read as words (its bytes as little-endian `u64`s, as a guest maps
+/// them): each field's little-endian limbs, which must be canonical.
+fn field_limbs(words: &[u64]) -> Result<&[[u64; 4]], EpochError> {
+    let (chunks, rest) = words.as_chunks::<4>();
+    if !rest.is_empty() {
+        return Err(EpochError::Input("kernel public inputs that are not whole fields"));
+    }
+    Ok(chunks)
+}
+
+/// A field's big-endian bytes, read as four little-endian words, as its little-endian limbs.
+fn le_limbs(w: &[u64; 4]) -> [u64; 4] {
+    [w[3].swap_bytes(), w[2].swap_bytes(), w[1].swap_bytes(), w[0].swap_bytes()]
+}
+
+/// [`decode_fields`] of the frame read as words.
+pub fn decode_field_words(words: &[u64]) -> Result<Vec<Fr>, EpochError> {
+    field_limbs(words)?
+        .iter()
+        .map(|w| {
+            Fr::from_canonical_limbs(le_limbs(w))
+                .ok_or(EpochError::Input("a kernel public input that is not canonical"))
+        })
+        .collect()
+}
+
+/// [`statement_digest`] of a kernel public inputs frame read as words, whose fields
+/// [`decode_field_words`] has checked: the same digest, each field's limbs hashed as they are.
+pub fn statement_digest_of_words(kind: TxKind, words: &[u64]) -> Result<[u8; 32], EpochError> {
+    let fields = field_limbs(words)?;
+    let mut hasher = statement_hasher(kind, fields.len());
+    for w in fields {
+        let l = le_limbs(w);
+        hasher.update_words(&core::array::from_fn(|j| (l[j / 2] >> (32 * (j % 2))) as u32));
+    }
+    Ok(hasher.finalize())
+}
+
+/// The words of a kernel public inputs frame ([`decode_field_words`]'s input).
+pub fn encode_field_words(fields: &[Fr]) -> Vec<u64> {
+    encode_fields(fields).as_chunks::<8>().0.iter().map(|c| u64::from_le_bytes(*c)).collect()
 }
 
 /// The fields of a kernel public inputs frame: 32 big-endian bytes each, each canonical.
@@ -327,7 +371,10 @@ mod tests {
         );
         assert_eq!(STATEMENT_KEY, blake3::derive_key(STATEMENT_CONTEXT, b""));
         for (kind, n) in [(TxKind::Private, 1282), (TxKind::Public, 2785)] {
-            let fields = counting(n);
+            let fields: Vec<Fr> = counting(n).into_iter().map(|x| -x * x).collect();
+            let words = encode_field_words(&fields);
+            assert_eq!(decode_field_words(&words), Ok(fields.clone()));
+            assert_eq!(statement_digest_of_words(kind, &words), Ok(statement_digest(kind, &fields)));
             assert_eq!(
                 statement_digest_of_frame(kind, &encode_fields(&fields)),
                 statement_digest(kind, &fields)

@@ -28,7 +28,7 @@ use aztec_epoch::{EpochError, Route, VerifyError};
 use std::vec::Vec;
 
 use crate::{
-    decode_fields, kind_byte, statement_digest, statement_digest_of_frame, tx_base_output,
+    decode_field_words, kind_byte, statement_digest, statement_digest_of_words, tx_base_output,
 };
 
 pub use turbo_agg_verifier::{AggError, AggKey};
@@ -142,15 +142,16 @@ pub struct LeanVmAggEpoch<V = LeanVmAggVerifier> {
 
 impl<V: AggregateVerifier> Route for LeanVmAggEpoch<V> {
     const TX_FRAMES: usize = 1;
-    /// The transaction's kernel public inputs ([`decode_fields`]).
-    type Tx<'a> = &'a [u8];
+    /// The transaction's kernel public inputs, a frame of words ([`decode_field_words`]: the
+    /// fields' 32 big-endian bytes each, read as little-endian words).
+    type Tx<'a> = &'a [u64];
     /// The epoch's aggregate proof (`AggregateProof::to_bytes`), empty for an epoch without
     /// transactions.
     type Tail<'a> = &'a [u8];
     type Reduced = TxStatement;
 
-    fn read_tx<'a>(frames: &mut impl Frames<'a>) -> Result<&'a [u8], EpochError> {
-        frames.bytes().ok_or(MISSING)
+    fn read_tx<'a>(frames: &mut impl Frames<'a>) -> Result<&'a [u64], EpochError> {
+        frames.words().ok_or(MISSING)
     }
 
     fn read_tail<'a>(frames: &mut impl Frames<'a>) -> Result<&'a [u8], EpochError> {
@@ -159,16 +160,17 @@ impl<V: AggregateVerifier> Route for LeanVmAggEpoch<V> {
 
     fn reduce<A: Advisor>(
         &self,
-        tx: &&[u8],
+        tx: &&[u64],
         kind: TxKind,
         _advisor: &A,
     ) -> Result<(Vec<Fr>, TxStatement), EpochError> {
-        let fields = decode_fields(tx)?;
+        let fields = decode_field_words(tx)?;
         if fields.len() != kind.kernel_length() {
             return Err(EpochError::Input("kernel public inputs of the wrong length"));
         }
+        // The digest of the frame's words, which decode_field_words has checked are canonical.
         let statement =
-            TxStatement { kind: kind_byte(kind), digest: statement_digest(kind, &fields) };
+            TxStatement { kind: kind_byte(kind), digest: statement_digest_of_words(kind, tx)? };
         Ok((tx_base_output(kind, fields)?, statement))
     }
 
@@ -229,7 +231,7 @@ mod tests {
     use aztec_crypto::advice::InPlace;
 
     use super::*;
-    use crate::encode_fields;
+    use crate::encode_field_words;
 
     fn kernel(kind: TxKind, seed: u64) -> Vec<Fr> {
         (0..kind.kernel_length() as u64).map(|i| Fr::from_u64(seed * 1_000_003 + i)).collect()
@@ -239,8 +241,8 @@ mod tests {
         let route = LeanVmAggEpoch { verifier: MockAggregateVerifier };
         let mut reduced = Vec::new();
         for (kind, fields) in txs {
-            let bytes = encode_fields(fields);
-            let (output, statement) = route.reduce(&bytes.as_slice(), *kind, &InPlace)?;
+            let words = encode_field_words(fields);
+            let (output, statement) = route.reduce(&words.as_slice(), *kind, &InPlace)?;
             assert_eq!(output, tx_base_output(*kind, fields.clone()).unwrap());
             reduced.push(statement);
         }
