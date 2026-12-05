@@ -1097,10 +1097,10 @@ pub global L2_GAS_PER_L2_TO_L1_MSG: u32 = 5200;
 pub global L2_GAS_PER_PRIVATE_LOG: u32 = 2500;
 pub global L2_GAS_PER_CONTRACT_CLASS_LOG: u32 = 73000;
 // Opcode gas tracks the opcode's ZisK proving cost: Aztec Turbo proves public execution inside its
-// ZisK epoch program, so each opcode costs round(steps * 0.05254) L2 gas, where `steps` is the
+// ZisK epoch program, so each opcode costs round(steps * 0.05250) L2 gas, where `steps` is the
 // ziskemu (ZisK 1.4.0-alpha) step count of one instance of the opcode run by aztec-rs's
 // avm-simulator in a ZisK guest (precompiles on, pq1-fr hashes), measured as the slope over loop
-// counts, at the opcode's worst measured input (e.g. FF tags), and 0.05254 is the median gas per
+// counts, at the opcode's worst measured input (e.g. FF tags), and 0.05250 is the median gas per
 // step of the previous schedule over all opcodes, so ordinary instructions stay on the same scale.
 // - Tree opcodes add the checked world-state trees' cost per access (pq1-fr nodes, 64 random
 //   accesses into trees of 2^16 leaves; about 1,300 more steps per extra level of depth).
@@ -1124,7 +1124,7 @@ pub global AVM_NOT_BASE_L2_GAS: u32 = 13; // 256 steps
 pub global AVM_SHL_BASE_L2_GAS: u32 = 18; // 349 steps
 pub global AVM_SHR_BASE_L2_GAS: u32 = 18; // 349 steps
 pub global AVM_CAST_BASE_L2_GAS: u32 = 14; // 273 steps
-pub global AVM_GETENVVAR_BASE_L2_GAS: u16 = 12; // 219 steps
+pub global AVM_GETENVVAR_BASE_L2_GAS: u16 = 11; // 219 steps
 pub global AVM_CALLDATACOPY_BASE_L2_GAS: u32 = 22; // 415 steps
 pub global AVM_SUCCESSCOPY_BASE_L2_GAS: u32 = 10; // 191 steps
 pub global AVM_RETURNDATASIZE_BASE_L2_GAS: u32 = 10; // 191 steps
@@ -1135,23 +1135,23 @@ pub global AVM_INTERNALCALL_BASE_L2_GAS: u32 = 9; // 180 steps
 pub global AVM_INTERNALRETURN_BASE_L2_GAS: u32 = 7; // 127 steps
 pub global AVM_SET_BASE_L2_GAS: u32 = 11; // 216 steps
 pub global AVM_MOV_BASE_L2_GAS: u32 = 13; // 256 steps
-pub global AVM_SLOAD_BASE_L2_GAS: u32 = 941; // 17911 steps
-pub global AVM_SSTORE_BASE_L2_GAS: u32 = 2124 + L2_GAS_DISTRIBUTED_STORAGE_PREMIUM; // 40416 steps
-pub global AVM_NOTEHASHEXISTS_BASE_L2_GAS: u32 = 733; // 13955 steps
+pub global AVM_SLOAD_BASE_L2_GAS: u32 = 940; // 17910 steps
+pub global AVM_SSTORE_BASE_L2_GAS: u32 = 2123 + L2_GAS_DISTRIBUTED_STORAGE_PREMIUM; // 40436 steps
+pub global AVM_NOTEHASHEXISTS_BASE_L2_GAS: u32 = 733; // 13956 steps
 pub global AVM_EMITNOTEHASH_BASE_L2_GAS: u32 = 381 + L2_GAS_DISTRIBUTED_STORAGE_PREMIUM; // 7252 steps
-pub global AVM_NULLIFIEREXISTS_BASE_L2_GAS: u32 = 856; // 16299 steps
-pub global AVM_EMITNULLIFIER_BASE_L2_GAS: u32 = 2037 + L2_GAS_DISTRIBUTED_STORAGE_PREMIUM; // 38762 steps
+pub global AVM_NULLIFIEREXISTS_BASE_L2_GAS: u32 = 856; // 16298 steps
+pub global AVM_EMITNULLIFIER_BASE_L2_GAS: u32 = 2035 + L2_GAS_DISTRIBUTED_STORAGE_PREMIUM; // 38762 steps
 pub global AVM_L1TOL2MSGEXISTS_BASE_L2_GAS: u32 = 722; // 13743 steps
-pub global AVM_GETCONTRACTINSTANCE_BASE_L2_GAS: u32 = 3136; // 59689 steps
-pub global AVM_EMITPUBLICLOG_BASE_L2_GAS: u32 = 31; // 588 steps
+pub global AVM_GETCONTRACTINSTANCE_BASE_L2_GAS: u32 = 3137; // 59753 steps
+pub global AVM_EMITPUBLICLOG_BASE_L2_GAS: u32 = 31; // 589 steps
 pub global AVM_SENDL2TOL1MSG_BASE_L2_GAS: u32 = 20 + L2_GAS_PER_L2_TO_L1_MSG; // 385 steps
 // See PR https://github.com/AztecProtocol/aztec-packages/pull/15495 on why we need this buffer.
-pub global AVM_CALL_BASE_L2_GAS: u32 = 9936; // 189096 steps
-pub global AVM_STATICCALL_BASE_L2_GAS: u32 = 9936; // 189096 steps
+pub global AVM_CALL_BASE_L2_GAS: u32 = 9936; // 189242 steps
+pub global AVM_STATICCALL_BASE_L2_GAS: u32 = 9936; // 189242 steps
 pub global AVM_RETURN_BASE_L2_GAS: u32 = 9;
 pub global AVM_REVERT_BASE_L2_GAS: u32 = 9;
 pub global AVM_DEBUGLOG_BASE_L2_GAS: u32 = 10; // 199 steps
-pub global AVM_POSEIDON2_BASE_L2_GAS: u32 = 593; // 11288 steps
+pub global AVM_POSEIDON2_BASE_L2_GAS: u32 = 593; // 11287 steps
 pub global AVM_SHA256COMPRESSION_BASE_L2_GAS: u32 = 59; // 1116 steps
 pub global AVM_BLAKE3COMPRESSION_BASE_L2_GAS: u32 = 66; // 1259 steps
 pub global AVM_KECCAKF1600_BASE_L2_GAS: u32 = 78; // 1480 steps
