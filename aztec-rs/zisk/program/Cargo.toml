@@ -32,6 +32,8 @@ no-dma = []
 # The aggregate's key v2 (leanvm-bake turbo-agg-key under BAKE_BC_COMMIT=1, D5): `key.txt` and
 # `merge.hdr` alone; the aggregate carries a bytecode opening, and no bytecode is evaluated.
 agg-bc = []
+# The epoch program on pq1-fr's hashes (aztec-core `pq1fr`): the leanVM epoch over GEN_FR clients.
+pq1fr = ["aztec-epoch/pq1fr", "aztec-epoch-leanvm/pq1fr"]
 
 [profile.release]
 lto = "fat"

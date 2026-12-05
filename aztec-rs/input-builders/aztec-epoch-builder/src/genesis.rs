@@ -3,21 +3,28 @@
 //! host (tests, synthetic epochs around real transactions), where there is no world state database
 //! and no recorded seed.
 //!
-//! [`MemoryStart::new`] is a minimal world, not the protocol's canonical genesis: the indexed trees
-//! hold their two head leaves (keys 0 and 1) and nothing else, the append-only trees are empty. The
-//! canonical genesis also prefills the nullifier tree with the protocol contracts' registration
-//! nullifiers (`GENESIS_NULLIFIER_TREE_ROOT`); [`MemoryStart::insert_nullifier`] can add those.
+//! [`MemoryStart::genesis`] is the canonical genesis (block 0), in the build's hash family (pq1-fr
+//! with `pq1fr`): the nullifier tree holds `GENESIS_NULLIFIER_PADDING` padding keys and the protocol
+//! contracts' registration nullifiers, the public data tree 128 padding leaves, the note hash and
+//! L1-to-L2 trees are empty, and the archive holds the genesis block header's hash; its roots are
+//! the `GENESIS_*` constants. [`MemoryStart::append_block`] adds a block's header over the trees as
+//! they are (for example a setup block whose state transactions anchor to).
+//!
+//! [`MemoryStart::new`] is a minimal world, not the canonical genesis: the indexed trees hold their
+//! two head leaves (keys 0 and 1, the last linked to the build's tail key) and nothing else, the
+//! append-only trees and the archive are empty.
+//!
 //! [`MemoryStart::epoch_start`] then appends blocks to the archive (any leaves the caller wants at
-//! given indices, for example transactions' anchor block headers) and the previous block's header,
-//! and returns the [`EpochStart`] of the epoch after it.
+//! given indices, placeholders for the others) and the previous block's header, and returns the
+//! [`EpochStart`] of the epoch after it.
 
 use aztec_core::constants::{
-    ARCHIVE_HEIGHT, L1_TO_L2_MSG_TREE_HEIGHT, NOTE_HASH_TREE_HEIGHT, NULLIFIER_TREE_HEIGHT,
-    PUBLIC_DATA_TREE_HEIGHT,
+    ARCHIVE_HEIGHT, GENESIS_PROTOCOL_NULLIFIERS, L1_TO_L2_MSG_TREE_HEIGHT, NOTE_HASH_TREE_HEIGHT,
+    NULLIFIER_TREE_HEIGHT, PUBLIC_DATA_TREE_HEIGHT,
 };
 use aztec_core::trees::{
-    EagerTree, LeafPreimage, LoadedLeaves, MERKLE, NULLIFIER, NullifierLeaf, PUBLIC_DATA,
-    PublicDataLeaf, TreeError, WitnessSource,
+    EagerTree, L1_TO_L2, LeafPreimage, LoadedLeaves, MERKLE, NOTE_HASH, NULLIFIER, NullifierLeaf,
+    PUBLIC_DATA, PublicDataLeaf, TreeError, WitnessSource,
 };
 use aztec_core::types::{
     IndexedLeaf, MerkleTreeId, NullifierLeafValue, PublicDataLeafValue, TreeSnapshots,
@@ -54,31 +61,88 @@ impl Default for MemoryStart {
     }
 }
 
+/// The indexed trees' prefill at genesis: 128 leaves each (bb `ReferenceWorldState::build_genesis`).
+pub const GENESIS_PREFILL: u64 = 128;
+
 impl MemoryStart {
     /// The minimal world: the indexed trees' heads, everything else empty.
     pub fn new() -> MemoryStart {
-        let mut nullifiers =
-            EagerTree::new(MerkleTreeId::NullifierTree, NULLIFIER_TREE_HEIGHT, NULLIFIER);
-        let mut head = nullifier(Fr::ZERO);
-        head.next_key = Fr::ONE;
-        head.next_index = 1;
-        nullifiers.append(head);
-        nullifiers.append(nullifier(Fr::ONE));
-        let mut public =
-            EagerTree::new(MerkleTreeId::PublicDataTree, PUBLIC_DATA_TREE_HEIGHT, PUBLIC_DATA);
-        let mut head = public_data(Fr::ZERO, Fr::ZERO);
-        head.next_key = Fr::ONE;
-        head.next_index = 1;
-        public.append(head);
-        public.append(public_data(Fr::ONE, Fr::ZERO));
+        let nullifiers = EagerTree::genesis(
+            MerkleTreeId::NullifierTree,
+            NULLIFIER_TREE_HEIGHT,
+            NULLIFIER,
+            2,
+            |i| nullifier(Fr::from_u64(i)),
+            &[],
+        );
+        let public = EagerTree::genesis(
+            MerkleTreeId::PublicDataTree,
+            PUBLIC_DATA_TREE_HEIGHT,
+            PUBLIC_DATA,
+            2,
+            |i| public_data(Fr::from_u64(i), Fr::ZERO),
+            &[],
+        );
+        MemoryStart::with_indexed(nullifiers, public)
+    }
+
+    /// The canonical genesis, block 0: its trees, and the archive holding the genesis block header's
+    /// hash at index 0 (`GENESIS_ARCHIVE_ROOT`). The genesis header is all zero but its state, its
+    /// last archive included (bb `compute_genesis_block_header_hash`).
+    pub fn genesis() -> MemoryStart {
+        let seeds: Vec<NullifierLeaf> =
+            GENESIS_PROTOCOL_NULLIFIERS.iter().copied().map(nullifier).collect();
+        let nullifiers = EagerTree::genesis(
+            MerkleTreeId::NullifierTree,
+            NULLIFIER_TREE_HEIGHT,
+            NULLIFIER,
+            GENESIS_PREFILL,
+            |i| nullifier(Fr::from_u64(i)),
+            &seeds,
+        );
+        let public = EagerTree::genesis(
+            MerkleTreeId::PublicDataTree,
+            PUBLIC_DATA_TREE_HEIGHT,
+            PUBLIC_DATA,
+            GENESIS_PREFILL,
+            |i| public_data(Fr::from_u64(i), Fr::ZERO),
+            &[],
+        );
+        let mut start = MemoryStart::with_indexed(nullifiers, public);
+        let header = BlockHeader { state: start.snapshots(), ..Default::default() };
+        start.archive.append(header.hash());
+        start
+    }
+
+    /// Appends `header`, with its state and last archive set to the trees and the archive as they
+    /// are now, to the archive as the next block; returns it. Its block number must be the
+    /// archive's next index.
+    pub fn append_block(&mut self, mut header: BlockHeader) -> Result<BlockHeader, String> {
+        let n = header.global_variables.block_number;
+        if u64::from(n) != self.archive.next_index() {
+            return Err(format!(
+                "block {n}, but the archive's next block is {}",
+                self.archive.next_index()
+            ));
+        }
+        header.state = self.snapshots();
+        header.last_archive = self.archive.snapshot();
+        self.archive.append(header.hash());
+        Ok(header)
+    }
+
+    fn with_indexed(
+        nullifier: EagerTree<NullifierLeaf>,
+        public_data: EagerTree<PublicDataLeaf>,
+    ) -> MemoryStart {
         MemoryStart {
-            note_hash: EagerTree::new(MerkleTreeId::NoteHashTree, NOTE_HASH_TREE_HEIGHT, MERKLE),
-            nullifier: nullifiers,
-            public_data: public,
+            note_hash: EagerTree::new(MerkleTreeId::NoteHashTree, NOTE_HASH_TREE_HEIGHT, NOTE_HASH),
+            nullifier,
+            public_data,
             l1_to_l2: EagerTree::new(
                 MerkleTreeId::L1ToL2MessageTree,
                 L1_TO_L2_MSG_TREE_HEIGHT,
-                MERKLE,
+                L1_TO_L2,
             ),
             archive: EagerTree::new(MerkleTreeId::Archive, ARCHIVE_HEIGHT, MERKLE),
         }
@@ -208,6 +272,18 @@ mod tests {
         fn loaded_low_leaf(&self, _: &Fr) -> Option<(u64, LeafPreimage)> {
             self.0
         }
+    }
+
+    /// The canonical genesis has the `GENESIS_*` roots of the build's hash family.
+    #[test]
+    fn the_genesis_is_canonical() {
+        use aztec_core::constants::{GENESIS_ARCHIVE_ROOT, GENESIS_NULLIFIER_TREE_ROOT};
+        let start = MemoryStart::genesis();
+        assert_eq!(start.nullifier.root(), GENESIS_NULLIFIER_TREE_ROOT);
+        assert_eq!(start.nullifier.next_index(), GENESIS_PREFILL);
+        assert_eq!(start.public_data.next_index(), GENESIS_PREFILL);
+        assert_eq!(start.archive.root(), GENESIS_ARCHIVE_ROOT);
+        assert_eq!(start.archive.next_index(), 1);
     }
 
     /// A nullifier the epoch inserted (leaf 2, key 5) is the low leaf of a larger key, not the

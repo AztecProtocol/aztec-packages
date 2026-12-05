@@ -39,6 +39,10 @@
 //! - A tx with L2-to-L1 messages, contract class logs, a log over 16 fields, more than 64 note
 //!   hashes, nullifiers or logs, a zero item, or an expiration over u64 is refused.
 //!   The real programs emit none of these.
+//! - With `pq1fr`, a note hash or nullifier that is not a T253 output (`>= 2^253`) is refused
+//!   (`V1aError::NotT253`): pq1-fr's siloed, unique and protocol hashes all are (pq1-fr SPEC §1).
+//!   This catches a Poseidon2-computed value only when it is at least 2^253 (about 38% of them);
+//!   the others are refused because the client proof binds the statement (`D`).
 //!
 //! This module uses `core` and `alloc` only. Its hashes run on leanvm-bake's BLAKE3 compression,
 //! which is ZisK's BLAKE3f precompile in a guest.
@@ -118,6 +122,8 @@ pub enum V1aError {
     Expiration,
     /// The transaction is not private-only (v1a shape 0 is).
     Kind,
+    /// With `pq1fr`: a note hash or nullifier of 2^253 or more, which no pq1-fr hash outputs.
+    NotT253,
 }
 
 /// A decoded v1a statement.
@@ -243,6 +249,9 @@ pub fn decode_v1a(statement: &[u8]) -> Result<Statement, V1aError> {
     if r.at != statement.len() {
         return Err(V1aError::Trailing);
     }
+    if cfg!(feature = "pq1fr") && !note_hashes.iter().chain(&nullifiers).all(is_t253) {
+        return Err(V1aError::NotT253);
+    }
     Ok(Statement {
         anchor_hash,
         chain_id,
@@ -261,6 +270,11 @@ pub fn decode_v1a(statement: &[u8]) -> Result<Statement, V1aError> {
         nullifiers,
         logs,
     })
+}
+
+/// Whether a 32-byte little-endian field is below 2^253 (a T253 output).
+pub fn is_t253(f: &Field) -> bool {
+    f[31] >> 5 == 0
 }
 
 /// `D` of a statement's bytes (no decode rule checked: [`reduce_v1a`] decodes first).

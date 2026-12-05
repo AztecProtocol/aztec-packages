@@ -169,3 +169,52 @@ leanVM-bake `pq-turbo-main` 3da0d8af8 is main 3173cd5bb (PROTOCOL_VERSION 5: eve
 The guest costs 191k steps (0.15%) more than on `pq-turbo-expiry` (123,880,922).
 
 Tests: `aztec-epoch-leanvm` all pass (`builder_agg` 4/4, `real_clients` 1/1, `epoch72` 3/3, `epoch72_agg` 3/3, `fixtures` 2/2, `stmt_v3` 6/6, unit 8/8); `aztec-epoch-builder --features leanvm` 34 passed. `builder_agg`'s single-client test wants clients that share nullifiers (the double spend), so `AZTEC_LEANVM_REAL_*` there is the unseeded a, b, c (`real3`, n = 3 and n = 1 aggregates); `real_clients` wants 4 txs, so it runs on the seeded four (`agg-main`). Data in `/home/user/wt/m/data` (`agg-main`, `agg-main-out`, `real3`, `real3-out{,1}`, `key-main`, `main-epoch`); guest built with `AZTEC_LEANVM_AGG_KEY_DIR=key-main`.
+
+## 6. On pq1-fr from the canonical genesis (`zkvm/turbo-pq1fr`, leanVM-bake `pq-turbo-pq1fr`)
+
+`zkvm/turbo-pq1fr` is `zkvm/turbo-main` with `zkvm/hash-pq1fr-protocol-nullifier` merged; the route
+(`aztec-epoch-leanvm/pq1fr`), the builder and the guest (`--features agg-bc,pq1fr`) build on pq1-fr.
+
+**What the route and the epoch check against the client statement.** The route: the anchor hash
+against header fields 0, 4, 6, 8, 16; the class-registry root against field 8; the kernel id against
+`vk_tree_root`. The epoch: `protocol_contracts_hash`, chain id and version against the constants,
+the anchor header's archive membership, expiration, nullifier non-membership. The note hashes, the
+nullifier silos and the protocol nullifier are taken as they are (Turbo has no preimages); new with
+`pq1fr`, the route refuses any of them that is not a T253 output (`V1aError::NotT253`).
+`tests/builder_agg.rs` (module `pq1fr`) recomputes all of them with aztec-core from gen.py's
+preimages (`model["fr"]["preimages"]`), and every contract's class id, address and class-update
+slot and value: all agree. The client's protocol contracts hash literal is the canonical
+`PROTOCOL_CONTRACTS_HASH`.
+
+**Fixed on the Turbo side.** `MemoryStart::new` linked its last indexed leaf to 0, not the build's
+tail key (r - 1 with `pq1fr`), so every insert failed (`InvalidLowLeaf(NullifierTree)`); its note hash
+and L1-to-L2 trees used the `MERKLE` flavour, not `NOTE_HASH` / `L1_TO_L2`. The merge left two
+`[features]` tables in aztec-epoch-builder's manifest. The epoch-72 tests are compiled out under
+`pq1fr` (a Poseidon2 seed).
+
+**Canonical start.** `MemoryStart::genesis` is the canonical genesis (its roots are the `GENESIS_*`
+constants in both builds); block 1, a setup block, appends the clients' settled notes and writes
+their contracts' class-update leaves; its header is every transaction's anchor (last archive =
+`GENESIS_ARCHIVE_ROOT`, nullifier root = `GENESIS_NULLIFIER_TREE_ROOT`); block 2 funds the fee
+payers; block 3 holds the 4 transactions. gen.py's stand-in trees could not match it, so
+`GEN_FR_ANCHOR` (bake) takes the anchor `pq1fr_canonical_anchor` writes. The programs are
+byte-identical, so key v3 is unchanged.
+
+| run | result |
+|---|---|
+| aggregate n = 4 (`run_real.sh`, and `leanvm-aggregator epoch --key key-main`, byte-identical) | 436,301 B, `L_4 = 3005e8e0…e51171`, verifies |
+| native epoch | digest `77e13f39…cbfdbacb`, 449,536 B, preflight ok |
+| ziskemu `input.bin` | **121,742,207** steps, output = native digest |
+| ziskemu, the `zkvm/turbo-main` synthetic epoch input rebuilt on pq1-fr | 121,822,306 steps |
+| ziskemu `poseidon_note_hash.bin` (tx 0's first note hash Poseidon2-computed, >= 2^253) | `Input("a transaction's v1a statement is refused")` at step 0.48 M |
+| ziskemu `poseidon_nullifier.bin` (tx 0's first app nullifier Poseidon2-siloed, < 2^253) | `the epoch's aggregate proof does not verify` at step 12.2 M |
+| ziskemu `flipped.bin` | `the epoch's aggregate proof does not verify` |
+
+121,742,207 is 2,330,044 steps (1.9%) below `zkvm/turbo-main`'s 124,072,251: the trees' Poseidon2
+became BLAKE3 (ZisK's precompile).
+
+Reproduce: gen.py `a:1 b:2 c:3 a:4` (`GEN_SEED`, `GEN_HOST=1 GEN_STMT=1 GEN_FR=1`), gen_real_clients.py;
+`AZTEC_LEANVM_SETUP_DIR=<that> cargo test --release -p aztec-epoch-leanvm --features
+pq1fr,aztec-epoch-builder/pq1fr --test builder_agg pq1fr_canonical_anchor` writes `anchor.json`; gen.py
+again with `GEN_FR_ANCHOR=anchor.json`; `run_real.sh <dir> --n 4`; then
+`AZTEC_LEANVM_PQ_{DIR,AGG,KEY,OUT}` and `pq1fr_real_v1a_epoch_from_the_canonical_genesis`.

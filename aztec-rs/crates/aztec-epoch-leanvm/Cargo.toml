@@ -33,6 +33,9 @@ compiled-in = []
 # Admits plain (not zero-knowledge) leanVM proofs, for tests: `LeanVmVerifier::accepting_plain`.
 # Without it, the route admits only zero-knowledge proofs of the default client size classes.
 accept-plain = []
+# pq1-fr's hashes in the epoch program (see aztec-core and aztec-epoch): the trees, the canonical
+# genesis and the protocol contracts hash the clients' pq1-fr statements (GEN_FR=1) are computed in.
+pq1fr = ["aztec-epoch/pq1fr"]
 # The zkVMs' precompiles (see aztec-crypto).
 sp1 = ["aztec-epoch/sp1", "aztec-chonk/sp1"]
 # In a ZisK guest the leanVM verifier also takes its RISC-V arithmetic, ZisK's BLAKE3f precompile

@@ -685,6 +685,8 @@ fn a_proof_whose_pairing_fails_is_rejected_when_it_is_added_and_when_its_block_i
 /// the route-generic builder with the default Chonk route: the digest is `input.out`'s, the program
 /// accepts the input it writes, and, with `AZTEC_EPOCH72_INPUT` (an input built before the builder
 /// was generic), the input is byte for byte that one.
+// epoch-72 is a Poseidon2 world: its seed does not decode under `pq1fr` (pq1-fr PublicKeys).
+#[cfg(not(feature = "pq1fr"))]
 #[test]
 fn epoch_72_testdata_builds_with_the_chonk_route() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/epoch-72");
