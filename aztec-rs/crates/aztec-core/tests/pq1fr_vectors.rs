@@ -26,7 +26,7 @@ use aztec_core::types::{
 use serde_json::Value;
 
 /// Domains defined by addenda that `vectors.json` does not hold yet, each with its own vector test.
-const ADDENDUM_DOMAINS: [Domain; 1] = [Domain::ProtocolNullifier];
+const ADDENDUM_DOMAINS: [Domain; 0] = [];
 
 fn vectors() -> Value {
     serde_json::from_str(include_str!("data/pq1fr_vectors.json")).expect("parses the vectors")
