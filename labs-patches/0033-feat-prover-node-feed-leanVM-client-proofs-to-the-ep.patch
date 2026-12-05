@@ -1,0 +1,659 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 5 Dec 2026 09:15:00 +0000
+Subject: [PATCH] feat(prover-node): feed leanVM client proofs to the epoch
+ builder's leanVM route
+
+Behind PROVER_NODE_LEANVM_TX_PROOF, the feeder sends each tx's program
+index and v1a statement to the epoch builder service started with
+--route leanvm-agg-v1a, the LeanVmAggregator reads the tx's real
+leanVmProof, and the epoch's aggregate is passed to the builder's finish.
+
+Claude-Session: https://claude.ai/code/session_01Q1AhUbnhwWAdHt1cKpHZPj
+
+diff --git a/CHANGELOG-OPERATORS.md b/CHANGELOG-OPERATORS.md
+index 9a86954893f48f8b79c247949add56c1e0898033..24c67c6dc828d8386fda9ad36bc24c0dd140143a 100644
+--- a/CHANGELOG-OPERATORS.md
++++ b/CHANGELOG-OPERATORS.md
+@@ -38,6 +38,12 @@ With `PROVER_NODE_EPOCH_PROOF=zkvm` and `PROVER_NODE_LEANVM_AGGREGATE=1`, the pr
+ 
+ **Migration**: none; off by default.
+ 
++### `PROVER_NODE_LEANVM_TX_PROOF`: the prover node builds the epoch input from leanVM client proofs
++
++With `PROVER_NODE_LEANVM_AGGREGATE=1` and `PROVER_NODE_LEANVM_TX_PROOF=1`, the prover node reads each tx's `leanVmProof` (statement and proof) instead of a Chonk proof. It merges those proofs with `LEANVM_MERGE` jobs, and the epoch input builder service runs the `leanvm-agg-v1a` route: each tx is sent as its program index and statement, and the epoch's aggregate is handed to the builder at finish. `PROVER_NODE_LEANVM_PROGRAM_IDS` lists the program ids (hex, comma separated) in the order of the aggregation key's program library. `PROVER_NODE_LEANVM_AGG_KEY_DIR` names the aggregation key, and `PROVER_NODE_LEANVM_VK_TREE_ROOT` overrides the VK tree root, which defaults to the node's. A tx whose program id is not in the list fails the epoch.
++
++**Migration**: none; off by default.
++
+ ### `aztec start --prover-node --prover-broker` starts the broker in the prover node's process
+ 
+ The combination was refused with "Starting a prover broker with --node, --sequencer, ... is not supported", because `--prover-node` implies `--node`. It now starts a prover node with an in-process proving broker, as `--prover-node` with `--prover-broker-url` already worked against a remote one. A broker next to `--sequencer`, `--p2p-bootstrap` or `--txe`, or next to a plain `--node` without `--prover-node`, is still refused.
+diff --git a/yarn-project/foundation/src/config/env_var.ts b/yarn-project/foundation/src/config/env_var.ts
+index cec1008126e3ab735cae54ca9b1130b90d1a3284..6ffd8f26be6907404a671660a11c19e9fe0ea1c6 100644
+--- a/yarn-project/foundation/src/config/env_var.ts
++++ b/yarn-project/foundation/src/config/env_var.ts
+@@ -204,6 +204,10 @@ export type EnvVar =
+   | 'PROVER_NODE_EPOCH_BUILDER_BIN'
+   | 'PROVER_NODE_LEANVM_AGGREGATE'
+   | 'PROVER_NODE_LEANVM_AGG_INPUT_BUILDER_BIN'
++  | 'PROVER_NODE_LEANVM_AGG_KEY_DIR'
++  | 'PROVER_NODE_LEANVM_PROGRAM_IDS'
++  | 'PROVER_NODE_LEANVM_TX_PROOF'
++  | 'PROVER_NODE_LEANVM_VK_TREE_ROOT'
+   | 'PROVER_NODE_PROOF_SUBMISSION_TARGET_ADDRESS'
+   | 'PROVER_ID'
+   | 'PROVER_NODE_POLLING_INTERVAL_MS'
+diff --git a/yarn-project/prover-node/src/config.ts b/yarn-project/prover-node/src/config.ts
+index ac5297ddc7928ae70bf3036af9c744d34a8b6947..1e6391cbaff8ec64efe61750b3c514cdbfce0e28 100644
+--- a/yarn-project/prover-node/src/config.ts
++++ b/yarn-project/prover-node/src/config.ts
+@@ -63,6 +63,10 @@ export type SpecificProverNodeConfig = {
+   proverNodeEpochBuilderBin?: string;
+   proverNodeLeanVmAggregate?: boolean;
+   proverNodeLeanVmAggInputBuilderBin?: string;
++  proverNodeLeanVmTxProof?: boolean;
++  proverNodeLeanVmProgramIds?: string;
++  proverNodeLeanVmAggKeyDir?: string;
++  proverNodeLeanVmVkTreeRoot?: string;
+ };
+ 
+ export const specificProverNodeConfigMappings: ConfigMappingsType<SpecificProverNodeConfig> = {
+@@ -165,6 +169,33 @@ export const specificProverNodeConfigMappings: ConfigMappingsType<SpecificProver
+       'PROVER_NODE_LEANVM_AGGREGATE.',
+     defaultValue: undefined,
+   },
++  proverNodeLeanVmTxProof: {
++    env: 'PROVER_NODE_LEANVM_TX_PROOF',
++    description:
++      "With PROVER_NODE_LEANVM_AGGREGATE: read each transaction's leanVM client proof from its leanVmProof field, run " +
++      'the epoch input builder on the leanVM aggregate route (statements, not Chonk proofs) and give it the aggregate ' +
++      'at the finish. Without it the client proofs come from the earlier stub field and the input is transcoded.',
++    ...booleanConfigHelper(false),
++  },
++  proverNodeLeanVmProgramIds: {
++    env: 'PROVER_NODE_LEANVM_PROGRAM_IDS',
++    description:
++      "The leanVM client program ids (32-byte hex, comma-separated) in the aggregate key's library order. Required " +
++      'with PROVER_NODE_LEANVM_TX_PROOF.',
++    defaultValue: undefined,
++  },
++  proverNodeLeanVmAggKeyDir: {
++    env: 'PROVER_NODE_LEANVM_AGG_KEY_DIR',
++    description:
++      "The epoch aggregate's verification key directory, which the epoch input builder checks the aggregate with. " +
++      'Required with PROVER_NODE_LEANVM_TX_PROOF.',
++    defaultValue: undefined,
++  },
++  proverNodeLeanVmVkTreeRoot: {
++    env: 'PROVER_NODE_LEANVM_VK_TREE_ROOT',
++    description: "The kernel id (hex) the transactions' v1a statements carry. Defaults to the protocol's VK tree root.",
++    defaultValue: undefined,
++  },
+ };
+ 
+ export const proverNodeConfigMappings: ConfigMappingsType<ProverNodeConfig> = {
+diff --git a/yarn-project/prover-node/src/epoch-builder/feeder.ts b/yarn-project/prover-node/src/epoch-builder/feeder.ts
+index f6c7415460623d8b2f9ba454def5dea810b97ac6..78b760444cd0741fb7b36778981c4ab88159dfae 100644
+--- a/yarn-project/prover-node/src/epoch-builder/feeder.ts
++++ b/yarn-project/prover-node/src/epoch-builder/feeder.ts
+@@ -11,6 +11,7 @@ import { CdbIpcServer, PublicContractsDB } from '@aztec-labs/simulator/server';
+ import type { ContractDataSource } from '@aztec-labs/stdlib/contract';
+ import { type L1RollupConstants, getEpochAtSlot } from '@aztec-labs/stdlib/epoch-helpers';
+ import type { WorldStateSynchronizer } from '@aztec-labs/stdlib/interfaces/server';
++import type { LeanVmProgramLibrary } from '@aztec-labs/stdlib/proofs';
+ import type { Tx } from '@aztec-labs/stdlib/tx';
+ import { Buffer } from 'buffer';
+ import { mkdtemp, rm } from 'node:fs/promises';
+@@ -49,6 +50,35 @@ export interface EpochInputFeederConfig {
+   cdbForkId?: number;
+   /** The prover id the epoch program commits to. Defaults to the first checkpoint's coinbase. */
+   proverId?: EthAddress;
++  /**
++   * Runs the builder on the leanVM aggregate route (`--route leanvm-agg-v1a`): transactions carry their leanVM
++   * statements (`Tx.leanVmProof`) instead of Chonk proofs, and `finish` takes the epoch's aggregate.
++   */
++  leanVm?: LeanVmBuilderRoute;
++}
++
++/** The leanVM aggregate route of the builder. */
++export interface LeanVmBuilderRoute {
++  /** The client programs of the aggregate's key, in its library order. */
++  library: LeanVmProgramLibrary;
++  /** The aggregate's verification key directory (`key.txt`, `merge.hdr`). */
++  aggKeyDir: string;
++  /** The kernels' VK tree root (hex) a v1a statement's kernel id must be; the protocol's by default. */
++  vkTreeRoot?: string;
++}
++
++/** The builder's arguments for its route. */
++export function builderRouteArgs(leanVm: LeanVmBuilderRoute | undefined): string[] {
++  return leanVm
++    ? [
++        '--route',
++        'leanvm-agg-v1a',
++        '--agg-key',
++        leanVm.aggKeyDir,
++        '--vk-tree-root',
++        leanVm.vkTreeRoot ?? getVKTreeRoot().toString(),
++      ]
++    : [];
+ }
+ 
+ export interface EpochInputFeederDeps {
+@@ -58,7 +88,12 @@ export interface EpochInputFeederDeps {
+   log?: Logger;
+   /** Replaces the builder process and the contract database server, for tests. */
+   factories?: {
+-    startService(binary: string, socket: string, log: (message: string) => void): Promise<EpochBuilderHandle>;
++    startService(
++      binary: string,
++      socket: string,
++      log: (message: string) => void,
++      args?: string[],
++    ): Promise<EpochBuilderHandle>;
+     createCdbServer(): EpochBuilderCdbServer;
+   };
+ }
+@@ -204,9 +239,10 @@ export class EpochInputFeeder {
+     try {
+       const log = (message: string) => this.log.verbose(message);
+       const socket = join(this.scratch, 'b.sock');
++      const args = builderRouteArgs(this.config.leanVm);
+       this.service = factories
+-        ? await factories.startService(this.config.binary, socket, log)
+-        : await EpochBuilderService.start(this.config.binary, socket, log);
++        ? await factories.startService(this.config.binary, socket, log, args)
++        : await EpochBuilderService.start(this.config.binary, socket, log, args);
+     } catch (err) {
+       await this.cleanup();
+       throw err;
+@@ -241,7 +277,7 @@ export class EpochInputFeeder {
+     if (!feed?.opened) {
+       return;
+     }
+-    const messages = [...txs].map(tx => txMessage(tx));
++    const messages = [...txs].map(tx => txMessage(tx, this.config.leanVm?.library));
+     await feed.queue.put(async () => {
+       for (const tx of messages) {
+         if (feed.aborted) {
+@@ -334,12 +370,14 @@ export class EpochInputFeeder {
+   /**
+    * Writes the input of the epoch's checkpoints, which must be exactly `expected` (numbers and archive roots, in
+    * order). Throws `StaleEpochSessionError` if the epoch is not open or holds other checkpoints. The epoch stays open
+-   * afterwards: release it with `abort`.
++   * afterwards: release it with `abort`. A builder on the leanVM route takes the epoch's aggregate proof from
++   * `aggregatePath`.
+    */
+   public async finish(
+     epoch: EpochNumber,
+     expected: readonly ExpectedCheckpoint[],
+     outPath: string,
++    options: { aggregatePath?: string } = {},
+   ): Promise<EpochInput> {
+     const feed = this.feeds.get(epoch);
+     if (!feed) {
+@@ -358,7 +396,13 @@ export class EpochInputFeeder {
+       }
+       try {
+         const finishTimer = new Timer();
+-        const response = await this.api().finish({ epochId: feed.id, outPath, preflight: null, close: null });
++        const response = await this.api().finish({
++          epochId: feed.id,
++          outPath,
++          preflight: null,
++          close: null,
++          aggregatePath: options.aggregatePath ?? null,
++        });
+         this.log.verbose(`Finished the builder's epoch ${epoch}`, {
+           inputBytes: response.inputBytes,
+           txs: response.txs,
+@@ -485,7 +529,9 @@ export class EpochInputFeeder {
+           epochId: feed.id,
+           header: blockHeader(block.header),
+           l1ToL2Messages: messagesPerBlock[i].map(field),
+-          txs: block.body.txEffects.map(effect => txMessage(txs.get(effect.txHash.toString())!)),
++          txs: block.body.txEffects.map(effect =>
++            txMessage(txs.get(effect.txHash.toString())!, this.config.leanVm?.library),
++          ),
+         });
+         this.log.verbose(`Added block ${block.number} to the builder's epoch ${feed.epoch}`, {
+           ...added,
+diff --git a/yarn-project/prover-node/src/epoch-builder/generated/api_types.ts b/yarn-project/prover-node/src/epoch-builder/generated/api_types.ts
+index f67f701964ed98c1231f2d191be3bed3a0160107..cdb42f0541fcce2eeaf1a7ca441df38fbf56f5f0 100644
+--- a/yarn-project/prover-node/src/epoch-builder/generated/api_types.ts
++++ b/yarn-project/prover-node/src/epoch-builder/generated/api_types.ts
+@@ -1,7 +1,7 @@
+ // AUTOGENERATED FILE - DO NOT EDIT
+ 
+ /** Schema version hash for compatibility checking */
+-export const SCHEMA_HASH = '3797d12b436d6796250356ad1dda90327ecd9e8fa183ec16df2c3a9923c9e9f6';
++export const SCHEMA_HASH = '35b7ff5993bd273217b165a538dec7731267a00f18a86948f62c17e30bf28208';
+ 
+ // Runtime guards for wire types that JS cannot represent natively.
+ // TODO: migrate u64 fields to bigint end-to-end and drop these.
+@@ -135,12 +135,18 @@ export interface Calldata {
+   values: Fr[];
+ }
+ 
++export interface LeanVmTx {
++  program: number;
++  statement: Uint8Array;
++}
++
+ export interface Tx {
+   isPublic: boolean;
+   publicInputs: Fr[];
+   proof: Fr[];
+   calldata: Calldata[];
+   contractClassLogFields: Fr[][];
++  leanVm: LeanVmTx | null;
+ }
+ 
+ export interface EpochBuilderAddTx {
+@@ -185,6 +191,7 @@ export interface EpochBuilderFinish {
+   outPath: string;
+   preflight: boolean | null;
+   close: boolean | null;
++  aggregatePath: string | null;
+ }
+ 
+ export interface EpochBuilderAbortEpoch {
+@@ -356,12 +363,18 @@ interface MsgpackCalldata {
+   values: Uint8Array[];
+ }
+ 
++interface MsgpackLeanVmTx {
++  program: number;
++  statement: Uint8Array;
++}
++
+ interface MsgpackTx {
+   isPublic: boolean;
+   publicInputs: Uint8Array[];
+   proof: Uint8Array[];
+   calldata: MsgpackCalldata[];
+   contractClassLogFields: Uint8Array[][];
++  leanVm: MsgpackLeanVmTx | null;
+ }
+ 
+ interface MsgpackEpochBuilderAddTx {
+@@ -406,6 +419,7 @@ interface MsgpackEpochBuilderFinish {
+   outPath: string;
+   preflight: boolean | null;
+   close: boolean | null;
++  aggregatePath: string | null;
+ }
+ 
+ interface MsgpackEpochBuilderAbortEpoch {
+@@ -650,6 +664,15 @@ export function toCalldata(o: MsgpackCalldata): Calldata {
+   };
+ }
+ 
++export function toLeanVmTx(o: MsgpackLeanVmTx): LeanVmTx {
++  if (o.program === undefined) { throw new Error("Expected program in LeanVmTx deserialization"); }
++  if (o.statement === undefined) { throw new Error("Expected statement in LeanVmTx deserialization"); };
++  return {
++    program: o.program,
++    statement: o.statement,
++  };
++}
++
+ export function toTx(o: MsgpackTx): Tx {
+   if (o.isPublic === undefined) { throw new Error("Expected isPublic in Tx deserialization"); }
+   if (o.publicInputs === undefined) { throw new Error("Expected publicInputs in Tx deserialization"); }
+@@ -662,6 +685,7 @@ export function toTx(o: MsgpackTx): Tx {
+     proof: o.proof.map((v: any) => assertBin32(v, "v")),
+     calldata: o.calldata.map((v: any) => toCalldata(v)),
+     contractClassLogFields: o.contractClassLogFields.map((v: any) => v.map((v: any) => assertBin32(v, "v"))),
++    leanVm: o.leanVm != null ? toLeanVmTx(o.leanVm) : null,
+   };
+ }
+ 
+@@ -742,6 +766,7 @@ export function toEpochBuilderFinish(o: MsgpackEpochBuilderFinish): EpochBuilder
+     outPath: o.outPath,
+     preflight: o.preflight ?? null,
+     close: o.close ?? null,
++    aggregatePath: o.aggregatePath ?? null,
+   };
+ }
+ 
+@@ -1047,6 +1072,15 @@ export function fromCalldata(o: Calldata): MsgpackCalldata {
+   };
+ }
+ 
++export function fromLeanVmTx(o: LeanVmTx): MsgpackLeanVmTx {
++  if (o.program === undefined) { throw new Error("Expected program in LeanVmTx serialization"); }
++  if (o.statement === undefined) { throw new Error("Expected statement in LeanVmTx serialization"); };
++  return {
++  program: o.program,
++  statement: o.statement,
++  };
++}
++
+ export function fromTx(o: Tx): MsgpackTx {
+   if (o.isPublic === undefined) { throw new Error("Expected isPublic in Tx serialization"); }
+   if (o.publicInputs === undefined) { throw new Error("Expected publicInputs in Tx serialization"); }
+@@ -1059,6 +1093,7 @@ export function fromTx(o: Tx): MsgpackTx {
+   proof: o.proof.map((v: any) => assertBin32(v, "v")),
+   calldata: o.calldata.map((v: any) => fromCalldata(v)),
+   contractClassLogFields: o.contractClassLogFields.map((v: any) => v.map((v: any) => assertBin32(v, "v"))),
++  leanVm: o.leanVm != null ? fromLeanVmTx(o.leanVm) : null,
+   };
+ }
+ 
+@@ -1139,6 +1174,7 @@ export function fromEpochBuilderFinish(o: EpochBuilderFinish): MsgpackEpochBuild
+   outPath: o.outPath,
+   preflight: o.preflight ?? null,
+   close: o.close ?? null,
++  aggregatePath: o.aggregatePath ?? null,
+   };
+ }
+ 
+diff --git a/yarn-project/prover-node/src/epoch-builder/messages.leanvm.test.ts b/yarn-project/prover-node/src/epoch-builder/messages.leanvm.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..b7cda0da30f262a853c4ae454b3f1d4c03a829b7
+--- /dev/null
++++ b/yarn-project/prover-node/src/epoch-builder/messages.leanvm.test.ts
+@@ -0,0 +1,27 @@
++import { LeanVmProgramLibrary } from '@aztec-labs/stdlib/proofs';
++import type { Tx } from '@aztec-labs/stdlib/tx';
++import { Buffer } from 'buffer';
++
++import { leanVmMessage } from './messages.js';
++
++describe('leanVmMessage', () => {
++  const ids = [Buffer.alloc(32, 1), Buffer.alloc(32, 2), Buffer.alloc(32, 3)];
++  const library = new LeanVmProgramLibrary(ids);
++  const statement = Buffer.from('a v1a statement');
++  const tx = (leanVmProof: unknown) => ({ leanVmProof, getTxHash: () => '0xabc' }) as unknown as Tx;
++
++  it("carries the transaction's statement and its program's library index", () => {
++    const message = leanVmMessage(tx({ programId: ids[2], statement, proof: Buffer.from([1]) }), library);
++    expect(message).toEqual({ program: 2, statement });
++  });
++
++  it('refuses a transaction without a leanVM proof, or of a program the library does not hold', () => {
++    expect(() => leanVmMessage(tx(undefined), library)).toThrow(/carries no leanVM proof/);
++    expect(() => leanVmMessage(tx({ programId: ids[0], statement, proof: Buffer.alloc(0) }), library)).toThrow(
++      /carries no leanVM proof/,
++    );
++    expect(() =>
++      leanVmMessage(tx({ programId: Buffer.alloc(32, 9), statement, proof: Buffer.from([1]) }), library),
++    ).toThrow(/not in the library/);
++  });
++});
+diff --git a/yarn-project/prover-node/src/epoch-builder/messages.ts b/yarn-project/prover-node/src/epoch-builder/messages.ts
+index 9b7812cbd06379b7ea930eedd2a2ea0f7e856064..c0920fc97d4814751f9bb55401bbab478c84200d 100644
+--- a/yarn-project/prover-node/src/epoch-builder/messages.ts
++++ b/yarn-project/prover-node/src/epoch-builder/messages.ts
+@@ -1,4 +1,5 @@
+ import { Fr } from '@aztec-labs/foundation/curves/bn254';
++import { type LeanVmProgramLibrary, getNodeLeanVmTxProof } from '@aztec-labs/stdlib/proofs';
+ import type { CheckpointHeader } from '@aztec-labs/stdlib/rollup';
+ import type { BlockHeader, Tx } from '@aztec-labs/stdlib/tx';
+ 
+@@ -66,12 +67,17 @@ export function checkpointHeader(h: CheckpointHeader): wire.CheckpointHeader {
+   };
+ }
+ 
+-/** A transaction as the schema's `Tx`. */
+-export function txMessage(tx: Tx): wire.Tx {
++/**
++ * A transaction as the schema's `Tx`. With `library` (a builder running the leanVM aggregate route), its leanVM
++ * statement and client program index instead of its Chonk proof: the builder takes the anchor header from its kernel
++ * public inputs, and the client proof itself goes to the aggregator.
++ */
++export function txMessage(tx: Tx, library?: LeanVmProgramLibrary): wire.Tx {
+   return {
+     isPublic: tx.data.forPublic !== undefined,
+     publicInputs: tx.data.publicInputs().toFields().map(field),
+-    proof: tx.chonkProof.fields.map(field),
++    proof: library ? [] : tx.chonkProof.fields.map(field),
++    leanVm: library ? leanVmMessage(tx, library) : null,
+     calldata: tx.publicFunctionCalldata.map(c => ({
+       hash: field(c.hash),
+       values: c.values.map(field),
+@@ -79,3 +85,19 @@ export function txMessage(tx: Tx): wire.Tx {
+     contractClassLogFields: tx.contractClassLogFields.map(log => log.fields.map(field)),
+   };
+ }
++
++/** The schema's `LeanVmTx` of a transaction's `leanVmProof`: its statement and its program's library index. */
++export function leanVmMessage(tx: Tx, library: LeanVmProgramLibrary): wire.LeanVmTx {
++  const proof = getNodeLeanVmTxProof(tx);
++  if (!proof) {
++    throw new Error(
++      `Transaction ${tx.getTxHash()} carries no leanVM proof, and the epoch builder runs the leanVM route`,
++    );
++  }
++  const id = Buffer.isBuffer(proof.programId) ? proof.programId : proof.programId.toBuffer();
++  const program = library.indexOf(id);
++  if (program === undefined) {
++    throw new Error(`Transaction ${tx.getTxHash()}'s leanVM program ${id.toString('hex')} is not in the library`);
++  }
++  return { program, statement: proof.statement };
++}
+diff --git a/yarn-project/prover-node/src/epoch-builder/service.ts b/yarn-project/prover-node/src/epoch-builder/service.ts
+index 7bb0f4ed17b71996bee4f832af60b3aaf685e78a..e430c7402096736b9f9509293b975f0c2671bedb 100644
+--- a/yarn-project/prover-node/src/epoch-builder/service.ts
++++ b/yarn-project/prover-node/src/epoch-builder/service.ts
+@@ -19,8 +19,8 @@ export class EpochBuilderService {
+   ) {}
+ 
+   /** Starts the binary on `socket` (a `.sock` path under 108 bytes) and connects to it. */
+-  static async start(binary: string, socket: string, log: (message: string) => void = () => {}) {
+-    const child = spawn(binary, ['--socket', socket], {
++  static async start(binary: string, socket: string, log: (message: string) => void = () => {}, args: string[] = []) {
++    const child = spawn(binary, ['--socket', socket, ...args], {
+       stdio: ['ignore', 'pipe', 'pipe'],
+     });
+     const exited = new Promise<never>((_, reject) => {
+diff --git a/yarn-project/prover-node/src/factory.ts b/yarn-project/prover-node/src/factory.ts
+index 10bb2b348949c47176b25cc31943a40142a71444..4813359c226b422f7902daece49fc684bf7a68b1 100644
+--- a/yarn-project/prover-node/src/factory.ts
++++ b/yarn-project/prover-node/src/factory.ts
+@@ -29,13 +29,19 @@ import type {
+   Service,
+   WorldStateSynchronizer,
+ } from '@aztec-labs/stdlib/interfaces/server';
++import { LeanVmProgramLibrary, leanVmClientProofAccessor } from '@aztec-labs/stdlib/proofs';
+ import { L1Metrics, type TelemetryClient, getTelemetryClient } from '@aztec-labs/telemetry-client';
+ import { createPublicClient } from 'viem';
+ 
+ import type { SpecificProverNodeConfig } from './config.js';
+-import { EpochInputFeeder } from './epoch-builder/feeder.js';
++import { EpochInputFeeder, type LeanVmBuilderRoute } from './epoch-builder/feeder.js';
+ import { SUBMIT_EPOCH_PROOF_REFERENCE_SEND } from './gas_constants.js';
+-import { LeanVmAggInputSource, LeanVmAggregator, binaryTranscoder } from './leanvm-agg/index.js';
++import {
++  LeanVmAggInputSource,
++  LeanVmAggregator,
++  LeanVmNativeInputSource,
++  binaryTranscoder,
++} from './leanvm-agg/index.js';
+ import { ProverNode } from './prover-node.js';
+ import { ProverPublisherFactory } from './prover-publisher-factory.js';
+ 
+@@ -91,7 +97,27 @@ export async function createProverNode(
+   // Now create the prover client configuration from this.
+   const proverClientConfig: ProverClientConfig = { ...config, proverId };
+ 
+-  const epochInputFeeder = await createEpochInputFeeder(config, proverId, archiver, worldStateSynchronizer, log);
++  const leanVmLibrary =
++    config.proverNodeLeanVmAggregate && config.proverNodeLeanVmTxProof
++      ? LeanVmProgramLibrary.fromHexList(config.proverNodeLeanVmProgramIds ?? '')
++      : undefined;
++  const leanVmRoute = leanVmLibrary && {
++    library: leanVmLibrary,
++    aggKeyDir:
++      config.proverNodeLeanVmAggKeyDir ??
++      (() => {
++        throw new Error('PROVER_NODE_LEANVM_AGG_KEY_DIR must be set with PROVER_NODE_LEANVM_TX_PROOF');
++      })(),
++    vkTreeRoot: config.proverNodeLeanVmVkTreeRoot,
++  };
++  const epochInputFeeder = await createEpochInputFeeder(
++    config,
++    proverId,
++    archiver,
++    worldStateSynchronizer,
++    log,
++    leanVmRoute,
++  );
+ 
+   const broker = deps.broker ?? (await createAndStartProvingBroker(config, telemetry));
+ 
+@@ -99,7 +125,10 @@ export async function createProverNode(
+   // client runs, and the epoch's input is the builder's with the aggregate in place of the transactions' proofs.
+   let leanVmAggregator: LeanVmAggregator | undefined;
+   let epochInputSource: EpochInputSource | undefined = epochInputFeeder;
+-  if (epochInputFeeder && config.proverNodeLeanVmAggregate) {
++  if (epochInputFeeder && leanVmLibrary) {
++    leanVmAggregator = new LeanVmAggregator(() => prover.getFacade(), {}, leanVmClientProofAccessor(leanVmLibrary));
++    epochInputSource = new LeanVmNativeInputSource(epochInputFeeder, leanVmAggregator);
++  } else if (epochInputFeeder && config.proverNodeLeanVmAggregate) {
+     if (!config.proverNodeLeanVmAggInputBuilderBin) {
+       throw new Error('PROVER_NODE_LEANVM_AGG_INPUT_BUILDER_BIN must be set with PROVER_NODE_LEANVM_AGGREGATE');
+     }
+@@ -219,6 +248,7 @@ async function createEpochInputFeeder(
+   archiver: Pick<Archiver, 'getL1Constants'> & ContractDataSource,
+   worldState: Pick<WorldStateSynchronizer, 'getCommitted' | 'syncImmediate'>,
+   log: Logger,
++  leanVm?: LeanVmBuilderRoute,
+ ): Promise<EpochInputFeeder | undefined> {
+   if (config.proverNodeEpochProof !== 'zkvm') {
+     return undefined;
+@@ -227,7 +257,7 @@ async function createEpochInputFeeder(
+     throw new Error("PROVER_NODE_EPOCH_BUILDER_BIN must be set when PROVER_NODE_EPOCH_PROOF is 'zkvm'");
+   }
+   const feeder = new EpochInputFeeder(
+-    { binary: config.proverNodeEpochBuilderBin, proverId },
++    { binary: config.proverNodeEpochBuilderBin, proverId, leanVm },
+     { worldState, contractDataSource: archiver, l1Constants: await archiver.getL1Constants(), log },
+   );
+   await feeder.start();
+diff --git a/yarn-project/prover-node/src/leanvm-agg/input-source.test.ts b/yarn-project/prover-node/src/leanvm-agg/input-source.test.ts
+index 7df66575118a797cffd9037b55668d8f4e54a5ff..846ad6223400ef527e2320f6759092c362d202e4 100644
+--- a/yarn-project/prover-node/src/leanvm-agg/input-source.test.ts
++++ b/yarn-project/prover-node/src/leanvm-agg/input-source.test.ts
+@@ -6,7 +6,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'fs/promises';
+ import { tmpdir } from 'os';
+ import { join } from 'path';
+ 
+-import { type AggInputTranscoder, LeanVmAggInputSource } from './input-source.js';
++import { type AggInputTranscoder, LeanVmAggInputSource, LeanVmNativeInputSource } from './input-source.js';
+ 
+ describe('LeanVmAggInputSource', () => {
+   let dir: string;
+@@ -67,3 +67,52 @@ describe('LeanVmAggInputSource', () => {
+     expect(existsSync(out) || existsSync(`${out}.chonk`)).toBe(false);
+   });
+ });
++
++describe('LeanVmNativeInputSource', () => {
++  let dir: string;
++  const epoch = EpochNumber(4);
++  const checkpoints = [5, 6].map(n => ({ number: CheckpointNumber(n), archive: { root: new Fr(n) } }));
++  const digest = Buffer.alloc(32, 7);
++
++  /** A builder on the aggregate route: its input is its frames followed by the aggregate it was given. */
++  const builder = {
++    finish: async (_e: EpochNumber, _x: unknown, outPath: string, options: { aggregatePath?: string }) => {
++      const aggregate = options.aggregatePath ? await readFile(options.aggregatePath) : Buffer.alloc(0);
++      await writeFile(outPath, Buffer.concat([Buffer.from('frames + '), aggregate]));
++      return { outPath, digest };
++    },
++    abort: () => Promise.resolve(),
++  };
++
++  beforeEach(async () => {
++    dir = await mkdtemp(join(tmpdir(), 'agg-native-source-test-'));
++  });
++
++  afterEach(() => rm(dir, { recursive: true, force: true }));
++
++  it('gives the builder the aggregate of the same checkpoints at its finish, with no transcoding', async () => {
++    const asked: unknown[] = [];
++    const aggregator = {
++      getAggregate: (e: EpochNumber, expected: readonly { number: number; archiveRoot: string }[]) => {
++        asked.push({ e, expected: expected.map(c => c.number) });
++        return Promise.resolve(Buffer.from('root'));
++      },
++    };
++    const out = join(dir, 'input.bin');
++    const result = await new LeanVmNativeInputSource(builder, aggregator).finish(epoch, checkpoints, out);
++    expect(result).toEqual({ outPath: out, digest });
++    expect((await readFile(out)).toString()).toBe('frames + root');
++    expect(asked).toEqual([{ e: epoch, expected: [5, 6] }]);
++    expect(existsSync(`${out}.agg`)).toBe(false);
++  });
++
++  it('fails when the builder refuses the aggregate, and leaves no aggregate file', async () => {
++    const refusing = { ...builder, finish: () => Promise.reject(new Error('the aggregate does not verify')) };
++    const aggregator = { getAggregate: () => Promise.resolve(Buffer.from('bad')) };
++    const out = join(dir, 'input.bin');
++    await expect(new LeanVmNativeInputSource(refusing, aggregator).finish(epoch, checkpoints, out)).rejects.toThrow(
++      'does not verify',
++    );
++    expect(existsSync(`${out}.agg`)).toBe(false);
++  });
++});
+diff --git a/yarn-project/prover-node/src/leanvm-agg/input-source.ts b/yarn-project/prover-node/src/leanvm-agg/input-source.ts
+index 75ba37694c298908c5e09bfa1d5f1b51cf0d1187..91fb65a7ef4c469fce53a60d1ea9fcf308157161 100644
+--- a/yarn-project/prover-node/src/leanvm-agg/input-source.ts
++++ b/yarn-project/prover-node/src/leanvm-agg/input-source.ts
+@@ -51,6 +51,54 @@ export class LeanVmAggInputSource implements EpochInputSource {
+   }
+ }
+ 
++/** The epoch input builder of the leanVM aggregate route, which takes the epoch's aggregate at its finish. */
++export interface AggregateTakingBuilder {
++  finish(
++    epoch: EpochNumber,
++    expected: readonly { number: CheckpointNumber; archive: { root: Fr } }[],
++    outPath: string,
++    options: { aggregatePath?: string },
++  ): Promise<{ outPath: string; digest: Buffer }>;
++  abort(epoch: EpochNumber): Promise<void>;
++}
++
++/**
++ * The epoch input of the aggregate route, built natively: the builder runs the leanVM aggregate route (its
++ * transactions carry their leanVM statements, no Chonk proof), and its finish takes the root of the epoch's merge tree
++ * as the input's tail. Nothing is transcoded. The builder verifies the aggregate against the epoch's statement before
++ * it writes the input.
++ */
++export class LeanVmNativeInputSource implements EpochInputSource {
++  constructor(
++    private readonly builder: AggregateTakingBuilder,
++    private readonly aggregator: Pick<LeanVmAggregator, 'getAggregate'>,
++  ) {}
++
++  public async finish(
++    epoch: EpochNumber,
++    expected: readonly { number: CheckpointNumber; archive: { root: Fr } }[],
++    outPath: string,
++  ): Promise<{ outPath: string; digest: Buffer }> {
++    const aggPath = `${outPath}.agg`;
++    try {
++      const aggregate = await this.aggregator.getAggregate(
++        epoch,
++        expected.map(c => ({ number: c.number, archiveRoot: c.archive.root.toString() })),
++      );
++      await writeFile(aggPath, aggregate);
++      const built = await this.builder.finish(epoch, expected, outPath, { aggregatePath: aggPath });
++      return { outPath, digest: built.digest };
++    } finally {
++      await rm(aggPath, { force: true });
++    }
++  }
++
++  /** Releases the builder's epoch; the aggregator keeps its nodes until the epoch expires. */
++  public abort(epoch: EpochNumber): Promise<void> {
++    return this.builder.abort(epoch);
++  }
++}
++
+ /** Runs Turbo's `leanvm-agg-epoch-input-builder --chonk-input <in> --aggregate <agg> -o <out>`. */
+ export function binaryTranscoder(binary: string): AggInputTranscoder {
+   return (chonkInput, aggregate, outPath) =>
