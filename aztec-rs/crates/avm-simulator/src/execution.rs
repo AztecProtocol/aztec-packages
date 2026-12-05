@@ -1157,7 +1157,7 @@ mod tests {
             with.gas_used.l2_gas - without.gas_used.l2_gas,
             gas_of(WireOpCode::Blake3Compression)
         );
-        assert_eq!(gas_of(WireOpCode::Blake3Compression), 5440);
+        assert_eq!(gas_of(WireOpCode::Blake3Compression), 14123);
 
         // Exactly enough gas succeeds; one less halts at the opcode, like SHA256COMPRESSION.
         let exact = with.gas_used.l2_gas;
@@ -1284,5 +1284,9 @@ mod tests {
             pure_noir.gas_used.l2_gas
         );
         assert!(opcode_instructions * 4 < noir_instructions);
+        // The C++ simulator's numbers (blake3_compression.test.cpp), from a zero start: these runs
+        // start at 7 L2 gas. One BLAKE3COMPRESSION, at AVM_BLAKE3COMPRESSION_BASE_L2_GAS.
+        assert_eq!((opcode_instructions, with_opcode.gas_used.l2_gas - 7), (430, 25_433));
+        assert_eq!((noir_instructions, pure_noir.gas_used.l2_gas - 7), (18_341, 422_628));
     }
 }

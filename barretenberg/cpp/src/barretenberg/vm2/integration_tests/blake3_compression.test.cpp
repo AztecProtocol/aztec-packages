@@ -75,7 +75,7 @@ TEST_F(Blake3CompressionBytecodeTest, MatchesPureNoirAndTheVector)
     // same gas (transpiled_pq1fr_hint_matches_the_vectors).
     EXPECT_EQ(opcode_instructions, 430);
     EXPECT_EQ(noir_instructions, 18341);
-    EXPECT_EQ(with_opcode.gas_used.public_gas.l2_gas, 16750);
+    EXPECT_EQ(with_opcode.gas_used.public_gas.l2_gas, 25433);
     EXPECT_EQ(pure_noir.gas_used.public_gas.l2_gas, 422628);
 
     const TxSimulationResult hinted = run(MODE_OPCODE, EXPECTED_NOTE_HASH_NODE, hint_collection_config());

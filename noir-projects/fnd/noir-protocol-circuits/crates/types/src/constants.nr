@@ -1144,9 +1144,10 @@ pub global AVM_REVERT_BASE_L2_GAS: u32 = 9;
 pub global AVM_DEBUGLOG_BASE_L2_GAS: u32 = 9;
 pub global AVM_POSEIDON2_BASE_L2_GAS: u32 = 24 * 15; // SLOW_SIM_MUL = 15
 pub global AVM_SHA256COMPRESSION_BASE_L2_GAS: u32 = 12288;
-// SHA256COMPRESSION's gas scaled by the simulators' cost ratio, BLAKE3 / SHA-256 compression = 0.443
-// (x86 instructions per compression, 1800 / 4067).
-pub global AVM_BLAKE3COMPRESSION_BASE_L2_GAS: u32 = 5440;
+// SHA256COMPRESSION's gas scaled by the opcodes' ZisK cost ratio, BLAKE3 / SHA-256 = 1.149:
+// ziskemu steps per opcode run by aztec-rs's avm-simulator in a ZisK guest, each compression
+// on its ZisK precompile (BLAKE3F, SHA256F), 1268 / 1103.25.
+pub global AVM_BLAKE3COMPRESSION_BASE_L2_GAS: u32 = 14123;
 pub global AVM_KECCAKF1600_BASE_L2_GAS: u32 = 58176;
 pub global AVM_ECADD_BASE_L2_GAS: u32 = 18 * 10; // SLOW_SIM_MUL = 10
 pub global AVM_TORADIXBE_BASE_L2_GAS: u32 = 24;
