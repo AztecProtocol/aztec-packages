@@ -181,40 +181,35 @@ mod bound {
 
     #[test]
     fn the_keys_are_derived() {
-        assert_eq!(blake3::derive_key("aztec-pq/v1/CODE", b""), CODE_KEY);
-        assert_eq!(*blake3::hash(b"aztec-pq/v1/VALIDATED_FN").as_bytes(), K_VALFN);
+        assert_eq!(*blake3::hash(b"aztec-pq/fr1/CODE").as_bytes(), CODE_KEY);
+        assert_eq!(*blake3::hash(b"aztec-pq/fr1/FNLEAF").as_bytes(), K_FNLEAF);
+    }
+
+    /// This validator's (encoding v1) `abiv`, and the spec's span examples (E-interface.md §3i).
+    #[test]
+    fn abiv_and_spans_are_the_references() {
+        assert_eq!(
+            hex(&abiv()),
+            "35823278c150594b7faa4d4e4a0acd3ef47b187b91aa53068246fd9c0f1a1927"
+        );
+        assert_eq!(
+            hex(&FNLEAF_ABIV),
+            "0fe0a66cb74044e3b6f615a6645fa599e4ac9d8bade833975703b609f6bab649"
+        );
+        assert_eq!(unit_span(32), 0x1_0000_0000);
+        assert_eq!(unit_span(1024), 0x1_0000_0000);
+        assert_eq!(unit_span(1056), 0x1b);
+        assert_eq!(unit_span(4096), 0x145);
+        assert_eq!(unit_span(0), 1);
     }
 
     #[test]
-    fn abiv_code_digests_and_program_ids_are_the_references() {
-        let abiv = abiv();
-        assert_eq!(hex(&abiv), "35823278c150594b7faa4d4e4a0acd3ef47b187b91aa53068246fd9c0f1a1927");
-        let (a, b) = (unit_a(), unit_b(100));
-        assert_eq!(
-            hex(&code_digest(&a)),
-            "da969a6ba9a73130daf40dcdf2c254ec494f638f796fa0dc8f55b04118ff6f27"
-        );
-        assert_eq!(
-            hex(&code_digest(&b)),
-            "46acfe898c31065812e3d07486f7549ddf75ccc19df667092683c6e8de08dcce"
-        );
-        assert_eq!(
-            hex(&valfn(&abiv, &code_digest(&a))),
-            "f5f4f5f9701ec6c49ab09828134cc1808d63b97a3a887b2a8da256de1666a896"
-        );
-        assert_eq!(
-            hex(&valfn(&abiv, &code_digest(&b))),
-            "7071a427953c74ce6decb98fabdf9eed0e4f2d815a9d093cb1745a98eced159e"
-        );
-        let id = |limbs| Fr::from_canonical_limbs_const(limbs);
-        assert_eq!(
-            program_id(&abiv, &a),
-            id([0xc4c61e70f9f5f4f5, 0x80c14c132898b09a, 0x2a7b883a7ab9638d, 0x16a86616de56a28d])
-        );
-        assert_eq!(
-            program_id(&abiv, &b),
-            id([0xce743c9527a47170, 0xed9edfab8fb9ec6d, 0x3c099d5a812d4f0e, 0x1e15edec985a74b1])
-        );
+    fn selectors_are_u32() {
+        assert_eq!(selector_u32(&Fr::from_u64(0xffff_ffff)), Some(u32::MAX));
+        assert_eq!(selector_u32(&Fr::from_u64(1 << 32)), None);
+        let f = PrivateFunction { selector: Fr::from_u64(1 << 32), code: unit_a() };
+        assert_eq!(functions_root(core::slice::from_ref(&f)), None);
+        assert_eq!(validate_functions(&[f]), Err(ClassRefusal::SelectorRange));
     }
 
     #[test]
@@ -223,10 +218,9 @@ mod bound {
             |selector, code: Vec<u8>| PrivateFunction { selector: Fr::from_u64(selector), code };
         let good = alloc::vec![f(2, unit_a()), f(1, unit_b(100))];
         let root = validated_functions_root(&good).unwrap();
-        let abiv = abiv();
         let expected = crate::hashing::compute_private_functions_root(&[
-            (Fr::from_u64(1), program_id(&abiv, &unit_b(100))),
-            (Fr::from_u64(2), program_id(&abiv, &unit_a())),
+            (Fr::from_u64(1), program_id(1, &unit_b(100))),
+            (Fr::from_u64(2), program_id(2, &unit_a())),
         ]);
         assert_eq!(root, expected);
 

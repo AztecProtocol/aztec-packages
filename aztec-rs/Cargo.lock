@@ -325,6 +325,7 @@ dependencies = [
  "aztec-core",
  "aztec-crypto",
  "serde",
+ "serde_json",
 ]
 
 [[package]]

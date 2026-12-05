@@ -12,10 +12,12 @@
 //!   bytecode commitment (`CLASS_LOGS_PLAN.md` §5). The class id must derive from the three, as
 //!   the registry computes it.
 //! - **Validation.** The block's frame carries, for a published class, its private functions: a
-//!   selector and a unit's code bytes each ([`ClassPreimage`]). Their root ([`functions_root`]:
-//!   leaves `H_PRIVATE_FUNCTION_LEAF(selector, program_id)`, with the PROVISIONAL `program_id =
-//!   T253(VALFN(abiv, code_digest))`) must be the header's `private_functions_root`, which the class
-//!   id binds; then no two may share a selector and every unit must pass R1-R9.
+//!   selector and a unit's code bytes each ([`ClassPreimage`]). The class id they derive
+//!   ([`class_id`], VM rev 4 E-interface.md §3i: `program_id_fr = T253(H_FNLEAF(abiv, (selector,
+//!   span, 0, 0), code_digest))`, leaves `T253(H_PRIVATE_FUNCTION_LEAF(selector, program_id_fr))`,
+//!   pq1-fr's private functions root and class id, with the log's artifact hash and bytecode
+//!   commitment) must be the id the log claims; then no two may share a selector and every unit
+//!   must pass R1-R9.
 //! - **Append.** A class whose units all pass is appended (its id, as it stands) at the tree's next
 //!   index. A class one of whose units breaks a rule is not; its publication stays in the block (the
 //!   transaction and its log are valid), and no client proof can call it. A class published without
@@ -29,9 +31,7 @@
 
 use alloc::vec::Vec;
 
-use aztec_core::class_validator::{
-    ClassRefusal, PrivateFunction, functions_root, validate_functions,
-};
+use aztec_core::class_validator::{ClassRefusal, PrivateFunction, class_id, validate_functions};
 use aztec_core::constants::generated::CONTRACT_CLASS_REGISTRY_CONTRACT_ADDRESS;
 use aztec_core::constants::{CONTRACT_CLASS_LOG_HEADER_LENGTH, VALIDATED_CLASS_TREE_HEIGHT};
 use aztec_core::hashing::compute_contract_class_id;
@@ -99,9 +99,9 @@ pub enum Outcome {
 /// Validates `class` against `preimage`, the block's preimage of its id if any: `Ok(None)` if the
 /// class is to be appended, `Ok(Some(_))` if not, and why.
 ///
-/// The preimage must be the class's first: its functions' root, whatever their units, must be the
-/// class's private functions root, or the input is malformed. Only then are the units validated,
-/// so that a prover cannot have a valid class refused with another class's code.
+/// The preimage must be the class's first: the class id its functions derive, whatever their
+/// units, must be the id the class log claims, or the input is malformed. Only then are the units
+/// validated, so that a prover cannot have a valid class refused with another class's code.
 pub fn validate(
     class: &PublishedClass,
     preimage: Option<&ClassPreimage>,
@@ -109,7 +109,9 @@ pub fn validate(
     let Some(preimage) = preimage else {
         return Ok(Some(Outcome::NoPreimage));
     };
-    if functions_root(&preimage.functions) != Some(class.private_functions_root) {
+    let derived =
+        class_id(&class.artifact_hash, &preimage.functions, &class.public_bytecode_commitment);
+    if derived != Some(class.class_id) {
         return Err(EpochError::Input("a class preimage that is not its class's"));
     }
     Ok(validate_functions(&preimage.functions).err().map(Outcome::Refused))
@@ -183,5 +185,59 @@ mod tests {
             Err(EpochError::Mismatch("a published class id that does not derive"))
         );
         assert_eq!(validate(&class, None), Ok(Some(Outcome::NoPreimage)));
+    }
+
+    fn fr(v: &serde_json::Value) -> Fr {
+        let digits = v.as_str().unwrap().trim_start_matches("0x");
+        let padded = alloc::format!("{digits:0>64}");
+        let bytes: Vec<u8> =
+            (0..32).map(|i| u8::from_str_radix(&padded[2 * i..2 * i + 2], 16).unwrap()).collect();
+        Fr::from_be_bytes_canonical(&bytes.try_into().unwrap()).unwrap()
+    }
+
+    /// The hook derives the class id from the selectors and code bytes (E-interface.md §3i, the
+    /// worked class of e_vectors_v3.json) and checks it against the id the log claims.
+    #[test]
+    fn the_hook_derives_the_class_id_from_selectors_and_code() {
+        let all: serde_json::Value =
+            serde_json::from_str(include_str!("../../aztec-core/tests/data/e_vectors_v3.json"))
+                .unwrap();
+        let w = &all["class"]["worked"];
+        let functions: Vec<PrivateFunction> = w["functions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| {
+                let hex = f["code"].as_str().unwrap();
+                PrivateFunction {
+                    selector: fr(&f["selector"]),
+                    code: (0..hex.len() / 2)
+                        .map(|i| u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).unwrap())
+                        .collect(),
+                }
+            })
+            .collect();
+        let (artifact, digest) = (fr(&w["artifact_hash"]), fr(&w["public_bytecode_commitment"]));
+        let (class_id, root) = (fr(&w["class_id"]), fr(&w["fn_root"]));
+        let fields = [Fr::ONE, class_id, Fr::ONE, artifact, root];
+        let registry = Fr::from_u128(CONTRACT_CLASS_REGISTRY_CONTRACT_ADDRESS);
+        let class = published_class(registry, &fields, digest).unwrap().unwrap();
+        let preimage = ClassPreimage { class_id, functions: functions.clone() };
+        // The id derives; the units are encoding v2, which this validator (v1) refuses.
+        assert!(matches!(
+            validate(&class, Some(&preimage)),
+            Ok(Some(Outcome::Refused(ClassRefusal::Unit(..))))
+        ));
+        // Other code, or another selector, derives another id: a malformed input.
+        let not_the_classs = Err(EpochError::Input("a class preimage that is not its class's"));
+        let mut other = preimage.clone();
+        other.functions[0].code[0] ^= 1;
+        assert_eq!(validate(&class, Some(&other)), not_the_classs);
+        let mut other = preimage.clone();
+        other.functions[1].selector += Fr::ONE;
+        assert_eq!(validate(&class, Some(&other)), not_the_classs);
+        let mut other = preimage;
+        other.functions.pop();
+        assert_eq!(validate(&class, Some(&other)), not_the_classs);
     }
 }

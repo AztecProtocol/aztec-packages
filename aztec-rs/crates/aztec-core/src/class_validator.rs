@@ -23,8 +23,11 @@
 //! - **R9** tail: the last instruction is END or JUMP (the opcode only).
 //!
 //! The checks run in `validate_ref`'s order, so a unit is refused at the first rule it breaks there.
-//! With the `pq1fr` feature, [`code_digest`], [`abiv`] and [`program_id`] bind a validated unit to
-//! its class's private functions tree.
+//! With the `pq1fr` feature, [`program_id`], [`functions_root`] and [`class_id`] bind a unit to its
+//! class (VM rev 4 E-interface.md §3i, leanVM-bake r4-merkle-t253 df5d5a506e): `program_id_fr =
+//! T253(H_FNLEAF(abiv, (selector, span, 0, 0), code_digest))` with `span = g^(32 ceil(len / 1024))`,
+//! the leaf `T253(H_PRIVATE_FUNCTION_LEAF(selector, program_id_fr))`, pq1-fr's private functions
+//! tree and class id.
 
 use alloc::vec::Vec;
 
@@ -538,30 +541,41 @@ mod bind {
 
     use super::*;
     use crate::constants::generated::FUNCTION_TREE_HEIGHT;
-    use crate::hashing::compute_private_functions_root;
+    use crate::hashing::{compute_contract_class_id, compute_private_functions_root};
     use crate::pq1fr::t253;
 
-    /// `CODE_KEY = derive_key("aztec-pq/v1/CODE", b"")`, the key of a unit's code digest.
+    /// `K_CODE = BLAKE3("aztec-pq/fr1/CODE")`, the key of a unit's code digest (E-interface.md
+    /// §3i (2), `encode_ref.CODE_KEY`).
     pub const CODE_KEY: [u8; 32] = [
-        0x79, 0x86, 0x60, 0x10, 0x01, 0x2e, 0x9f, 0x90, 0x05, 0xbe, 0xd0, 0xbd, 0x2f, 0x6a, 0xcd,
-        0xd0, 0x9f, 0xe1, 0x5d, 0x5d, 0x2c, 0x51, 0x0b, 0xae, 0x95, 0x8c, 0x36, 0x9f, 0xf7, 0x5c,
-        0x8f, 0xd9,
+        0x46, 0xe8, 0x9a, 0xd8, 0x4a, 0xf6, 0xeb, 0x98, 0x7b, 0xf4, 0x4d, 0x03, 0x74, 0x8c, 0x9d,
+        0xde, 0x62, 0xe1, 0x4c, 0x44, 0x62, 0x02, 0x14, 0x82, 0x47, 0xba, 0xe3, 0x1e, 0x42, 0xaf,
+        0x32, 0x14,
     ];
 
-    /// `K_VALFN = BLAKE3("aztec-pq/v1/VALIDATED_FN")` (`fn_tree.py`, separators.md).
-    pub const K_VALFN: [u8; 32] = [
-        0xf4, 0x88, 0x5f, 0xc0, 0xf0, 0x4d, 0x71, 0x85, 0xa9, 0xb5, 0x76, 0x17, 0xbb, 0x1c, 0x2c,
-        0x4f, 0x02, 0x7b, 0x14, 0xd3, 0xb6, 0x65, 0x55, 0x80, 0xcc, 0xea, 0xb7, 0x71, 0xb1, 0xde,
-        0x27, 0xd3,
+    /// `K_FNLEAF = BLAKE3("aztec-pq/fr1/FNLEAF")` (E-interface.md §3i (1)).
+    pub const K_FNLEAF: [u8; 32] = [
+        0xbc, 0x4e, 0xf7, 0xa0, 0xfd, 0xb2, 0xc1, 0x34, 0x88, 0x39, 0xee, 0xf1, 0xa8, 0xa1, 0xec,
+        0xb0, 0x71, 0x25, 0x7c, 0x61, 0xef, 0x89, 0x4f, 0xbc, 0x72, 0x90, 0x66, 0x09, 0x47, 0x59,
+        0x2a, 0x54,
     ];
 
-    /// A unit's code digest: `BLAKE3.keyed_hash(CODE_KEY, code)` (`encode_ref.code_digest`).
+    /// The opcode-ABI version FNLEAF binds, a protocol constant (E-interface.md §3i (1), encoding
+    /// v2's `abiv`, `proto::abiv()`): `0fe0a66c…f6bab649`. It is not [`abiv`], the digest of this
+    /// validator's encoding v1 opset.
+    pub const FNLEAF_ABIV: [u8; 32] = [
+        0x0f, 0xe0, 0xa6, 0x6c, 0xb7, 0x40, 0x44, 0xe3, 0xb6, 0xf6, 0x15, 0xa6, 0x64, 0x5f, 0xa5,
+        0x99, 0xe4, 0xac, 0x9d, 0x8b, 0xad, 0xe8, 0x33, 0x97, 0x57, 0x03, 0xb6, 0x09, 0xf6, 0xba,
+        0xb6, 0x49,
+    ];
+
+    /// A unit's code digest: `BLAKE3.keyed_hash(K_CODE, code)` (`encode_ref.code_digest`).
     pub fn code_digest(code: &[u8]) -> [u8; 32] {
         *blake3::keyed_hash(&CODE_KEY, code).as_bytes()
     }
 
-    /// The ABI version digest `abiv` v2 (`encode_ref.abiv`): BLAKE3 of 32 u32 LE words: "RV4U",
-    /// "NABI", the versions and bounds, the opset hash, `BLAKE3(KEY_CTX)`.
+    /// The ABI version digest `abiv` v2 of this validator's encoding v1 opset (`encode_ref.abiv` at
+    /// vm-code fe3f49335e): BLAKE3 of 32 u32 LE words: "RV4U", "NABI", the versions and bounds, the
+    /// opset hash, `BLAKE3(KEY_CTX)`. The function leaf binds [`FNLEAF_ABIV`] instead.
     pub fn abiv() -> [u8; 32] {
         let head: [u32; 16] = [
             u32::from_le_bytes(*b"RV4U"),
@@ -588,21 +602,42 @@ mod bind {
         *blake3::hash(&bytes).as_bytes()
     }
 
-    /// `VALFN(abiv, code_digest) = BLAKE3.keyed_hash(K_VALFN, abiv || code_digest)`: the class
-    /// validator's public output for a unit (`gen_cv4.py`, `fn_tree.valfn`).
-    pub fn valfn(abiv: &[u8; 32], code_digest: &[u8; 32]) -> [u8; 32] {
-        let mut hasher = blake3::Hasher::new_keyed(&K_VALFN);
-        hasher.update(abiv);
-        hasher.update(code_digest);
-        *hasher.finalize().as_bytes()
+    /// A unit's span `g^(32 n_chunks)` in K, `n_chunks = ceil(len / 1024)` (E-interface.md §3i (2),
+    /// `proto::unit_span`): a function of the code's length alone, not of where the unit is placed.
+    pub fn unit_span(code_len: usize) -> u64 {
+        g_pow(32 * code_len.div_ceil(CHUNK_LEN) as u64)
     }
 
-    /// PROVISIONAL (PLAN R4): the program id of a validated unit, as the private function leaf
-    /// `H_PRIVATE_FUNCTION_LEAF(selector, program_id_fr)` takes it: `T253(VALFN(abiv, code_digest))`
-    /// (pq1-fr SPEC §1.6, a 32-byte digest used as a Field). VM rev 4's FNLEAF also binds a
-    /// `meta_digest`, which no Turbo input carries yet.
-    pub fn program_id(abiv: &[u8; 32], code: &[u8]) -> Fr {
-        t253(&valfn(abiv, &code_digest(code)))
+    /// The raw FNLEAF digest `H_FNLEAF(abiv, (selector, span, 0, 0), code_digest)`: the keyed BLAKE3
+    /// of the 96 bytes `abiv || LE64(selector) || LE64(span) || 0^16 || code_digest`
+    /// (E-interface.md §3i (1), `proto::fnleaf_raw`).
+    pub fn fnleaf_raw(selector: u32, span: u64, code_digest: &[u8; 32]) -> [u8; 32] {
+        let mut preimage = [0u8; 96];
+        let (abiv, rest) = preimage.split_at_mut(32);
+        let (word, digest) = rest.split_at_mut(32);
+        abiv.copy_from_slice(&FNLEAF_ABIV);
+        let (sel, span_bytes) = word.split_at_mut(8);
+        sel.copy_from_slice(&u64::from(selector).to_le_bytes());
+        if let Some(to) = span_bytes.get_mut(..8) {
+            to.copy_from_slice(&span.to_le_bytes());
+        }
+        digest.copy_from_slice(code_digest);
+        *blake3::keyed_hash(&K_FNLEAF, &preimage).as_bytes()
+    }
+
+    /// A function's `program_id_fr = T253(FNLEAF)` from its selector and unit code bytes alone
+    /// (E-interface.md §3i (3), `proto::program_id_fr`): the code digest and the span are both
+    /// computed from `code`, whatever it is; validity (R1-R9) is [`validate_functions`]'.
+    pub fn program_id(selector: u32, code: &[u8]) -> Fr {
+        t253(&fnleaf_raw(selector, unit_span(code.len()), &code_digest(code)))
+    }
+
+    /// A function selector as the VM takes it, a u32; `None` if `selector` is not below `2^32`.
+    pub fn selector_u32(selector: &Fr) -> Option<u32> {
+        match selector.to_canonical_limbs() {
+            [low, 0, 0, 0] => u32::try_from(low).ok(),
+            _ => None,
+        }
     }
 
     /// A private function of a published class: its selector and its unit's code bytes.
@@ -621,29 +656,53 @@ mod bind {
         TooManyFunctions,
         /// Two functions with the same selector.
         DuplicateSelector,
+        /// A selector not below `2^32`, which no function leaf takes.
+        SelectorRange,
     }
 
-    /// The private functions root of `functions` (each leaf `H_PRIVATE_FUNCTION_LEAF(selector,
-    /// program_id(abiv, code))`, sorted by selector: [`compute_private_functions_root`]), whatever
-    /// their units: what a class id binds. `None` if the tree cannot hold them.
+    /// The function leaves' `(selector, program_id)` of `functions`, whatever their units; `None`
+    /// if a selector is not a u32.
+    pub fn program_ids(functions: &[PrivateFunction]) -> Option<Vec<(Fr, Fr)>> {
+        functions
+            .iter()
+            .map(|f| Some((f.selector, program_id(selector_u32(&f.selector)?, &f.code))))
+            .collect()
+    }
+
+    /// The private functions root of `functions` (E-interface.md §3i (4)-(5): leaves
+    /// `T253(H_PRIVATE_FUNCTION_LEAF(selector, program_id))`, sorted by selector, empty leaf 0:
+    /// [`compute_private_functions_root`]), whatever their units: what a class id binds. `None` if
+    /// the tree cannot hold them or a selector is not a u32.
     pub fn functions_root(functions: &[PrivateFunction]) -> Option<Fr> {
         if functions.len() > 1 << FUNCTION_TREE_HEIGHT {
             return None;
         }
-        let abiv = abiv();
-        let leaves: Vec<(Fr, Fr)> =
-            functions.iter().map(|f| (f.selector, program_id(&abiv, &f.code))).collect();
-        Some(compute_private_functions_root(&leaves))
+        Some(compute_private_functions_root(&program_ids(functions)?))
     }
 
-    /// Whether a class of `functions` may be registered: no two share a selector, and every unit
-    /// passes R1-R9 (the first that does not, in the given order, is the refusal).
+    /// The class id of a class of `functions` (E-interface.md §3i (6)): pq1-fr's
+    /// `T253(H_CONTRACT_CLASS_ID(artifact_hash, fn_root, public_bytecode_commitment))` over
+    /// [`functions_root`], a pure function of the selectors and code bytes. `None` as for
+    /// [`functions_root`].
+    pub fn class_id(
+        artifact_hash: &Fr,
+        functions: &[PrivateFunction],
+        public_bytecode_commitment: &Fr,
+    ) -> Option<Fr> {
+        let root = functions_root(functions)?;
+        Some(compute_contract_class_id(artifact_hash, &root, public_bytecode_commitment))
+    }
+
+    /// Whether a class of `functions` may be registered: every selector a u32, no two the same,
+    /// and every unit passes R1-R9 (the first that does not, in the given order, is the refusal).
     pub fn validate_functions(functions: &[PrivateFunction]) -> Result<(), ClassRefusal> {
         if functions.len() > 1 << FUNCTION_TREE_HEIGHT {
             return Err(ClassRefusal::TooManyFunctions);
         }
-        let mut selectors: Vec<[u8; 32]> =
-            functions.iter().map(|f| f.selector.to_be_bytes()).collect();
+        let mut selectors = functions
+            .iter()
+            .map(|f| selector_u32(&f.selector).ok_or(ClassRefusal::SelectorRange))
+            .collect::<Result<Vec<u32>, _>>()?;
         selectors.sort_unstable();
         if selectors.windows(2).any(|w| w.first() == w.get(1)) {
             return Err(ClassRefusal::DuplicateSelector);

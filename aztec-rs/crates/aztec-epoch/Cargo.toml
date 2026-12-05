@@ -14,6 +14,9 @@ avm-guest.workspace = true
 avm-simulator.workspace = true
 serde.workspace = true
 
+[dev-dependencies]
+serde_json.workspace = true
+
 [features]
 # The zkVMs' precompiles (see aztec-crypto).
 sp1 = ["avm-guest/sp1", "aztec-chonk/sp1"]
