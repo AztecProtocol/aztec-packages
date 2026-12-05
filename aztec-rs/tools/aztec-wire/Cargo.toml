@@ -9,5 +9,9 @@ publish.workspace = true
 [dependencies]
 aztec-core.workspace = true
 
+[features]
+# pq1-fr's PublicKeys (aztec-core's `pq1fr`): `ivpkMHash`, a field, in place of the point `ivpkM`.
+pq1fr = ["aztec-core/pq1fr"]
+
 [lints]
 workspace = true

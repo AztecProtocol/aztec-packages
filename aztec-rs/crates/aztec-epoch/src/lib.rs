@@ -80,14 +80,13 @@ use avm_guest::{GuestError, PublicSimulationInput, codec};
 pub use aztec_chonk::VerifyError;
 use aztec_chonk::group::KzgPairingCheck;
 use aztec_core::constants::generated::{
-    DOM_SEP__PROTOCOL_CONTRACTS, MAX_BLOCKS_PER_CHECKPOINT, MAX_CHECKPOINTS_PER_EPOCH,
-    MAX_L1_TO_L2_MSGS_PER_BLOCK,
+    MAX_BLOCKS_PER_CHECKPOINT, MAX_CHECKPOINTS_PER_EPOCH, MAX_L1_TO_L2_MSGS_PER_BLOCK,
 };
 use aztec_core::trees::TreeError;
 use aztec_core::types::ProtocolContracts;
+use aztec_crypto::Fr;
 use aztec_crypto::advice::Advisor;
 use aztec_crypto::bls12_381::G1;
-use aztec_crypto::{Fr, poseidon2};
 
 use blobs::{Accumulator, Challenges, blobs_hash};
 use checkpoint::CheckpointHeader;
@@ -464,10 +463,7 @@ struct Counts {
 /// returns the number of permutations the hash took.
 fn check_protocol_contracts(contracts: &ProtocolContracts, hash: Fr) -> Result<usize, EpochError> {
     let addresses = contracts.derived_addresses.as_slice();
-    let mut sponge = poseidon2::Sponge::new(1 + addresses.len());
-    sponge.absorb(Fr::from_u128(DOM_SEP__PROTOCOL_CONTRACTS));
-    addresses.iter().for_each(|a| sponge.absorb(*a));
-    if sponge.squeeze() != hash {
+    if aztec_core::hashing::protocol_contracts_hash(addresses) != hash {
         return Err(EpochError::Mismatch("a simulation's protocol contracts"));
     }
     Ok(tie::permutations(1 + addresses.len()))

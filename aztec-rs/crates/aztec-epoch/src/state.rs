@@ -556,8 +556,8 @@ pub(crate) mod tests {
     };
     use aztec_core::hashing::{compute_leaf_slot, fee_juice_balance_slot};
     use aztec_core::trees::{
-        EagerTree, LeafPreimage, LoadedLeaves, NULLIFIER, NullifierLeaf, PUBLIC_DATA,
-        PublicDataLeaf, Recording, TreeError, WitnessSource,
+        EagerTree, L1_TO_L2, LeafPreimage, LoadedLeaves, NOTE_HASH, NULLIFIER, NullifierLeaf,
+        PUBLIC_DATA, PublicDataLeaf, Recording, TreeError, WitnessSource,
     };
     use aztec_core::types::{IndexedLeaf, NullifierLeafValue, PublicDataLeafValue, TreeSnapshots};
     use aztec_crypto::advice::InPlace;
@@ -712,7 +712,7 @@ pub(crate) mod tests {
     /// to the previous one; the header of an epoch of one block of one private-only transaction.
     pub(crate) fn world(balance: u64) -> (Start, Header) {
         let mut note_hash =
-            EagerTree::new(MerkleTreeId::NoteHashTree, NOTE_HASH_TREE_HEIGHT, MERKLE);
+            EagerTree::new(MerkleTreeId::NoteHashTree, NOTE_HASH_TREE_HEIGHT, NOTE_HASH);
         (0..64).for_each(|i| {
             note_hash.append(Fr::from_u64(1000 + i));
         });
@@ -732,7 +732,7 @@ pub(crate) mod tests {
         public.append(head);
         public.append(public_data(Fr::ONE, Fr::ZERO));
         public.insert(public_data(balance_slot(), Fr::from_u64(balance)));
-        let l1_to_l2 = EagerTree::new(MerkleTreeId::L1ToL2MessageTree, 36, MERKLE);
+        let l1_to_l2 = EagerTree::new(MerkleTreeId::L1ToL2MessageTree, 36, L1_TO_L2);
 
         let mut previous = BlockHeader {
             state: TreeSnapshots {

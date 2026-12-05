@@ -20,6 +20,11 @@ avm-simulator.workspace = true
 serde.workspace = true
 sha2.workspace = true
 
+[features]
+# pq1-fr's hashes and PublicKeys (see aztec-core): with it, an instance registry event carries the
+# incoming viewing key hash, one field, where the point's two were (14 fields, not 15).
+pq1fr = ["aztec-core/pq1fr", "aztec-epoch/pq1fr", "avm-simulator/pq1fr"]
+
 # The workspace forbids unsafe code; here it is denied instead, so that the memory test alone can
 # count allocations with a global allocator.
 [lints.rust]

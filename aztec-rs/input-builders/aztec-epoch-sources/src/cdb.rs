@@ -6,7 +6,9 @@ use avm_simulator::contracts::canonical_bytecode_payload;
 use aztec_core::types::{
     AztecAddress, ContractClassId, ContractInstance, PublicKeys, PublishedContractClass,
 };
-use aztec_crypto::{Fr, FrKey, Point};
+#[cfg(not(feature = "pq1fr"))]
+use aztec_crypto::Point;
+use aztec_crypto::{Fr, FrKey};
 use aztec_epoch_builder::seed::{ContractBase, SourceError};
 use serde::Deserialize;
 
@@ -65,6 +67,7 @@ impl Bytes {
     }
 }
 
+#[cfg(not(feature = "pq1fr"))]
 #[derive(Deserialize)]
 struct WirePoint {
     x: Bytes,
@@ -75,8 +78,14 @@ struct WirePoint {
 struct WirePublicKeys {
     #[serde(rename = "npkMHash")]
     npk_m_hash: Bytes,
+    #[cfg(not(feature = "pq1fr"))]
     #[serde(rename = "ivpkM")]
     ivpk_m: WirePoint,
+    /// pq1-fr: the hash of the account's ML-KEM key, one field, under its own key (aztec-wire's
+    /// `PublicKeys`).
+    #[cfg(feature = "pq1fr")]
+    #[serde(rename = "ivpkMHash")]
+    ivpk_m_hash: Bytes,
     #[serde(rename = "ovpkMHash")]
     ovpk_m_hash: Bytes,
     #[serde(rename = "tpkMHash")]
@@ -130,10 +139,13 @@ pub fn decode_instance(bytes: &[u8]) -> Result<ContractInstance, String> {
         immutables_hash: wire.immutables_hash.field("immutablesHash")?,
         public_keys: PublicKeys {
             nullifier_key_hash: keys.npk_m_hash.field("npkMHash")?,
+            #[cfg(not(feature = "pq1fr"))]
             incoming_viewing_key: Point {
                 x: keys.ivpk_m.x.field("ivpkM.x")?,
                 y: keys.ivpk_m.y.field("ivpkM.y")?,
             },
+            #[cfg(feature = "pq1fr")]
+            incoming_viewing_key_hash: keys.ivpk_m_hash.field("ivpkMHash")?,
             outgoing_viewing_key_hash: keys.ovpk_m_hash.field("ovpkMHash")?,
             tagging_key_hash: keys.tpk_m_hash.field("tpkMHash")?,
             message_signing_key_hash: keys.mspk_m_hash.field("mspkMHash")?,

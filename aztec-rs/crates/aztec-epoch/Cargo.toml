@@ -18,6 +18,9 @@ serde.workspace = true
 # The zkVMs' precompiles (see aztec-crypto).
 sp1 = ["avm-guest/sp1", "aztec-chonk/sp1"]
 zisk = ["avm-guest/zisk", "aztec-chonk/zisk"]
+# pq1-fr's hashes (see aztec-core): the calldata, contract class log and protocol contracts hashes
+# here, and the trees, siloing and addresses in the simulator.
+pq1fr = ["aztec-core/pq1fr", "avm-simulator/pq1fr"]
 
 [lints]
 workspace = true

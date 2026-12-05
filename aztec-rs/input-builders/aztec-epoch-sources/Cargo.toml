@@ -11,6 +11,8 @@ build = "build.rs"
 default = ["ipc-runtime"]
 # The transport the generated clients bind to; the crate's constructors need it.
 ipc-runtime = ["dep:ipc-runtime"]
+# pq1-fr (see aztec-core): the cdb's PublicKeys carry `ivpkMHash`, a field, in place of `ivpkM`.
+pq1fr = ["aztec-core/pq1fr", "aztec-epoch-builder/pq1fr"]
 
 [dependencies]
 aztec-core.workspace = true

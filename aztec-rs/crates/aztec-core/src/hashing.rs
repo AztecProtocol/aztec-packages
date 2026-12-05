@@ -1,7 +1,7 @@
 //! Hashes that derive tree leaves and contract class ids from the values the AVM sees.
 //!
 //! With the `pq1fr` feature, every hash here that the client proof also computes is pq1-fr's
-//! ([`crate::pq1fr`]); the SHA-256 hashes and [`contract_class_log_hash`] stay as they are.
+//! ([`crate::pq1fr`]); the SHA-256 hashes stay as they are.
 
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
@@ -59,8 +59,9 @@ pub fn contract_class_log_payload_digest(payload: &[Fr]) -> Fr {
     sha256_to_field(&bytes)
 }
 
-/// The hash of a contract class log that its emitter's circuit computes: Poseidon2 of the log's
-/// header and its payload's digest ([`contract_class_log_payload_digest`]).
+/// The hash of a contract class log that its emitter's circuit computes: Poseidon2 (with
+/// `pq1fr`, `H_CONTRACT_CLASS_LOG_HASH`) of the log's header and its payload's digest
+/// ([`contract_class_log_payload_digest`], which stays SHA-256).
 pub fn contract_class_log_hash(
     header: &[Fr; CONTRACT_CLASS_LOG_HEADER_LENGTH],
     payload_digest: &Fr,
@@ -68,7 +69,40 @@ pub fn contract_class_log_hash(
     let mut inputs = [Fr::ZERO; CONTRACT_CLASS_LOG_HEADER_LENGTH + 1];
     inputs[..CONTRACT_CLASS_LOG_HEADER_LENGTH].copy_from_slice(header);
     inputs[CONTRACT_CLASS_LOG_HEADER_LENGTH] = *payload_digest;
+    #[cfg(feature = "pq1fr")]
+    return pq1fr::hash(Domain::ContractClassLogHash, &inputs);
+    #[cfg(not(feature = "pq1fr"))]
     poseidon2::hash(&inputs)
+}
+
+/// The hash of a public call's calldata, its selector first (`compute_calldata_hash`): a Poseidon2
+/// sponge of `DOM_SEP__PUBLIC_CALLDATA` and the calldata; with `pq1fr`, `H_PUBLIC_CALLDATA`
+/// (SPEC rev 2 §7.2), a domain of its own so that no private arguments hash can pass as one.
+pub fn public_calldata_hash(calldata: &[Fr]) -> Fr {
+    #[cfg(feature = "pq1fr")]
+    return pq1fr::hash(Domain::PublicCalldata, calldata);
+    #[cfg(not(feature = "pq1fr"))]
+    {
+        let mut sponge = poseidon2::Sponge::new(1 + calldata.len());
+        sponge.absorb(Fr::from_u128(crate::constants::generated::DOM_SEP__PUBLIC_CALLDATA));
+        calldata.iter().for_each(|f| sponge.absorb(*f));
+        sponge.squeeze()
+    }
+}
+
+/// The protocol contracts hash (`ProtocolContracts::hash`) of the `MAX_PROTOCOL_CONTRACTS` derived
+/// addresses: a Poseidon2 sponge of `DOM_SEP__PROTOCOL_CONTRACTS` and the addresses; with `pq1fr`,
+/// `H_PROTOCOL_CONTRACTS` (SPEC rev 3 §8: the client kernel computes it).
+pub fn protocol_contracts_hash(derived_addresses: &[AztecAddress]) -> Fr {
+    #[cfg(feature = "pq1fr")]
+    return pq1fr::hash(Domain::ProtocolContracts, derived_addresses);
+    #[cfg(not(feature = "pq1fr"))]
+    {
+        let mut sponge = poseidon2::Sponge::new(1 + derived_addresses.len());
+        sponge.absorb(Fr::from_u128(crate::constants::generated::DOM_SEP__PROTOCOL_CONTRACTS));
+        derived_addresses.iter().for_each(|a| sponge.absorb(*a));
+        sponge.squeeze()
+    }
 }
 
 /// The id of the contract class with these preimage values. A class's public bytecode commitment
@@ -93,13 +127,15 @@ pub fn compute_contract_class_id(
 }
 
 /// The root of a contract class's private functions tree (pq1-fr, SPEC §3): leaves
-/// `H_PRIVATE_FUNCTION_LEAF(selector, program_id)` in the order given, empty leaves zero, nodes
-/// `H_PRIVATE_FUNCTIONS_NODE`, height `FUNCTION_TREE_HEIGHT`. Functions past the tree's capacity
-/// are left out.
+/// `H_PRIVATE_FUNCTION_LEAF(selector, program_id)` sorted by selector, ascending (SPEC rev 2 §7.4,
+/// as the TS stdlib sorts them), empty leaves zero, nodes `H_PRIVATE_FUNCTIONS_NODE`, height
+/// `FUNCTION_TREE_HEIGHT`. Functions past the tree's capacity are left out.
 #[cfg(feature = "pq1fr")]
 pub fn compute_private_functions_root(functions: &[(Fr, Fr)]) -> Fr {
     use crate::constants::generated::FUNCTION_TREE_HEIGHT;
-    let mut layer: Vec<Fr> = functions
+    let mut sorted = functions.to_vec();
+    sorted.sort_by_key(|(selector, _)| selector.to_be_bytes());
+    let mut layer: Vec<Fr> = sorted
         .iter()
         .take(1 << FUNCTION_TREE_HEIGHT)
         .map(|(selector, program_id)| {

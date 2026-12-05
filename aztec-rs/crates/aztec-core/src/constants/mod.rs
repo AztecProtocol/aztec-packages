@@ -6,6 +6,9 @@
 #[rustfmt::skip]
 #[allow(dead_code)]
 pub mod generated;
+mod genesis;
+
+pub use genesis::*;
 
 use aztec_crypto::Fr;
 

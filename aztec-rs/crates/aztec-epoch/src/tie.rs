@@ -3,11 +3,11 @@
 //! (`public_tx_base_inputs_validator.nr`), here against the AVM's `Tx`, and the calldata of each
 //! enqueued call against its request's calldata hash, which the simulator does not check.
 
-use aztec_core::constants::generated::DOM_SEP__PUBLIC_CALLDATA;
+use aztec_core::hashing::public_calldata_hash;
 use aztec_core::types::{
     GasFees, GasSettings, PublicCallRequest, PublicCallRequestWithCalldata, Tx,
 };
-use aztec_crypto::{Fr, poseidon2};
+use aztec_crypto::Fr;
 
 use crate::EpochError;
 use crate::kernel::{Half, Kernel};
@@ -30,9 +30,10 @@ pub fn effective_gas_fees(
     })
 }
 
-/// The number of Poseidon2 permutations of a hash of `n` fields.
+/// The number of Poseidon2 permutations of a hash of `n` fields. With `pq1fr` the hashes this
+/// counts (calldata, protocol contracts) are BLAKE3 hashes, so none.
 pub fn permutations(n: usize) -> usize {
-    n.div_ceil(3).max(1)
+    if cfg!(feature = "pq1fr") { 0 } else { n.div_ceil(3).max(1) }
 }
 
 /// Checks `tx` against `kernel` and the block's gas fees, and returns the number of Poseidon2
@@ -112,14 +113,10 @@ fn padded_eq(padded: &[Fr], items: &[Fr]) -> bool {
 /// Checks a call's calldata against its request's hash (`compute_calldata_hash`) and returns the
 /// number of permutations the hash took.
 fn check_calldata(call: &PublicCallRequestWithCalldata) -> Result<usize, EpochError> {
-    let n = 1 + call.calldata.len();
-    let mut sponge = poseidon2::Sponge::new(n);
-    sponge.absorb(Fr::from_u128(DOM_SEP__PUBLIC_CALLDATA));
-    call.calldata.iter().for_each(|f| sponge.absorb(*f));
-    if sponge.squeeze() != call.request.calldata_hash {
+    if public_calldata_hash(&call.calldata) != call.request.calldata_hash {
         return Err(EpochError::Mismatch("calldata hash"));
     }
-    Ok(permutations(n))
+    Ok(permutations(1 + call.calldata.len()))
 }
 
 /// A tx hash as the AVM's `Tx` holds it: `0x` and up to 64 hexadecimal digits.

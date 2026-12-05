@@ -108,9 +108,22 @@ msgpack_map!(PublicInputs {
     transaction_fee: "transactionFee",
     reverted: "reverted",
 });
+#[cfg(not(feature = "pq1fr"))]
 msgpack_map!(PublicKeys {
     nullifier_key_hash: "npkMHash",
     incoming_viewing_key: "ivpkM",
+    outgoing_viewing_key_hash: "ovpkMHash",
+    tagging_key_hash: "tpkMHash",
+    message_signing_key_hash: "mspkMHash",
+    fallback_key_hash: "fbpkMHash",
+});
+// pq1-fr (SPEC §4): the incoming viewing key is the hash of an ML-KEM key, one field, under its own
+// key `ivpkMHash` where the point `ivpkM` was, so that a decoder of the other format fails on it
+// rather than reading a point out of a hash.
+#[cfg(feature = "pq1fr")]
+msgpack_map!(PublicKeys {
+    nullifier_key_hash: "npkMHash",
+    incoming_viewing_key_hash: "ivpkMHash",
     outgoing_viewing_key_hash: "ovpkMHash",
     tagging_key_hash: "tpkMHash",
     message_signing_key_hash: "mspkMHash",

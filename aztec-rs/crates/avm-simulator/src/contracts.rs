@@ -401,10 +401,13 @@ mod tests {
 
         let header: [Fr; CONTRACT_CLASS_LOG_HEADER_LENGTH] =
             [0x1234, 0x5678, 1, 0xabc, 0xdef].map(Fr::from_u64);
-        assert_eq!(
-            contract_class_log_hash(&header, &digest),
-            fr("0x0d41c56a68bffc8d8de53b75ffd86f3f2d4e7408f823aad6afca7dc4600803d5")
-        );
+        // Poseidon2, or with `pq1fr` the reference `pq1fr.py`'s H_CONTRACT_CLASS_LOG_HASH.
+        let log_hash = if cfg!(feature = "pq1fr") {
+            "0x0ff99555bd2cae1a46f2c2a6be355dcee81985df32e6c330b8dc8f1036fd8ec6"
+        } else {
+            "0x0d41c56a68bffc8d8de53b75ffd86f3f2d4e7408f823aad6afca7dc4600803d5"
+        };
+        assert_eq!(contract_class_log_hash(&header, &digest), fr(log_hash));
         // Poseidon2, or with `pq1fr` the reference `pq1fr.py`'s H_CONTRACT_CLASS_ID.
         let class_id = if cfg!(feature = "pq1fr") {
             "0x199e4c0db6dd8ff613937c534a93549cba7c06d07873d2d550ddbbe0e7670c7a"

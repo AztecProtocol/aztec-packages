@@ -58,6 +58,19 @@ fn flavour(tree: &str) -> (Flavour, MerkleTreeId) {
         "NULLIFIER" => (NULLIFIER, MerkleTreeId::NullifierTree),
         "PUBLIC_DATA" => (PUBLIC_DATA, MerkleTreeId::PublicDataTree),
         "L1_TO_L2" => (L1_TO_L2, MerkleTreeId::L1ToL2MessageTree),
+        // Rev 2's validated-class tree (PLAN R4) is not one of Turbo's trees: a flavour over its
+        // node domain, with its empty subtrees computed here (the tree id only labels the tree).
+        "VALIDATED_CLASS" => {
+            let mut zeros = vec![Fr::ZERO];
+            for _ in 0..20 {
+                let z = *zeros.last().unwrap();
+                zeros.push(pq1fr::hash2(Domain::ValidatedClassNode, &z, &z));
+            }
+            let zeros: &'static [Fr] = Box::leak(zeros.into_boxed_slice());
+            let flavour =
+                Flavour { separator: Fr::ZERO, zeros, pq1fr: Some(Domain::ValidatedClassNode) };
+            (flavour, MerkleTreeId::Archive)
+        }
         _ => panic!("tree {tree}"),
     }
 }
@@ -299,6 +312,9 @@ fn the_contract_derivation_matches() {
     assert_eq!(functions[0].1, pq1fr::t253(&digest));
     let root = compute_private_functions_root(&functions);
     assert_eq!(root, fr(&c["private_functions_root"]));
+    // The leaves are sorted by selector, whatever order they are given in (SPEC rev 2 §7.4).
+    let reversed: Vec<(Fr, Fr)> = functions.iter().rev().copied().collect();
+    assert_eq!(compute_private_functions_root(&reversed), root);
     let class_id = compute_contract_class_id(
         &fr(&c["artifact_hash"]),
         &root,
@@ -337,4 +353,111 @@ fn the_contract_derivation_matches() {
         public_keys: keys,
     };
     assert_eq!(compute_contract_address(&instance, &InPlace), Some(fr(&c["address"])));
+}
+
+/// The canonical genesis (SPEC rev 3 §8, `genesis.py`): the protocol contracts' pq1-fr class ids,
+/// derived addresses and registration nullifiers from their class preimages, the seeds and genesis
+/// root, the protocol contracts hash, and the constants `aztec-core` pins for them.
+#[test]
+fn the_canonical_genesis_matches() {
+    use aztec_core::constants::{
+        CONTRACT_INSTANCE_REGISTRY_CONTRACT_ADDRESS, GENESIS_ARCHIVE_ROOT,
+        GENESIS_BLOCK_HEADER_HASH, GENESIS_NULLIFIER_PADDING, GENESIS_NULLIFIER_TREE_ROOT,
+        GENESIS_PROTOCOL_NULLIFIERS, MAX_PROTOCOL_CONTRACTS, PROTOCOL_CONTRACT_DERIVED_ADDRESSES,
+        PROTOCOL_CONTRACTS_HASH,
+    };
+    use aztec_core::hashing::protocol_contracts_hash;
+    let v = vectors();
+    let g = &v["genesis_canonical"];
+    let class_registry = Fr::from_u64(1);
+    assert_eq!(CONTRACT_INSTANCE_REGISTRY_CONTRACT_ADDRESS, Fr::from_u64(2));
+    let mut seeds = Vec::new();
+    let mut derived = [Fr::ZERO; MAX_PROTOCOL_CONTRACTS];
+    for c in g["protocol_contracts"].as_array().unwrap() {
+        let name = c["name"].as_str().unwrap();
+        let functions: Vec<(Fr, Fr)> = c["private_functions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| (fr(&f[0]), fr(&f[1])))
+            .collect();
+        let root = compute_private_functions_root(&functions);
+        assert_eq!(root, fr(&c["private_functions_root"]), "{name}");
+        let class_id = compute_contract_class_id(
+            &fr(&c["artifact_hash"]),
+            &root,
+            &fr(&c["public_bytecode_commitment"]),
+        );
+        assert_eq!(class_id, fr(&c["class_id"]), "{name}");
+        let magic = Fr::from_u64(c["magic_address"].as_u64().unwrap());
+        // Salt 1, the magic address as deployer, no initializer, no immutables, no keys.
+        let instance = ContractInstance {
+            salt: Fr::ONE,
+            deployer: magic,
+            current_contract_class_id: class_id,
+            original_contract_class_id: class_id,
+            initialization_hash: Fr::ZERO,
+            immutables_hash: Fr::ZERO,
+            public_keys: PublicKeys::default(),
+        };
+        let address = compute_contract_address(&instance, &InPlace).unwrap();
+        assert_eq!(address, fr(&c["derived_address"]), "{name}");
+        let index = c["magic_address"].as_u64().unwrap() as usize - 1;
+        derived[index] = address;
+        assert_eq!(PROTOCOL_CONTRACT_DERIVED_ADDRESSES[index], address, "{name}");
+        let class_nullifier = silo_nullifier(&class_registry, &class_id);
+        let instance_nullifier =
+            silo_nullifier(&CONTRACT_INSTANCE_REGISTRY_CONTRACT_ADDRESS, &magic);
+        assert_eq!(class_nullifier, fr(&c["class_nullifier"]), "{name}");
+        assert_eq!(instance_nullifier, fr(&c["instance_nullifier"]), "{name}");
+        seeds.extend([class_nullifier, instance_nullifier]);
+    }
+    seeds.sort_by_key(Fr::to_be_bytes);
+    let expected: Vec<Fr> = g["protocol_nullifiers"].as_array().unwrap().iter().map(fr).collect();
+    assert_eq!(seeds, expected);
+    assert_eq!(seeds, GENESIS_PROTOCOL_NULLIFIERS);
+    let addresses: Vec<Fr> = g["derived_addresses"].as_array().unwrap().iter().map(fr).collect();
+    assert_eq!(addresses, derived);
+    assert_eq!(protocol_contracts_hash(&derived), fr(&g["protocol_contracts_hash"]));
+    assert_eq!(PROTOCOL_CONTRACTS_HASH, fr(&g["protocol_contracts_hash"]));
+
+    let tree = &g["nullifier_tree"];
+    assert_eq!(tree["padding"].as_u64(), Some(GENESIS_NULLIFIER_PADDING));
+    let leaves: Vec<NullifierLeaf> = seeds
+        .iter()
+        .map(|&nullifier| IndexedLeaf {
+            leaf: NullifierLeafValue { nullifier },
+            ..Default::default()
+        })
+        .collect();
+    let eager = EagerTree::genesis(
+        MerkleTreeId::NullifierTree,
+        42,
+        NULLIFIER,
+        tree["prefill"].as_u64().unwrap(),
+        nullifier_leaf,
+        &leaves,
+    );
+    assert_eq!(eager.root(), fr(&tree["root"]));
+    assert_eq!(GENESIS_NULLIFIER_TREE_ROOT, fr(&tree["root"]));
+    let measured = &g["poseidon2_measured"];
+    assert_eq!(GENESIS_BLOCK_HEADER_HASH, fr(&measured["block_header_hash"]));
+    assert_eq!(GENESIS_ARCHIVE_ROOT, fr(&measured["archive_root"]));
+}
+
+#[test]
+fn the_new_domains_hash_where_they_are_used() {
+    use aztec_core::constants::CONTRACT_CLASS_LOG_HEADER_LENGTH;
+    use aztec_core::hashing::{contract_class_log_hash, public_calldata_hash};
+    let calldata = [Fr::from_u64(1), Fr::from_u64(2), Fr::from_u64(3)];
+    assert_eq!(public_calldata_hash(&calldata), pq1fr::hash(Domain::PublicCalldata, &calldata));
+    assert_ne!(public_calldata_hash(&calldata), pq1fr::hash(Domain::FunctionArgs, &calldata));
+    let header = [Fr::from_u64(9); CONTRACT_CLASS_LOG_HEADER_LENGTH];
+    let digest = Fr::from_u64(10);
+    let mut inputs = header.to_vec();
+    inputs.push(digest);
+    assert_eq!(
+        contract_class_log_hash(&header, &digest),
+        pq1fr::hash(Domain::ContractClassLogHash, &inputs)
+    );
 }

@@ -9,7 +9,9 @@ use std::rc::Rc;
 
 use avm_simulator::contracts::canonical_bytecode_payload;
 use aztec_core::types::{ContractClassId, ContractInstance, PublicKeys};
-use aztec_crypto::{Fr, Point};
+use aztec_crypto::Fr;
+#[cfg(not(feature = "pq1fr"))]
+use aztec_crypto::Point;
 use aztec_epoch_builder::seed::{ContractBase, HintingContracts};
 use aztec_epoch_sources::CdbContractBase;
 use aztec_epoch_sources::cdb::{decode_class, decode_instance};
@@ -44,7 +46,10 @@ fn instance() -> ContractInstance {
         immutables_hash: f(15),
         public_keys: PublicKeys {
             nullifier_key_hash: f(21),
+            #[cfg(not(feature = "pq1fr"))]
             incoming_viewing_key: Point { x: f(22), y: f(23) },
+            #[cfg(feature = "pq1fr")]
+            incoming_viewing_key_hash: f(22),
             outgoing_viewing_key_hash: f(24),
             tagging_key_hash: f(25),
             message_signing_key_hash: f(26),
@@ -67,6 +72,7 @@ fn instance_map(i: &ContractInstance) -> Value {
             "publicKeys",
             Value::Map(vec![
                 key("npkMHash", bin(keys.nullifier_key_hash)),
+                #[cfg(not(feature = "pq1fr"))]
                 key(
                     "ivpkM",
                     Value::Map(vec![
@@ -74,6 +80,8 @@ fn instance_map(i: &ContractInstance) -> Value {
                         key("y", bin(keys.incoming_viewing_key.y)),
                     ]),
                 ),
+                #[cfg(feature = "pq1fr")]
+                key("ivpkMHash", bin(keys.incoming_viewing_key_hash)),
                 key("ovpkMHash", bin(keys.outgoing_viewing_key_hash)),
                 key("tpkMHash", bin(keys.tagging_key_hash)),
                 key("mspkMHash", bin(keys.message_signing_key_hash)),
