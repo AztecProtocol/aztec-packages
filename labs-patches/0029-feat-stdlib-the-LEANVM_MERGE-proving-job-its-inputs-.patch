@@ -1,0 +1,360 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 5 Dec 2026 01:49:06 +0000
+Subject: [PATCH] feat(stdlib): the LEANVM_MERGE proving job, its inputs and
+ result, and the tx's leanVM client proof accessor (stub)
+
+One 2-to-1 merge of an epoch's leanVM aggregate (leanvm-aggregator merge) as a broker job: one or two client proofs with
+the statements before them, or two merge nodes. getLeanVmClientProof reads a tx's leanVM client proof until the tx
+format carries one (plan node N1 owns it).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Q1AhUbnhwWAdHt1cKpHZPj
+
+diff --git a/yarn-project/stdlib/src/interfaces/proving-job.ts b/yarn-project/stdlib/src/interfaces/proving-job.ts
+index 100a3c9d6f01c7d3170c342bd480343630427126..e37e45cca082c981fd780a3a248dc4e583641832 100644
+--- a/yarn-project/stdlib/src/interfaces/proving-job.ts
++++ b/yarn-project/stdlib/src/interfaces/proving-job.ts
+@@ -3,15 +3,18 @@ import type { ZodFor } from '@aztec-labs/foundation/schemas';
+ import { z } from 'zod';
+ 
+ import { EpochZkvmProofInputs, EpochZkvmProofResult } from '../proofs/epoch_zkvm_job.js';
++import { LeanVmMergeInputs, LeanVmMergeResult } from '../proofs/leanvm_merge_job.js';
+ import { ProvingRequestType, ProvingRequestTypeSchema } from '../proofs/proving_request_type.js';
+ 
+ export const ProvingJobInputs = z.discriminatedUnion('type', [
+   z.object({ type: z.literal(ProvingRequestType.EPOCH_ZKVM_PROOF), inputs: EpochZkvmProofInputs.schema }),
++  z.object({ type: z.literal(ProvingRequestType.LEANVM_MERGE), inputs: LeanVmMergeInputs.schema }),
+ ]);
+ export type ProvingJobInputs = z.infer<typeof ProvingJobInputs>;
+ 
+ export type ProvingJobInputsMap = {
+   [ProvingRequestType.EPOCH_ZKVM_PROOF]: EpochZkvmProofInputs;
++  [ProvingRequestType.LEANVM_MERGE]: LeanVmMergeInputs;
+ };
+ 
+ export function getProvingJobInputClassFor(type: ProvingRequestType): {
+@@ -20,6 +23,8 @@ export function getProvingJobInputClassFor(type: ProvingRequestType): {
+   switch (type) {
+     case ProvingRequestType.EPOCH_ZKVM_PROOF:
+       return EpochZkvmProofInputs;
++    case ProvingRequestType.LEANVM_MERGE:
++      return LeanVmMergeInputs;
+     default: {
+       const _exhaustive: never = type;
+       throw new Error(`Cannot find circuit inputs class for proving type ${type}`);
+@@ -29,10 +34,12 @@ export function getProvingJobInputClassFor(type: ProvingRequestType): {
+ 
+ export const ProvingJobResult = z.discriminatedUnion('type', [
+   z.object({ type: z.literal(ProvingRequestType.EPOCH_ZKVM_PROOF), result: EpochZkvmProofResult.schema }),
++  z.object({ type: z.literal(ProvingRequestType.LEANVM_MERGE), result: LeanVmMergeResult.schema }),
+ ]);
+ export type ProvingJobResult = z.infer<typeof ProvingJobResult>;
+ export type ProvingJobResultsMap = {
+   [ProvingRequestType.EPOCH_ZKVM_PROOF]: EpochZkvmProofResult;
++  [ProvingRequestType.LEANVM_MERGE]: LeanVmMergeResult;
+ };
+ 
+ export const ProvingJobId = z.string();
+diff --git a/yarn-project/stdlib/src/interfaces/server_circuit_prover.ts b/yarn-project/stdlib/src/interfaces/server_circuit_prover.ts
+index f82da2d2232c10e4a8ad463a334350d2af871a82..db9612a92511630833677dd6e9399c5c43eb8f16 100644
+--- a/yarn-project/stdlib/src/interfaces/server_circuit_prover.ts
++++ b/yarn-project/stdlib/src/interfaces/server_circuit_prover.ts
+@@ -1,4 +1,5 @@
+ import type { EpochZkvmProofInputs, EpochZkvmProofResult } from '../proofs/epoch_zkvm_job.js';
++import type { LeanVmMergeInputs, LeanVmMergeResult } from '../proofs/leanvm_merge_job.js';
+ import type { Tx } from '../tx/tx.js';
+ 
+ /**
+@@ -16,6 +17,14 @@ export interface ServerCircuitProver {
+     signal?: AbortSignal,
+     epochNumber?: number,
+   ): Promise<EpochZkvmProofResult>;
++
++  /**
++   * Runs one merge of the epoch's leanVM aggregate (`leanvm-aggregator merge`).
++   * @param inputs - The merge's children (client proofs with the statements before them, or two merge nodes).
++   * @param signal - Cancels the run.
++   * @param epochNumber - The epoch the merge belongs to.
++   */
++  proveLeanVmMerge(inputs: LeanVmMergeInputs, signal?: AbortSignal, epochNumber?: number): Promise<LeanVmMergeResult>;
+ }
+ 
+ export type IVCProofVerificationResult = {
+diff --git a/yarn-project/stdlib/src/proofs/index.ts b/yarn-project/stdlib/src/proofs/index.ts
+index b11111f57d57c917d29d7edefd9ed82e94799e97..6b456cfb45feaa881fe1826138f13b4779f68c3d 100644
+--- a/yarn-project/stdlib/src/proofs/index.ts
++++ b/yarn-project/stdlib/src/proofs/index.ts
+@@ -4,3 +4,4 @@ export * from './proof.js';
+ export * from './proof_data.js';
+ export * from './proving_request_type.js';
+ export * from './epoch_zkvm_job.js';
++export * from './leanvm_merge_job.js';
+diff --git a/yarn-project/stdlib/src/proofs/leanvm_merge_job.test.ts b/yarn-project/stdlib/src/proofs/leanvm_merge_job.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..939cc0c2c6d813256f47796894c48ffa91e322e3
+--- /dev/null
++++ b/yarn-project/stdlib/src/proofs/leanvm_merge_job.test.ts
+@@ -0,0 +1,60 @@
++import { Buffer32 } from '@aztec-labs/foundation/buffer';
++import { Buffer } from 'buffer';
++
++import {
++  LeanVmClientProof,
++  LeanVmMergeInputs,
++  LeanVmMergeResult,
++  LeanVmTxStatement,
++  getLeanVmClientProof,
++} from './leanvm_merge_job.js';
++
++const statement = (kind: number, byte: number) => new LeanVmTxStatement(kind, new Buffer32(Buffer.alloc(32, byte)));
++
++describe('LEANVM_MERGE job', () => {
++  it('round-trips a merge of client proofs and its prefix', () => {
++    const inputs = LeanVmMergeInputs.ofClients(
++      [
++        new LeanVmClientProof(statement(1, 9), Buffer.from('a proof')),
++        new LeanVmClientProof(statement(0, 8), Buffer.alloc(0)),
++      ],
++      [statement(0, 1), statement(1, 2)],
++    );
++    const back = LeanVmMergeInputs.fromBuffer(inputs.toBuffer());
++    expect(back.isLeaf).toBe(true);
++    expect(back.toBuffer().equals(inputs.toBuffer())).toBe(true);
++    expect(back.clients[0].proof.toString()).toBe('a proof');
++    expect(back.prefix.map(s => s.kind)).toEqual([0, 1]);
++  });
++
++  it('round-trips a merge of merges', () => {
++    const inputs = LeanVmMergeInputs.ofMerges(Buffer.from('left'), Buffer.from('right node'));
++    const back = LeanVmMergeInputs.fromBuffer(inputs.toBuffer());
++    expect(back.isLeaf).toBe(false);
++    expect(back.merges.map(m => m.toString())).toEqual(['left', 'right node']);
++  });
++
++  it('refuses a level-1 merge of no or three clients', () => {
++    const c = new LeanVmClientProof(statement(0, 1), Buffer.alloc(1));
++    expect(() => LeanVmMergeInputs.ofClients([], [])).toThrow();
++    expect(() => LeanVmMergeInputs.ofClients([c, c, c], [])).toThrow();
++  });
++
++  it('round-trips a result and reads the aggregate proof out of its node file', () => {
++    const claims = Buffer.from('claims');
++    const length = Buffer.alloc(8);
++    length.writeBigUInt64LE(BigInt(claims.length));
++    const node = Buffer.concat([length, claims, Buffer.from('the proof')]);
++    const result = new LeanVmMergeResult(node, Buffer32.ZERO, new Buffer32(Buffer.alloc(32, 5)), 123);
++    const back = LeanVmMergeResult.fromBuffer(result.toBuffer());
++    expect(back.cycles).toBe(123);
++    expect(back.chainOut.equals(result.chainOut)).toBe(true);
++    expect(back.aggregateProof().toString()).toBe('the proof');
++  });
++
++  it('reads a client proof only from a tx that carries one', () => {
++    const proof = new LeanVmClientProof(statement(0, 1), Buffer.alloc(1));
++    expect(getLeanVmClientProof({ leanVmClientProof: proof })).toBe(proof);
++    expect(getLeanVmClientProof({})).toBeUndefined();
++  });
++});
+diff --git a/yarn-project/stdlib/src/proofs/leanvm_merge_job.ts b/yarn-project/stdlib/src/proofs/leanvm_merge_job.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..86ca69924be8a583de60487f1ea13ef7ad6a1887
+--- /dev/null
++++ b/yarn-project/stdlib/src/proofs/leanvm_merge_job.ts
+@@ -0,0 +1,183 @@
++import { Buffer32 } from '@aztec-labs/foundation/buffer';
++import { bufferSchemaFor } from '@aztec-labs/foundation/schemas';
++import {
++  BufferReader,
++  bigintToUInt64BE,
++  numToUInt8,
++  numToUInt32BE,
++  serializeToBuffer,
++} from '@aztec-labs/foundation/serialize';
++
++/**
++ * A transaction's statement in the epoch aggregate: its client program's kind (an index into the aggregator's program
++ * library) and its statement digest `D`. The aggregate's public output `L_n` chains these in epoch order.
++ */
++export class LeanVmTxStatement {
++  constructor(
++    /** The client program kind (0 private, 1 public in the epoch-72 library). */
++    public readonly kind: number,
++    /** The statement digest `D` the client proof publishes. */
++    public readonly digest: Buffer32,
++  ) {
++    if (!Number.isInteger(kind) || kind < 0 || kind > 255) {
++      throw new Error(`A leanVM client kind is a byte, got ${kind}`);
++    }
++  }
++
++  toBuffer(): Buffer {
++    return serializeToBuffer(numToUInt8(this.kind), this.digest);
++  }
++
++  static fromBuffer(buffer: Buffer | BufferReader): LeanVmTxStatement {
++    const reader = BufferReader.asReader(buffer);
++    return new LeanVmTxStatement(reader.readUInt8(), Buffer32.fromBuffer(reader));
++  }
++
++  equals(other: LeanVmTxStatement): boolean {
++    return this.kind === other.kind && this.digest.equals(other.digest);
++  }
++}
++
++/** A transaction's leanVM client proof: its statement and the raw VM proof (`verifier::Proof::to_bytes`). */
++export class LeanVmClientProof {
++  constructor(
++    public readonly statement: LeanVmTxStatement,
++    public readonly proof: Buffer,
++  ) {}
++
++  toBuffer(): Buffer {
++    return serializeToBuffer(this.statement, numToUInt32BE(this.proof.length), this.proof);
++  }
++
++  static fromBuffer(buffer: Buffer | BufferReader): LeanVmClientProof {
++    const reader = BufferReader.asReader(buffer);
++    return new LeanVmClientProof(LeanVmTxStatement.fromBuffer(reader), reader.readBuffer());
++  }
++}
++
++const CLIENTS = 0;
++const MERGES = 1;
++
++/**
++ * One 2-to-1 merge of the epoch aggregate's canonical tree (`leanvm-aggregator merge`). Either one or two client proofs
++ * (a level-1 node), with the statements of every transaction of the epoch before them (their chain is the merge's
++ * `acc_in`), or two merge proofs of the level below, as the node files the aggregator wrote.
++ */
++export class LeanVmMergeInputs {
++  private constructor(
++    public readonly clients: LeanVmClientProof[],
++    public readonly prefix: LeanVmTxStatement[],
++    public readonly merges: Buffer[],
++  ) {}
++
++  static ofClients(clients: LeanVmClientProof[], prefix: LeanVmTxStatement[]): LeanVmMergeInputs {
++    if (clients.length < 1 || clients.length > 2) {
++      throw new Error(`A level-1 merge takes one or two client proofs, got ${clients.length}`);
++    }
++    return new LeanVmMergeInputs(clients, prefix, []);
++  }
++
++  static ofMerges(left: Buffer, right: Buffer): LeanVmMergeInputs {
++    return new LeanVmMergeInputs([], [], [left, right]);
++  }
++
++  get isLeaf(): boolean {
++    return this.clients.length > 0;
++  }
++
++  toBuffer(): Buffer {
++    if (this.isLeaf) {
++      return serializeToBuffer(
++        numToUInt8(CLIENTS),
++        numToUInt32BE(this.clients.length),
++        ...this.clients,
++        numToUInt32BE(this.prefix.length),
++        ...this.prefix,
++      );
++    }
++    return serializeToBuffer(numToUInt8(MERGES), ...this.merges.flatMap(m => [numToUInt32BE(m.length), m]));
++  }
++
++  static fromBuffer(buffer: Buffer | BufferReader): LeanVmMergeInputs {
++    const reader = BufferReader.asReader(buffer);
++    const tag = reader.readUInt8();
++    if (tag === CLIENTS) {
++      const clients = Array.from({ length: reader.readNumber() }, () => LeanVmClientProof.fromBuffer(reader));
++      const prefix = Array.from({ length: reader.readNumber() }, () => LeanVmTxStatement.fromBuffer(reader));
++      return LeanVmMergeInputs.ofClients(clients, prefix);
++    }
++    if (tag === MERGES) {
++      return LeanVmMergeInputs.ofMerges(reader.readBuffer(), reader.readBuffer());
++    }
++    throw new Error(`Unknown leanVM merge input tag ${tag}`);
++  }
++
++  toJSON() {
++    return this.toBuffer();
++  }
++
++  static get schema() {
++    return bufferSchemaFor(LeanVmMergeInputs);
++  }
++}
++
++/** What one merge produced: the node file (claims and proof) and the chain pair `(L_in, L_out)` it publishes. */
++export class LeanVmMergeResult {
++  constructor(
++    /** `leanvm-aggregator`'s node file: `[u64 LE claims length][claims][AggregateProof::to_bytes]`. */
++    public readonly node: Buffer,
++    /** The chain before the node's first transaction (zero for a node starting the epoch). */
++    public readonly chainIn: Buffer32,
++    /** The chain after its last transaction. */
++    public readonly chainOut: Buffer32,
++    /** The merge program's cycles. */
++    public readonly cycles: number,
++  ) {}
++
++  /** The aggregate proof alone (`AggregateProof::to_bytes`): what the epoch program's tail holds for a root. */
++  aggregateProof(): Buffer {
++    if (this.node.length < 8) {
++      throw new Error('A leanVM node file is at least 8 bytes');
++    }
++    const claimsLength = Number(this.node.readBigUInt64LE(0));
++    if (8 + claimsLength > this.node.length) {
++      throw new Error('A leanVM node file shorter than its claims');
++    }
++    return this.node.subarray(8 + claimsLength);
++  }
++
++  toBuffer(): Buffer {
++    return serializeToBuffer(this.chainIn, this.chainOut, bigintToUInt64BE(BigInt(this.cycles)), this.node);
++  }
++
++  static fromBuffer(buffer: Buffer | BufferReader): LeanVmMergeResult {
++    const reader = BufferReader.asReader(buffer);
++    const chainIn = Buffer32.fromBuffer(reader);
++    const chainOut = Buffer32.fromBuffer(reader);
++    const cycles = Number(reader.readUInt64());
++    return new LeanVmMergeResult(reader.readToEnd(), chainIn, chainOut, cycles);
++  }
++
++  toJSON() {
++    return this.toBuffer();
++  }
++
++  static get schema() {
++    return bufferSchemaFor(LeanVmMergeResult);
++  }
++}
++
++/**
++ * STUB until the transaction format carries the leanVM client proof (owned by the tx-format work, plan node N1): a
++ * transaction that has one exposes it as `leanVmClientProof`. Every caller reads it through this accessor, so the
++ * field can move without touching them.
++ */
++export interface WithLeanVmClientProof {
++  leanVmClientProof?: LeanVmClientProof;
++}
++
++/** The transaction's leanVM client proof, if it carries one (see `WithLeanVmClientProof`). */
++export function getLeanVmClientProof(tx: object): LeanVmClientProof | undefined {
++  const proof = (tx as WithLeanVmClientProof).leanVmClientProof;
++  return proof instanceof LeanVmClientProof ? proof : undefined;
++}
+diff --git a/yarn-project/stdlib/src/proofs/proving_request_type.ts b/yarn-project/stdlib/src/proofs/proving_request_type.ts
+index 013ffb1b3aa9d9bb709fdcd3bac2cd48c6bea777..dfd607ac6d61ec3d94a076aa5190131a391f0e42 100644
+--- a/yarn-project/stdlib/src/proofs/proving_request_type.ts
++++ b/yarn-project/stdlib/src/proofs/proving_request_type.ts
+@@ -8,6 +8,8 @@ import { z } from 'zod';
+ export enum ProvingRequestType {
+   /** Runs the zkVM epoch program on the input the epoch input builder wrote. */
+   EPOCH_ZKVM_PROOF,
++  /** One 2-to-1 merge of the epoch's leanVM aggregate (`leanvm-aggregator merge`). */
++  LEANVM_MERGE,
+ }
+ 
+ export const ProvingRequestTypeSchema = z.nativeEnum(ProvingRequestType) as unknown as ZodFor<ProvingRequestType>;
