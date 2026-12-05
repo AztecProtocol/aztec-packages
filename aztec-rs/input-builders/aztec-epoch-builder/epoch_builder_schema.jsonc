@@ -153,8 +153,21 @@
       "values": "Fr[]"
     },
 
+    // A transaction's leanVM client statement, for a service started with a leanVM aggregate route
+    // (`--route leanvm-agg-v1a`). The client proof itself goes to the prover node's aggregator, not
+    // here: the epoch's one aggregate comes with Finish (`aggregatePath`).
+    "LeanVmTx": {
+      // The client program's index in the aggregate's key library (the prover node maps
+      // tx.leanVmProof.programId to it)
+      "program": "u32",
+      // TS: tx.leanVmProof.statement (TxStatement v1a bytes)
+      "statement": "bytes"
+    },
+
     // A transaction. The server concatenates `publicInputs` and `proof` into the Chonk proof file
     // layout, derives everything else, and checks `publicInputs`' length against the kind's kernel.
+    // A leanVM route's service takes `leanVm` instead of `proof` (which may be empty), with the
+    // anchor block header from the first 23 fields of `publicInputs`.
     "Tx": {
       // TS: tx.data.forPublic !== undefined
       "isPublic": "bool",
@@ -165,7 +178,9 @@
       // TS: tx.publicFunctionCalldata, each as { hash, values }
       "calldata": "Calldata[]",
       // TS: tx.contractClassLogFields.map(log => log.fields); at most one log per transaction
-      "contractClassLogFields": "Fr[][]"
+      "contractClassLogFields": "Fr[][]",
+      // The leanVM route's statement (absent for the Chonk route).
+      "leanVm": "LeanVmTx?"
     },
 
     // Where the epoch's world outside it comes from: wsdb and cdb, or a seed file. Exactly one of
@@ -319,7 +334,11 @@
         "outPath": "string",
         // Also runs the epoch program's own code over the written file and compares its digest.
         "preflight": "bool?",
-        "close": "bool?"
+        "close": "bool?",
+        // A leanVM aggregate route's tail: the file of the epoch's aggregate proof (leanvm-aggregator's
+        // root). Required by that route (unless the epoch has no transactions), refused by the Chonk
+        // route.
+        "aggregatePath": "string?"
       },
       "response": {
         "inputBytes": "u64",

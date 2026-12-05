@@ -61,6 +61,10 @@ type Api = EpochBuilderApi<IpcClient>;
 
 impl Server {
     fn spawn(name: &str) -> Server {
+        Server::spawn_with(name, &[])
+    }
+
+    fn spawn_with(name: &str, args: &[&str]) -> Server {
         let dir =
             std::env::temp_dir().join(format!("aztec-epoch-service-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
@@ -68,6 +72,7 @@ impl Server {
         let socket = dir.join("builder.sock").to_string_lossy().into_owned();
         let child = Command::new(env!("CARGO_BIN_EXE_aztec-epoch-builder"))
             .args(["--socket", &socket])
+            .args(args)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -187,6 +192,7 @@ fn tx(t: &TxInput) -> wire::Tx {
             .iter()
             .map(|log| log.iter().map(|f| w(*f)).collect())
             .collect(),
+        lean_vm: None,
     }
 }
 
@@ -346,7 +352,7 @@ fn finish(
     out: &Path,
     close: bool,
 ) -> aztec_epoch_service::wire::Result<wire::EpochBuilderFinishResponse> {
-    api.finish(id, out.to_string_lossy().into_owned(), Some(true), Some(close))
+    api.finish(id, out.to_string_lossy().into_owned(), Some(true), Some(close), None)
 }
 
 /// The input recorded with the fixture `name`, which the builder's input must equal byte for byte.
@@ -619,6 +625,7 @@ fn epochs_are_limited_named_and_released() {
         proof: Vec::new(),
         calldata: Vec::new(),
         contract_class_log_fields: Vec::new(),
+        lean_vm: None,
     };
     let error = api.add_tx(12, nothing).unwrap_err();
     assert!(error.to_string().contains("epoch 12 is not open (open epochs: [10, 11])"), "{error}");
@@ -749,4 +756,98 @@ fn the_messages_convert_back_to_the_same_library_inputs() {
         }
         assert!(blocks > 0);
     }
+}
+
+/// The wire transaction of a leanVM v1a transaction (`aztec_epoch_builder::leanvm::V1aTx`'s
+/// payload): its kernel public inputs are its anchor header then zeros (the service reads the
+/// header alone), its leanVM statement and program, and no Chonk proof.
+#[cfg(feature = "leanvm")]
+fn leanvm_tx(t: &TxInput) -> wire::Tx {
+    let v1a = aztec_epoch_builder::leanvm::V1aTx::decode(&t.proof).expect("a v1a payload");
+    let mut public_inputs: Vec<wire::Fr> = v1a.anchor_header.iter().map(|f| w(*f)).collect();
+    public_inputs.resize(TxKind::Private.kernel_length(), w(Fr::ZERO));
+    wire::Tx {
+        is_public: false,
+        public_inputs,
+        proof: Vec::new(),
+        calldata: Vec::new(),
+        contract_class_log_fields: Vec::new(),
+        lean_vm: Some(wire::LeanVmTx { program: u32::from(v1a.program), statement: v1a.statement }),
+    }
+}
+
+/// The synthetic epoch around real v1a client a (`aztec-epoch-leanvm` `tests/builder_agg.rs`, which
+/// records it with `AZTEC_LEANVM_REAL_RECORD_DIR`) through the service started with
+/// `--route leanvm-agg-v1a`: the digest is the builder's, with the real aggregate of the client
+/// proof given at Finish; a Chonk-shaped transaction and a finish without the aggregate are
+/// refused. Variables: `AZTEC_LEANVM_REAL_RUN` (the recorded directory), `AZTEC_LEANVM_REAL_AGG1`
+/// (the aggregate), `AZTEC_LEANVM_REAL_KEY` (the key directory).
+#[cfg(feature = "leanvm")]
+#[test]
+fn a_leanvm_v1a_epoch_through_the_leanvm_route_service() {
+    let vars = ["AZTEC_LEANVM_REAL_RUN", "AZTEC_LEANVM_REAL_AGG1", "AZTEC_LEANVM_REAL_KEY"];
+    let Some([run, agg, key]) = vars
+        .iter()
+        .map(|v| std::env::var_os(v).map(PathBuf::from))
+        .collect::<Option<Vec<_>>>()
+        .map(|v| <[PathBuf; 3]>::try_from(v).unwrap())
+    else {
+        eprintln!("{vars:?} are not all set: skipped");
+        return;
+    };
+    let records = read_records(&run.join("run.bin")).expect("reads the request log");
+    let (start, rest) = parts(&records);
+    let root = hex(&start.constants.vk_tree_root.to_be_bytes());
+    let key = key.to_string_lossy().into_owned();
+    let server = Server::spawn_with(
+        "leanvm",
+        &["--route", "leanvm-agg-v1a", "--agg-key", &key, "--vk-tree-root", &root],
+    );
+    let mut api = server.api();
+    start_epoch(&mut api, 1, &start, seeded(&run.join("seed.bin")), &server, &Setup::default())
+        .expect("starts");
+    for record in rest {
+        match record {
+            Record::Block(b) => {
+                let chonk_shaped = wire::Tx { lean_vm: None, ..leanvm_tx(&b.txs[0]) };
+                let chonk_shaped = api.add_tx(1, chonk_shaped).unwrap_err();
+                assert!(chonk_shaped.to_string().contains("leanVm: missing"), "{chonk_shaped}");
+                let added = api.add_tx(1, leanvm_tx(&b.txs[0])).expect("adds the tx");
+                assert_eq!(added.cached_proofs, 1);
+                api.add_block(
+                    1,
+                    header(&b.header),
+                    b.l1_to_l2_messages.iter().map(|m| w(*m)).collect(),
+                    b.txs.iter().map(leanvm_tx).collect(),
+                )
+                .unwrap_or_else(|e| panic!("block {}: {e}", number(b)));
+            }
+            Record::EndCheckpoint(c) => {
+                end_checkpoint(&mut api, 1, c).expect("ends the checkpoint");
+            }
+            Record::Start(_) => panic!("a start in the middle"),
+        }
+    }
+    let out = server.path("input.bin");
+    let missing = api
+        .finish(1, out.to_string_lossy().into_owned(), Some(true), Some(false), None)
+        .unwrap_err();
+    eprintln!("finish without the aggregate: {missing}");
+    let response = api
+        .finish(
+            1,
+            out.to_string_lossy().into_owned(),
+            Some(true),
+            Some(true),
+            Some(agg.to_string_lossy().into_owned()),
+        )
+        .expect("finishes with the aggregate, and the program accepts the input");
+    let expected = fs::read(run.join("input.out")).expect("reads the digest");
+    eprintln!(
+        "leanVM route service: digest {} ({} B)",
+        hex(&response.digest),
+        response.input_bytes
+    );
+    assert_eq!(response.digest, expected);
+    assert_eq!(response.txs, 1);
 }

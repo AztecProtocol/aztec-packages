@@ -189,6 +189,41 @@ pub fn tx(t: &wire::Tx, what: &str) -> Result<TxInput> {
 
 /// The library's block input from an `AddBlock` request.
 pub fn block(request: &wire::EpochBuilderAddBlock) -> Result<BlockInput> {
+    block_with(request, tx)
+}
+
+/// The library's transaction of the leanVM aggregate route (v1a) from a wire transaction: its
+/// `leanVm` statement and program index, with the anchor block header from the first 23 fields of
+/// its kernel public inputs, as the payload `aztec_epoch_builder::leanvm::V1aTx` encodes. The
+/// Chonk `proof` is ignored. v1a transactions are private-only, no class logs.
+#[cfg(feature = "leanvm")]
+pub fn leanvm_v1a_tx(t: &wire::Tx, what: &str) -> Result<TxInput> {
+    use aztec_epoch_builder::leanvm::{ANCHOR_HEADER_FIELDS, V1aTx};
+    let lean = t.lean_vm.as_ref().ok_or_else(|| {
+        format!("{what}.leanVm: missing, and the service runs the leanVM aggregate route")
+    })?;
+    if t.is_public {
+        return Err(format!("{what}: a public transaction, and v1a statements are private-only"));
+    }
+    if !t.contract_class_log_fields.is_empty() {
+        return Err(format!("{what}.contractClassLogFields: v1a statements carry no class logs"));
+    }
+    let program = u8::try_from(lean.program)
+        .map_err(|_| format!("{what}.leanVm.program: {} is not a byte", lean.program))?;
+    let header = t
+        .public_inputs
+        .get(..ANCHOR_HEADER_FIELDS)
+        .ok_or_else(|| format!("{what}.publicInputs: fewer than the anchor header's fields"))?;
+    let anchor_header = frs(header, &format!("{what}.publicInputs"))?;
+    let v1a = V1aTx { program, statement: lean.statement.clone(), anchor_header };
+    Ok(v1a.tx_input())
+}
+
+/// [`block`] with the route's transaction conversion `tx`.
+pub fn block_with(
+    request: &wire::EpochBuilderAddBlock,
+    tx: impl Fn(&wire::Tx, &str) -> Result<TxInput>,
+) -> Result<BlockInput> {
     let number = request.header.global_variables.block_number;
     let what = format!("block {number}");
     Ok(BlockInput {

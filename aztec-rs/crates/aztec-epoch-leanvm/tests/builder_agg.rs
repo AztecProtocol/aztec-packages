@@ -24,7 +24,9 @@ use std::sync::OnceLock;
 
 use aztec_core::constants::FEE_JUICE_ADDRESS;
 use aztec_core::hashing::{compute_leaf_slot, fee_juice_balance_slot};
+use aztec_core::trees::{LeafPreimage, LoadedLeaves, TreeError, WitnessSource};
 use aztec_core::types::GasFees;
+use aztec_core::types::MerkleTreeId;
 use aztec_crypto::Fr;
 use aztec_crypto::advice::InPlace;
 use aztec_epoch::header::BlockHeader;
@@ -34,10 +36,12 @@ use aztec_epoch_builder::builder::{BuildError, EpochBuilder, Options, Sources};
 use aztec_epoch_builder::contracts::EpochContracts;
 use aztec_epoch_builder::env::RecordingEnv;
 use aztec_epoch_builder::genesis::MemoryStart;
-use aztec_epoch_builder::inputs::{BlockInput, CheckpointInput, EpochStart, Record, read_records};
+use aztec_epoch_builder::inputs::{
+    BlockInput, CheckpointInput, EpochStart, Record, read_records, write_records,
+};
 use aztec_epoch_builder::leanvm::{HostLeanVmAgg, V1aTx, standin_payload};
 use aztec_epoch_builder::route::{HostChonkEpoch, HostRoute, prepare};
-use aztec_epoch_builder::seed::{ContractSeed, Seed, SeededContracts};
+use aztec_epoch_builder::seed::{ContractSeed, Hinting, Seed, SeededContracts, StartState};
 use aztec_epoch_leanvm::agg::{
     AggregateVerifier, LeanVmAggEpoch, LeanVmAggEpochV1a, LeanVmAggVerifier, MockAggregateVerifier,
     TxStatement,
@@ -360,11 +364,12 @@ fn real_v1a_clients_in_a_synthetic_epoch_through_the_builder() {
     block.header = node_header;
     let mut options = Options::new(out_dir.join("frames"));
     options.preflight = true;
-    let mut builder = EpochBuilder::start(&host, start, sources(&trees_at_start), options).unwrap();
+    let mut builder =
+        EpochBuilder::start(&host, start.clone(), sources(&trees_at_start), options).unwrap();
     builder.add_txs(&one).unwrap();
-    let report = builder.add_block(block).unwrap();
+    let report = builder.add_block(block.clone()).unwrap();
     assert_eq!((report.txs, report.reduced), (1, 0));
-    builder.end_checkpoint(checkpoint).unwrap();
+    builder.end_checkpoint(checkpoint.clone()).unwrap();
     let out = out_dir.join("input.bin");
     let aggregate = match std::env::var_os("AZTEC_LEANVM_REAL_AGG1") {
         Some(path) => fs::read(path).unwrap(),
@@ -385,6 +390,17 @@ fn real_v1a_clients_in_a_synthetic_epoch_through_the_builder() {
         hex::encode(report.digest),
         report.input_bytes
     );
+    if let Some(record) = std::env::var_os("AZTEC_LEANVM_REAL_RECORD_DIR") {
+        record_epoch(
+            Path::new(&record),
+            &host,
+            &start,
+            &trees_at_start,
+            &block,
+            &checkpoint,
+            &report,
+        );
+    }
     if let Some(keep) = std::env::var_os("AZTEC_LEANVM_REAL_INPUT_OUT") {
         fs::copy(&out, &keep).unwrap();
         fs::write(Path::new(&keep).with_extension("out"), report.digest).unwrap();
@@ -412,4 +428,70 @@ fn real_v1a_clients_in_a_synthetic_epoch_through_the_builder() {
     tampered.anchor_header[4] += Fr::ONE;
     assert!(matches!(builder.add_tx(&tampered.tx_input()), Err(BuildError::Block { .. })));
     fs::remove_dir_all(&out_dir).unwrap();
+}
+
+/// A start state shared with the test, which records the answers it gives (the epoch's seed).
+#[derive(Clone)]
+struct SharedHinting(std::rc::Rc<std::cell::RefCell<Hinting<MemoryStart>>>);
+
+impl WitnessSource for SharedHinting {
+    fn low_leaf_index(
+        &mut self,
+        tree: MerkleTreeId,
+        key: &Fr,
+        loaded: &dyn LoadedLeaves,
+    ) -> Result<u64, TreeError> {
+        self.0.borrow_mut().low_leaf_index(tree, key, loaded)
+    }
+
+    fn leaf(&mut self, tree: MerkleTreeId, index: u64) -> Result<LeafPreimage, TreeError> {
+        self.0.borrow_mut().leaf(tree, index)
+    }
+
+    fn siblings(
+        &mut self,
+        tree: MerkleTreeId,
+        index: u64,
+        out: &mut [Fr],
+    ) -> Result<(), TreeError> {
+        self.0.borrow_mut().siblings(tree, index, out)
+    }
+}
+
+impl StartState for SharedHinting {}
+
+/// Writes the epoch as the service's tests replay it: `run.bin` (its requests), `seed.bin` (the
+/// answers of its start state, recorded by a builder run), `input.out` (the digest).
+fn record_epoch<R: HostRoute<FinishInput = [u8]>>(
+    dir: &Path,
+    host: &R,
+    start: &EpochStart,
+    trees: &MemoryStart,
+    block: &BlockInput,
+    checkpoint: &CheckpointInput,
+    report: &aztec_epoch_builder::builder::FinishReport,
+) {
+    fs::create_dir_all(dir).unwrap();
+    let shared =
+        SharedHinting(std::rc::Rc::new(std::cell::RefCell::new(Hinting::new(trees.clone()))));
+    let sources = Sources {
+        start: Box::new(shared.clone()),
+        base: Box::new(SeededContracts::new(&ContractSeed::default())),
+    };
+    let mut builder =
+        EpochBuilder::start(host, start.clone(), sources, Options::new(dir.join("frames")))
+            .unwrap();
+    builder.add_block(block.clone()).unwrap();
+    builder.end_checkpoint(checkpoint.clone()).unwrap();
+    let seed = Seed { start: shared.0.borrow().seed(), contracts: ContractSeed::default() };
+    seed.write(&dir.join("seed.bin")).unwrap();
+    let records = [
+        Record::Start(Box::new(start.clone())),
+        Record::Block(Box::new(block.clone())),
+        Record::EndCheckpoint(Box::new(checkpoint.clone())),
+    ];
+    write_records(&dir.join("run.bin"), &records).unwrap();
+    fs::write(dir.join("input.out"), report.digest).unwrap();
+    let _ = fs::remove_file(dir.join("frames"));
+    eprintln!("recorded the epoch in {}", dir.display());
 }

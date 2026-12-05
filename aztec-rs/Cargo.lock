@@ -383,6 +383,7 @@ dependencies = [
  "aztec-crypto",
  "aztec-epoch",
  "aztec-epoch-builder",
+ "aztec-epoch-leanvm",
  "aztec-epoch-sources",
  "aztec-kzg",
  "clap",

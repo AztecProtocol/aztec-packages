@@ -11,6 +11,9 @@ build = "build.rs"
 default = ["ipc-runtime"]
 # The transport the generated server and client bind to.
 ipc-runtime = ["dep:ipc-runtime"]
+# The leanVM aggregate route (`--route leanvm-agg-v1a`): needs a leanvm-bake checkout beside this
+# aztec-packages checkout.
+leanvm = ["aztec-epoch-builder/leanvm", "dep:aztec-epoch-leanvm"]
 
 [[bin]]
 name = "aztec-epoch-builder"
@@ -21,6 +24,7 @@ aztec-core.workspace = true
 aztec-crypto.workspace = true
 aztec-epoch.workspace = true
 aztec-epoch-builder.workspace = true
+aztec-epoch-leanvm = { workspace = true, optional = true }
 aztec-epoch-sources.workspace = true
 aztec-kzg.workspace = true
 anyhow.workspace = true

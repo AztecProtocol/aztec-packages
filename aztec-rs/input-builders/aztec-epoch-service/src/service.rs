@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use aztec_epoch_builder::builder::{BuildError, DEFAULT_SNAPSHOTS, EpochBuilder, Options};
-use aztec_epoch_builder::inputs::{RecordRef, encode};
-use aztec_epoch_builder::route::HostChonkEpoch;
+use aztec_epoch_builder::inputs::{RecordRef, TxInput, encode};
+use aztec_epoch_builder::route::{HostChonkEpoch, HostRoute};
 use sha2::{Digest, Sha256};
 
 use crate::live::{self, Handles};
@@ -57,9 +57,59 @@ impl RequestLog {
     }
 }
 
+/// What the service needs of its builder's route besides [`HostRoute`]: the transaction it makes
+/// of a wire transaction, and the route's finish input from a `Finish` request.
+pub trait ServiceRoute: HostRoute + Send + 'static {
+    /// The route's name, in errors.
+    const NAME: &'static str;
+    /// The builder's transaction of a wire transaction; `what` names it in errors.
+    fn tx(t: &wire::Tx, what: &str) -> Result<TxInput, String>;
+    /// The route's finish input of a `Finish` request.
+    fn finish_input(r: &wire::EpochBuilderFinish) -> Result<Box<Self::FinishInput>, String>;
+}
+
+impl ServiceRoute for HostChonkEpoch {
+    const NAME: &'static str = "chonk";
+
+    fn tx(t: &wire::Tx, what: &str) -> Result<TxInput, String> {
+        if t.lean_vm.is_some() {
+            return Err(format!("{what}.leanVm: the service runs the Chonk route"));
+        }
+        convert::tx(t, what)
+    }
+
+    fn finish_input(r: &wire::EpochBuilderFinish) -> Result<Box<()>, String> {
+        match &r.aggregate_path {
+            Some(_) => {
+                Err("aggregatePath: the service runs the Chonk route, which has no aggregate"
+                    .into())
+            }
+            None => Ok(Box::new(())),
+        }
+    }
+}
+
+#[cfg(feature = "leanvm")]
+impl ServiceRoute for aztec_epoch_builder::leanvm::HostLeanVmAggV1a {
+    const NAME: &'static str = "leanvm-agg-v1a";
+
+    fn tx(t: &wire::Tx, what: &str) -> Result<TxInput, String> {
+        convert::leanvm_v1a_tx(t, what)
+    }
+
+    fn finish_input(r: &wire::EpochBuilderFinish) -> Result<Box<[u8]>, String> {
+        match &r.aggregate_path {
+            Some(path) => fs::read(path)
+                .map(Vec::into_boxed_slice)
+                .map_err(|e| format!("aggregatePath {path}: {e}")),
+            None => Ok(Box::default()),
+        }
+    }
+}
+
 /// An open epoch.
-struct Open {
-    builder: EpochBuilder<'static>,
+struct Open<H: ServiceRoute> {
+    builder: EpochBuilder<'static, H>,
     handles: Handles,
     log: Option<RequestLog>,
     /// Why the request log stopped following the builder; the epoch can only be aborted.
@@ -71,7 +121,7 @@ struct Open {
     first_block: u32,
 }
 
-impl Open {
+impl<H: ServiceRoute> Open<H> {
     fn usable(&self) -> Result<(), String> {
         match &self.log_error {
             Some(error) => Err(error.clone()),
@@ -117,12 +167,20 @@ impl Open {
 }
 
 /// The service: the epoch program's route, loaded once, and the open epochs by id.
-pub struct Service {
-    route: &'static HostChonkEpoch,
-    epochs: BTreeMap<u64, Open>,
+pub struct Service<H: ServiceRoute = HostChonkEpoch> {
+    route: &'static H,
+    epochs: BTreeMap<u64, Open<H>>,
 }
 
-impl Service {
+impl<H: ServiceRoute> Service<H> {
+    /// The service of the route `route` (loads Ethereum's KZG trusted setup).
+    pub fn with_route(route: H) -> Service<H> {
+        aztec_kzg::preload();
+        Service { route: Box::leak(Box::new(route)), epochs: BTreeMap::new() }
+    }
+}
+
+impl Service<HostChonkEpoch> {
     /// Loads what every epoch shares: the hiding kernels' verification keys and Ethereum's KZG
     /// trusted setup (seconds), so that no epoch pays for them.
     pub fn new() -> Result<Service, String> {
@@ -131,8 +189,10 @@ impl Service {
             .map_err(|e| format!("a hiding kernel's verification key: {e:?}"))?;
         Ok(Service { route: Box::leak(Box::new(route)), epochs: BTreeMap::new() })
     }
+}
 
-    fn epoch(&mut self, id: u64) -> Result<&mut Open, String> {
+impl<H: ServiceRoute> Service<H> {
+    fn epoch(&mut self, id: u64) -> Result<&mut Open<H>, String> {
         let open: Vec<_> = self.epochs.keys().map(u64::to_string).collect();
         self.epochs
             .get_mut(&id)
@@ -216,7 +276,7 @@ impl Service {
     ) -> Result<wire::EpochBuilderAddTxResponse, String> {
         let open = self.epoch(r.epoch_id)?;
         open.usable()?;
-        let tx = convert::tx(&r.tx, "tx")?;
+        let tx = H::tx(&r.tx, "tx")?;
         let started = Instant::now();
         open.builder.add_tx(&tx).map_err(|e| open.failed(e, false))?;
         Ok(wire::EpochBuilderAddTxResponse {
@@ -231,7 +291,7 @@ impl Service {
     ) -> Result<wire::EpochBuilderAddBlockResponse, String> {
         let open = self.epoch(r.epoch_id)?;
         open.usable()?;
-        let block = convert::block(&r)?;
+        let block = convert::block_with(&r, H::tx)?;
         drop(r);
         let record = match open.log {
             Some(_) => Some(encode(&RecordRef::Block(&block))?),
@@ -317,7 +377,8 @@ impl Service {
         open.usable()?;
         open.builder.set_preflight(r.preflight.unwrap_or(false));
         let out = PathBuf::from(&r.out_path);
-        let report = open.builder.finish(&out).map_err(|e| open.failed(e, false))?;
+        let input = H::finish_input(&r)?;
+        let report = open.builder.finish_with(&out, &input).map_err(|e| open.failed(e, false))?;
         let hashing = Instant::now();
         let sha256 = sha256_file(&out)?;
         let mut phases: Vec<wire::PhaseTime> = report
@@ -415,13 +476,13 @@ fn answer<R>(respond: Responder<R>, result: Result<R, String>) {
     }
 }
 
-impl Handler for Service {
+impl<H: ServiceRoute> Handler for Service<H> {
     fn start_epoch(
         &mut self,
         cmd: wire::EpochBuilderStartEpoch,
         respond: Responder<wire::EpochBuilderStartEpochResponse>,
     ) {
-        answer(respond, Service::start_epoch(self, cmd));
+        answer(respond, Service::<H>::start_epoch(self, cmd));
     }
 
     fn add_tx(
@@ -429,7 +490,7 @@ impl Handler for Service {
         cmd: wire::EpochBuilderAddTx,
         respond: Responder<wire::EpochBuilderAddTxResponse>,
     ) {
-        answer(respond, Service::add_tx(self, cmd));
+        answer(respond, Service::<H>::add_tx(self, cmd));
     }
 
     fn add_block(
@@ -437,7 +498,7 @@ impl Handler for Service {
         cmd: wire::EpochBuilderAddBlock,
         respond: Responder<wire::EpochBuilderAddBlockResponse>,
     ) {
-        answer(respond, Service::add_block(self, cmd));
+        answer(respond, Service::<H>::add_block(self, cmd));
     }
 
     fn end_checkpoint(
@@ -445,7 +506,7 @@ impl Handler for Service {
         cmd: wire::EpochBuilderEndCheckpoint,
         respond: Responder<wire::EpochBuilderEndCheckpointResponse>,
     ) {
-        answer(respond, Service::end_checkpoint(self, cmd));
+        answer(respond, Service::<H>::end_checkpoint(self, cmd));
     }
 
     fn rollback(
@@ -453,7 +514,7 @@ impl Handler for Service {
         cmd: wire::EpochBuilderRollback,
         respond: Responder<wire::EpochBuilderRollbackResponse>,
     ) {
-        answer(respond, Service::rollback(self, cmd));
+        answer(respond, Service::<H>::rollback(self, cmd));
     }
 
     fn finish(
@@ -461,7 +522,7 @@ impl Handler for Service {
         cmd: wire::EpochBuilderFinish,
         respond: Responder<wire::EpochBuilderFinishResponse>,
     ) {
-        answer(respond, Service::finish(self, cmd));
+        answer(respond, Service::<H>::finish(self, cmd));
     }
 
     fn abort_epoch(
@@ -469,7 +530,7 @@ impl Handler for Service {
         cmd: wire::EpochBuilderAbortEpoch,
         respond: Responder<wire::EpochBuilderAbortEpochResponse>,
     ) {
-        answer(respond, Service::abort_epoch(self, cmd));
+        answer(respond, Service::<H>::abort_epoch(self, cmd));
     }
 
     fn status(
@@ -477,6 +538,6 @@ impl Handler for Service {
         cmd: wire::EpochBuilderStatus,
         respond: Responder<wire::EpochBuilderStatusResponse>,
     ) {
-        answer(respond, Service::status(self, cmd));
+        answer(respond, Service::<H>::status(self, cmd));
     }
 }
