@@ -1,0 +1,276 @@
+//! The leanvm-agg-epoch program's [`Route`]: every transaction comes with its hiding kernel's
+//! public inputs alone, and the epoch with ONE leanVM proof, the prover node's aggregate of the
+//! epoch's client proofs (leanVM recursion), in place of a proof per transaction.
+//!
+//! **Per transaction** ([`Route::reduce`]) the route computes the transaction's statement digest
+//! `D = statement_digest(kind, kernel public inputs)` (SPEC-statement.md v1, as [`LeanVmEpoch`]
+//! does) and its tx base output ([`tx_base_output`], every route's), and keeps `(kind, D)`.
+//!
+//! **Per epoch** ([`Route::finish`]) it computes the epoch's statement over the transactions'
+//! `(kind, D)` in epoch order ([`epoch_statement`]: SPEC-aggregate.md v1's link chain `L_n` over
+//! `(seed_kind, D)`), and verifies the aggregate, the route's tail, against it. A transaction
+//! changed, dropped, added or moved, or a kind changed, gives another statement, which the
+//! aggregate does not prove. An epoch without transactions has no aggregate: its tail is empty.
+//!
+//! **The aggregate's verifier** ([`LeanVmAggVerifier`]) is leanvm-bake's `turbo-agg-verifier`: the
+//! merge program, the library's client programs and seeds, and the `BAKE_*` switches are its key,
+//! fixed when the program is built (a guest compiles the key in: `leanvm-agg-epoch.rs`), and the
+//! process environment is never read.
+//!
+//! [`LeanVmEpoch`]: crate::LeanVmEpoch
+
+use aztec_chonk::group::KzgPairingCheck;
+use aztec_crypto::Fr;
+use aztec_crypto::advice::Advisor;
+use aztec_epoch::input::{Frames, MISSING};
+use aztec_epoch::kernel::TxKind;
+use aztec_epoch::{EpochError, Route, VerifyError};
+use std::vec::Vec;
+
+use crate::{decode_fields, kind_byte, statement_digest, tx_base_output};
+
+pub use turbo_agg_verifier::{AggError, AggKey};
+
+/// What a transaction contributes to the epoch's statement: its kind's byte and its `D`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct TxStatement {
+    pub kind: u8,
+    pub digest: [u8; 32],
+}
+
+/// The epoch's statement over its transactions, in epoch order, with each kind's client program
+/// identity `seeds[kind]`: SPEC-aggregate.md v1's `L_n`. The one place it is defined (a set
+/// commitment may replace the chain). `None` if a kind has no seed.
+pub fn epoch_statement(seeds: &[[u8; 32]], txs: &[TxStatement]) -> Option<[u8; 32]> {
+    turbo_agg_verifier::epoch_statement(seeds, txs.iter().map(|t| (t.kind as usize, t.digest)))
+}
+
+/// How the route checks the epoch's aggregate: that `proof` proves the epoch statement
+/// `statement`. [`LeanVmAggVerifier`] is the program's; tests may use another.
+pub trait AggregateVerifier {
+    /// Each kind's client program identity, by [`kind_byte`].
+    fn seeds(&self) -> &[[u8; 32]];
+    fn verify(&self, statement: &[u8; 32], proof: &[u8]) -> Result<(), EpochError>;
+}
+
+/// The rejection of an aggregate that does not decode as a merge proof.
+pub const AGGREGATE_DOES_NOT_DECODE: EpochError =
+    EpochError::Input("the epoch's aggregate proof does not decode");
+/// The rejection of an aggregate that does not prove the epoch's statement.
+pub const AGGREGATE_REJECTED: EpochError =
+    EpochError::Proof(VerifyError::Rejected("the epoch's aggregate proof does not verify"));
+/// The rejection of an aggregate verified under switches other than the key's (never in a build
+/// that pins them).
+pub const AGGREGATE_SWITCHES: EpochError =
+    EpochError::Proof(VerifyError::Rejected("the aggregate verifier's switches are not pinned"));
+/// The rejection of an epoch without transactions that has an aggregate.
+pub const AGGREGATE_UNEXPECTED: EpochError =
+    EpochError::Input("an aggregate proof for an epoch without transactions");
+/// The rejection of a key that is not one.
+pub const BAD_AGG_KEY: EpochError = EpochError::Input("the aggregate verification key is not one");
+
+/// The epoch aggregate's verifier: leanvm-bake's `turbo-agg-verifier` with its key.
+pub struct LeanVmAggVerifier {
+    pub key: AggKey,
+}
+
+impl LeanVmAggVerifier {
+    /// The verifier of the key `key_txt` with its programs' prepared words, in the deferred
+    /// claim's order (leaf, merge, then each client kind's). Pins the verifier's switches.
+    pub fn from_parts(
+        key_txt: &str,
+        programs: &[&'static [u64]],
+    ) -> Result<LeanVmAggVerifier, EpochError> {
+        let key = AggKey::from_parts(key_txt, programs).map_err(|_| BAD_AGG_KEY)?;
+        if key.seeds().len() != 2 {
+            return Err(BAD_AGG_KEY);
+        }
+        Ok(LeanVmAggVerifier { key })
+    }
+
+    /// The verifier of a key directory (`key.txt`, `<program>.prep`), for native hosts.
+    pub fn from_dir(dir: &std::path::Path) -> Result<LeanVmAggVerifier, EpochError> {
+        let key = turbo_agg_verifier::key_from_dir(dir).map_err(|_| BAD_AGG_KEY)?;
+        if key.seeds().len() != 2 {
+            return Err(BAD_AGG_KEY);
+        }
+        Ok(LeanVmAggVerifier { key })
+    }
+}
+
+/// The route's error for a refused aggregate.
+pub fn agg_error(e: &AggError) -> EpochError {
+    match e {
+        AggError::Decode(_) | AggError::NotMerge | AggError::SideRecords => {
+            AGGREGATE_DOES_NOT_DECODE
+        }
+        AggError::FlagsNotPinned => AGGREGATE_SWITCHES,
+        AggError::Key(_) | AggError::KeyFlags => BAD_AGG_KEY,
+        AggError::Rejected(_) => AGGREGATE_REJECTED,
+    }
+}
+
+impl AggregateVerifier for LeanVmAggVerifier {
+    fn seeds(&self) -> &[[u8; 32]] {
+        self.key.seeds()
+    }
+
+    fn verify(&self, statement: &[u8; 32], proof: &[u8]) -> Result<(), EpochError> {
+        self.key.verify(proof, statement).map_err(|e| agg_error(&e))
+    }
+}
+
+/// The route of the epoch aggregate, with its verifier.
+pub struct LeanVmAggEpoch<V = LeanVmAggVerifier> {
+    pub verifier: V,
+}
+
+impl<V: AggregateVerifier> Route for LeanVmAggEpoch<V> {
+    const TX_FRAMES: usize = 1;
+    /// The transaction's kernel public inputs ([`decode_fields`]).
+    type Tx<'a> = &'a [u8];
+    /// The epoch's aggregate proof (`AggregateProof::to_bytes`), empty for an epoch without
+    /// transactions.
+    type Tail<'a> = &'a [u8];
+    type Reduced = TxStatement;
+
+    fn read_tx<'a>(frames: &mut impl Frames<'a>) -> Result<&'a [u8], EpochError> {
+        frames.bytes().ok_or(MISSING)
+    }
+
+    fn read_tail<'a>(frames: &mut impl Frames<'a>) -> Result<&'a [u8], EpochError> {
+        frames.bytes().ok_or(MISSING)
+    }
+
+    fn reduce<A: Advisor>(
+        &self,
+        tx: &&[u8],
+        kind: TxKind,
+        _advisor: &A,
+    ) -> Result<(Vec<Fr>, TxStatement), EpochError> {
+        let fields = decode_fields(tx)?;
+        if fields.len() != kind.kernel_length() {
+            return Err(EpochError::Input("kernel public inputs of the wrong length"));
+        }
+        let statement =
+            TxStatement { kind: kind_byte(kind), digest: statement_digest(kind, &fields) };
+        Ok((tx_base_output(kind, fields)?, statement))
+    }
+
+    fn finish<A: Advisor>(
+        &self,
+        reduced: Vec<TxStatement>,
+        tail: &&[u8],
+        _pairing: &dyn KzgPairingCheck,
+        _advisor: &A,
+    ) -> Result<(), EpochError> {
+        if reduced.is_empty() {
+            return if tail.is_empty() { Ok(()) } else { Err(AGGREGATE_UNEXPECTED) };
+        }
+        let statement = epoch_statement(self.verifier.seeds(), &reduced)
+            .ok_or(EpochError::Input("a transaction kind without a client program"))?;
+        self.verifier.verify(&statement, tail)
+    }
+}
+
+/// A stand-in for the aggregate's verifier, for tests: an "aggregate" of a statement is the
+/// statement itself; the seeds are fixed.
+#[derive(Clone, Copy, Default, Debug)]
+pub struct MockAggregateVerifier;
+
+/// [`MockAggregateVerifier`]'s seeds.
+pub const MOCK_SEEDS: [[u8; 32]; 2] = [[0xA0; 32], [0xA1; 32]];
+
+impl MockAggregateVerifier {
+    pub fn prove(txs: &[TxStatement]) -> Vec<u8> {
+        epoch_statement(&MOCK_SEEDS, txs).unwrap().to_vec()
+    }
+}
+
+impl AggregateVerifier for MockAggregateVerifier {
+    fn seeds(&self) -> &[[u8; 32]] {
+        &MOCK_SEEDS
+    }
+
+    fn verify(&self, statement: &[u8; 32], proof: &[u8]) -> Result<(), EpochError> {
+        if proof.len() != 32 {
+            return Err(AGGREGATE_DOES_NOT_DECODE);
+        }
+        if proof != statement {
+            return Err(AGGREGATE_REJECTED);
+        }
+        Ok(())
+    }
+}
+
+/// The `(kind, D)` of a transaction of `kind` with kernel public inputs `fields`.
+pub fn tx_statement(kind: TxKind, fields: &[Fr]) -> TxStatement {
+    TxStatement { kind: kind_byte(kind), digest: statement_digest(kind, fields) }
+}
+
+#[cfg(test)]
+mod tests {
+    use aztec_chonk::host::ArkworksPairing;
+    use aztec_crypto::advice::InPlace;
+
+    use super::*;
+    use crate::encode_fields;
+
+    fn kernel(kind: TxKind, seed: u64) -> Vec<Fr> {
+        (0..kind.kernel_length() as u64).map(|i| Fr::from_u64(seed * 1_000_003 + i)).collect()
+    }
+
+    fn epoch(txs: &[(TxKind, Vec<Fr>)], proof: &[u8]) -> Result<(), EpochError> {
+        let route = LeanVmAggEpoch { verifier: MockAggregateVerifier };
+        let mut reduced = Vec::new();
+        for (kind, fields) in txs {
+            let bytes = encode_fields(fields);
+            let (output, statement) = route.reduce(&bytes.as_slice(), *kind, &InPlace)?;
+            assert_eq!(output, tx_base_output(*kind, fields.clone()).unwrap());
+            reduced.push(statement);
+        }
+        route.finish(reduced, &proof, &ArkworksPairing::new(), &InPlace)
+    }
+
+    #[test]
+    fn the_aggregate_of_the_epochs_statements_is_accepted_and_nothing_else() {
+        let txs: Vec<(TxKind, Vec<Fr>)> = (0..4)
+            .map(|i| {
+                let kind = if i % 2 == 0 { TxKind::Private } else { TxKind::Public };
+                (kind, kernel(kind, i))
+            })
+            .collect();
+        let statements: Vec<TxStatement> = txs.iter().map(|(k, f)| tx_statement(*k, f)).collect();
+        let proof = MockAggregateVerifier::prove(&statements);
+        assert_eq!(epoch(&txs, &proof), Ok(()));
+        // A kernel changed.
+        let mut changed = txs.clone();
+        changed[2].1[5] += Fr::ONE;
+        assert_eq!(epoch(&changed, &proof), Err(AGGREGATE_REJECTED));
+        // Two transactions swapped.
+        let mut swapped = txs.clone();
+        swapped.swap(0, 2);
+        assert_eq!(epoch(&swapped, &proof), Err(AGGREGATE_REJECTED));
+        // One dropped, one added.
+        assert_eq!(epoch(&txs[..3], &proof), Err(AGGREGATE_REJECTED));
+        let mut added = txs.clone();
+        added.push((TxKind::Private, kernel(TxKind::Private, 9)));
+        assert_eq!(epoch(&added, &proof), Err(AGGREGATE_REJECTED));
+        // A truncated aggregate.
+        assert_eq!(epoch(&txs, &proof[..31]), Err(AGGREGATE_DOES_NOT_DECODE));
+        // No transactions: no aggregate.
+        assert_eq!(epoch(&[], &[]), Ok(()));
+        assert_eq!(epoch(&[], &proof), Err(AGGREGATE_UNEXPECTED));
+    }
+
+    /// The statement's kind is the transaction's: the same kernel under the other kind's seed
+    /// gives another chain.
+    #[test]
+    fn the_kind_enters_the_statement() {
+        let d = [7u8; 32];
+        let a = epoch_statement(&MOCK_SEEDS, &[TxStatement { kind: 0, digest: d }]);
+        let b = epoch_statement(&MOCK_SEEDS, &[TxStatement { kind: 1, digest: d }]);
+        assert_ne!(a, b);
+        assert_eq!(epoch_statement(&MOCK_SEEDS, &[TxStatement { kind: 2, digest: d }]), None);
+    }
+}

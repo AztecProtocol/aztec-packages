@@ -30,6 +30,9 @@ use aztec_epoch::kernel::TxKind;
 use aztec_epoch::{EpochError, Route, VerifyError};
 use std::vec::Vec;
 
+pub mod agg;
+pub use agg::{LeanVmAggEpoch, LeanVmAggVerifier};
+
 /// The tx base's output, which every route returns (`aztec_epoch::kernel`).
 pub use aztec_epoch::kernel::tx_base_output;
 /// The BLAKE3 key-derivation context of the statement digest (SPEC-statement.md v1).

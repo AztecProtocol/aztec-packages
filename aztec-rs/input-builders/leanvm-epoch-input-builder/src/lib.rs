@@ -106,14 +106,24 @@ pub fn transcode(
     mut route_frames: impl FnMut(usize, &KernelTx) -> Result<[Vec<u8>; 2]>,
     tail: Vec<Frame>,
 ) -> Result<Input> {
+    transcode_frames(input, txs, |i, tx| Ok(route_frames(i, tx)?.to_vec()), tail)
+}
+
+/// [`transcode`] for any number of route frames per transaction (the leanvm-agg-epoch input: one,
+/// the kernel public inputs).
+pub fn transcode_frames(
+    input: &Input,
+    txs: &[KernelTx],
+    mut route_frames: impl FnMut(usize, &KernelTx) -> Result<Vec<Vec<u8>>>,
+    tail: Vec<Frame>,
+) -> Result<Input> {
     let mut out = input.clone();
     let mut i = 0;
     for checkpoint in &mut out.checkpoints {
         for block in &mut checkpoint.blocks {
             for tx in &mut block.txs {
                 let kernel = txs.get(i).context("fewer kernels than transactions")?;
-                let [a, b] = route_frames(i, kernel)?;
-                tx.route = vec![Frame::Bytes(a), Frame::Bytes(b)];
+                tx.route = route_frames(i, kernel)?.into_iter().map(Frame::Bytes).collect();
                 i += 1;
             }
         }
@@ -123,6 +133,17 @@ pub fn transcode(
     }
     out.tail = tail;
     Ok(out)
+}
+
+/// The leanvm-agg-epoch input of a chonk-epoch `input`: each transaction's route frames replaced
+/// by its kernel public inputs alone, and the tail by the epoch's aggregate proof.
+pub fn agg_transcode(input: &Input, txs: &[KernelTx], aggregate: Vec<u8>) -> Result<Input> {
+    transcode_frames(
+        input,
+        txs,
+        |_, tx| Ok(vec![fields_bytes(&tx.public_inputs)]),
+        vec![Frame::Bytes(aggregate)],
+    )
 }
 
 /// The kind's name in file names: `private` or `public`.

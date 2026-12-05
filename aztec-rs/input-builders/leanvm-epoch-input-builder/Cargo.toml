@@ -11,6 +11,10 @@ name = "leanvm-epoch-input-builder"
 path = "src/main.rs"
 
 [[bin]]
+name = "leanvm-agg-epoch-input-builder"
+path = "src/bin/leanvm-agg-epoch-input-builder.rs"
+
+[[bin]]
 name = "dump-kernel-pis"
 path = "src/bin/dump-kernel-pis.rs"
 

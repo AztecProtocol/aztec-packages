@@ -366,6 +366,7 @@ dependencies = [
  "blake3",
  "hex",
  "leanvm-epoch-input-builder",
+ "turbo-agg-verifier",
  "verifier",
 ]
 
@@ -1515,6 +1516,13 @@ name = "tinyvec"
 version = "1.13.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
+
+[[package]]
+name = "turbo-agg-verifier"
+version = "0.1.0"
+dependencies = [
+ "verifier",
+]
 
 [[package]]
 name = "typenum"

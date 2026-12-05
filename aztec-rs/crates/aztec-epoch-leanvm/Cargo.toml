@@ -14,6 +14,8 @@ blake3 = { version = "1.8", default-features = false }
 # leanvm-bake's portable verifier (std only, no dependencies), from a leanvm-bake checkout beside
 # this one's aztec-packages checkout (aztec_turbo/README.md in leanvm-bake).
 verifier = { path = "../../../../leanvm-bake/crates/verifier" }
+# leanvm-bake's check of the epoch aggregate (LeanVmAggEpoch): the verifier crate and a fixed key.
+turbo-agg-verifier = { path = "../../../../leanvm-bake/crates/turbo_agg_verifier" }
 
 [dev-dependencies]
 aztec-epoch-builder.workspace = true
@@ -30,7 +32,9 @@ compiled-in = []
 accept-plain = []
 # The zkVMs' precompiles (see aztec-crypto).
 sp1 = ["aztec-epoch/sp1", "aztec-chonk/sp1"]
-zisk = ["aztec-epoch/zisk", "aztec-chonk/zisk"]
+# In a ZisK guest the leanVM verifier also takes its RISC-V arithmetic, ZisK's BLAKE3f precompile
+# and no process environment (leanvm-bake's verifier features riscv-fast, zisk, no-env).
+zisk = ["aztec-epoch/zisk", "aztec-chonk/zisk", "verifier/zisk", "verifier/riscv-fast", "verifier/no-env", "turbo-agg-verifier/zisk"]
 
 [lints]
 workspace = true
