@@ -15,6 +15,7 @@ aztec-chonk = { path = "../../crates/aztec-chonk", features = ["zisk"] }
 aztec-epoch = { path = "../../crates/aztec-epoch", features = ["zisk"] }
 aztec-epoch-chonk = { path = "../../crates/aztec-epoch-chonk", features = ["zisk"] }
 aztec-epoch-leanvm = { path = "../../crates/aztec-epoch-leanvm", features = ["zisk", "compiled-in"] }
+avm-guest = { path = "../../crates/avm-guest", features = ["zisk"] }
 zisk-stark-verifier = { path = "../../crates/zisk-stark-verifier" }
 zisk-pilfflonk-verifier = { path = "../../crates/zisk-pilfflonk-verifier", features = ["zisk"] }
 

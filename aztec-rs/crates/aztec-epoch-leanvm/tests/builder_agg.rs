@@ -15,6 +15,9 @@
 //!    and the program's own run of the written input gives the builder's digest. Variables:
 //!    `AZTEC_LEANVM_REAL_{DIR,AGG,KEY}` (as `real_clients.rs`), `AZTEC_LEANVM_REAL_AGG1` (the
 //!    aggregate of client a alone), `AZTEC_LEANVM_REAL_INPUT_OUT` (where to keep the input).
+//! 3. Several real client transactions with distinct nullifiers (gen.py's configs under
+//!    `GEN_SEED`) in one block, with the real aggregate of their client proofs, and the guest's
+//!    negatives (`AZTEC_LEANVM_MULTI_{DIR,AGG,KEY,OUT}`).
 //!
 //! Without the variables the parts that need them say so and pass.
 
@@ -329,7 +332,7 @@ fn real_v1a_clients_in_a_synthetic_epoch_through_the_builder() {
     header.global_variables.gas_fees = GasFees { fee_per_da_gas: 0, fee_per_l2_gas: 0 };
     // gen.py's four transfers spend from the same synthetic state: b, c and d spend notes a, b and c
     // spend too, so they share nullifiers and no valid block holds two of them. The builder refuses
-    // the four together, at the nullifier tree, as the program would.
+    // the four together, at the repeated nullifier, as the program would.
     let sources = |trees: &MemoryStart| Sources {
         start: Box::new(trees.clone()),
         base: Box::new(SeededContracts::new(&ContractSeed::default())),
@@ -347,7 +350,7 @@ fn real_v1a_clients_in_a_synthetic_epoch_through_the_builder() {
     builder.add_txs(&inputs).unwrap();
     let refused = builder.add_block(all).err().expect("a double spend is refused");
     eprintln!("the four real transactions in one block: {refused}");
-    assert!(format!("{refused}").contains("NullifierTree"), "{refused}");
+    assert!(format!("{refused}").contains("nullifier exists"), "{refused}");
     // The aggregator's leaves are the route's (program, D), in order.
     let statements = host.statements(&inputs).unwrap();
     let expect: Vec<String> =
@@ -428,6 +431,205 @@ fn real_v1a_clients_in_a_synthetic_epoch_through_the_builder() {
     tampered.anchor_header[4] += Fr::ONE;
     assert!(matches!(builder.add_tx(&tampered.tx_input()), Err(BuildError::Block { .. })));
     fs::remove_dir_all(&out_dir).unwrap();
+}
+
+/// A verifier with a key's seeds that accepts every aggregate: it lets the builder write an epoch
+/// whose aggregate the real key refuses, for the guest's negatives.
+struct AcceptAny<'a>(&'a LeanVmAggVerifier);
+
+impl AggregateVerifier for AcceptAny<'_> {
+    fn seeds(&self) -> &[[u8; 32]] {
+        self.0.seeds()
+    }
+
+    fn verify(&self, _: &[u8; 32], _: &[u8]) -> Result<(), aztec_epoch::EpochError> {
+        Ok(())
+    }
+}
+
+/// The start state of a synthetic epoch around real v1a transactions: each anchor's header hash in
+/// the archive at its block number (1, 2, ...) and each fee payer funded; and the first block's
+/// header before the node's run (timestamp 0: the statements carry expiration 0).
+fn synthetic_start<V: AggregateVerifier + Sync>(
+    host: &HostLeanVmAgg<LeanVmAggEpochV1a<V>>,
+    txs: &[V1aTx],
+    constants: &Constants,
+) -> (EpochStart, MemoryStart, BlockHeader) {
+    let mut trees = MemoryStart::new();
+    let mut anchors = Vec::new();
+    for (i, tx) in txs.iter().enumerate() {
+        let p = host.prepare(&tx.tx_input()).expect("the route reduces the real statement");
+        anchors.push((i as u32 + 1, *p.kernel.last().unwrap()));
+        let s = decode_v1a(&tx.statement).unwrap();
+        let payer = fr_le(&s.fee_payer);
+        let slot = compute_leaf_slot(&FEE_JUICE_ADDRESS, &fee_juice_balance_slot(&payer));
+        trees.write_public_data(slot, Fr::from_u64(1 << 60));
+    }
+    let mut previous = BlockHeader::default();
+    previous.global_variables.chain_id = constants.chain_id;
+    previous.global_variables.version = constants.version;
+    previous.global_variables.block_number = PREVIOUS;
+    previous.global_variables.slot_number = Fr::from_u64(u64::from(PREVIOUS));
+    let start = trees.epoch_start(constants.clone(), previous, &anchors).unwrap();
+    let mut header = BlockHeader {
+        global_variables: start.previous_block.global_variables.clone(),
+        ..Default::default()
+    };
+    header.global_variables.block_number = PREVIOUS + 1;
+    header.global_variables.slot_number = Fr::from_u64(u64::from(PREVIOUS) + 1);
+    header.global_variables.timestamp = 0;
+    header.global_variables.gas_fees = GasFees { fee_per_da_gas: 0, fee_per_l2_gas: 0 };
+    (start, trees, header)
+}
+
+/// Builds one block of `txs` (in this order) and its checkpoint, and finishes with `aggregate`.
+fn build_one_block<V: AggregateVerifier + Sync>(
+    host: &HostLeanVmAgg<LeanVmAggEpochV1a<V>>,
+    start: &EpochStart,
+    trees: &MemoryStart,
+    header: &BlockHeader,
+    txs: &[V1aTx],
+    aggregate: &[u8],
+    out: &Path,
+) -> Result<aztec_epoch_builder::builder::FinishReport, BuildError> {
+    let inputs: Vec<_> = txs.iter().map(V1aTx::tx_input).collect();
+    let mut block =
+        BlockInput { header: header.clone(), l1_to_l2_messages: Vec::new(), txs: inputs.clone() };
+    let (node_header, checkpoint) = node_headers(host, start, trees, &block);
+    block.header = node_header;
+    let mut options = Options::new(out.with_extension("frames"));
+    options.preflight = true;
+    let sources = Sources {
+        start: Box::new(trees.clone()),
+        base: Box::new(SeededContracts::new(&ContractSeed::default())),
+    };
+    let mut builder = EpochBuilder::start(host, start.clone(), sources, options).unwrap();
+    builder.add_txs(&inputs)?;
+    let report = builder.add_block(block)?;
+    assert_eq!(report.txs, txs.len());
+    builder.end_checkpoint(checkpoint)?;
+    let r = builder.finish_with(out, aggregate);
+    let _ = fs::remove_file(out.with_extension("frames"));
+    r
+}
+
+/// Several REAL client transactions with distinct nullifiers (gen.py's configs under `GEN_SEED`:
+/// the same programs, other witnesses) in one block of a synthetic epoch, finished with the real
+/// aggregate of their plain library-form client proofs. Variables: `AZTEC_LEANVM_MULTI_{DIR,AGG,KEY}`
+/// (gen_real_clients.py's output, the aggregate, the key v3), `AZTEC_LEANVM_MULTI_OUT` (a directory
+/// for `input.bin` and `input.out`, and the guest's negatives: `flipped.bin`, the aggregate with a
+/// byte flipped, and `swapped.bin`, the first two transactions swapped with the honest aggregate,
+/// both written through a builder whose verifier accepts any aggregate).
+#[test]
+fn real_v1a_multi_tx_epoch_through_the_builder() {
+    let vars = ["AZTEC_LEANVM_MULTI_DIR", "AZTEC_LEANVM_MULTI_AGG", "AZTEC_LEANVM_MULTI_KEY"];
+    let Some([dir, agg, key]) = vars
+        .iter()
+        .map(|v| std::env::var_os(v).map(PathBuf::from))
+        .collect::<Option<Vec<_>>>()
+        .map(|v| <[PathBuf; 3]>::try_from(v).unwrap())
+    else {
+        eprintln!("{vars:?} are not all set: skipped");
+        return;
+    };
+    let txs = real_txs(&dir);
+    assert!(txs.len() >= 2, "a multi-tx epoch");
+    let s0 = decode_v1a(&txs[0].statement).unwrap();
+    let constants = Constants {
+        chain_id: fr_le(&s0.chain_id),
+        version: fr_le(&s0.version),
+        vk_tree_root: fr_le(&s0.kernel_id),
+        protocol_contracts_hash: fr_le(&s0.protocol_contracts_hash),
+        prover_id: Fr::from_u64(0x9707),
+    };
+    let verifier = LeanVmAggVerifier::from_dir_any(&key).expect("the key v3 loads");
+    let host = HostLeanVmAgg {
+        route: LeanVmAggEpochV1a { verifier, vk_tree_root: constants.vk_tree_root },
+    };
+    let mut nullifiers = std::collections::HashSet::new();
+    for (i, tx) in txs.iter().enumerate() {
+        let s = decode_v1a(&tx.statement).unwrap();
+        eprintln!(
+            "tx {i}: program {}, {} note hashes, {} nullifiers, {} logs, expiration {}",
+            tx.program,
+            s.note_hashes.len(),
+            s.nullifiers.len(),
+            s.logs.len(),
+            s.expiration_timestamp
+        );
+        for n in &s.nullifiers {
+            assert!(nullifiers.insert(*n), "tx {i} repeats a nullifier");
+        }
+    }
+    let statements = host.statements(&txs.iter().map(V1aTx::tx_input).collect::<Vec<_>>()).unwrap();
+    let expect: Vec<String> =
+        fs::read_to_string(dir.join("txs.txt")).unwrap().lines().map(String::from).collect();
+    for (i, (s, line)) in statements.iter().zip(&expect).enumerate() {
+        assert_eq!(format!("{i} {} {}", s.kind, hex::encode(s.digest)), *line);
+    }
+
+    let (start, trees, header) = synthetic_start(&host, &txs, &constants);
+    let aggregate = fs::read(&agg).unwrap();
+    let out_dir = match std::env::var_os("AZTEC_LEANVM_MULTI_OUT") {
+        Some(d) => PathBuf::from(d),
+        None => scratch("real-v1a-multi"),
+    };
+    fs::create_dir_all(&out_dir).unwrap();
+    let out = out_dir.join("input.bin");
+    let report = build_one_block(&host, &start, &trees, &header, &txs, &aggregate, &out)
+        .expect("the real aggregate verifies");
+    fs::write(out_dir.join("input.out"), report.digest).unwrap();
+    eprintln!(
+        "synthetic epoch, {} real v1a txs in one block, real aggregate ({} B): digest {} ({} B \
+         input, preflight ok)",
+        txs.len(),
+        aggregate.len(),
+        hex::encode(report.digest),
+        report.input_bytes
+    );
+
+    // Negatives: refused by the real key natively; written for the guest by an accepting builder.
+    let mut flipped = aggregate.clone();
+    flipped[aggregate.len() / 2] ^= 1;
+    let bad = out_dir.join("bad.bin");
+    let r = build_one_block(&host, &start, &trees, &header, &txs, &flipped, &bad);
+    assert!(matches!(r, Err(BuildError::Finish(_))), "flipped: {r:?}");
+    let mut swapped = txs.clone();
+    swapped.swap(0, 1);
+    let r = build_one_block(&host, &start, &trees, &header, &swapped, &aggregate, &bad);
+    assert!(matches!(r, Err(BuildError::Finish(_))), "swapped: {r:?}");
+    let _ = fs::remove_file(&bad);
+    let accepting = HostLeanVmAgg {
+        route: LeanVmAggEpochV1a {
+            verifier: AcceptAny(&host.route.verifier),
+            vk_tree_root: constants.vk_tree_root,
+        },
+    };
+    let f = build_one_block(
+        &accepting,
+        &start,
+        &trees,
+        &header,
+        &txs,
+        &flipped,
+        &out_dir.join("flipped.bin"),
+    )
+    .unwrap();
+    let w = build_one_block(
+        &accepting,
+        &start,
+        &trees,
+        &header,
+        &swapped,
+        &aggregate,
+        &out_dir.join("swapped.bin"),
+    )
+    .unwrap();
+    eprintln!(
+        "negatives written (accepting builder): flipped.bin digest {}, swapped.bin digest {}",
+        hex::encode(f.digest),
+        hex::encode(w.digest)
+    );
 }
 
 /// A start state shared with the test, which records the answers it gives (the epoch's seed).

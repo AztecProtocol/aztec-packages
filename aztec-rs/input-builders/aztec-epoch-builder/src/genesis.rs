@@ -27,6 +27,7 @@ use aztec_epoch::header::BlockHeader;
 use aztec_epoch::input::{Constants, Hints};
 
 use crate::inputs::EpochStart;
+use crate::low_leaf::covers;
 use crate::seed::StartState;
 
 /// The world state's trees, whole, in memory.
@@ -171,6 +172,13 @@ impl WitnessSource for MemoryStart {
         key: &Fr,
         loaded: &dyn LoadedLeaves,
     ) -> Result<u64, TreeError> {
+        // The epoch's own insertions are not in these start trees: a leaf the epoch inserted
+        // before this query may be the low leaf, and a start leaf's next key may be stale.
+        if let Some((index, leaf)) = loaded.loaded_low_leaf(key)
+            && covers(&leaf, key)
+        {
+            return Ok(index);
+        }
         self.source(tree).low_leaf_index(tree, key, loaded)
     }
 
@@ -189,3 +197,31 @@ impl WitnessSource for MemoryStart {
 }
 
 impl StartState for MemoryStart {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Loaded(Option<(u64, LeafPreimage)>);
+
+    impl LoadedLeaves for Loaded {
+        fn loaded_low_leaf(&self, _: &Fr) -> Option<(u64, LeafPreimage)> {
+            self.0
+        }
+    }
+
+    /// A nullifier the epoch inserted (leaf 2, key 5) is the low leaf of a larger key, not the
+    /// start tree's leaf 1, whose next key the insertion changed.
+    #[test]
+    fn the_epochs_own_leaves_answer_first() {
+        let mut start = MemoryStart::new();
+        let key = Fr::from_u64(7);
+        let none = Loaded(None);
+        assert_eq!(start.low_leaf_index(MerkleTreeId::NullifierTree, &key, &none), Ok(1));
+        let inserted = Loaded(Some((2, LeafPreimage::Nullifier(nullifier(Fr::from_u64(5))))));
+        assert_eq!(start.low_leaf_index(MerkleTreeId::NullifierTree, &key, &inserted), Ok(2));
+        // A loaded leaf that does not cover the key (a larger one) is not taken.
+        let above = Loaded(Some((2, LeafPreimage::Nullifier(nullifier(Fr::from_u64(9))))));
+        assert_eq!(start.low_leaf_index(MerkleTreeId::NullifierTree, &key, &above), Ok(1));
+    }
+}
