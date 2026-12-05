@@ -130,15 +130,14 @@ unconstrained fn compress_reference(cv: [u32; 8], block: [u32; 16], counter: u64
 
 /// A Field as 8 little-endian u32 words of its 32-byte LE encoding.
 unconstrained fn field_words(x: Field) -> [u32; 8] {
-    let b: [u8; 32] = x.to_le_bytes();
-    let mut w: [u32; 8] = [0; 8];
-    for i in 0..8 {
-        w[i] = (b[4 * i] as u32)
-            | ((b[4 * i + 1] as u32) << 8)
-            | ((b[4 * i + 2] as u32) << 16)
-            | ((b[4 * i + 3] as u32) << 24);
-    }
-    w
+    // x < r < 2^254, so hi < 2^126. Two casts instead of a 32-byte decomposition: in public code this is the
+    // dominant cost of a hash once the compression is one AVM instruction (h4b-measure.md: 1,387 of 1,545 instr).
+    let lo = x as u128;
+    let hi = ((x - (lo as Field)) / 340282366920938463463374607431768211456) as u128;
+    [
+        lo as u32, (lo >> 32) as u32, (lo >> 64) as u32, (lo >> 96) as u32,
+        hi as u32, (hi >> 32) as u32, (hi >> 64) as u32, (hi >> 96) as u32,
+    ]
 }
 
 unconstrained fn key_words(lo: Field, hi: Field) -> [u32; 8] {
@@ -158,19 +157,16 @@ unconstrained fn chunk_cv<let N: u32>(key: [u32; 8], inputs: [Field; N], len: u3
     let nb = (nf + 1) / 2;
     let mut cv = key;
     for i in 0..nb {
-        let mut block: [u32; 16] = [0; 16];
         let a = field_words(inputs[start + 2 * i]);
+        let mut b: [u32; 8] = [0; 8];
         let mut blen = 32;
-        for k in 0..8 {
-            block[k] = a[k];
-        }
         if 2 * i + 1 < nf {
-            let b = field_words(inputs[start + 2 * i + 1]);
-            for k in 0..8 {
-                block[8 + k] = b[k];
-            }
+            b = field_words(inputs[start + 2 * i + 1]);
             blen = 64;
         }
+        let block = [
+            a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7],
+        ];
         let mut flags = KEYED_HASH;
         if i == 0 {
             flags |= CHUNK_START;
