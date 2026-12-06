@@ -97,10 +97,10 @@ def load_flake_groups():
         if not ok or not out:
             return {}
         groups = json.loads(out)
-        if not groups or groups == "null":
+        if not isinstance(groups, list):
             return {}
         # Convert to dict keyed by id
-        return {g['id']: g for g in groups}
+        return {g['id']: g for g in groups if isinstance(g, dict) and 'id' in g}
     except (json.JSONDecodeError, KeyError):
         return {}
 
