@@ -918,9 +918,8 @@ or transcribe one by hand:
       `(1e18 + requiredYeaMargin) / 2` of the votes cast must be yea (`3.3e17` = 33%, so
       more than 66.5%).
     - *Minimum Voting Power*: the total voting power must be at least `minimumVotes / 1e18`
-      tokens. Divided by the activation threshold
-      (`cast call <ROLLUP> "getActivationThreshold()(uint256)"`), it is the stake of that
-      many validators (`1e26 / 2e23` = 500).
+      tokens, the stake of `minimumVotes / activationThreshold` validators, both in base units
+      (`cast call <ROLLUP> "getActivationThreshold()(uint256)"`; `1e26 / 2e23` = 500).
   - *Governance withdrawal delay*: `votingDelay/5 + votingDuration + executionDelay`
     (`getWithdrawalDelay` in the same package's `ConfigurationLib.sol`; mainnet's
     259200/604800/172800 give ~9.6 days). Testnet's timings are re-derived the same way,

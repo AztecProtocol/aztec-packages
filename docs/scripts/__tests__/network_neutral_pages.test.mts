@@ -26,7 +26,8 @@ function pages(dir: string): string[] {
 
 test("no page branches on testnet or mainnet", () => {
   const files = [...TREES, ...lineRoots().flatMap((root) => ["docs-developers", "docs-operate"].map((t) => `${root}/${t}`))].flatMap(pages);
-  const branching = files.filter((f) => /^[ \t]*#(?:el)?if\((?:testnet|mainnet)\)/m.test(read(f)));
+  // The directives as conditional_content.js finds them: `#if(...)` anywhere on a line, `#elif(...)` at its start.
+  const branching = files.filter((f) => /#if\((?:testnet|mainnet)\)\s*\n|^#elif\((?:testnet|mainnet)\)\s*\n/m.test(read(f)));
   assert.deepEqual(branching.filter((f) => !Object.hasOwn(ALLOWED_BRANCHES, f)), []);
   assert.deepEqual(Object.keys(ALLOWED_BRANCHES).filter((f) => !branching.includes(f)), [], "an allowed page no longer branches: drop it");
 });
@@ -42,12 +43,15 @@ function networksGse(): [string, string] {
   return [found[0], found[1]];
 }
 
+const GSE = /gse|governance staking escrow/i;
+const isRow = (line = "") => /^[\s>]*\|/.test(line);
+
 /** Lines of a page that state a GSE address: those naming the GSE, and every row of a table whose header does. */
 function gseLines(page: string): [number, string][] {
   let gseTable = false;
   return page.split("\n").flatMap((text, i, lines): [number, string][] => {
-    gseTable = text.startsWith("|") && (lines[i - 1]?.startsWith("|") ? gseTable : /gse/i.test(text));
-    return gseTable || /gse/i.test(text) ? [[i + 1, text]] : [];
+    gseTable = isRow(text) && (isRow(lines[i - 1]) ? gseTable : GSE.test(text));
+    return gseTable || GSE.test(text) ? [[i + 1, text]] : [];
   });
 }
 
