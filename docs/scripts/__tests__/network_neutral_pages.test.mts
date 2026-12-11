@@ -7,7 +7,7 @@ import line from "../../src/preprocess/line.js";
 const docsDir = path.resolve(import.meta.dirname, "../..");
 const read = (rel: string) => fs.readFileSync(path.join(docsDir, rel), "utf8");
 
-// One network snapshot serves Alpha and Testnet, so a page must read right on both: a branch on the
+// A release's snapshot serves Alpha and Testnet alike, so a page must read right on both: a branch on the
 // release type freezes one network's text into the snapshot the other also reads.
 const TREES = ["docs", "docs-participate", "docs-developers", "docs-operate"];
 const ALLOWED_BRANCHES: Record<string, string> = {
@@ -55,18 +55,33 @@ function gseLines(page: string): [number, string][] {
   });
 }
 
-/** The addresses on GSE lines of a page that are not the GSE of the network the line names (either, if none). */
-function wrongGse(f: string, [alpha, testnet]: [string, string]): string[] {
-  return gseLines(read(f)).flatMap(([n, text]) => {
-    const want = /\bAlpha\b/.test(text) ? [alpha] : /\bTestnet\b/i.test(text) ? [testnet] : [alpha, testnet];
-    return (text.match(ADDRESS) ?? []).filter((a) => !want.includes(a.toLowerCase())).map((a) => `${f}:${n}: ${a}`);
-  });
+/** The GSE addresses a line may hold: the named network's, or either when it names both or neither. */
+function allowedGse(text: string, [alpha, testnet]: [string, string]): string[] {
+  const isAlpha = /\b(?:alpha|mainnet)\b/i.test(text);
+  const isTestnet = /\b(?:testnet|sepolia)\b/i.test(text);
+  return isAlpha === isTestnet ? [alpha, testnet] : isAlpha ? [alpha] : [testnet];
 }
+
+function wrongGse(f: string, gse: [string, string]): string[] {
+  return gseLines(read(f)).flatMap(([n, text]) =>
+    (text.match(ADDRESS) ?? []).filter((a) => !allowedGse(text, gse).includes(a.toLowerCase())).map((a) => `${f}:${n}: ${a}`),
+  );
+}
+
+const operateRoots = () => ["docs-operate", ...lineRoots().map((root) => `${root}/docs-operate`)];
 
 test("every GSE address on an operator page is the one networks.md lists", () => {
   const gse = networksGse();
-  const files = ["docs-operate", ...lineRoots().map((root) => `${root}/docs-operate`)].flatMap(pages);
-  assert.deepEqual(files.flatMap((f) => wrongGse(f, gse)), []);
+  assert.deepEqual(operateRoots().flatMap(pages).flatMap((f) => wrongGse(f, gse)), []);
+});
+
+test("the keystore guide's GSE table still lists both networks", () => {
+  // Without this, renaming the table's header out of the GSE pattern would leave its rows unchecked.
+  for (const root of operateRoots()) {
+    const f = `${root}/operators/keystore/creating-keystores.md`;
+    const found = new Set(gseLines(read(f)).flatMap(([, text]) => (text.match(ADDRESS) ?? []).map((a) => a.toLowerCase())));
+    assert.deepEqual([...found].sort(), [...networksGse()].sort(), f);
+  }
 });
 
 test("NETWORK_TOKENS holds the GSE addresses networks.md lists", () => {

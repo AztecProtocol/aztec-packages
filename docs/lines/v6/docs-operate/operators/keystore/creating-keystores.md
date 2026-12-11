@@ -44,7 +44,7 @@ This approach creates multiple sequencer identities (validators) that share a si
 
 ### Step 1: Create Publisher Address and Set RPC Endpoint
 
-First, set the RPC endpoint of your network's L1 and the address of its Governance Staking Escrow (GSE), which every command on this page passes to `--gse-address`:
+First, set the RPC endpoint of your network's L1 and the address of its Governance Staking Escrow (GSE), which the `--staker-output` commands on this page pass to `--gse-address`:
 
 | Network | L1 | Public L1 RPC | GSE address |
 | --- | --- | --- | --- |
