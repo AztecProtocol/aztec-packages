@@ -165,10 +165,12 @@ type will also read this version, its readers get the cut type's content. The v6
 snapshot served testnet mainnet's governance timings, and a mainnet-only rehearsal's
 testnet guide said `5.2.0` while testnet ran 6.0.0. **Owner approval required.** Count
 the pages with release-type branches and get the owner's call on which type the shared
-snapshot renders:
+snapshot renders. A line cut snapshots the line's pages (Step 2b), so count those:
 
 ```bash
-grep -rlE '#if\((devnet|testnet|mainnet|nightly)\)' docs/docs-developers/ docs/docs-operate/ | wc -l
+major=<new_version>; major=${major%%.*}
+src=docs; [ -f "docs/lines/v$major/aztec-node.json" ] && src=docs/lines/v$major
+grep -rlE '#if\((devnet|testnet|mainnet|nightly)\)' "$src/docs-developers/" "$src/docs-operate/" | wc -l
 ```
 
 Then set each other type's `<TAG_VAR>` in `docs_env` (2b) to the version its network
