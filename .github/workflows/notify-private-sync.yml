@@ -7,11 +7,11 @@ name: Notify Private Sync
 
 on:
   push:
-    branches: [next, v5-next, v6, v6-next]
+    branches: [next, v6, v6-next]
   workflow_dispatch:
     inputs:
       branch:
-        description: "Branch to sync (next, v5-next, v6 or v6-next)"
+        description: "Branch to sync (next, v6 or v6-next)"
         required: true
         default: next
 
