@@ -9,14 +9,20 @@ import { indexMigrationNotes, splitSections } from "../index_migration_notes.mjs
 
 const docs = path.join(import.meta.dirname, "../..");
 const page = "docs/resources/migration_notes.md";
+const read = (file: string) => fs.readFileSync(path.join(docs, file), "utf8");
+// Both move with every release: the snapshot served at /developers, and the newest released section of main's notes.
+const served: string = JSON.parse(read("developer_version_config.json")).mainnet;
+const snapshotFile = `developer_versioned_docs/version-${served}/${page}`;
 const copies = {
   main: `docs-developers/${page}`,
   "v6 line": `lines/v6/docs-developers/${page}`,
-  "v6.0.0 snapshot": `developer_versioned_docs/version-v6.0.0/${page}`,
+  "served snapshot": snapshotFile,
 };
-const read = (file: string) => fs.readFileSync(path.join(docs, file), "utf8");
 const main = splitSections(read(copies.main));
 const versions = (sections: { version: string }[]) => sections.map((s) => s.version);
+const newest = versions(main.sections).find((v) => !parseVersion(v)!.unreleased)!;
+const above = `${parseVersion(newest)!.core[0] + 1n}.0.0`;
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 test("every copy splits into strictly descending version sections that rebuild the page", () => {
   for (const [name, file] of Object.entries(copies)) {
@@ -27,7 +33,7 @@ test("every copy splits into strictly descending version sections that rebuild t
     assert.equal(versions(sections).at(-1), "0.17.0", name);
   }
   assert.equal(versions(main.sections)[0], "TBD");
-  assert.equal(versions(splitSections(read(copies["v6.0.0 snapshot"])).sections)[0], "6.0.0");
+  assert.equal(versions(splitSections(read(snapshotFile)).sections)[0], served.replace(/^v/, ""));
 });
 
 test("headings that are not versions stay inside the version above them", () => {
@@ -60,21 +66,24 @@ test("versions order by semver precedence", () => {
 });
 
 test("a range holds the versions after from up to to, oldest first", () => {
-  const snapshot = splitSections(read(copies["v6.0.0 snapshot"])).sections;
+  const snapshot = splitSections(read(snapshotFile)).sections;
+  const sinceNewest = (from: string) => versions(selectRange(main.sections, { from, to: newest }).included);
   const cases: [typeof main.sections, Record<string, string>, string[]][] = [
     [main.sections, { from: "6.0.0-rc.1", to: "6.0.0" }, ["6.0.0-rc.3", "6.0.0"]],
     [main.sections, { from: "6.0.0-rc.2", to: "v6.0.0" }, ["6.0.0-rc.3", "6.0.0"]],
-    [main.sections, { from: "5.1.0" }, ["5.2.0", "6.0.0-rc.1", "6.0.0-rc.3", "6.0.0"]],
-    [main.sections, { from: "5.1.0", to: "" }, ["5.2.0", "6.0.0-rc.1", "6.0.0-rc.3", "6.0.0"]],
-    [main.sections, { from: "6.0.0", to: "unreleased" }, ["TBD"]],
-    [snapshot, { from: "6.0.0-rc.3", to: "unreleased" }, ["6.0.0"]],
-    [main.sections, { from: "6.0.0" }, []],
+    [main.sections, { from: "5.1.0", to: "6.0.0" }, ["5.2.0", "6.0.0-rc.1", "6.0.0-rc.3", "6.0.0"]],
+    [main.sections, { from: "5.1.0" }, sinceNewest("5.1.0")],
+    [main.sections, { from: "5.1.0", to: "" }, sinceNewest("5.1.0")],
+    [main.sections, { from: newest, to: "unreleased" }, ["TBD"]],
+    [snapshot, { from: snapshot[1].version, to: "unreleased" }, [snapshot[0].version]],
+    [main.sections, { from: newest }, []],
     [main.sections, { from: "0.1.0", to: "0.2.0" }, []],
     [main.sections, { from: "v0.65", to: "0.67.0" }, ["0.66", "0.67.0"]],
   ];
   for (const [sections, query, expected] of cases) {
     assert.deepEqual(versions(selectRange(sections, query).included), expected, JSON.stringify(query));
   }
+  assert.equal(sinceNewest("5.1.0").at(-1), newest);
 });
 
 test("a bad range names its problem", () => {
@@ -83,7 +92,7 @@ test("a bad range names its problem", () => {
   fails({ to: "6.0.0" }, /from is required/);
   fails({ from: "six" }, /from is not a version/);
   fails({ from: "5.0.0", to: "latest" }, /to is not a version/);
-  fails({ from: "7.0.0" }, /from \(7\.0\.0\) is newer than to \(6\.0\.0\)/);
+  fails({ from: above }, new RegExp(`from \\(${escape(above)}\\) is newer than to \\(${escape(newest)}\\)`));
 });
 
 test("the rendered range names its versions above the sections", () => {
@@ -94,7 +103,7 @@ test("the rendered range names its versions above the sections", () => {
   assert.equal(source, "Source: https://docs.example/developers/docs/resources/migration_notes");
   assert.equal(included, "Included versions: 6.0.0-rc.3, 6.0.0");
   assert.ok(text.indexOf("\n## 6.0.0-rc.3\n") < text.indexOf("\n## 6.0.0\n"));
-  const none = renderRange(selectRange(main.sections, { from: "6.0.0" }), "https://x");
+  const none = renderRange(selectRange(main.sections, { from: newest }), "https://x");
   assert.match(none, /^Included versions: none$/m);
 });
 
@@ -148,9 +157,12 @@ test("the edge function serves a range, refuses a bad one, and otherwise steps a
     assert.equal(bad.status, 400, query);
     assert.deepEqual(fetched, [], query);
   }
-  const reversed = (await serve("?from=7.0.0"))!;
+  const reversed = (await serve(`?from=${above}`))!;
   assert.equal(reversed.status, 400);
-  assert.match(await reversed.text(), /from \(7\.0\.0\) is newer than to \(6\.0\.0\)[\s\S]*TBD, 6\.0\.0, 6\.0\.0-rc\.3/);
+  assert.match(
+    await reversed.text(),
+    new RegExp(`from \\(${escape(above)}\\) is newer than to \\(${escape(newest)}\\)[\\s\\S]*TBD, ${escape(newest)}`),
+  );
 
   assert.equal(await serve("?from=5.2.0", null), undefined);
 
