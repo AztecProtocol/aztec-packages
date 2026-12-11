@@ -1609,12 +1609,18 @@ Then check that every page still answers and that every redirect lands on a page
 FAIL_ON_ORPHAN=1 scripts/check_orphaned_urls.sh https://docs.aztec.network/sitemap.xml || exit 1
 FAIL_ON_ORPHAN=1 scripts/check_orphaned_urls.sh "$STATE/archived-routes.txt" || exit 1
 (. scripts/lib/docs_routes.sh && docs_routes_init || exit 1
+  rules=$(awk '
+    function flush() { if (f != "") print f " " t; f = t = "" }
+    /^[[:space:]]*#/ { next }
+    /^[[:space:]]*\[/ { flush(); in_redirect = ($0 ~ /^[[:space:]]*\[\[redirects\]\]/); next }
+    in_redirect && /^[[:space:]]*from[[:space:]]*=/ { f = $0; sub(/^[^"]*"/, "", f); f = substr(f, 1, index(f, "\"") - 1) }
+    in_redirect && /^[[:space:]]*to[[:space:]]*=/ { t = $0; sub(/^[^"]*"/, "", t); t = substr(t, 1, index(t, "\"") - 1) }
+    END { flush() }' netlify.toml) || exit 1
   while IFS= read -r r; do
     resolves_locally "$r" && continue
     printf '%s\n' "${REDIRECT_FROMS[@]}" | grep -qxF -e "$r" -e "$r/" && continue
     inst=${r#/} inst=${inst%%/*} rest=${r#/"$inst"/} v=${rest%%/*}
-    grep -A3 -xF "    from = \"/$inst/$v/*\"" netlify.toml | grep -qxF "    to = \"/$inst/:splat\"" \
-      || { echo "$r: no /$inst/$v/* rule to /$inst/:splat"; continue; }
+    grep -qxF "/$inst/$v/* /$inst/:splat" <<<"$rules" || { echo "$r: no /$inst/$v/* rule to /$inst/:splat"; continue; }
     resolves_locally "/$inst${rest#"$v"}" || echo "$r -> /$inst${rest#"$v"}"
   done <"$STATE/archived-routes.txt") >"$STATE/redirect-targets.txt" || exit 1
 cat "$STATE/redirect-targets.txt"; [ ! -s "$STATE/redirect-targets.txt" ]
