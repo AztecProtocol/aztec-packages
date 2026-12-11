@@ -101,30 +101,29 @@ Version 2.1.5 changed the BLS key derivation path, which means keys generated fr
 - **2.1.4**: `m/12381/3600/0/0/0`, `m/12381/3600/1/0/0`, `m/12381/3600/2/0/0`
 - **2.1.5+**: `m/12381/3600/0/0/0`, `m/12381/3600/0/0/1`, `m/12381/3600/0/0/2`
 
-**Solution: Use the --legacy flag**
+**Solution: Set `LEGACY_BLS_CLI=true`**
 
-If you generated keys with version 2.1.4 and need to regenerate them from your mnemonic, use the `--legacy` flag. Set `ETH_RPC` and `GSE_ADDRESS` for your network first, as in [Creating keystores](./creating-keystores.md#step-1-create-publisher-address-and-set-rpc-endpoint):
+If you generated keys with version 2.1.4 and need to regenerate them from your mnemonic, run the command with `LEGACY_BLS_CLI=true`. Set `ETH_RPC` and `GSE_ADDRESS` for your network first, as in [Creating keystores](./creating-keystores.md#step-1-create-publisher-address-and-set-rpc-endpoint):
 
 ```bash
-aztec validator-keys new \
+LEGACY_BLS_CLI=true aztec validator-keys new \
   --fee-recipient 0x0000000000000000000000000000000000000000000000000000000000000000 \
   --staker-output \
   --gse-address $GSE_ADDRESS \
   --l1-rpc-urls $ETH_RPC \
   --mnemonic "your twelve word mnemonic phrase here" \
-  --count 5 \
-  --legacy
+  --count 5
 ```
 
-The `--legacy` flag uses the 2.1.4 derivation path to reproduce your original keys.
+`LEGACY_BLS_CLI=true` makes the command use the 2.1.4 derivation path, which reproduces your original keys.
 
-:::warning When NOT to Use --legacy
-Do NOT use the `--legacy` flag if:
+:::warning When not to set LEGACY_BLS_CLI
+Do NOT set `LEGACY_BLS_CLI` if:
 - You're generating keys for the first time
 - You generated keys with version 2.1.5 or later
 - You didn't use `--count` or `--account-index` in version 2.1.4
 
-Using `--legacy` unnecessarily will create keys with the old derivation path that won't match your newer registrations.
+Setting it unnecessarily will create keys with the old derivation path that won't match your newer registrations.
 :::
 
 :::info Why This Matters
@@ -399,7 +398,6 @@ aztec validator-keys new [options]
 | `--staker-output` | Generate public keystore for staking | `false` |
 | `--gse-address <address>` | GSE contract address (required with --staker-output) | None |
 | `--l1-rpc-urls <urls>` | L1 RPC endpoints (required with --staker-output) | None |
-| `--legacy` | Use 2.1.4 BLS derivation path (only for regenerating old keys) | `false` |
 | `--bls-key-derivation-v6` | Replace a BLS key whose proof-of-possession check could exceed the L1 gas cap with the next deterministic candidate | Keep the key, fail if over the budget |
 | `--bls-key-derivation-max-gas <gas>` | Stricter budget for the estimated proof-of-possession gas (137,790 to 270,000; the L1 cap is 300,000 from the v6 upgrade) | 270,000 |
 | `--skip-bls-key-gas-check` | Keep the first derived BLS key without checking its proof-of-possession gas | `false` |
