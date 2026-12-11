@@ -103,17 +103,13 @@ Version 2.1.5 changed the BLS key derivation path, which means keys generated fr
 
 **Solution: Use the --legacy flag**
 
-If you generated keys with version 2.1.4 and need to regenerate them from your mnemonic, use the `--legacy` flag:
+If you generated keys with version 2.1.4 and need to regenerate them from your mnemonic, use the `--legacy` flag. Set `ETH_RPC` and `GSE_ADDRESS` for your network first, as in [Creating keystores](./creating-keystores.md#step-1-create-publisher-address-and-set-rpc-endpoint):
 
 ```bash
 aztec validator-keys new \
   --fee-recipient 0x0000000000000000000000000000000000000000000000000000000000000000 \
   --staker-output \
-#if(testnet)
-  --gse-address 0xb6a38a51a6c1de9012f9d8ea9745ef957212eaac \
-#else
-  --gse-address 0xa92ecFD0E70c9cd5E5cd76c50Af0F7Da93567a4f \
-#endif
+  --gse-address $GSE_ADDRESS \
   --l1-rpc-urls $ETH_RPC \
   --mnemonic "your twelve word mnemonic phrase here" \
   --count 5 \

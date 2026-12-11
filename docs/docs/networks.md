@@ -105,6 +105,10 @@ Stable releases target roughly one per month, typically mid-month. Dates are not
 | **Voting Delay**        | 3 days          | 2 minutes |
 | **Voting Duration**     | 7 days          | 6 minutes |
 | **Execution Delay**     | 2 days          | 2 minutes |
+| **Grace Period**        | 7 days          | 1 day     |
+| **Voting Quorum**       | 20% of the total voting power | 20% of the total voting power |
+| **Required Yea Margin** | 33% (more than 66.5% of the votes cast must be yea) | 10% (more than 55% of the votes cast must be yea) |
+| **Minimum Voting Power** | 100,000,000 tokens (the stake of 500 validators) | 9,600,000 tokens (the stake of 48 validators) |
 | **Slashing Quorum**     | 65/128          | 65/128    |
 | **Slashing Round Size** | 4 epochs (128 slots) | 4 epochs (128 slots) |
 

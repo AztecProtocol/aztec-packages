@@ -44,17 +44,19 @@ This approach creates multiple sequencer identities (validators) that share a si
 
 ### Step 1: Create Publisher Address and Set RPC Endpoint
 
-#if(testnet)
-First, set your Ethereum Sepolia L1 RPC endpoint:
-#else
-First, set your Ethereum mainnet L1 RPC endpoint:
-#endif
+First, set the RPC endpoint of your network's L1 and the address of its Governance Staking Escrow (GSE), which every command on this page passes to `--gse-address`:
+
+| Network | L1 | Public L1 RPC | GSE address |
+| --- | --- | --- | --- |
+| Alpha | Ethereum mainnet | `https://ethereum-rpc.publicnode.com` | `0xa92ecFD0E70c9cd5E5cd76c50Af0F7Da93567a4f` |
+| Testnet | Sepolia | `https://ethereum-sepolia-rpc.publicnode.com` | `0xb6A38A51a6C1de9012f9d8EA9745ef957212eAaC` |
 
 ```bash
-export ETH_RPC=https://ethereum-rpc.publicnode.com
+export ETH_RPC=[L1_RPC_URL]
+export GSE_ADDRESS=[GSE_ADDRESS]
 ```
 
-Or use your preferred Ethereum RPC provider (Infura, Alchemy, etc.).
+You can use any RPC provider for your network's L1 (Infura, Alchemy, etc.). [Networks](/networks#l1-contract-addresses) lists both networks' L1 contracts.
 
 Then generate a separate address for publishing transactions to L1 using the Foundry toolkit:
 
@@ -92,11 +94,7 @@ Generate 5 validators with the publisher private key from Step 1:
 aztec validator-keys new \
   --fee-recipient 0x0000000000000000000000000000000000000000000000000000000000000000 \
   --staker-output \
-#if(testnet)
-  --gse-address 0xb6a38a51a6c1de9012f9d8ea9745ef957212eaac \
-#else
-  --gse-address 0xa92ecFD0E70c9cd5E5cd76c50Af0F7Da93567a4f \
-#endif
+  --gse-address $GSE_ADDRESS \
   --l1-rpc-urls $ETH_RPC \
   --count 5 \
   --publishers 0x7988a4a779f058a0
@@ -264,11 +262,7 @@ For testing or simpler setups, you can create a single validator that uses its a
 aztec validator-keys new \
   --fee-recipient 0x0000000000000000000000000000000000000000000000000000000000000000 \
   --staker-output \
-#if(testnet)
-  --gse-address 0xb6a38a51a6c1de9012f9d8ea9745ef957212eaac \
-#else
-  --gse-address 0xa92ecFD0E70c9cd5E5cd76c50Af0F7Da93567a4f \
-#endif
+  --gse-address $GSE_ADDRESS \
   --l1-rpc-urls $ETH_RPC
 ```
 
@@ -354,11 +348,7 @@ For deterministic key generation or to recreate keys from an existing mnemonic:
 aztec validator-keys new \
   --fee-recipient 0x0000000000000000000000000000000000000000000000000000000000000000 \
   --staker-output \
-#if(testnet)
-  --gse-address 0xb6a38a51a6c1de9012f9d8ea9745ef957212eaac \
-#else
-  --gse-address 0xa92ecFD0E70c9cd5E5cd76c50Af0F7Da93567a4f \
-#endif
+  --gse-address $GSE_ADDRESS \
   --l1-rpc-urls $ETH_RPC \
   --mnemonic "your existing twelve word mnemonic phrase here" \
   --count 5 \
@@ -418,11 +408,7 @@ Specify custom directory and filename:
 aztec validator-keys new \
   --fee-recipient 0x0000000000000000000000000000000000000000000000000000000000000000 \
   --staker-output \
-#if(testnet)
-  --gse-address 0xb6a38a51a6c1de9012f9d8ea9745ef957212eaac \
-#else
-  --gse-address 0xa92ecFD0E70c9cd5E5cd76c50Af0F7Da93567a4f \
-#endif
+  --gse-address $GSE_ADDRESS \
   --l1-rpc-urls $ETH_RPC \
   --count 5 \
   --publishers 0x7988a4a779f058a0 \

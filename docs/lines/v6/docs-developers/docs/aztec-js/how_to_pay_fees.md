@@ -88,13 +88,11 @@ The SDK includes `PrivateFeePaymentMethod` and `PublicFeePaymentMethod` classes 
 
 ### Sponsored FPC
 
-#if(mainnet)
 :::note
-The Sponsored FPC is not available on mainnet. It is available on testnet, devnet, and local network.
+The Sponsored FPC is not available on Alpha (the mainnet). It is available on Testnet, devnet, and the local network.
 :::
-#endif
 
-The Sponsored FPC pays fees unconditionally, enabling free transactions. It is available on testnet, devnet, and local network.
+The Sponsored FPC pays fees unconditionally, enabling free transactions.
 
 You can derive the Sponsored FPC address from its deployment parameters, register it with your wallet, and use it to pay for transactions:
 
