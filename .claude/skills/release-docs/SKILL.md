@@ -173,6 +173,10 @@ src=docs; [ -f "docs/lines/v$major/aztec-node.json" ] && src=docs/lines/v$major
 grep -rlE '#if\((devnet|testnet|mainnet|nightly)\)' "$src/docs-developers/" "$src/docs-operate/" | wc -l
 ```
 
+`docs/scripts/__tests__/network_neutral_pages.test.mts` fails on a `testnet` or `mainnet`
+branch in these pages, so the count is 0 unless a `devnet` or `nightly` branch was added.
+The version macros still render per type, which is what the owner's call then decides.
+
 Then set each other type's `<TAG_VAR>` in `docs_env` (2b) to the version its network
 reports in Step 1, and run Step 11b's `update_docs_versions.sh` once per type.
 
@@ -871,6 +875,13 @@ Then grep the cut for the network's old addresses:
 grep -r "<old_address>" ~/.cache/aztec-docs-cut/<cut>/worktree/docs/
 ```
 
+The GSE address is also stated outside `networks.md`: in the `GSE_ADDRESS` table of
+`docs/docs-operate/operators/keystore/creating-keystores.md`, which
+`keystore/troubleshooting.md` and `setup/high-availability.md` send the reader to (each
+page in both lines), and in `NETWORK_TOKENS` of `docs/src/components/OperatorConfig/context.js`.
+Update them with the row; `docs/scripts/__tests__/network_neutral_pages.test.mts` fails while
+any of them differs from it.
+
 #### Re-verify every figure against its source of truth
 
 Every value in `networks.md`, both columns and all tables, is re-derived at release time
@@ -889,23 +900,33 @@ or transcribe one by hand:
   - *Proposer Quorum*: `cast call <GOVERNANCE_PROPOSER> "QUORUM_SIZE()(uint256)"` and
     `"ROUND_SIZE()(uint256)"`. The same pair, with the slot length
     (`cast call <ROLLUP> "getSlotDuration()(uint256)"`), is the signaling round that
-    `governance-participation.md` states per branch (`<slots> slots each (<minutes> at
-    <seconds> per slot)`, `<quorum> or more signals`) and `governance/proposal-lifecycle.md`
-    under `docs-participate` uses in its round examples and timeline.
-  - *Voting Delay / Voting Duration / Execution Delay*:
+    `governance/proposal-lifecycle.md` under `docs-participate` uses in its round examples
+    and timeline. `governance-participation.md` links to this table and states no value.
+  - *Voting Delay / Voting Duration / Execution Delay / Grace Period / Voting Quorum /
+    Required Yea Margin / Minimum Voting Power*:
     `cast call <GOVERNANCE> "getConfiguration()(((uint256,uint256),uint256,uint256,uint256,uint256,uint256,uint256,uint256))" --rpc-url <L1_RPC>`
     returns the `Configuration` struct of
     `l1-artifacts/l1-contracts/src/governance/interfaces/IGovernance.sol`, in order:
     `(lockDelay, lockAmount)`, `votingDelay`, `votingDuration`, `executionDelay`,
     `gracePeriod`, `quorum`, `requiredYeaMargin`, `minimumVotes`. The getter decompresses
-    storage, so the voting delay, voting duration and execution delay are seconds
-    (`172800` = 2 days).
+    storage, so the voting delay, voting duration, execution delay and grace period are
+    seconds (`172800` = 2 days). The rest are fixed point with 18 decimals, and
+    `voteTabulation` in the same package's `governance/libraries/ProposalLib.sol` reads them:
+    - *Voting Quorum*: `quorum / 1e16` percent of the total voting power must vote
+      (`2e17` = 20%).
+    - *Required Yea Margin*: `requiredYeaMargin / 1e16` percent; more than
+      `(1e18 + requiredYeaMargin) / 2` of the votes cast must be yea (`3.3e17` = 33%, so
+      more than 66.5%).
+    - *Minimum Voting Power*: the total voting power must be at least `minimumVotes / 1e18`
+      tokens. Divided by the activation threshold
+      (`cast call <ROLLUP> "getActivationThreshold()(uint256)"`), it is the stake of that
+      many validators (`1e26 / 2e23` = 500).
   - *Governance withdrawal delay*: `votingDelay/5 + votingDuration + executionDelay`
     (`getWithdrawalDelay` in the same package's `ConfigurationLib.sol`; mainnet's
     259200/604800/172800 give ~9.6 days). Testnet's timings are re-derived the same way,
-    and every page that states them follows: `networks.md`, `governance-participation.md`
-    (its `#if(testnet)` branch), and `governance/proposal-lifecycle.md`, `token/voting.md`
-    and `token/staking.md` under `docs-participate`.
+    and every page that states them follows: `networks.md`, and
+    `governance/proposal-lifecycle.md`, `token/voting.md` and `token/staking.md` under
+    `docs-participate`.
   - *Slashing Quorum / Slashing Round Size*: from the Tally Slashing Proposer,
     `"QUORUM()(uint256)"`, `"ROUND_SIZE()(uint256)"` (slots) and
     `"ROUND_SIZE_IN_EPOCHS()(uint256)"`; write the round as `<epochs> epochs (<slots> slots)`.
