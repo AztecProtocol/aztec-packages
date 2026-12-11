@@ -22,7 +22,7 @@ const main = splitSections(read(copies.main));
 const versions = (sections: { version: string }[]) => sections.map((s) => s.version);
 const newest = versions(main.sections).find((v) => !parseVersion(v)!.unreleased)!;
 const above = `${parseVersion(newest)!.core[0] + 1n}.0.0`;
-const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 test("every copy splits into strictly descending version sections that rebuild the page", () => {
   for (const [name, file] of Object.entries(copies)) {
@@ -92,7 +92,7 @@ test("a bad range names its problem", () => {
   fails({ to: "6.0.0" }, /from is required/);
   fails({ from: "six" }, /from is not a version/);
   fails({ from: "5.0.0", to: "latest" }, /to is not a version/);
-  fails({ from: above }, new RegExp(`from \\(${escape(above)}\\) is newer than to \\(${escape(newest)}\\)`));
+  fails({ from: above }, new RegExp(`from \\(${escapeRegExp(above)}\\) is newer than to \\(${escapeRegExp(newest)}\\)`));
 });
 
 test("the rendered range names its versions above the sections", () => {
@@ -161,7 +161,7 @@ test("the edge function serves a range, refuses a bad one, and otherwise steps a
   assert.equal(reversed.status, 400);
   assert.match(
     await reversed.text(),
-    new RegExp(`from \\(${escape(above)}\\) is newer than to \\(${escape(newest)}\\)[\\s\\S]*TBD, ${escape(newest)}`),
+    new RegExp(`from \\(${escapeRegExp(above)}\\) is newer than to \\(${escapeRegExp(newest)}\\)[\\s\\S]*TBD, ${escapeRegExp(newest)}`),
   );
 
   assert.equal(await serve("?from=5.2.0", null), undefined);
