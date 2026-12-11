@@ -210,6 +210,13 @@ node -p "require('./$PINFILE').ref" | grep -q "^v$major\." \
   || { echo "no dev docs follow v$major: neither main's pin nor a line (docs/lines/v$major/)" >&2; exit 1; }
 git diff --quiet "$DOCS_COMMIT" HEAD -- "$EXAMPLES" "${EXAMPLES%/examples}/Nargo.toml" \
   || { echo "$EXAMPLES or its Nargo.toml differs from origin/next: land those changes on next first" >&2; exit 1; }
+v=${LABS_TAG#v} minor=${v#*.} minor=${minor%%.*}
+if [ "$minor" = 0 ] || [[ $v == *-nightly* ]]; then page=v$major.md; else page=v$major.$minor.md; fi
+src=docs${LINE:+/lines/$LINE} log=docs${LINE:+/lines/$LINE}/docs-operate/operators/reference/changelog
+git cat-file -e "HEAD:$log/$page" 2>/dev/null \
+  && { [[ $v == *-nightly* ]] || git show "HEAD:$log/index.md" | grep -m1 '^### ' | grep -qF "](./$page)"; } \
+  && git show "HEAD:$src/sidebars-operate.js" | grep -qF "\"operators/reference/changelog/${page%.md}\"" \
+  || { echo "the operator changelog lacks $page, its first '### ' entry in index.md or its sidebar line: Step 10b" >&2; exit 1; }
 CUT_ID=<cut>
 STATE=$HOME/.cache/aztec-docs-cut/$CUT_ID
 ! git show-ref --verify -q "refs/heads/docs-cut/$CUT_ID" && mkdir -p "${STATE%/*}" && mkdir "$STATE" \
@@ -264,7 +271,9 @@ destination's base on `origin/next`, and the check above proves the destination'
 lines. The tutorials' clone blocks fetch those examples at it with their `Nargo.toml`, so the
 check covers that file too. `AZTEC_NODE_DIR` puts the cut's checkout outside the worktree: nargo run anywhere
 under `docs/` takes `docs/Nargo.toml` as its workspace, and nothing run in the checkout
-(2d, Step 6) may see it.
+(2d, Step 6) may see it. The block also refuses a destination whose operator changelog
+lacks this release's page, index entry or sidebar line (Step 10b, checks 1 to 3): Step 11
+cuts that page into the network snapshot, and it lands on the destination, not in the cut.
 
 #### 2c. Create the worktree and move its pin to the tag
 
@@ -925,38 +934,36 @@ section of `docs/docs/networks.md`.
 
 ### Step 10b: Check the Operator Changelog Covers This Release
 
-**File:** `docs/docs-operate/operators/reference/changelog/v<major>.md`, plus the
-`## Version history` list in that directory's `index.md`.
+**File:** `docs/docs-operate/operators/reference/changelog/<page>`, plus the
+`## Version history` list in that directory's `index.md`. `<page>` is the minor's page
+(`v6.1.md`) for a minor release, its rcs and its patches, and the major's page (`v6.md`) for
+a `.0` release and a nightly.
 
 `/updating-changelog` maintains it per PR on the destination; Step 11 cuts it into the
 network snapshot, so a gap publishes a page that announces the new version and lists an
 older one as the newest release. Check the **destination commit**: for the first release
-of a major the page usually lands after the tag.
+of a major the page usually lands after the tag. Step 2b refuses to start a cut without
+checks 1 to 3; this step repeats them on the same commit and adds check 4.
 
 ```bash
 . ~/.cache/aztec-docs-cut/<cut>/env.sh
-major=$({ jq -r '."."' "$AZTEC_NODE_DIR/.version-manifest.json" 2>/dev/null ||
-  jq -r '."."' "$AZTEC_NODE_DIR/.release-please-manifest.json"; } | cut -d. -f1)
+v=${LABS_TAG#v} major=${v%%.*} minor=${v#*.} minor=${minor%%.*}
+if [ "$minor" = 0 ] || [[ $v == *-nightly* ]]; then page=v$major.md; else page=v$major.$minor.md; fi
 src=docs${LINE:+/lines/$LINE}
-git -C "$DEST_ROOT" show "$DEST:$src/docs-operate/operators/reference/changelog/v$major.md" >/dev/null \
-  && echo "page present" || echo "MISSING: v$major.md"
+git -C "$DEST_ROOT" show "$DEST:$src/docs-operate/operators/reference/changelog/$page" >/dev/null \
+  && echo "page present" || echo "MISSING: $page"
 git -C "$DEST_ROOT" show "$DEST:$src/docs-operate/operators/reference/changelog/index.md" | grep -n '^### ' | head -3
-git -C "$DEST_ROOT" show "$DEST:$src/sidebars-operate.js" | grep -n "changelog/v$major"
+git -C "$DEST_ROOT" show "$DEST:$src/sidebars-operate.js" | grep -nF "changelog/${page%.md}\""
 ```
 
-The major is the Labs version, read from the manifest in the checkout; the root manifest
-versions the Foundation. aztec-node renamed that file, so the command reads whichever name the
-pinned commit carries. A line cut checks the line's copy (`$src`), which it promoted.
-All of these must hold:
+A line cut checks the line's copy (`$src`), which it promoted. All of these must hold:
 
-1. The page exists (a major with several releases may use a minor-qualified name such as
-   `v5.2.md`; check that name).
-2. `index.md` has a `### ` entry for this release's major (and minor, once the series has
-   more than one); an rc or patch is covered by its minor's entry, and a nightly by its
-   major's page. A minor release such as `6.1.0` needs its `### [v6.1.x]` entry landed
-   first.
-3. `docs/sidebars-operate.js` lists the page; an unlisted page is published but has no
-   nav entry.
+1. The page exists.
+2. The first `### ` entry of `index.md` links the page and names the release's minor
+   (`v6.1.0` or `v6.1.x`, either spelling); an rc or patch is covered by its minor's
+   entry. A nightly needs only its major's page.
+3. The sidebar (`sidebars-operate.js`, the line's in a line cut) lists the page; an
+   unlisted page is published but has no nav entry.
 4. From v6.1.0, every operator breaking entry of the release notes (Step 7c), routed with
    `/updating-changelog` Step 1's table, is on the page or is dismissed with a reason. Add
    their rows to the coverage table of Step 8b item 1.
