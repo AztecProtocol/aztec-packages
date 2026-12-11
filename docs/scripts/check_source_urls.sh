@@ -79,11 +79,14 @@ function scan {
 }
 
 function self_test {
-  local tmp rc=0 h verdict url text want got
+  local tmp rc=0 h verdict url text want got archived api
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' RETURN
   # Split so this script never matches its own fixtures.
   h='https://docs.aztec''.network'
+  # The served versions move with every release cut: read them from the version map.
+  archived=$(awk '$1 == "developers" && $2 != "." && $2 == $3 { print $2; exit }' <<<"$SERVED")
+  api=$(awk '$1 == "developers" && $2 == "." { print $3; exit }' <<<"$SERVED")
   # shellcheck disable=SC2016 # literal template and shell text
   local fixtures=(
     "unresolved|$h/developers/docs/aztec-nr/self_test_missing_page|// Tests are out of scope for this tutorial. See $h/developers/docs/aztec-nr/self_test_missing_page for examples."
@@ -91,11 +94,9 @@ function self_test {
     "ok|$h/developers/docs/aztec-nr/testing_contracts#running-tests|[Run tests]($h/developers/docs/aztec-nr/testing_contracts#running-tests)."
     "ok|$h/learn/what-is-aztec|Moved: [learn]($h/learn/what-is-aztec)."
     "ok|$h/developers/overview.md|Append .md (for example \`$h/developers/overview.md\`)."
-    "unresolved|$h/developers/v5.2.0/overview.md|Cut versions have no twins: $h/developers/v5.2.0/overview.md"
-    "ok|$h/developers/v5.2.0/overview|Archived: $h/developers/v5.2.0/overview"
     "ok|$h/img/brand/favicon.svg|<img src=\"$h/img/brand/favicon.svg\"/>"
-    "ok|$h/aztec-nr-api/v6.0.0/noir_aztec/macros/fn.aztec|See $h/aztec-nr-api/v6.0.0/noir_aztec/macros/fn.aztec, then"
-    "ok|$h/aztec-nr-api/v6.0.0/noir_aztec/|Index: $h/aztec-nr-api/v6.0.0/noir_aztec/"
+    "ok|$h/aztec-nr-api/$api/noir_aztec/macros/fn.aztec|See $h/aztec-nr-api/$api/noir_aztec/macros/fn.aztec, then"
+    "ok|$h/aztec-nr-api/$api/noir_aztec/|Index: $h/aztec-nr-api/$api/noir_aztec/"
     "ok|$h/sitemap.xml|Sitemap: $h/sitemap.xml"
     "ok|$h/aztec-nr-api/mainnet/llms.txt|- [Aztec.nr]($h/aztec-nr-api/mainnet/llms.txt): API index"
     "unresolved|$h/aztec-nr-api/self_test_missing/llms.txt|No docs version serves this folder: [Aztec.nr]($h/aztec-nr-api/self_test_missing/llms.txt)"
@@ -123,6 +124,15 @@ function self_test {
     "ok|$h/developers/docs/tutorials/js_tutorials/webapp/network-and-wallet|Its route: $h/developers/docs/tutorials/js_tutorials/webapp/network-and-wallet"
     "unresolved|$h/operate/operators/keystore/examples|A draft: $h/operate/operators/keystore/examples"
   )
+  # Only a version no network reads is served at its own name, and a cut can leave none.
+  if [[ -n "$archived" ]]; then
+    fixtures+=(
+      "unresolved|$h/developers/$archived/overview.md|Cut versions have no twins: $h/developers/$archived/overview.md"
+      "ok|$h/developers/$archived/overview|Archived: $h/developers/$archived/overview"
+    )
+  else
+    echo "check_source_urls self-test: no archived docs version, so the archived-version cases are skipped" >&2
+  fi
   local expected_urls="" expected_out=""
   local n=0
   for fixture in "${fixtures[@]}"; do
