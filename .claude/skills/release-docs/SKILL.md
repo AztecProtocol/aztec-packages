@@ -213,10 +213,12 @@ git diff --quiet "$DOCS_COMMIT" HEAD -- "$EXAMPLES" "${EXAMPLES%/examples}/Nargo
 v=${LABS_TAG#v} minor=${v#*.} minor=${minor%%.*}
 if [ "$minor" = 0 ] || [[ $v == *-nightly* ]]; then page=v$major.md; else page=v$major.$minor.md; fi
 src=docs${LINE:+/lines/$LINE} log=docs${LINE:+/lines/$LINE}/docs-operate/operators/reference/changelog
-git cat-file -e "HEAD:$log/$page" 2>/dev/null \
-  && { [[ $v == *-nightly* ]] || git show "HEAD:$log/index.md" | grep -m1 '^### ' | grep -qF "](./$page)"; } \
-  && git show "HEAD:$src/sidebars-operate.js" | grep -qF "\"operators/reference/changelog/${page%.md}\"" \
-  || { echo "the operator changelog lacks $page, its first '### ' entry in index.md or its sidebar line: Step 10b" >&2; exit 1; }
+[[ $v == *-devnet* ]] || {
+  git cat-file -e "HEAD:$log/$page" 2>/dev/null \
+    && { [[ $v == *-nightly* ]] || git show "HEAD:$log/index.md" | grep '^### ' | grep -qF "](./$page)"; } \
+    && git show "HEAD:$src/sidebars-operate.js" | grep -qF "\"operators/reference/changelog/${page%.md}\"" \
+    || { echo "the operator changelog lacks $page, its '### ' entry in index.md or its sidebar line: Step 10b" >&2; exit 1; }
+}
 CUT_ID=<cut>
 STATE=$HOME/.cache/aztec-docs-cut/$CUT_ID
 ! git show-ref --verify -q "refs/heads/docs-cut/$CUT_ID" && mkdir -p "${STATE%/*}" && mkdir "$STATE" \
@@ -564,12 +566,13 @@ same edit (a shared source repair, Step 17).
 Once the page is final, remove the yarn-project install (about 3 GB):
 
 ```bash
-rm -rf "$AZTEC_NODE_DIR/yarn-project/node_modules" "$AZTEC_NODE_DIR/yarn-project/.yarn/cache"
+. ~/.cache/aztec-docs-cut/<cut>/env.sh &&
+  rm -rf "${AZTEC_NODE_DIR:?}/yarn-project/node_modules" "${AZTEC_NODE_DIR:?}/yarn-project/.yarn/cache"
 ```
 
 This parser reads the sources without resolving imports, so a rerun of this step needs no
 install. No later step reads it: they reach `$AZTEC_NODE_DIR` through git, grep,
-`package.json`, `.version-manifest.json`, the Dockerfile and snippet files, and
+`package.json`, the Dockerfile and snippet files, and
 `aztec_node.mts` checks the checkout with `git status --porcelain`, which skips ignored
 files. Only Steps 4 and 6 need it: rerun 2d first. `.yarn/` keeps its tracked files.
 
@@ -957,7 +960,8 @@ a `.0` release and a nightly.
 network snapshot, so a gap publishes a page that announces the new version and lists an
 older one as the newest release. Check the **destination commit**: for the first release
 of a major the page usually lands after the tag. Step 2b refuses to start a cut without
-checks 1 to 3; this step repeats them on the same commit and adds check 4.
+checks 1 to 3; this step repeats them on the same commit and adds check 4. A devnet cut
+cuts no network docs and skips both.
 
 ```bash
 . ~/.cache/aztec-docs-cut/<cut>/env.sh
@@ -973,9 +977,9 @@ git -C "$DEST_ROOT" show "$DEST:$src/sidebars-operate.js" | grep -nF "changelog/
 A line cut checks the line's copy (`$src`), which it promoted. All of these must hold:
 
 1. The page exists.
-2. The first `### ` entry of `index.md` links the page and names the release's minor
-   (`v6.1.0` or `v6.1.x`, either spelling); an rc or patch is covered by its minor's
-   entry. A nightly needs only its major's page.
+2. A `### ` entry of `index.md` links the page and names the release's minor (`v6.1.0` or
+   `v6.1.x`, either spelling), first in the list unless a newer minor has its own entry; an
+   rc or patch is covered by its minor's entry. A nightly needs only its major's page.
 3. The sidebar (`sidebars-operate.js`, the line's in a line cut) lists the page; an
    unlisted page is published but has no nav entry.
 4. From v6.1.0, every operator breaking entry of the release notes (Step 7c), routed with
@@ -1471,7 +1475,7 @@ Step 13 production build, which holds their routes with ids, slugs and number pr
 resolved:
 
 ```bash
-. ~/.cache/aztec-docs-cut/<cut>/env.sh && cd "$CUT/docs"
+. ~/.cache/aztec-docs-cut/<cut>/env.sh && cd "$CUT/docs" || exit 1
 prod=$(curl -fsS https://docs.aztec.network/commit.txt) && git cat-file -e "$prod^{commit}" 2>/dev/null \
   || { echo "WARNING: production's commit is unknown here; comparing with the destination's" >&2; prod=$DEST; }
 : >"$STATE/archived-routes.txt"
@@ -1481,7 +1485,7 @@ for tree in developer network; do
     || { echo "$tree: the destination's versions differ from production's" >&2; exit 1; }
   config=$(git show "$DEST:docs/${tree}_version_config.json")
   for v in $(git show "$DEST:docs/${tree}_versions.json" | jq -r '.[]'); do
-    jq -e --arg v "$v" 'any(.[]; . == $v)' <<<"$config" >/dev/null && continue
+    jq -e --arg v "$v" '[.mainnet, .testnet] | any(. == $v)' <<<"$config" >/dev/null && continue
     git diff --quiet "$prod" -- "${tree}_versioned_docs/version-$v" "${tree}_versioned_sidebars/version-$v-sidebars.json" \
         docusaurus.config.js src/network_docs.js \
       || { echo "$inst/$v: the cut's sources differ from production's, so its routes may too" >&2; exit 1; }
@@ -1586,7 +1590,8 @@ version.
 
 #### Redirect the deleted versions' pages
 
-For each deleted version in that list, add a redirect to `docs/netlify.toml`, next to the
+For each deleted version with routes in `$STATE/archived-routes.txt` (a version that was
+served at the root has none), add a redirect to `docs/netlify.toml`, next to the
 `/developers/testnet/*` rule, and the same for `/operate/<v>/*`:
 
 ```toml
@@ -1599,28 +1604,33 @@ For each deleted version in that list, add a redirect to `docs/netlify.toml`, ne
 Then check that every page still answers and that every redirect lands on a page:
 
 ```bash
-. ~/.cache/aztec-docs-cut/<cut>/env.sh && cd "$CUT/docs"
-FAIL_ON_ORPHAN=1 scripts/check_orphaned_urls.sh https://docs.aztec.network/sitemap.xml
-FAIL_ON_ORPHAN=1 scripts/check_orphaned_urls.sh "$STATE/archived-routes.txt"
+. ~/.cache/aztec-docs-cut/<cut>/env.sh && cd "$CUT/docs" || exit 1
+[ -f "$STATE/archived-routes.txt" ] || { echo "no archived-routes.txt: list the pages first" >&2; exit 1; }
+FAIL_ON_ORPHAN=1 scripts/check_orphaned_urls.sh https://docs.aztec.network/sitemap.xml || exit 1
+FAIL_ON_ORPHAN=1 scripts/check_orphaned_urls.sh "$STATE/archived-routes.txt" || exit 1
 (. scripts/lib/docs_routes.sh && docs_routes_init || exit 1
   while IFS= read -r r; do
     resolves_locally "$r" && continue
-    grep -qF -e "from = \"$r\"" -e "from = \"$r/\"" netlify.toml && continue
+    printf '%s\n' "${REDIRECT_FROMS[@]}" | grep -qxF -e "$r" -e "$r/" && continue
     inst=${r#/} inst=${inst%%/*} rest=${r#/"$inst"/} v=${rest%%/*}
+    grep -A3 -xF "    from = \"/$inst/$v/*\"" netlify.toml | grep -qxF "    to = \"/$inst/:splat\"" \
+      || { echo "$r: no /$inst/$v/* rule to /$inst/:splat"; continue; }
     resolves_locally "/$inst${rest#"$v"}" || echo "$r -> /$inst${rest#"$v"}"
-  done <"$STATE/archived-routes.txt") >"$STATE/redirect-targets.txt"
+  done <"$STATE/archived-routes.txt") >"$STATE/redirect-targets.txt" || exit 1
 cat "$STATE/redirect-targets.txt"; [ ! -s "$STATE/redirect-targets.txt" ]
 ```
 
 `check_orphaned_urls.sh` matches a redirect's source, not its target. The loop takes each
-listed page the cut no longer serves and no exact rule names, and checks that the wildcard
-sends it to a page of the version now served at the root, not to another redirect. For each
+listed page the cut no longer serves and no exact rule names, checks that its version's
+wildcard is the rule above, and that it sends the page to a page of the version now served
+at the root, not to another redirect. For each
 line it prints, add a specific redirect to a page above the wildcard; an exact rule's target
 is checked by `validate_redirect_targets.sh` below. Then add the list to the URL snapshot,
 so later changes keep those pages answering (Step 17 carries the file):
 
 ```bash
-sed 's#.*#<loc>https://docs.aztec.network&</loc>#' "$STATE/archived-routes.txt" >"$STATE/archived-routes.xml"
+. ~/.cache/aztec-docs-cut/<cut>/env.sh && cd "$CUT/docs" || exit 1
+sed 's#.*#<loc>https://docs.aztec.network&</loc>#' "${STATE:?}/archived-routes.txt" >"$STATE/archived-routes.xml" || exit 1
 [ ! -s "$STATE/archived-routes.xml" ] || scripts/refresh_url_snapshot.sh "file://$STATE/archived-routes.xml"
 ```
 
@@ -1632,10 +1642,10 @@ Look for each deleted version the cut's sources still name, then run the checks 
 in a cut:
 
 ```bash
-. ~/.cache/aztec-docs-cut/<cut>/env.sh && cd "$CUT/docs"
+. ~/.cache/aztec-docs-cut/<cut>/env.sh && cd "$CUT/docs" || exit 1
 for v in <each deleted version>; do
-  grep -rnF -- "$v" scripts src netlify netlify.toml ../context7.json
-  grep -rlF -- "$v" lines
+  grep -rnF -- "${v#v}" scripts src netlify netlify.toml ../context7.json
+  grep -rlF -- "${v#v}" lines
 done
 node --test scripts/__tests__/{snapshot_hygiene,api_reference_folders,netlify_redirects,migration_ranges}.test.mts
 scripts/check_static_redirects.sh
