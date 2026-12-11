@@ -1231,7 +1231,7 @@ instead of 57/2). Then:
 Run after the cut: docusaurus validates `lastVersion` against the versioned directories.
 
 ```bash
-. ~/.cache/aztec-docs-cut/<cut>/env.sh && cd "$CUT/docs"
+. ~/.cache/aztec-docs-cut/<cut>/env.sh && cd "$CUT/docs" && . scripts/node_options.sh
 docs_env yarn build >"$STATE/build.log" 2>&1; echo "dev build: $?"
 CONTEXT=production docs_env yarn build >"$STATE/build-production.log" 2>&1; echo "production build: $?"
 scripts/check_warnings.sh "$STATE/build.log" "$STATE/build-production.log"
@@ -1239,7 +1239,8 @@ grep -rlE 'github\.com/aztec-labs-eng/aztec-node/edit/' build/ | head
 ```
 
 Both builds must exit 0 and the warning extract must be empty; a warning that cannot be
-fixed goes to the owner. Edit links must name `AztecProtocol/aztec-packages/edit/next/docs/`,
+fixed goes to the owner. `node_options.sh` sets the flag CI and Netlify build with: without it,
+Node 25 and later print a localStorage warning per render worker. Edit links must name `AztecProtocol/aztec-packages/edit/next/docs/`,
 so the last grep prints nothing. Fix and iterate:
 
 - broken redirect targets (`validate_redirect_targets.sh`), broken API reference links
@@ -1777,6 +1778,7 @@ the cut's `AZTEC_NODE_DIR` first:
 
 ```bash
 . ~/.cache/aztec-docs-cut/<cut>/env.sh && cd "$DEST_ROOT/docs" && unset AZTEC_NODE_DIR
+. scripts/node_options.sh
 yarn install --immutable && yarn test
 CONTEXT=production yarn build >"$STATE/destination-build.log" 2>&1; echo "production build: $?"
 scripts/check_warnings.sh "$STATE/destination-build.log"
