@@ -56,10 +56,11 @@ line: never edit them.
 same under `docs/lines/v6/`):
 
 - Aztec contract developers: `docs/docs-developers/docs/resources/migration_notes.md`
-- Node operators and Ethereum contract developers: `docs/docs-operate/operators/reference/changelog/v{major}.md`
+- Node operators and Ethereum contract developers: `docs/docs-operate/operators/reference/changelog/v{major}.md`,
+  or the minor's page, `v{major}.{minor}.md`, once that minor has its own (`v6.1.md` from v6.1.0)
 
-When that file is new (the first entry of a major), two more files of the same line must
-be updated or the page ships unreachable:
+When that file is new (the first entry of a major, or of a minor with its own page), two
+more files of the same line must be updated or the page ships unreachable:
 
 - `docs/docs-operate/operators/reference/changelog/index.md`: add a
   `### [<version>](./<page>.md)` entry at the top of `## Version history`. The heading
