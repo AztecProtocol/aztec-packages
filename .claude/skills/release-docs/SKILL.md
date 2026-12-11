@@ -355,6 +355,7 @@ while read -r name location; do
   mkdir -p "$PUB/x/$location" && tar xzf "$PUB/$tgz" -C "$PUB/x/$location" --strip-components=1 &&
     rsync -a --ignore-existing "$PUB/x/$location/" "$location/" || { echo "cannot overlay $name" >&2; exit 1; }
 done <"$PUB/workspaces.txt"
+rm -rf "$PUB"
 git -C "$AZTEC_NODE_DIR" status --porcelain
 ```
 
@@ -365,7 +366,8 @@ loop adds what the build would have added, never overwriting a tracked file. All
 gitignored in aztec-node, so `status` prints nothing (2e checks it again: `aztec_node.mts`
 refuses an edited or untracked file). Step 4 and TypeDoc (Step 6) read this tree; no bb or
 nargo runs. At v6.0.0 it took 85 s and reproduced the SponsoredFPC address and the
-TypeScript API byte for byte.
+TypeScript API byte for byte. The packed tarballs (about 0.5 GB) are removed once overlaid;
+Step 7b removes the install itself, so rerun 2d before Step 4 or 6 runs again.
 
 - Overlay the packages into their workspaces, never install them into `node_modules`:
   TypeDoc's `--excludeExternals` drops every re-export it resolves there.
@@ -558,6 +560,18 @@ It warns about methods missing from `METHOD_GROUPS` in
 `docs/scripts/node_api_reference_generation/node_api_reference_document.mts`, which it
 renders under "Other methods". Add each to its group and rerun; the destination needs the
 same edit (a shared source repair, Step 17).
+
+Once the page is final, remove the yarn-project install (about 3 GB):
+
+```bash
+rm -rf "$AZTEC_NODE_DIR/yarn-project/node_modules" "$AZTEC_NODE_DIR/yarn-project/.yarn/cache"
+```
+
+This parser reads the sources without resolving imports, so a rerun of this step needs no
+install. No later step reads it: they reach `$AZTEC_NODE_DIR` through git, grep,
+`package.json`, `.version-manifest.json`, the Dockerfile and snippet files, and
+`aztec_node.mts` checks the checkout with `git status --porcelain`, which skips ignored
+files. Only Steps 4 and 6 need it: rerun 2d first. `.yarn/` keeps its tracked files.
 
 ### Step 7c: Collect the Labs Release Notes
 
