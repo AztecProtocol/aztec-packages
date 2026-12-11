@@ -1459,6 +1459,45 @@ every removed path to `$STATE/deleted.txt`, one per line and written as listed b
 (from the repository root, `docs/...`): Step 17 removes the same paths on the destination.
 Config entries are not paths; the configs travel whole.
 
+#### List the pages served at a version's own name
+
+Production serves a version no network reads at its own name (`/developers/<v>/*`,
+`/operate/<v>/*`) and leaves those pages out of the sitemap (`noIndex`), so neither the
+live sitemap nor `snapshots/published-urls.txt` lists them. A version a network reads is
+served at the instance root instead, and its own name answers 404 (v6.0.0 before the v6.1.0
+cut); the sitemap lists its pages. List the first kind before deleting anything, from the
+Step 13 production build, which holds their routes with ids, slugs and number prefixes
+resolved:
+
+```bash
+. ~/.cache/aztec-docs-cut/<cut>/env.sh && cd "$CUT/docs"
+prod=$(curl -fsS https://docs.aztec.network/commit.txt) && git cat-file -e "$prod^{commit}" 2>/dev/null \
+  || { echo "WARNING: production's commit is unknown here; comparing with the destination's" >&2; prod=$DEST; }
+: >"$STATE/archived-routes.txt"
+for tree in developer network; do
+  inst=developers; [ "$tree" = network ] && inst=operate
+  git diff --quiet "$prod" "$DEST" -- "${tree}_versions.json" "${tree}_version_config.json" \
+    || { echo "$tree: the destination's versions differ from production's" >&2; exit 1; }
+  config=$(git show "$DEST:docs/${tree}_version_config.json")
+  for v in $(git show "$DEST:docs/${tree}_versions.json" | jq -r '.[]'); do
+    jq -e --arg v "$v" 'any(.[]; . == $v)' <<<"$config" >/dev/null && continue
+    git diff --quiet "$prod" -- "${tree}_versioned_docs/version-$v" "${tree}_versioned_sidebars/version-$v-sidebars.json" \
+        docusaurus.config.js src/network_docs.js \
+      || { echo "$inst/$v: the cut's sources differ from production's, so its routes may too" >&2; exit 1; }
+    routes=$(cd build && find "$inst/$v" -name '*.html' | sed -E 's#^#/#; s#\.html$##; s#/index$##' | grep -vE '/tags(/|$)')
+    [ -n "$routes" ] || { echo "$inst/$v: no pages in build/: rerun Step 13" >&2; exit 1; }
+    printf '%s\n' "$routes" >>"$STATE/archived-routes.txt"
+  done
+done
+sort -u -o "$STATE/archived-routes.txt" "$STATE/archived-routes.txt"
+wc -l <"$STATE/archived-routes.txt"
+```
+
+The versions come from the destination, whose versions and configs must be production's;
+the routes from the cut's build, so the cut's copy of each such version and of the two
+files that place it must equal production's too. An empty list is right only when every
+version the destination lists is a network's.
+
 #### Developer docs
 
 Identify the previous developer version for this release type from
@@ -1544,11 +1583,10 @@ scripts/update_docs_versions.sh network
 Verify neither `network_version_config.json` nor `network_versions.json` names the old
 version.
 
-#### Redirect the deleted versions' paths
+#### Redirect the deleted versions' pages
 
-A version no network reads is served at its own name (`/developers/<old_version>/*`), and
-the live sitemap lists those URLs. For each deleted version production served there, add
-a redirect to `docs/netlify.toml`, next to the `/developers/testnet/*` rule, and the same for `/operate/<old_network_version>/*`:
+For each deleted version in that list, add a redirect to `docs/netlify.toml`, next to the
+`/developers/testnet/*` rule, and the same for `/operate/<v>/*`:
 
 ```toml
 [[redirects]]
@@ -1557,23 +1595,58 @@ a redirect to `docs/netlify.toml`, next to the `/developers/testnet/*` rule, and
     status = 301
 ```
 
-Then check every live URL still resolves (the build must be current):
+Then check that every page still answers and that every redirect lands on a page:
 
 ```bash
+. ~/.cache/aztec-docs-cut/<cut>/env.sh && cd "$CUT/docs"
 FAIL_ON_ORPHAN=1 scripts/check_orphaned_urls.sh https://docs.aztec.network/sitemap.xml
+FAIL_ON_ORPHAN=1 scripts/check_orphaned_urls.sh "$STATE/archived-routes.txt"
+(. scripts/lib/docs_routes.sh && docs_routes_init || exit 1
+  while IFS= read -r r; do
+    resolves_locally "$r" && continue
+    grep -qF -e "from = \"$r\"" -e "from = \"$r/\"" netlify.toml && continue
+    inst=${r#/} inst=${inst%%/*} rest=${r#/"$inst"/} v=${rest%%/*}
+    resolves_locally "/$inst${rest#"$v"}" || echo "$r -> /$inst${rest#"$v"}"
+  done <"$STATE/archived-routes.txt") >"$STATE/redirect-targets.txt"
+cat "$STATE/redirect-targets.txt"; [ ! -s "$STATE/redirect-targets.txt" ]
 ```
 
-That matches a redirect's source only, not its target. Check the targets too, and add a
-specific redirect above the wildcard for any page the default version lacks:
+`check_orphaned_urls.sh` matches a redirect's source, not its target. The loop takes each
+listed page the cut no longer serves and no exact rule names, and checks that the wildcard
+sends it to a page of the version now served at the root, not to another redirect. For each
+line it prints, add a specific redirect to a page above the wildcard; an exact rule's target
+is checked by `validate_redirect_targets.sh` below. Then add the list to the URL snapshot,
+so later changes keep those pages answering (Step 17 carries the file):
 
 ```bash
-curl -fsSL https://docs.aztec.network/sitemap.xml | grep -oE '<loc>[^<]+</loc>' \
-  | sed -E 's#<loc>https?://[^/]+##; s#</loc>##' | grep '^/developers/<old_version>/' \
-  | sed 's#^/developers/<old_version>/#/developers/#' >"$STATE/redirect-targets.txt"
-FAIL_ON_ORPHAN=1 scripts/check_orphaned_urls.sh "$STATE/redirect-targets.txt"
+sed 's#.*#<loc>https://docs.aztec.network&</loc>#' "$STATE/archived-routes.txt" >"$STATE/archived-routes.xml"
+[ ! -s "$STATE/archived-routes.xml" ] || scripts/refresh_url_snapshot.sh "file://$STATE/archived-routes.xml"
 ```
 
-Repeat it for `operate` and `<old_network_version>`.
+`refresh_url_snapshot.sh` keeps every URL already listed and drops none.
+
+#### Check the cut
+
+Look for each deleted version the cut's sources still name, then run the checks that hold
+in a cut:
+
+```bash
+. ~/.cache/aztec-docs-cut/<cut>/env.sh && cd "$CUT/docs"
+for v in <each deleted version>; do
+  grep -rnF -- "$v" scripts src netlify netlify.toml ../context7.json
+  grep -rlF -- "$v" lines
+done
+node --test scripts/__tests__/{snapshot_hygiene,api_reference_folders,netlify_redirects,migration_ranges}.test.mts
+scripts/check_static_redirects.sh
+scripts/check_source_urls.sh && scripts/check_source_urls.sh --self-test
+scripts/validate_redirect_targets.sh
+scripts/validate_api_ref_links.sh
+```
+
+Fix each hit that serves, links or tests the deleted version; a changelog or migration-note
+line about it is history and stays. Every check must pass. `yarn test` and
+`./bootstrap.sh check` run on the destination in Step 17, not here: the promotion fails
+`line_copies`, `example_links` and `page_tests` in a line cut by design.
 
 ### Step 17: Carry the Results Back to the Destination
 
@@ -1621,7 +1694,8 @@ Sort every listed path into exactly one class:
 2. **Shared source repairs**: edits to files the destination also has that hold at the
    destination's pin too (source fixes from Steps 8, 8b, 10 and 15, a new
    `release_names.json` entry from Step 5, Step 16's `netlify.toml` redirects, including the
-   API reference rules, Step 6's `published-static.txt` lines, edits to existing snapshots). Carry them as
+   API reference rules, and its `published-urls.txt` lines, Step 6's `published-static.txt`
+   lines, edits to existing snapshots). Carry them as
    reviewed hunks; the cut shares this repository's objects, so
    `-3` can merge them:
 
