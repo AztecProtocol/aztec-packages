@@ -1,6 +1,6 @@
 // Echo service handlers: the template specializations the header-only generated
 // dispatch calls, shared by the socket server (echo_server.cpp) and the
-// in-process FFI entry (echo_ffi.cpp). Declared here so every translation unit
+// in-process FFI (echo_service.cpp). Declared here so every translation unit
 // that instantiates make_echo_handler() sees them first.
 #pragma once
 
@@ -28,5 +28,8 @@ void handle_blobs(EchoCtx &ctx, wire::EchoBlobs &&cmd,
 template <>
 void handle_fail(EchoCtx &ctx, wire::EchoFail &&cmd,
                  Responder<wire::EchoFailResponse> respond);
+template <>
+void handle_relay(EchoCtx &ctx, wire::EchoRelay &&cmd,
+                  Responder<wire::EchoRelayResponse> respond);
 
 } // namespace echo

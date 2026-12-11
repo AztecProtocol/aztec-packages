@@ -63,12 +63,13 @@ function test_cmds {
   echo "$prefix $script golden ts"
   echo "$prefix $script golden cpp"
   echo "$prefix $script golden zig"
-  # The generated FFI entries, driven in-process through the generated client
+  # The generated FFI exports, driven in-process through the generated client
   # over its FFI backend (the Rust equivalent runs as a cargo test during build()).
   echo "$prefix ipc-codegen/echo_example/cpp/build/bin/ffi_test"
   echo "$prefix ipc-codegen/echo_example/zig/zig-out/bin/ffi_test"
   echo "$prefix ipc-codegen/echo_example/ts_package/test.sh uds"
   echo "$prefix ipc-codegen/echo_example/ts_package/test.sh shm"
+  echo "$prefix ipc-codegen/echo_example/ts_package/test.sh napi"
   echo "$prefix ipc-codegen/echo_example/ts_package/test.sh wasm"
 
   # Matrix: one command per (server, client) pair over UDS.
@@ -88,7 +89,8 @@ function test_cmds {
     done
   done
 
-  # TS SHM client coverage. The NAPI addon is built by ipc-runtime/bootstrap.sh
+  # TS SHM client coverage, through the generated SyncApi (shared memory is the
+  # synchronous transport). The NAPI addon is built by ipc-runtime/bootstrap.sh
   # during build(); a missing addon should fail these tests loudly rather than
   # silently dropping coverage.
   for server in "${shm_server_langs[@]}"; do
