@@ -113,16 +113,13 @@ docker run --rm \
   -v $(pwd):/workspaces/aztec-node \
   -w /workspaces/aztec-node \
   aztec-build-local:3.2 \
-  ./bootstrap.sh full
+  ./bootstrap.sh
 ```
 
 **What this does:**
 - Mounts your local repository into the container
-- Compiles C++ code (Barretenberg proving system)
-- Compiles Rust code (Noir compiler and ACVM)
-- Builds TypeScript/JavaScript packages
+- Builds the TypeScript packages (`yarn-project`) and compiles Aztec.nr and the Noir contracts, with the other targets of `make fast`
 - Writes compiled artifacts to your local filesystem (persist after container exits)
-- Runs tests to verify the build
 
 :::note
 The bootstrap process is incremental—if interrupted, restart it to resume from where it left off. Git submodules for L1 contract dependencies are initialized automatically during the build.
