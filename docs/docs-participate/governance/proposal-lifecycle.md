@@ -71,7 +71,7 @@ Once a payload is deployed, block producers on the canonical rollup can signal s
 
 ### How Signaling Works
 
-The Governance Proposer operates in **rounds**. Each round consists of `ROUND_SIZE` slots (e.g., 300 slots, approximately 180 minutes at 36 seconds per slot).
+The Governance Proposer operates in **rounds**. Each round consists of `ROUND_SIZE` slots: on Testnet, 100 slots, about 2 hours at 72 seconds per slot; on Alpha, 1,000 slots, about 20 hours.
 
 During each slot:
 1. The Governance Proposer queries the canonical rollup for the current proposer
@@ -80,11 +80,11 @@ During each slot:
 
 ### Reaching Quorum
 
-A payload reaches quorum when it receives `QUORUM` signals within a single round. For example:
-- Round size: 300 slots
-- Quorum: 151 signals (>50% of round size)
+A payload reaches quorum when it receives `QUORUM_SIZE` signals within a single round. For example, on Testnet:
+- Round size: 100 slots
+- Quorum: 60 signals (60% of the round)
 
-If multiple block proposers signal for the same payload address and it reaches 151 signals before the round ends, that payload wins the round.
+If multiple block proposers signal for the same payload address and it reaches 60 signals before the round ends, that payload wins the round. On Alpha, the quorum is 600 signals in a 1,000-slot round.
 
 ### Round Expiration
 
