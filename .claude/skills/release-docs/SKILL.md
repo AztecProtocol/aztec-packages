@@ -283,7 +283,7 @@ cuts that page into the network snapshot, and it lands on the destination, not i
 
 The destination can be a local stack of unmerged docs PRs on `origin/next` (the operator
 changelog entry that check wants, or pages the release should ship with), provided none
-touches `$EXAMPLES`: `DOCS_COMMIT` is still their base on `origin/next`, and `DEST` is the
+touches `$EXAMPLES` or its `Nargo.toml`: `DOCS_COMMIT` is still their base on `origin/next`, and `DEST` is the
 stack's tip. Freeze the stack from here to Step 17's commit, which refuses a destination
 whose `docs/` moved. Squash merges replace `$DEST` with commits of their own, so Step 17's
 message then names `$DOCS_COMMIT` and the PRs instead.
@@ -519,6 +519,7 @@ either folder later fails `check_static_redirects.sh` until it has a redirect
 (`api_reference_folders.test.mts` fails a served folder whose pages are not listed):
 
 ```bash
+. ~/.cache/aztec-docs-cut/<cut>/env.sh && cd "$CUT/docs"
 f=snapshots/published-static.txt
 { grep '^#' "$f"; { grep -v -e '^#' -e '^[[:space:]]*$' "$f"
     printf '%s\n' "aztec-nr-api/$LABS_TAG/index.html" "typescript-api/$LABS_TAG/aztec.js.md"; } | LC_ALL=C sort -u; } >"$STATE/published-static.txt"
@@ -708,9 +709,14 @@ git -C "$AZTEC_NODE_DIR" fetch --shallow-since="$(git -C "$DEST_ROOT" log -1 --f
    ```
 
    The lines the first diff adds are this release's entries, the whole file when the old
-   version predates it (v6.0.0 does); the tag can still head them `## Unreleased`. Carry
-   their wording as `/updating-changelog` Step 3 carries an operator entry, confirm each in
-   the code at the tag, and keep its PR link. From v6.1.0, also take the developer entries of the release notes (Step 7c), routed with
+   version predates it (v6.0.0 does); the tag can still head them `## Unreleased`. Each
+   component splits them into `#### New features`, `#### Breaking changes`,
+   `#### Deprecations` and `#### Fixes`, and the migration notes take only what a project on
+   the previous version must change, plus deprecations that still work: carry the breaking
+   changes and deprecations, and a new feature or fix only when a project must act on it.
+   Carry their wording as `/updating-changelog` Step 3 carries an operator entry, confirm
+   each in the code at the tag, and cite its PR as `/updating-changelog` does ("Citing the
+   PR"), not with the file's bare `#N` link. From v6.1.0, also take the developer entries of the release notes (Step 7c), routed with
    `/updating-changelog` Step 1's table, and draft them by its Step 3: dedupe against the whole
    file by the change itself (a PR or a symbol only finds candidates), confirm each in the code at the
    tag, and cite its PR (`/updating-changelog`, "Citing the PR"). An entry already under
@@ -1278,9 +1284,15 @@ instead of 57/2). Then:
    `docs/docs-operate/<page>` is `docs/network_versioned_docs/version-v<new_version>/<page>`.
    A `docs/docs-participate/` page has no snapshot and follows the destination's pin: skip it.
 4. **Adjudicate every hit against `$AZTEC_NODE_DIR`**, the tag, as in Step 8b item 3, and
-   fix the snapshot. Then read the same code at the destination's pin
-   (`git -C "$AZTEC_NODE_HISTORY" show "$DEST_PIN_REF:<path>"`). A fix that holds only at
-   the tag is release-only (Step 17). One that also holds at the pin is a defect the source
+   fix the snapshot. Then read the same code at the destination's pin, in the history the
+   first block fetched:
+
+   ```bash
+   . ~/.cache/aztec-docs-cut/<cut>/env.sh && AZTEC_NODE_HISTORY=$STATE/aztec-node-history
+   git -C "$AZTEC_NODE_HISTORY" show "$DEST_PIN_REF:<path>"
+   ```
+
+   A fix that holds only at the tag stays in the snapshot, release-only (Step 17). One that also holds at the pin is a defect the source
    shares: make it in the cut's source page too, a shared source repair (Step 17), or, when
    the owner prefers, on a docs branch after the carry-back, each fix checked at its line's
    pin.
@@ -1469,10 +1481,10 @@ the Aztec.js examples, which are source-only. Long-running and install-heavy.
      A failure names the page line of the command that stopped. Walking each page as written
      still covers its prose and what needs the running network.
    - **The tutorials with a runner of their own** (the repository's `test_cmds` runs both for
-     main's pages and `test-first-project` for each line):
-     `first_full_project.md`, rebuilt in an empty folder from the page and its example, and
-     the webapp tutorial (chapters 01 to 07 and the wallet extension tutorial): type check,
-     vite build and unit tests:
+     main's pages and `test-first-project` for each line): `test-first-project` rebuilds
+     `first_full_project.md`'s project in an empty folder from the page and its example, and
+     `test-webapp` type checks, builds and unit tests the webapp tutorial's example app
+     (`examples/webapp-tutorial`, which chapters 01 to 07 build):
 
      ```bash
      . ~/.cache/aztec-docs-cut/<cut>/env.sh && cd "$CUT/docs"
@@ -1481,9 +1493,10 @@ the Aztec.js examples, which are source-only. Long-running and install-heavy.
      done
      ```
 
-     Both read their own line's pages and examples at the tag (`docs/lines/$LINE/` in a line
-     cut, `docs/` in a main cut), not the snapshot: walk by hand any edit Step 8b or 12 made to
-     these pages. A cut does not run two more, and the report lists them as skipped:
+     Both read their own line's files (`docs/lines/$LINE/` in a line cut, `docs/` in a main
+     cut), not the snapshot, and `test-webapp` reads no page: walk by hand any edit Step 8b or
+     12 made to `first_full_project.md`, and the webapp chapters' commands and prose. The
+     wallet extension's build runs with `webapp/index.md`'s fresh clone above. A cut does not run two more, and the report lists them as skipped:
      `test-webapp-e2e` (a headed Chromium under Xvfb on the fixed ports 4173 and 4174, outside
      the port registry, about 10 to 20 minutes; the repository runs it by hand only) and
      `webapp/wallet-sdk/01-dapp-integration.md`, which installs into a host app the page does
@@ -1795,7 +1808,7 @@ Sort every listed path into exactly one class:
    `git rm` stages the deletions; they are never passed to `git add` below.
 
 2. **Shared source repairs**: edits to files the destination also has that hold at the
-   destination's pin too (source fixes from Steps 8, 8b, 10 and 15, a new
+   destination's pin too (source fixes from Steps 8, 8b, 10, 12 and 15, a new
    `release_names.json` entry from Step 5, Step 16's `netlify.toml` redirects, including the
    API reference rules, and its `published-urls.txt` lines, Step 6's `published-static.txt`
    lines, edits to existing snapshots). Carry them as
@@ -1832,7 +1845,7 @@ Sort every listed path into exactly one class:
 3. **Release-only changes** stay in the cut: the promotion and pin commits
    (`docs/aztec-node.json`, `docs/package.json`, `docs/yarn.lock`, a line's pin), generated source pages (`aztec_js_reference.md`,
    the CLI references, `node-api-reference.md`), and source edits that only the release
-   needs (Steps 8b, 11 and 12). The destination keeps its own pin and the pages generated
+   needs (Steps 8b and 11). The destination keeps its own pin and the pages generated
    from it.
 
 A destination commit cherry-picked into the cut also shows in this list: it is already on
