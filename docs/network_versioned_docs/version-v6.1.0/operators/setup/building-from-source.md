@@ -76,7 +76,7 @@ The tag `aztec-build-local:3.2` avoids conflicts with the official Docker Hub im
 **What this does:**
 - Builds the `basebox` stage of `build-images/src/Dockerfile`: the `build` stage's compilers plus developer tools, among them `ldid`, which `./bootstrap.sh` checks for on Linux
 - Installs Node.js 26.12.0 from NodeSource repository
-- Installs Clang 16, 18, and 20 from LLVM
+- Installs Clang 16 from Ubuntu, and Clang 18 and 20 from LLVM
 - Installs Rust 1.89.0 using the Rust toolchain installer with wasm32 targets
 - Downloads and installs WASI SDK 34 from GitHub releases
 - Installs Foundry v1.8.5 with foundryup
@@ -112,6 +112,7 @@ Run the bootstrap script inside the build container to build the node:
 docker run --rm \
   -v $(pwd):/workspaces/aztec-node \
   -w /workspaces/aztec-node \
+  -e NO_CACHE=1 \
   aztec-build-local:3.2 \
   bash -c 'git config --global --add safe.directory "*" && exec ./bootstrap.sh'
 ```
@@ -119,12 +120,15 @@ docker run --rm \
 **What this does:**
 - Mounts your local repository into the container
 - Lets git use that checkout as the container's root user: it belongs to your user, so without `safe.directory` git stops with `detected dubious ownership` before the build starts (`--rm` discards the setting with the container)
-- Builds the TypeScript packages (`yarn-project`) and compiles Aztec.nr and the Noir contracts, with the other targets of `make fast`
+- Builds the TypeScript packages (`yarn-project`) and compiles Aztec.nr and the Noir contracts, with the other targets of `make fast`. The standard contracts come from the committed, pinned build `noir-projects/noir-contracts/pinned-standard-contracts.tar.gz`, which keeps their addresses fixed
+- Builds all of it on your machine: without `NO_CACHE=1`, `./bootstrap.sh` downloads prebuilt outputs from Aztec's CI cache (`https://build-cache.aztec-labs.com`) wherever the cache has them
 - Downloads the released Barretenberg (`bb`, and `bb-avm` on Linux) and Noir (`nargo`, `noir-execute`, `noir-profiler`) binaries at the versions `labs-aztec-toolchain/bootstrap.sh` pins, instead of compiling them
 - Writes compiled artifacts to your local filesystem (persist after container exits)
 
 :::note
 The bootstrap process is incremental—if interrupted, restart it to resume from where it left off. The `ci3` git submodule is initialized automatically during the build.
+
+With Docker running as root on Linux (the default install), the files the container creates in your checkout, including under `.git/`, belong to root, and your user cannot change or delete them. Before switching tags or removing the checkout, take them back with `sudo chown -R "$(id -u):$(id -g)" .` from the repository root.
 :::
 
 ### Step 5: Build the Runtime Base Image
