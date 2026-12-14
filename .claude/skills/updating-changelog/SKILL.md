@@ -1,6 +1,6 @@
 ---
 name: updating-changelog
-description: Updates changelog documentation for contract developers and node operators from aztec-node's own operator changelog, its GitHub release notes and the branch changes relative to 'next'. Use when preparing a PR, updating migration notes, documenting breaking changes, or when asked to update changelog/release notes.
+description: Updates changelog documentation for contract developers and node operators from aztec-node's own operator and developer changelogs, its GitHub release notes and the branch changes relative to 'next'. Use when preparing a PR, updating migration notes, documenting breaking changes, or when asked to update changelog/release notes.
 ---
 
 # Updating Changelog
@@ -243,8 +243,9 @@ apart.
     decides instead.
   - Every row ends in a file or a reason: already filed under an earlier heading, contradicted
     by the code at the tag, or not in this line.
-  - The last column names the evidence: a path in the checkout, a `CHANGELOG-OPERATORS.md` or
-    `CHANGELOG-DEVELOPERS.md` entry, or a commit.
+  - The last column names the evidence: a path in the checkout, a `CHANGELOG-OPERATORS.md`
+    entry or a commit. A developer row names code at the tag (a path or a commit), never a
+    `CHANGELOG-DEVELOPERS.md` entry: the notes' developer part is written from that file.
   - Without notes (`missing` or `empty`) the table is empty, and sources 2 and 3 stand as before.
 
 ### 4. Edit Documentation
@@ -275,12 +276,13 @@ Explanation of what changed.
 
 **Component tags:** `[Aztec.nr]`, `[Aztec.js]`, `[PXE]`, `[Aztec Node]`, `[AVM]`, `[L1 Contracts]`, `[CLI]`
 
-**Citing the PR.** When the Labs release notes name the entry's PR, end the explanation with
-it: `([aztec-node#511](https://github.com/aztec-labs-eng/aztec-node/pull/511))`, or
+**Citing the PR.** When the Labs release notes, or the `CHANGELOG-DEVELOPERS.md` entry a
+migration note carries, name the entry's PR, end the explanation with it:
+`([aztec-node#511](https://github.com/aztec-labs-eng/aztec-node/pull/511))`, or
 `([aztec-packages#N](https://github.com/AztecProtocol/aztec-packages/pull/N))` for work ported
 from this repository. Write the URL from the repository and the number; never copy the link
-from the notes, and cite no other repository. Cite only once the change is proven in the tag
-(`/release-docs` Step 8 item 1: the commit's ancestry, a backport's, or the new syntax at the
+from the notes or the file, and cite no other repository. Cite only once the change is
+proven in the tag (`/release-docs` Step 8 item 1: the commit's ancestry, a backport's, or the new syntax at the
 tag). A ported PR's merge commit is never in aztec-node's history: prove it by the port commit
 or by the syntax.
 
