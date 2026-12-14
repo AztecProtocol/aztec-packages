@@ -10,7 +10,7 @@ Every Aztec node needs L1 access through **three endpoints**, all of which can p
 
 | Endpoint | Env var | What it does for Aztec |
 |---|---|---|
-| **Execution RPC** | `ETHEREUM_HOSTS` | Reads Rollup-contract state, submits proposals and attestations, queries gas prices. |
+| **Execution RPC** | `ETHEREUM_HOSTS` | Reads Rollup-contract state, submits proposals (which carry the committee's attestations), queries gas prices. |
 | **Consensus (beacon) RPC** | `L1_CONSENSUS_HOST_URLS` | Serves blob data (the transaction data Aztec posts to Ethereum as blobs). Must serve blob sidecars, see below. |
 | **Debug/trace RPC** | `ETHEREUM_DEBUG_HOSTS` | Extracts `propose()` calldata from L1 transactions via `debug_traceTransaction`. Many hosted RPCs do not offer trace methods. |
 
