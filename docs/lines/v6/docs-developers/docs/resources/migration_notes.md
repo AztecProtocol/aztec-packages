@@ -17,12 +17,11 @@ The PXE used to replace the hook's answer with an address-derived secret for unc
 
 In Noir tests, a strategy set with `with_default_tag_secret_strategy` now also applies to self-sends ([aztec-node#608](https://github.com/aztec-labs-eng/aztec-node/pull/608)).
 
-**Migration:** to keep an address-derived secret for a send from an account to itself, return `defaultTaggingSecretStrategy` for the messages your hook has no policy for. To keep it for the wallet's other accounts as well, return `{ type: 'address-derived' }` for them explicitly, for unconstrained delivery only: an address-derived secret cannot back constrained delivery, and a constrained message with one fails with `an unconstrained tagging secret cannot back constrained delivery`.
+**Migration:** to keep an address-derived secret for a send from an account to itself, return `defaultTaggingSecretStrategy` for the messages your hook has no policy for. To keep it for the wallet's other accounts as well, return `{ type: 'address-derived' }` for them explicitly, for unconstrained delivery only. As in 6.0.0, an address-derived secret cannot back constrained delivery: a constrained message with one fails with `an unconstrained tagging secret cannot back constrained delivery`, so a hook without the delivery-mode check below needs it too.
 
 ```diff
  resolveTaggingSecretStrategy: async (request) =>
--  knownContacts.has(request.recipient.toString())
-+  request.deliveryMode === 'unconstrained' && knownContacts.has(request.recipient.toString())
+   request.deliveryMode === 'unconstrained' && knownContacts.has(request.recipient.toString())
      ? { type: 'address-derived' }
 -    : { type: 'non-interactive-handshake' },
 +    : defaultTaggingSecretStrategy(request),
