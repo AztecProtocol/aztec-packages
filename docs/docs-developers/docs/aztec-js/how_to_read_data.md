@@ -104,7 +104,7 @@ The function parameters are:
   - `txHash` - Filter to a specific transaction (optional; not with `fromBlock` or `toBlock`)
   - `afterEvent` - Resume after an earlier page: pass that page's `nextCursor` (optional)
 
-A call returns one page of events, at most the node's per-tag page size, and a `nextCursor` while more events match. Each returned event includes both the decoded `event` data and `metadata` (block number, block hash, tx hash, contract address).
+A call returns one page of events, at most the node's per-tag page size, and a `nextCursor` whenever the page is full: call again with it as `afterEvent` until a call returns none (the last page can be empty). Each returned event includes both the decoded `event` data and `metadata` (block number, block hash, tx hash, contract address).
 
 ### Reading private events
 
