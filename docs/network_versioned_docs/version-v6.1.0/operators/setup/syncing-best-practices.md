@@ -46,15 +46,15 @@ Available sync modes:
 
 - **`snapshot`**: Downloads and uses a snapshot only if no local data exists (default behavior)
 - **`force-snapshot`**: Downloads and uses a snapshot even if local data exists, overwriting it
-- **`l1`**: Syncs directly from Layer 1 without using snapshots
+- **`full`**: Syncs directly from Layer 1 without using snapshots
 
 ### Setting the snapshot source
 
-By default, nodes use Aztec's official snapshot storage. To specify a custom snapshot location, add the `SNAPSHOTS_URL` environment variable to your `.env` file:
+By default, nodes use Aztec's official snapshot storage. To specify a custom snapshot location, set the `SYNC_SNAPSHOTS_URLS` environment variable in your `.env` file (several base URLs go comma-separated; the flag is `--snapshots-urls`):
 
 ```bash
 SYNC_MODE=snapshot
-SNAPSHOTS_URL=[BASE_URL]
+SYNC_SNAPSHOTS_URLS=[BASE_URL]
 ```
 
 The node searches for the snapshot index at:
@@ -84,20 +84,20 @@ Add the following to your `.env` file:
 **Google Cloud Storage:**
 ```bash
 SYNC_MODE=force-snapshot
-SNAPSHOTS_URL=gs://my-snapshots/
+SYNC_SNAPSHOTS_URLS=gs://my-snapshots/
 ```
 
 **Cloudflare R2:**
 ```bash
 SYNC_MODE=snapshot
-SNAPSHOTS_URL=s3://my-bucket/snapshots/?endpoint=https://[ACCOUNT_ID].r2.cloudflarestorage.com
+SYNC_SNAPSHOTS_URLS=s3://my-bucket/snapshots/?endpoint=https://[ACCOUNT_ID].r2.cloudflarestorage.com
 ```
 Replace `[ACCOUNT_ID]` with your Cloudflare account ID.
 
 **HTTP/HTTPS mirror:**
 ```bash
 SYNC_MODE=snapshot
-SNAPSHOTS_URL=https://my-mirror.example.com/snapshots/
+SYNC_SNAPSHOTS_URLS=https://my-mirror.example.com/snapshots/
 ```
 
 Then add the environment variables to your `docker-compose.yml`:
@@ -106,7 +106,7 @@ Then add the environment variables to your `docker-compose.yml`:
 environment:
   # ... other environment variables
   SYNC_MODE: ${SYNC_MODE}
-  SNAPSHOTS_URL: ${SNAPSHOTS_URL}
+  SYNC_SNAPSHOTS_URLS: ${SYNC_SNAPSHOTS_URLS}
 ```
 
 ## Creating and uploading snapshots
@@ -209,7 +209,7 @@ The node keeps the status of its last 100 uploads in memory. `unknown` means the
 
 For continuous backup, schedule the upload command to run at regular intervals using cron or a similar scheduler. The frequency depends on how current you need your snapshots to be.
 
-Once uploaded, other nodes can download these snapshots by configuring their `--snapshots-url` to point to your storage location.
+Once uploaded, other nodes can download these snapshots by setting `SYNC_SNAPSHOTS_URLS` (or `--snapshots-urls`) to your storage location.
 
 ## Verification
 
@@ -237,7 +237,7 @@ To verify your sync configuration is working:
 **Issue**: Node cannot download snapshot from the specified URL.
 
 **Solutions**:
-- Verify the `--snapshots-url` is correct and accessible
+- Verify the `SYNC_SNAPSHOTS_URLS` value is correct and accessible
 - Check network connectivity to the storage location
 - Confirm the snapshot index file exists at the expected path
 - Review node logs for specific error messages
@@ -245,14 +245,14 @@ To verify your sync configuration is working:
 
 ### Snapshot upload fails
 
-**Issue**: The `aztecAdmin_startSnapshotUpload` command returns an error.
+**Issue**: The `aztecAdmin_startSnapshotUpload` call returns an error, or the node logs `Error uploading snapshot`.
 
 **Solutions**:
-- Verify storage credentials are properly configured (Google Cloud, AWS, or Cloudflare R2)
-- Check that the specified bucket exists and you have write permissions
-- Confirm sufficient disk space is available for creating the backup
-- Review node logs for detailed error messages
-- For S3/R2: Ensure environment variables `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` are set
+- An error from the call names its cause: the node has not finished its initial sync (`Archiver initial sync not complete`), it has no block yet, or an upload is already running (`Snapshot upload already in progress`)
+- `Error uploading snapshot` means the upload failed after the call returned, and the log entry names the cause. The usual ones:
+  - Storage credentials not configured (Google Cloud, AWS, or Cloudflare R2); for S3/R2, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` not set
+  - A bucket that does not exist, or no write permission on it
+  - Not enough disk space for the backup
 
 ### Storage space issues
 
