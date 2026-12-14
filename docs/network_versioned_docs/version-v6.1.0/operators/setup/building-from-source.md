@@ -113,11 +113,12 @@ docker run --rm \
   -v $(pwd):/workspaces/aztec-node \
   -w /workspaces/aztec-node \
   aztec-build-local:3.2 \
-  ./bootstrap.sh
+  bash -c 'git config --global --add safe.directory "*" && exec ./bootstrap.sh'
 ```
 
 **What this does:**
 - Mounts your local repository into the container
+- Lets git use that checkout as the container's root user: it belongs to your user, so without `safe.directory` git stops with `detected dubious ownership` before the build starts (`--rm` discards the setting with the container)
 - Builds the TypeScript packages (`yarn-project`) and compiles Aztec.nr and the Noir contracts, with the other targets of `make fast`
 - Downloads the released Barretenberg (`bb`, and `bb-avm` on Linux) and Noir (`nargo`, `noir-execute`, `noir-profiler`) binaries at the versions `labs-aztec-toolchain/bootstrap.sh` pins, instead of compiling them
 - Writes compiled artifacts to your local filesystem (persist after container exits)
