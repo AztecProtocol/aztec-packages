@@ -282,9 +282,10 @@ migration note carries, name the entry's PR, end the explanation with it:
 `([aztec-packages#N](https://github.com/AztecProtocol/aztec-packages/pull/N))` for work ported
 from this repository. Write the URL from the repository and the number; never copy the link
 from the notes or the file, and cite no other repository. Cite only once the change is
-proven in the tag (`/release-docs` Step 8 item 1: the commit's ancestry, a backport's, or the new syntax at the
-tag). A ported PR's merge commit is never in aztec-node's history: prove it by the port commit
-or by the syntax.
+proven in the code the entry documents: the tag for the notes (`/release-docs` Step 8 item 1:
+the commit's ancestry, a backport's, or the new syntax at the tag), `$new` for a pin move
+(source 2), the PR's own diff for one PR (source 3). A ported PR's merge commit is never in
+aztec-node's history: prove it by the port commit or by the syntax.
 
 ## Node Operator Changelog Format
 
