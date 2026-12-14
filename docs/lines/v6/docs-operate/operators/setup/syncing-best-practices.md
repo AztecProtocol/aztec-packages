@@ -115,12 +115,14 @@ You can create snapshots of your node's state for backup purposes or to share wi
 
 ### How snapshot upload works
 
-When triggered, the upload process:
+The call returns as soon as the upload starts. The node then:
 
-1. Pauses node syncing temporarily
-2. Creates a backup of the archiver and world-state databases
-3. Uploads the backup to the specified storage location
-4. Resumes normal operation
+1. Opens the storage location, and fails the upload if it cannot
+2. Pauses syncing and creates a backup of the archiver and world-state databases
+3. Resumes syncing
+4. Uploads the backup and then updates the snapshot index (`index.json`)
+
+Only one upload runs at a time: a second call while one is running fails with `Snapshot upload already in progress`.
 
 ### Uploading a snapshot
 
@@ -132,6 +134,7 @@ Use the node admin API to trigger a snapshot upload. You can upload to Google Cl
 ```bash
 docker exec -it aztec-node curl -XPOST http://localhost:8880 \
   -H 'Content-Type: application/json' \
+  -H 'x-api-key: [ADMIN_API_KEY]' \
   -d '{
     "method": "aztecAdmin_startSnapshotUpload",
     "params": ["gs://your-bucket/snapshots/"],
@@ -144,6 +147,7 @@ docker exec -it aztec-node curl -XPOST http://localhost:8880 \
 ```bash
 docker exec -it aztec-node curl -XPOST http://localhost:8880 \
   -H 'Content-Type: application/json' \
+  -H 'x-api-key: [ADMIN_API_KEY]' \
   -d '{
     "method": "aztecAdmin_startSnapshotUpload",
     "params": ["s3://your-bucket/snapshots/"],
@@ -156,6 +160,7 @@ docker exec -it aztec-node curl -XPOST http://localhost:8880 \
 ```bash
 docker exec -it aztec-node curl -XPOST http://localhost:8880 \
   -H 'Content-Type: application/json' \
+  -H 'x-api-key: [ADMIN_API_KEY]' \
   -d '{
     "method": "aztecAdmin_startSnapshotUpload",
     "params": ["s3://your-bucket/snapshots/?endpoint=https://[ACCOUNT_ID].r2.cloudflarestorage.com"],
@@ -164,7 +169,7 @@ docker exec -it aztec-node curl -XPOST http://localhost:8880 \
   }'
 ```
 
-Replace `aztec-node` with your container name and `[ACCOUNT_ID]` with your Cloudflare account ID.
+Replace `aztec-node` with your container name, `[ACCOUNT_ID]` with your Cloudflare account ID, and `[ADMIN_API_KEY]` with the admin API key the node printed at its first startup.
 
 **Note**: Ensure your storage credentials are configured before uploading:
 - **Google Cloud Storage**: Set up [Application Default Credentials](https://cloud.google.com/docs/authentication/application-default-credentials)
@@ -189,8 +194,8 @@ To verify your sync configuration is working:
 
 ### For snapshot uploads
 
-1. **Check API response**: The upload command should return a success response
-2. **Monitor logs**: Watch for upload progress messages in the node logs
+1. **Check API response**: The upload command returns as soon as the upload starts, so a success response does not mean the upload finished
+2. **Monitor logs**: Watch the node logs for `Snapshot uploaded successfully` or `Error uploading snapshot`
 3. **Verify storage**: Check your storage bucket to confirm the snapshot files exist
 4. **Validate index file**: Ensure the `index.json` file is created at the expected path
 5. **Test download**: Try downloading the snapshot with another node to confirm it works
