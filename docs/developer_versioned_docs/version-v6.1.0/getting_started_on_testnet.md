@@ -208,7 +208,7 @@ aztec-wallet bridge-fee-juice 1000000000000000000000 my-wallet \
     --l1-private-key [SEPOLIA_PRIVATE_KEY]
 ```
 
-- The Sepolia account of `--l1-private-key` sends three Sepolia transactions (mint, approve, deposit), so it needs Sepolia ETH for gas: get some from the [Alchemy Sepolia faucet](https://www.alchemy.com/faucets/ethereum-sepolia) or the [Google Cloud Sepolia faucet](https://cloud.google.com/application/web3/faucet/ethereum/sepolia).
+- The Sepolia account of `--l1-private-key` sends three Sepolia transactions (mint, approve, deposit), so it needs Sepolia ETH for gas: get some from a Sepolia faucet such as the [Alchemy Sepolia faucet](https://www.alchemy.com/faucets/ethereum-sepolia) or the [Google Cloud Sepolia faucet](https://cloud.google.com/application/web3/faucet/ethereum/sepolia). Expect a faucet to ask you to sign in, solve a captcha or hold a small Ethereum mainnet balance first.
 - With `--mint`, the amount must equal the fixed amount Testnet's Fee Asset Handler mints, 1,000 Fee Juice (`1000000000000000000000`) today. If that changes, the command stops with `Minting amount must be <amount>`.
 - The command waits until the Fee Juice can be claimed on Aztec. Your next transaction from `my-wallet` claims it and pays its own fee from it with `--payment method=fee_juice,claim`.
 
