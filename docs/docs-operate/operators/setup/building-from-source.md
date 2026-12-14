@@ -77,7 +77,7 @@ The tag `aztec-build-local:3.2` avoids conflicts with the official Docker Hub im
 - Builds the `build` stage from `build-images/src/Dockerfile`
 - Installs Node.js 26.12.0 from NodeSource repository
 - Installs Clang 16, 18, and 20 from LLVM
-- Installs Rust 1.85.0 using the Rust toolchain installer with wasm32 targets
+- Installs Rust 1.89.0 using the Rust toolchain installer with wasm32 targets
 - Downloads and installs WASI SDK 34 from GitHub releases
 - Installs Foundry v1.8.5 with foundryup
 - Installs CMake, Ninja, and other build essentials
@@ -95,7 +95,7 @@ docker run -it --rm aztec-build-local:3.2 /bin/bash
 
 # Check specific versions once inside:
 node --version        # Should show v26.12.0
-rustc --version       # Should show Rust 1.85.0
+rustc --version       # Should show Rust 1.89.0
 clang-20 --version    # Should show clang 20.x
 forge --version       # Should show v1.8.5
 cmake --version       # Should show cmake 3.24+
@@ -106,7 +106,7 @@ You can review the Dockerfile at `build-images/src/Dockerfile` to see exactly wh
 
 ### Step 4: Compile the Source Code
 
-Run the bootstrap script inside the build container to compile all source code:
+Run the bootstrap script inside the build container to build the node:
 
 ```bash
 docker run --rm \
@@ -119,6 +119,7 @@ docker run --rm \
 **What this does:**
 - Mounts your local repository into the container
 - Builds the TypeScript packages (`yarn-project`) and compiles Aztec.nr and the Noir contracts, with the other targets of `make fast`
+- Downloads the released Barretenberg (`bb`) and Noir (`nargo`, `noir-execute`, `noir-profiler`) binaries at the versions `labs-aztec-toolchain/bootstrap.sh` pins, instead of compiling them
 - Writes compiled artifacts to your local filesystem (persist after container exits)
 
 :::note
@@ -130,8 +131,10 @@ The bootstrap process is incremental—if interrupted, restart it to resume from
 Build the runtime base image with Node.js dependencies. This image contains only runtime requirements—no build tools or compiled code:
 
 ```bash
-docker build -f release-image/Dockerfile.base -t azteclabs/release-image-base .
+DOCKER_BUILDKIT=1 docker build -f release-image/Dockerfile.base -t azteclabs/release-image-base .
 ```
+
+`DOCKER_BUILDKIT=1` matters on Docker 20.10 to 22.x, whose default builder cannot parse the Dockerfile's `RUN --mount`.
 
 :::note
 The tag `azteclabs/release-image-base` must match exactly—the Dockerfile in Step 6 references this specific tag. This image is not published to Docker Hub; it exists only locally.
@@ -140,7 +143,7 @@ The tag `azteclabs/release-image-base` must match exactly—the Dockerfile in St
 **What this does:**
 - Installs production Node.js dependencies (no dev dependencies)
 - Includes Node.js 24 runtime and system utilities
-- Copies Foundry tools (anvil, cast) from the build container
+- Copies Foundry tools (anvil, forge, cast) from its build stage: the published `aztecprotocol/build:3.2` image (pulled from Docker Hub when you do not have it), not your Step 3 image
 - Creates a slim Ubuntu-based runtime environment without build tools
 
 ### Step 6: Build the Final Release Image
@@ -296,8 +299,8 @@ This approach is faster but requires trusting the published image. The official 
 
 To build without Docker, install all build dependencies locally and run `./bootstrap.sh` directly:
 
-- Install all toolchains from the build image (Node.js 26, Rust 1.85.0, Clang 20, CMake, wasi-sdk)
-- Run `bootstrap.sh check` to verify your environment
+- Install all toolchains from the build image (Node.js 26, Rust 1.89.0, Clang 20, CMake, wasi-sdk)
+- Run `./bootstrap.sh check` to verify your environment
 - See `build-images/README.md` for details
 
 Using the build container is strongly recommended to ensure a consistent, tested environment.
@@ -307,7 +310,7 @@ Using the build container is strongly recommended to ensure a consistent, tested
 The build process uses these key files in the repository:
 
 - **`build-images/src/Dockerfile`** - Defines the build container with all compilation tools
-- **`bootstrap.sh`** - Main build script that compiles all source code (C++, Rust, TypeScript)
+- **`bootstrap.sh`** - Main build script: runs `make fast` (Step 4), with released `bb` and Noir binaries
 - **`release-image/Dockerfile.base`** - Multi-stage Dockerfile that creates a slim runtime base image
 - **`release-image/Dockerfile`** - Final release image with compiled Aztec software
 - **`release-image/bootstrap.sh`** - Build script used in CI for Docker images
