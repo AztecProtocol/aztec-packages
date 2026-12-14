@@ -9,6 +9,12 @@ const { versionLabel } = require("./release_names");
 
 const NETWORKS = ["mainnet", "testnet"];
 
+/**
+ * Docs versions whose pages link another version's API reference folder instead of their own (version → folder): a
+ * version whose reference was never published under its own name. Retiring such a version removes its entry.
+ *
+ * @type {Record<string, string>}
+ */
 const API_REFERENCE_STAND_INS = {};
 
 /**
