@@ -15,11 +15,12 @@ The PXE used to replace the hook's answer with an address-derived secret for unc
 
 In Noir tests, a strategy set with `with_default_tag_secret_strategy` now also applies to self-sends ([aztec-node#608](https://github.com/aztec-labs-eng/aztec-node/pull/608)).
 
-**Migration:** to keep an address-derived secret for a send from an account to itself, return `defaultTaggingSecretStrategy` for the messages your hook has no policy for. To keep it for the wallet's other accounts as well, return `{ type: 'address-derived' }` for them explicitly:
+**Migration:** to keep an address-derived secret for a send from an account to itself, return `defaultTaggingSecretStrategy` for the messages your hook has no policy for. To keep it for the wallet's other accounts as well, return `{ type: 'address-derived' }` for them explicitly, for unconstrained delivery only: an address-derived secret cannot back constrained delivery, and a constrained message with one fails with `an unconstrained tagging secret cannot back constrained delivery`.
 
 ```diff
  resolveTaggingSecretStrategy: async (request) =>
-   knownContacts.has(request.recipient.toString())
+-  knownContacts.has(request.recipient.toString())
++  request.deliveryMode === 'unconstrained' && knownContacts.has(request.recipient.toString())
      ? { type: 'address-derived' }
 -    : { type: 'non-interactive-handshake' },
 +    : defaultTaggingSecretStrategy(request),
@@ -27,11 +28,11 @@ In Noir tests, a strategy set with `with_default_tag_secret_strategy` now also a
 
 ### [PXE] Only a send from an account to itself defaults to an address-derived secret
 
-Without a `resolveTaggingSecretStrategy` hook, unconstrained delivery to another account in the same wallet now uses a non-interactive handshake, like delivery to any other recipient, instead of an address-derived secret. Only a send from an account to itself, such as a change note, still uses an address-derived secret. A PXE that holds the recipient account but not the sender (for example, on the recipient's other device) cannot discover an address-derived message, but it does discover a handshake.
+Without a `resolveTaggingSecretStrategy` hook, unconstrained delivery to another account in the same wallet now uses a non-interactive handshake, like delivery to any other recipient, instead of an address-derived secret. Only a send from an account to itself, such as a change note, still uses an address-derived secret. A PXE that holds the recipient account but not the sender (for example, on the recipient's other device) discovers an address-derived message only once the sender's address is registered with `registerTaggingSecretSource({ kind: 'address-derived', sender })`, but it discovers a handshake without that.
 
 In Noir tests, an unconstrained message from one `TestEnvironment` account to another now establishes a non-interactive handshake unless a strategy is set with `with_default_tag_secret_strategy` ([aztec-node#608](https://github.com/aztec-labs-eng/aztec-node/pull/608)).
 
-**Migration:** to keep address-derived secrets for sends between the wallet's own accounts, return `{ type: 'address-derived' }` from `resolveTaggingSecretStrategy` when the recipient is one of them; a hook that falls back to `defaultTaggingSecretStrategy` picks up the new default.
+**Migration:** to keep address-derived secrets for sends between the wallet's own accounts, return `{ type: 'address-derived' }` from `resolveTaggingSecretStrategy` for unconstrained delivery when the recipient is one of them; a hook that falls back to `defaultTaggingSecretStrategy` picks up the new default.
 
 ### [PXE] `generateSimulatedProvingResult` takes the tx's max expiration timestamp and an options object
 
