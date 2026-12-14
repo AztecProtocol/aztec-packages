@@ -490,7 +490,9 @@ Tierra
 GHSA
 mrhx
 archivers
+basebox
 graylist
 healthchecks
+ldid
 retryable
 tcmalloc
