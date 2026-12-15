@@ -9,17 +9,19 @@ Aztec is in active development. Each version may introduce breaking changes that
 
 ## TBD
 
+## 6.1.0
+
 ### [PXE] The `resolveTaggingSecretStrategy` hook also decides self-sends
 
 The PXE used to replace the hook's answer with an address-derived secret for unconstrained delivery to one of the wallet's own accounts. It now applies the hook's answer to every message, including those. `DEFAULT_TAGGING_SECRET_STRATEGY` is replaced by `defaultTaggingSecretStrategy`, which returns the strategy the PXE applies when no hook is configured.
 
-In Noir tests, a strategy set with `with_default_tag_secret_strategy` now also applies to self-sends.
+In Noir tests, a strategy set with `with_default_tag_secret_strategy` now also applies to self-sends ([aztec-node#608](https://github.com/aztec-labs-eng/aztec-node/pull/608)).
 
-**Migration:** to keep an address-derived secret for a send from an account to itself, return `defaultTaggingSecretStrategy` for the messages your hook has no policy for. To keep it for the wallet's other accounts as well, return `{ type: 'address-derived' }` for them explicitly:
+**Migration:** to keep an address-derived secret for a send from an account to itself, return `defaultTaggingSecretStrategy` for the messages your hook has no policy for. To keep it for the wallet's other accounts as well, return `{ type: 'address-derived' }` for them explicitly, for unconstrained delivery only. As in 6.0.0, an address-derived secret cannot back constrained delivery: a constrained message with one fails with `an unconstrained tagging secret cannot back constrained delivery`, so a hook without the delivery-mode check below needs it too.
 
 ```diff
  resolveTaggingSecretStrategy: async (request) =>
-   knownContacts.has(request.recipient.toString())
+   request.deliveryMode === 'unconstrained' && knownContacts.has(request.recipient.toString())
      ? { type: 'address-derived' }
 -    : { type: 'non-interactive-handshake' },
 +    : defaultTaggingSecretStrategy(request),
@@ -27,15 +29,15 @@ In Noir tests, a strategy set with `with_default_tag_secret_strategy` now also a
 
 ### [PXE] Only a send from an account to itself defaults to an address-derived secret
 
-Without a `resolveTaggingSecretStrategy` hook, unconstrained delivery to another account in the same wallet now uses a non-interactive handshake, like delivery to any other recipient, instead of an address-derived secret. Only a send from an account to itself, such as a change note, still uses an address-derived secret. A PXE that holds the recipient account but not the sender (for example, on the recipient's other device) cannot discover an address-derived message, but it does discover a handshake.
+Without a `resolveTaggingSecretStrategy` hook, unconstrained delivery to another account in the same wallet now uses a non-interactive handshake, like delivery to any other recipient, instead of an address-derived secret. Only a send from an account to itself, such as a change note, still uses an address-derived secret. A PXE that holds the recipient account but not the sender (for example, on the recipient's other device) discovers an address-derived message only once the sender's address is registered with `registerTaggingSecretSource({ kind: 'address-derived', sender })`, but it discovers a handshake without that.
 
-In Noir tests, an unconstrained message from one `TestEnvironment` account to another now establishes a non-interactive handshake unless a strategy is set with `with_default_tag_secret_strategy`.
+In Noir tests, an unconstrained message from one `TestEnvironment` account to another now establishes a non-interactive handshake unless a strategy is set with `with_default_tag_secret_strategy` ([aztec-node#608](https://github.com/aztec-labs-eng/aztec-node/pull/608)).
 
-**Migration:** to keep address-derived secrets for sends between the wallet's own accounts, return `{ type: 'address-derived' }` from `resolveTaggingSecretStrategy` when the recipient is one of them; a hook that falls back to `defaultTaggingSecretStrategy` picks up the new default.
+**Migration:** to keep address-derived secrets for sends between the wallet's own accounts, return `{ type: 'address-derived' }` from `resolveTaggingSecretStrategy` for unconstrained delivery when the recipient is one of them; a hook that falls back to `defaultTaggingSecretStrategy` picks up the new default.
 
 ### [PXE] `generateSimulatedProvingResult` takes the tx's max expiration timestamp and an options object
 
-`generateSimulatedProvingResult` (exported from `@aztec-labs/pxe/simulator`) now takes the latest expiration timestamp the tx may publish as its fourth argument. For a tx that may be sent, compute it with `computeSimulatedMaxExpirationTimestamp`, so that the simulated expiry matches the proven one. The optional settings follow in an options object, which also accepts the wallet's `resolveExpirationAndPadding` hook.
+`generateSimulatedProvingResult` (exported from `@aztec-labs/pxe/simulator`) now takes the latest expiration timestamp the tx may publish as its fourth argument. For a tx that may be sent, compute it with `computeSimulatedMaxExpirationTimestamp`, so that the simulated expiry matches the proven one. The optional settings follow in an options object, which also accepts the wallet's `resolveExpirationAndPadding` hook ([aztec-node#600](https://github.com/aztec-labs-eng/aztec-node/pull/600), [aztec-node#601](https://github.com/aztec-labs-eng/aztec-node/pull/601)).
 
 **Migration:**
 
@@ -48,6 +50,75 @@ In Noir tests, an unconstrained message from one `TestEnvironment` account to an
 +   await computeSimulatedMaxExpirationTimestamp(result, node),
 +   { minRevertibleSideEffectCounterOverride: minRevertibleSideEffectCounter },
 + );
+```
+
+### [npm] The packages require Node.js 24
+
+Every `@aztec-labs` package now declares `engines.node` `>=24`, up from `>=20.16` ([aztec-node#674](https://github.com/aztec-labs-eng/aztec-node/pull/674)).
+
+**Migration:** build, test and run your project on Node.js 24 or later.
+
+### [Aztec.js] Upgrade apps and wallets together: `AppTaggingSecret` has `deliveryMode`, not `kind`
+
+An app on 6.1.0 cannot parse `simulateTx` results that carry tagged logs from a wallet on an earlier version. The `AppTaggingSecret` in those results (`@aztec-labs/stdlib/logs`) now requires a `deliveryMode` field, which earlier versions write as `kind`. The class's `kind` property is renamed the same way ([aztec-node#620](https://github.com/aztec-labs-eng/aztec-node/pull/620)).
+
+**Migration:** upgrade an app and the wallet it uses together. Code that reads the property:
+
+```diff
+- secret.kind
++ secret.deliveryMode
+```
+
+### [Aztec.js] `L1RollupConstants` no longer has `rollupManaLimit`
+
+Governance can raise the rollup's mana limit on L1 at any time, so it is no longer one of the rollup's constants. The node's `getL1Constants` still sends the field, filled with the live value, for clients on earlier versions, but it is deprecated and no longer part of the response type ([aztec-node#546](https://github.com/aztec-labs-eng/aztec-node/pull/546)).
+
+**Migration:** read the limit from the rollup contract, with `RollupContract` from `@aztec-labs/ethereum/contracts`. It returns a `bigint`:
+
+```diff
+- const manaLimit = (await node.getL1Constants()).rollupManaLimit;
++ const manaLimit = await new RollupContract(l1Client, rollupAddress).getManaLimit();
+```
+
+### [Aztec.nr] Contracts compiled with 6.1.0 need a 6.1.0 PXE
+
+Aztec.nr's oracle interface is now version 33.2. When a contract compiled with 6.1.0 calls `get_tx_effects_with_block`, or sends a message with an address-derived tagging secret, a 6.0.0 PXE fails with an `Oracle '…' not found` error that says the contract requires a newer private execution environment. Contracts compiled with 6.0.0 keep working on a 6.1.0 PXE ([aztec-node#550](https://github.com/aztec-labs-eng/aztec-node/pull/550), [aztec-node#621](https://github.com/aztec-labs-eng/aztec-node/pull/621)).
+
+**Migration:** upgrade the wallets your users run before, or together with, contracts compiled with 6.1.0.
+
+### [Aztec.nr] `get_app_tagging_secret` and `compute_app_siloed_shared_secret` are deprecated
+
+`get_app_address_derived_tagging_secret` replaces `get_app_tagging_secret`, and `compute_app_siloed_shared_secret_from_point` replaces `compute_app_siloed_shared_secret`. They take the same arguments, and the old names still work ([aztec-node#620](https://github.com/aztec-labs-eng/aztec-node/pull/620), [aztec-node#621](https://github.com/aztec-labs-eng/aztec-node/pull/621)).
+
+**Migration:**
+
+```diff
+- let secret = get_app_tagging_secret(sender, recipient);
++ let secret = get_app_address_derived_tagging_secret(sender, recipient);
+- let siloed = compute_app_siloed_shared_secret(shared_secret, contract_address);
++ let siloed = compute_app_siloed_shared_secret_from_point(shared_secret, contract_address);
+```
+
+### [PXE] `appSiloEcdhSharedSecretPoint` is deprecated
+
+`computeAppSiloedSharedSecretFromPoint` replaces it in `@aztec-labs/stdlib/logs`. It takes the same arguments, and the old name still works ([aztec-node#620](https://github.com/aztec-labs-eng/aztec-node/pull/620)).
+
+**Migration:**
+
+```diff
+- await appSiloEcdhSharedSecretPoint(sharedSecretPoint, app);
++ await computeAppSiloedSharedSecretFromPoint(sharedSecretPoint, app);
+```
+
+### [Aztec.js] `getPublicEvents` is deprecated in favor of `getAllPublicEvents`
+
+`getPublicEvents` returns one page of events, so a caller that reads only `events` misses the rest. `getAllPublicEvents`, from `@aztec-labs/aztec.js/events`, returns every public event that matches a block range (with a required `fromBlock`) or a `txHash`, oldest first. One call can make many requests to the node and holds every event in memory, so split long ranges. `GetPublicEventsResult`, `PublicEventFilter`, `PublicEventFilterSchema` and `EventCursor` are deprecated with it. All of them keep working ([aztec-node#624](https://github.com/aztec-labs-eng/aztec-node/pull/624)).
+
+**Migration:**
+
+```diff
+- const { events } = await getPublicEvents(node, eventMetadata, { contractAddress, fromBlock });
++ const events = await getAllPublicEvents(node, eventMetadata, { contractAddress, fromBlock });
 ```
 
 ## 6.0.0

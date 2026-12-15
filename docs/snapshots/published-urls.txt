@@ -1,4 +1,4 @@
-# URLs published on docs.aztec.network, last merged with the live sitemap on 2026-12-11.
+# URLs published on docs.aztec.network, last merged with the live sitemap on 2026-12-14.
 # Used by scripts/check_orphaned_urls.sh in CI to detect pages removed without redirects.
 #
 # Only narrative/authored pages are tracked here. Auto-generated rustdoc

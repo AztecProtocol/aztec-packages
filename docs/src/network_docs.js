@@ -9,9 +9,13 @@ const { versionLabel } = require("./release_names");
 
 const NETWORKS = ["mainnet", "testnet"];
 
-// v5.2.0's reference was never published under its own name and is not regenerated: its pages link
-// v6.0.0's, a fixed target, so they never follow a network to a later version.
-const API_REFERENCE_STAND_INS = { "v5.2.0": "v6.0.0" };
+/**
+ * Docs versions whose pages link another version's API reference folder instead of their own (version → folder): a
+ * version whose reference was never published under its own name. Retiring such a version removes its entry.
+ *
+ * @type {Record<string, string>}
+ */
+const API_REFERENCE_STAND_INS = {};
 
 /**
  * The folder under static/aztec-nr-api/ and static/typescript-api/ that docs `version` links: the

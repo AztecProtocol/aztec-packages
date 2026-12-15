@@ -8,6 +8,7 @@
 .nojekyll
 aztec-nr-api/mainnet/index.html
 aztec-nr-api/v6.0.0/index.html
+aztec-nr-api/v6.1.0/index.html
 font/Oracle-Book.woff2
 google699cae1d0c589fd1.html
 img/Aztec Symbol_Light.png
@@ -128,3 +129,4 @@ scripts/aztec-monitoring.sh
 scripts/check-attester.sh
 typescript-api/mainnet/aztec.js.md
 typescript-api/v6.0.0/aztec.js.md
+typescript-api/v6.1.0/aztec.js.md

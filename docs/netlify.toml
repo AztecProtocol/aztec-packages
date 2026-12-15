@@ -192,7 +192,7 @@
     to = "/developers/docs/aztec-nr/testing_contracts"
     status = 301
 
-# The tutorials linked this path from contract code that readers paste; the v5.2.0 snapshot still does.
+# The tutorials linked this path from contract code that readers paste.
 [[redirects]]
     from = "/aztec-nr/testing_contracts"
     to = "/developers/docs/aztec-nr/testing_contracts"
@@ -280,6 +280,11 @@
     status = 301
 
 [[redirects]]
+    from = "/developers/v5.2.0/*"
+    to = "/developers/:splat"
+    status = 301
+
+[[redirects]]
     from = "/developers/nightly/overview"
     to = "/developers/overview"
     status = 301
@@ -316,6 +321,42 @@
 
 [[redirects]]
     from = "/operate/v6.0.0-rc.1/*"
+    to = "/operate/:splat"
+    status = 301
+
+[[redirects]]
+    # v5.2.0 pages whose path has no page at the root: the page that replaced each.
+    from = "/operate/v5.2.0/operators/setup/become_a_staking_provider"
+    to = "/operate/operators/provider"
+    status = 301
+
+[[redirects]]
+    from = "/operate/v5.2.0/operators/setup/registering_sequencer"
+    to = "/operate/operators/solo-sequencer/register-sequencer"
+    status = 301
+
+[[redirects]]
+    from = "/operate/v5.2.0/operators/setup/running_a_node"
+    to = "/operate/operators/full-node/overview"
+    status = 301
+
+[[redirects]]
+    from = "/operate/v5.2.0/operators/setup/running_a_prover"
+    to = "/operate/operators/prover/overview"
+    status = 301
+
+[[redirects]]
+    from = "/operate/v5.2.0/operators/setup/sequencer_management"
+    to = "/operate/operators/solo-sequencer"
+    status = 301
+
+[[redirects]]
+    from = "/operate/v5.2.0/reference/changelog/v4"
+    to = "/operate/operators/reference/changelog/v4"
+    status = 301
+
+[[redirects]]
+    from = "/operate/v5.2.0/*"
     to = "/operate/:splat"
     status = 301
 
@@ -1039,22 +1080,32 @@
 
 [[redirects]]
     from = "/aztec-nr-api/mainnet/*"
-    to = "/aztec-nr-api/v6.0.0/:splat"
+    to = "/aztec-nr-api/v6.1.0/:splat"
     status = 302
 
 [[redirects]]
     from = "/aztec-nr-api/testnet/*"
-    to = "/aztec-nr-api/v6.0.0/:splat"
+    to = "/aztec-nr-api/v6.1.0/:splat"
     status = 302
 
 [[redirects]]
     from = "/typescript-api/mainnet/*"
-    to = "/typescript-api/v6.0.0/:splat"
+    to = "/typescript-api/v6.1.0/:splat"
     status = 302
 
 [[redirects]]
     from = "/typescript-api/testnet/*"
-    to = "/typescript-api/v6.0.0/:splat"
+    to = "/typescript-api/v6.1.0/:splat"
+    status = 302
+
+[[redirects]]
+    from = "/aztec-nr-api/v6.0.0/*"
+    to = "/aztec-nr-api/v6.1.0/:splat"
+    status = 302
+
+[[redirects]]
+    from = "/typescript-api/v6.0.0/*"
+    to = "/typescript-api/v6.1.0/:splat"
     status = 302
 
 # =============================================================================
@@ -1072,22 +1123,22 @@
 [[redirects]]
     # Aztec-nr: custom message was received but no handler was configured
     from = "/errors/2"
-    to = "/aztec-nr-api/v6.0.0/noir_aztec/macros/struct.AztecConfig.html"
+    to = "/aztec-nr-api/v6.1.0/noir_aztec/macros/struct.AztecConfig.html"
 
 [[redirects]]
     # Aztec-nr: message received with message type ID in the range reserved for future aztec.nr built-in message types
     from = "/errors/3"
-    to = "/aztec-nr-api/v6.0.0/noir_aztec/messages/msg_type/index.html"
+    to = "/aztec-nr-api/v6.1.0/noir_aztec/messages/msg_type/index.html"
 
 [[redirects]]
     # Aztec-nr: note packed length exceeds MAX_NOTE_PACKED_LEN
     from = "/errors/4"
-    to = "/aztec-nr-api/v6.0.0/noir_aztec/macros/notes/fn.note.html"
+    to = "/aztec-nr-api/v6.1.0/noir_aztec/macros/notes/fn.note.html"
 
 [[redirects]]
     # Aztec-nr: event serialized length exceeds MAX_EVENT_SERIALIZED_LEN
     from = "/errors/5"
-    to = "/aztec-nr-api/v6.0.0/noir_aztec/macros/events/fn.event.html"
+    to = "/aztec-nr-api/v6.1.0/noir_aztec/macros/events/fn.event.html"
 
 [[redirects]]
     # Aztec-nr: direct invocation of contract functions is not supported
@@ -1097,7 +1148,7 @@
 [[redirects]]
     # Aztec-nr: user-defined 'offchain_receive' is not allowed
     from = "/errors/7"
-    to = "/aztec-nr-api/v6.0.0/noir_aztec/messages/processing/offchain/fn.receive.html"
+    to = "/aztec-nr-api/v6.1.0/noir_aztec/messages/processing/offchain/fn.receive.html"
 
 [[redirects]]
     # PXE: incompatible oracle version between contract and PXE
@@ -1137,4 +1188,4 @@
 [[redirects]]
     # Aztec-nr: auto-generated note properties require the derived Packable layout
     from = "/errors/15"
-    to = "/aztec-nr-api/v6.0.0/noir_aztec/note/note_interface/trait.NoteProperties.html"
+    to = "/aztec-nr-api/v6.1.0/noir_aztec/note/note_interface/trait.NoteProperties.html"

@@ -16,7 +16,7 @@ Three different things have names, and they stay separate:
 
 - **Networks** are where you deploy: **Alpha** (the live mainnet, on Ethereum mainnet) and **Testnet** (on Sepolia).
 - **Release lines** are what a network runs. The v6 line is named **Aztec Tierra**, so every `6.x` release is Tierra, and both Alpha and Testnet run it today.
-- **Versions** are what you pin: semantic versions such as `6.0.0`.
+- **Versions** are what you pin: semantic versions such as `6.1.0`.
 
 Use the network name for where something is deployed, the release name for what the protocol can do, and the version number wherever software is pinned. CLI and configuration values stay `mainnet` and `testnet`; the release name never appears in `--network`, env files, or Docker tags.
 :::
@@ -25,7 +25,7 @@ Use the network name for where something is deployed, the release name for what 
 
 | Parameter           | Alpha (Mainnet)                                                                                          | Testnet                                                                                                  |
 | ------------------- | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| **Version**         | `6.0.0` (Tierra) | `6.0.0` (Tierra) |
+| **Version**         | `6.1.0` (Tierra) | `6.1.0` (Tierra) |
 | **L1 Chain ID**     | `1` (Mainnet)                                                                                            | `11155111` (Sepolia)                                                                                     |
 | **Rollup Version**  | `2070860440` | `679261766` |
 | **RPC Endpoint**    | `https://aztec-mainnet.drpc.org`                                                                         | `https://aztec-testnet.drpc.org`                                                                  |
@@ -39,7 +39,7 @@ Use the network name for where something is deployed, the release name for what 
 
 ## Versions and releases
 
-Aztec is a monorepo. Each release publishes a single version that covers the node, [Aztec.nr](https://aztec.network/aztecnr), and [aztec.js](https://aztec.network/aztecjs) together, so a network on `6.0.0` runs the `6.0.0` node, contracts compiled with the `6.0.0` Aztec.nr, and clients built against the `6.0.0` aztec.js. The **Version** row in the table above is the build a given network is currently running.
+Aztec is a monorepo. Each release publishes a single version that covers the node, [Aztec.nr](https://aztec.network/aztecnr), and [aztec.js](https://aztec.network/aztecjs) together, so a network on `6.1.0` runs the `6.1.0` node, contracts compiled with the `6.1.0` Aztec.nr, and clients built against the `6.1.0` aztec.js. The **Version** row in the table above is the build a given network is currently running.
 
 ### Release channels
 
@@ -47,7 +47,7 @@ Aztec publishes three kinds of builds, each with a different stability promise.
 
 | Channel                    | Example                    | What it is                                                                                                                       | Recommended audience                                                                                       |
 | -------------------------- | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| **Stable**                 | `6.0.0`, `5.2.0`                | The validated, final version for a release cycle.                                                                                | Builders shipping to users. Operators running Alpha or Testnet.                                            |
+| **Stable**                 | `6.1.0`, `6.0.0`                | The validated, final version for a release cycle.                                                                                | Builders shipping to users. Operators running Alpha or Testnet.                                            |
 | **Release candidate (RC)** | `5.0.0-rc.1`, `5.0.0-rc.2` | Pre-release of an upcoming stable, used for internal validation and Testnet rehearsals. Additional RCs ship if issues are found. | Operators participating in pre-release rehearsals. Builders verifying compatibility ahead of a stable cut. |
 | **Nightly**                | `7.0.0-nightly.<date>`     | Latest in-progress work from aztec-node's `main` branch. Experimental, less tested.                                              | Builders previewing upcoming features. Not recommended for production.                                     |
 
@@ -95,7 +95,7 @@ Stable releases target roughly one per month, typically mid-month. Dates are not
 | **Class Registry**       | `0x0000000000000000000000000000000000000000000000000000000000000001` | `0x0000000000000000000000000000000000000000000000000000000000000001` |
 | **MultiCall Entrypoint** | `0x2d464e835406c6057bf147843d1541e0b338a13f8fedd5cba697629172dd8105` | `0x2d464e835406c6057bf147843d1541e0b338a13f8fedd5cba697629172dd8105` |
 | **Fee Juice**            | `0x0000000000000000000000000000000000000000000000000000000000000003` | `0x0000000000000000000000000000000000000000000000000000000000000003` |
-| **SponsoredFPC**         | Not deployed | `0x2d8fff82a3b0c15d0a89169e7d8d043e079ab94d52031f1de1e4972ebad169d3` |
+| **SponsoredFPC**         | Not deployed | `0x2d6d5de4c3446266b9356f06a7b1e2ab9cdef8fefb200fee071ebc569492c761` |
 
 ## Governance parameters
 

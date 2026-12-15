@@ -142,6 +142,7 @@ export const METHOD_GROUPS: { heading: string; namespace: string; methods: strin
       'resumeSequencer',
       'rollbackTo',
       'startSnapshotUpload',
+      'getSnapshotUploadStatus',
       'getSlashOffenses',
       'reloadKeystore',
     ],

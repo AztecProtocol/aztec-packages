@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { after, test } from "node:test";
+import { after, before, test } from "node:test";
 import {
   classList,
   codeBlockTexts,
@@ -17,6 +17,14 @@ import {
   type Model,
   pageUrl,
 } from "../check_built_site.mts";
+import { replaceStandIns } from "../../src/__tests__/stand_ins.js";
+
+// The fixture site keeps v5.2.0 with no API reference folder of its own: its pages link v6.0.0's.
+let restoreStandIns: () => void;
+before(() => {
+  restoreStandIns = replaceStandIns({ "v5.2.0": "v6.0.0" });
+});
+after(() => restoreStandIns());
 
 // Shaped like the minified markup of a real build: unquoted attributes where the minifier can drop quotes.
 const dropdown = (links: string) =>

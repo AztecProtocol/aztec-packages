@@ -93,16 +93,21 @@ class CLIScanner:
                     unique_id = f"{random.randint(0, 999999):06d}"
                     env['CONTAINER_NAME'] = f"aztec-scan-{unique_id}"
 
-                result = subprocess.run(
-                    cmd,
-                    capture_output=True,
-                    text=True,
-                    timeout=self.timeout,
-                    env=env,
-                    cwd=self.workdir.name
-                )
-                # Combine stdout and stderr as help can appear in either
-                output = result.stdout + result.stderr
+                # Files, not pipes: commander calls process.exit after printing help, and Node drops
+                # output a pipe has not yet taken, so help longer than the pipe buffer loses its tail.
+                with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+                    subprocess.run(
+                        cmd,
+                        stdout=out,
+                        stderr=err,
+                        timeout=self.timeout,
+                        env=env,
+                        cwd=self.workdir.name
+                    )
+                    out.seek(0)
+                    err.seek(0)
+                    # Combine stdout and stderr as help can appear in either
+                    output = out.read().decode() + err.read().decode()
 
                 # Check for Docker container name conflict (retry-able error)
                 if 'container name' in output and 'is already in use' in output:
@@ -225,8 +230,8 @@ class CLIScanner:
                         cmd_full = parts[0].strip()
                         description = parts[1].strip()
 
-                        # Extract just the command name (first word)
-                        cmd_name = cmd_full.split()[0]
+                        # Commander lists an aliased command as `name|alias`; only the name runs.
+                        cmd_name = cmd_full.split()[0].split('|')[0]
 
                         result["commands"].append({
                             "name": cmd_name,
@@ -258,7 +263,7 @@ class CLIScanner:
                         if len(parts) == 2:
                             cmd_full = parts[0].strip()
                             description = parts[1].strip()
-                            cmd_name = cmd_full.split()[0]
+                            cmd_name = cmd_full.split()[0].split('|')[0]
 
                     if cmd_name and description:
                         result["additional_commands"].append({

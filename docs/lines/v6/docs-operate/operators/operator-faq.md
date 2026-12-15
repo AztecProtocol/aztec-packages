@@ -202,7 +202,7 @@ Error: insufficient funds for gas * price + value
 
 1. **Top up the publisher account**:
 
-   - On Testnet, get Sepolia ETH from a faucet: the [Alchemy Sepolia faucet](https://www.alchemy.com/faucets/ethereum-sepolia) or the [Google Cloud Sepolia faucet](https://cloud.google.com/application/web3/faucet/ethereum/sepolia)
+   - On Testnet, get Sepolia ETH from a faucet such as the [Alchemy Sepolia faucet](https://www.alchemy.com/faucets/ethereum-sepolia) or the [Google Cloud Sepolia faucet](https://cloud.google.com/application/web3/faucet/ethereum/sepolia); expect it to ask you to sign in, solve a captcha or hold a small Ethereum mainnet balance first
    - The [funding calculator](./solo-sequencer/fund-accounts#fund-the-publisher) in Fund accounts converts a top-up amount into a runway estimate at current and elevated gas prices once you have scanned the network with your RPC
 
 2. **Check your publisher balance**:

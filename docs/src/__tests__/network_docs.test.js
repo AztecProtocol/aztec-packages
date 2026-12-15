@@ -21,12 +21,15 @@ const {
 const { llmsSiteUrl } = require("../site_url");
 const { versionLabel } = require("../release_names");
 const { aztecNrApiFolder } = require("../utils/aztecNrApi.mjs");
+const { withStandIns } = require("./stand_ins");
 const { lineDocsPath, lineNavbarProps } = require("../utils/docsLine.mjs");
 
 const split = { mainnet: "v5.2.0", testnet: "v6.0.0-rc.3" };
 const shared = { mainnet: "v6.0.0", testnet: "v6.0.0" };
 // Testnet ahead on the next major, as when a release candidate is out.
 const ahead = { mainnet: "v6.0.0", testnet: "v7.0.0-rc.1" };
+// A retired version whose pages link a later version's API reference.
+const standIns = { "v5.2.0": "v6.0.0" };
 
 describe("networks on different versions", () => {
   const [developer, operator] = docsInstances(split, split, true);
@@ -91,7 +94,8 @@ describe("outside production", () => {
 
 describe("API reference folders", () => {
   it("name a version's folder after the version, except a stand-in's", () => {
-    assert.deepStrictEqual(["v7.0.0-rc.1", "v6.0.0", "v5.2.0"].map(apiReferenceFolder), ["v7.0.0-rc.1", "v6.0.0", "v6.0.0"]);
+    const folders = withStandIns(standIns, () => ["v7.0.0-rc.1", "v6.0.0", "v5.2.0"].map(apiReferenceFolder));
+    assert.deepStrictEqual(folders, ["v7.0.0-rc.1", "v6.0.0", "v6.0.0"]);
   });
 
   it("map each version a network reads to its own folder", () => {
@@ -114,7 +118,7 @@ describe("API reference folders", () => {
 
   it("serve every served version's folder once, stamped with the folder's own version", () => {
     const moved = { mainnet: "v6.1.0", testnet: "v6.1.0" };
-    const dirs = apiReferenceDirs(docsInstances(moved, moved, true)[0], ["v6.1.0", "v6.0.0", "v5.2.0"]);
+    const dirs = withStandIns(standIns, () => apiReferenceDirs(docsInstances(moved, moved, true)[0], ["v6.1.0", "v6.0.0", "v5.2.0"]));
     assert.deepStrictEqual(
       dirs.map(({ kind, dir, version, networks }) => [kind, dir, version, networks]),
       [
