@@ -97,13 +97,14 @@ The function parameters are:
 
 - `aztecNode` - The node to query
 - `Contract.events.EventName` - Event metadata from the contract artifact (contains the event selector)
-- `filter` - An object with optional fields:
-  - `fromBlock` - Starting block number (inclusive)
-  - `toBlock` - Ending block number (exclusive)
-  - `contractAddress` - Filter to a specific contract
-  - `txHash` - Filter to a specific transaction
+- `filter` - An object with:
+  - `contractAddress` - The contract that emitted the events (required)
+  - `fromBlock` - Starting block number (inclusive, optional)
+  - `toBlock` - Ending block number (exclusive, optional)
+  - `txHash` - Filter to a specific transaction (optional; not with `fromBlock` or `toBlock`)
+  - `afterEvent` - Resume after an earlier page: pass that page's `nextCursor` (optional)
 
-Each returned event includes both the decoded `event` data and `metadata` (block number, block hash, tx hash, contract address).
+A call returns one page of events, at most the node's per-tag page size, and a `nextCursor` whenever the page is full: call again with it as `afterEvent` until a call returns none (the last page can be empty). Each returned event includes both the decoded `event` data and `metadata` (block number, block hash, tx hash, contract address).
 
 ### Reading private events
 

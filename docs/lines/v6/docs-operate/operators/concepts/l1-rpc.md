@@ -10,7 +10,7 @@ Every Aztec node needs L1 access through **three endpoints**, all of which can p
 
 | Endpoint | Env var | What it does for Aztec |
 |---|---|---|
-| **Execution RPC** | `ETHEREUM_HOSTS` | Reads Rollup-contract state, submits proposals and attestations, queries gas prices. |
+| **Execution RPC** | `ETHEREUM_HOSTS` | Reads Rollup-contract state, submits proposals (which carry the committee's attestations), queries gas prices. |
 | **Consensus (beacon) RPC** | `L1_CONSENSUS_HOST_URLS` | Serves blob data (the transaction data Aztec posts to Ethereum as blobs). Must serve blob sidecars, see below. |
 | **Debug/trace RPC** | `ETHEREUM_DEBUG_HOSTS` | Extracts `propose()` calldata from L1 transactions via `debug_traceTransaction`. Many hosted RPCs do not offer trace methods. |
 
@@ -63,7 +63,7 @@ The baseline is the archiver poll loop. By default it calls `eth_blockNumber` ev
 
 - **~2 calls per second**, about **7,200 per hour** and **170,000 per day**, just to track the chain tip, per node.
 
-On top of that floor, each new L1 block triggers heavier reads: log queries for rollup events, a `debug_traceTransaction` on each `propose()` to recover calldata, an `eth_getBlockByHash`, and one or more beacon blob-sidecar fetches. The execution-and-debug load scales with L1 block rate (one pass per ~12-second L1 block), not with how many sequencers you run, because one node archives the chain once regardless of how many attester identities it holds. The publisher side scales with how often one of your attesters is selected to propose: each proposal is an L1 transaction your publisher sends. Attestations are not separate L1 transactions; they are gossiped over P2P and bundled by the proposer into the proposal calldata, so they cost your publisher no L1 gas.
+On top of that floor, each new L1 block triggers heavier reads: log queries for rollup events, and for each new checkpoint an `eth_getTransactionByHash` for its `propose()` transaction (falling back to `trace_transaction` or `debug_traceTransaction` when its calldata cannot be decoded directly), an `eth_getBlockByNumber` for the block's timestamp, and one or more beacon blob-sidecar fetches. The execution-and-debug load scales with L1 block rate (one pass per ~12-second L1 block), not with how many sequencers you run, because one node archives the chain once regardless of how many attester identities it holds. The publisher side scales with how often one of your attesters is selected to propose: each proposal is an L1 transaction your publisher sends. Attestations are not separate L1 transactions; they are gossiped over P2P and bundled by the proposer into the proposal calldata, so they cost your publisher no L1 gas.
 
 For the per-method breakdown by node component, see the [Ethereum RPC call reference](/operate/operators/reference/ethereum_rpc_reference).
 

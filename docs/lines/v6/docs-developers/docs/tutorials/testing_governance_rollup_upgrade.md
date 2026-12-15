@@ -84,10 +84,10 @@ export REGISTRY_ADDRESS=0x...
 export L1_RPC_URL=http://localhost:8545
 export L1_CHAIN_ID=31337
 
-# Rollup configuration (local network defaults)
+# Rollup configuration
 export AZTEC_SLOT_DURATION=36
 export AZTEC_EPOCH_DURATION=16
-export AZTEC_TARGET_COMMITTEE_SIZE=48
+export AZTEC_TARGET_COMMITTEE_SIZE=0
 export AZTEC_LAG_IN_EPOCHS_FOR_VALIDATOR_SET=2
 export AZTEC_LAG_IN_EPOCHS_FOR_RANDAO=1
 export AZTEC_PROOF_SUBMISSION_EPOCHS=2
@@ -108,7 +108,7 @@ export AZTEC_SLASH_AMOUNT_LARGE=0
 export AZTEC_INITIAL_ETH_PER_FEE_ASSET=10000000
 export ETHEREUM_SLOT_DURATION=12
 
-# Validator entry queue (local network defaults)
+# Validator entry queue
 export AZTEC_ENTRY_QUEUE_BOOTSTRAP_VALIDATOR_SET_SIZE=0
 export AZTEC_ENTRY_QUEUE_BOOTSTRAP_FLUSH_SIZE=0
 export AZTEC_ENTRY_QUEUE_FLUSH_SIZE_MIN=48
@@ -122,7 +122,7 @@ export PROTOCOL_CONTRACTS_HASH=$(cast call $CURRENT_ROLLUP "getProtocolContracts
 export GENESIS_ARCHIVE_ROOT=$(cast call $CURRENT_ROLLUP "archiveAt(uint256)(bytes32)" 0 --rpc-url $L1_RPC_URL)
 ```
 
-`AZTEC_EXIT_DELAY_SECONDS` must be non-zero: the deploy script rejects a zero exit delay.
+These are the parameters the new rollup is deployed with. `AZTEC_TARGET_COMMITTEE_SIZE` is 0 because the local network registers no validators: with a non-zero committee size, the new rollup has no one able to propose. `AZTEC_EXIT_DELAY_SECONDS` must be non-zero: the deploy script rejects a zero exit delay.
 
 ---
 

@@ -10,7 +10,7 @@ sidebar_position: 1
 *This documentation is auto-generated from the `aztec` CLI help output.*
 
 
-*Generated: Thu 29 Oct 2026 20:14:29 UTC*
+*Generated: Mon 14 Dec 2026 15:24:07 UTC*
 
 *Command: `aztec`*
 
@@ -65,7 +65,11 @@ sidebar_position: 1
   - [aztec test](#aztec-test)
   - [aztec trigger-seed-snapshot](#aztec-trigger-seed-snapshot)
   - [aztec update](#aztec-update)
-  - [aztec validator-keys|valKeys](#aztec-validator-keysvalkeys)
+  - [aztec validator-keys](#aztec-validator-keys)
+    - [aztec validator-keys add](#aztec-validator-keys-add)
+    - [aztec validator-keys new](#aztec-validator-keys-new)
+    - [aztec validator-keys set-funding-account](#aztec-validator-keys-set-funding-account)
+    - [aztec validator-keys staker](#aztec-validator-keys-staker)
   - [aztec vote-on-governance-proposal](#aztec-vote-on-governance-proposal)
 ## aztec
 
@@ -1885,6 +1889,449 @@ aztec sign-attester-exit [options]
   *Environment: `$P2P_PEER_BAN_DURATION_SECONDS`*
 
 - `--p2p.doubleSpendSeverePeerPenaltyWindow <value>` (default: `30`)
+  The "age" (in L2 blocks) of a tx after which we heavily penalize a peer for sending it.
+  *Environment: `$P2P_DOUBLE_SPEND_SEVERE_PEER_PENALTY_WINDOW`*
+
+- `--p2p.blockRequestBatchSize <value>` (default: `20`)
+  The number of blocks to fetch in a single batch.
+  *Environment: `$P2P_BLOCK_REQUEST_BATCH_SIZE`*
+
+- `--p2p.archivedTxLimit <value>`
+  The number of transactions that will be archived. If the limit is set to 0 then archiving will be disabled.
+  *Environment: `$P2P_ARCHIVED_TX_LIMIT`*
+
+- `--p2p.trustedPeers <value>`
+  A list of trusted peer ENRs that will always be persisted. Separated by commas.
+  *Environment: `$P2P_TRUSTED_PEERS`*
+
+- `--p2p.privatePeers <value>`
+  A list of private peer ENRs that will always be persisted and not be used for discovery. Separated by commas.
+  *Environment: `$P2P_PRIVATE_PEERS`*
+
+- `--p2p.preferredPeers <value>`
+  A list of preferred peer ENRs that will always be persisted and not be used for discovery. Separated by commas.
+  *Environment: `$P2P_PREFERRED_PEERS`*
+
+- `--p2p.p2pStoreMapSizeKb <value>`
+  The maximum possible size of the P2P DB in KB. Overwrites the general dataStoreMapSizeKb.
+  *Environment: `$P2P_STORE_MAP_SIZE_KB`*
+
+- `--p2p.txPublicSetupAllowListExtend <value>`
+  Additional entries to extend the default setup allow list. Format: I:address\:selector[:flags],C:classId\:selector[:flags]. Flags: os (onlySelf), rn (rejectNullMsgSender), cl=N (calldataLength), joined with +.
+  *Environment: `$TX_PUBLIC_SETUP_ALLOWLIST`*
+
+- `--p2p.maxPendingTxCount <value>` (default: `1000`)
+  The maximum number of pending txs before evicting lower priority txs.
+  *Environment: `$P2P_MAX_PENDING_TX_COUNT`*
+
+- `--p2p.seenMessageCacheSize <value>` (default: `100000`)
+  The number of messages to keep in the seen message cache
+  *Environment: `$P2P_SEEN_MSG_CACHE_SIZE`*
+
+- `--p2p.txValidationCacheSize <value>` (default: `5000`)
+  Maximum number of items to keep in the tx validation LRU cache.
+  *Environment: `$P2P_TX_VALIDATION_CACHE_SIZE`*
+
+- `--p2p.p2pDisableStatusHandshake <value>`
+  True to disable the status handshake on peer connected.
+  *Environment: `$P2P_DISABLE_STATUS_HANDSHAKE`*
+
+- `--p2p.p2pAllowOnlyValidators <value>`
+  True to only permit validators to connect.
+  *Environment: `$P2P_ALLOW_ONLY_VALIDATORS`*
+
+- `--p2p.p2pMaxFailedAuthAttemptsAllowed <value>` (default: `3`)
+  Number of auth attempts to allow before peer is banned. Number is inclusive
+  *Environment: `$P2P_MAX_AUTH_FAILED_ATTEMPTS_ALLOWED`*
+
+- `--p2p.dropTransactionsProbability <value>`
+  The probability that a transaction is discarded (0 - 1). - For testing purposes only
+  *Environment: `$P2P_DROP_TX_CHANCE`*
+
+- `--p2p.disableTransactions <value>`
+  Whether transactions are disabled for this node. This means transactions will be rejected at the RPC and P2P layers.
+  *Environment: `$TRANSACTIONS_DISABLED`*
+
+- `--p2p.txPoolDeleteTxsAfterReorg <value>`
+  Whether to delete transactions from the pool after a reorg instead of moving them back to pending.
+  *Environment: `$P2P_TX_POOL_DELETE_TXS_AFTER_REORG`*
+
+- `--p2p.debugP2PInstrumentMessages <value>`
+  Alters the format of p2p messages to include things like broadcast timestamp FOR TESTING ONLY
+  *Environment: `$DEBUG_P2P_INSTRUMENT_MESSAGES`*
+
+- `--p2p.broadcastEquivocatedProposals <value>`
+  Broadcast block proposals even when a conflicting proposal for the same slot already exists in the pool (for testing purposes only).
+
+- `--p2p.skipIncomingProposals <value>`
+  Drop incoming block and checkpoint proposals at the libp2p dispatch layer (for testing only)
+
+- `--p2p.skipProposalSlotValidation <value>`
+  Accept proposal gossip regardless of slot timing (for testing only)
+
+- `--p2p.skipCheckpointProposalValidation <value>`
+  Skip checkpoint proposal validation, including the live Inbox endpoint check, and always attest, broadcasting the attestation before processing the embedded last block. For testing only
+
+- `--p2p.minTxPoolAgeMs <value>` (default: `2000`)
+  Minimum age (ms) a transaction must have been in the pool before it is eligible for block building.
+  *Environment: `$P2P_MIN_TX_POOL_AGE_MS`*
+
+- `--p2p.slashDataWithholdingToleranceSlots <value>` (default: `3`)
+  L2 slots to wait after a checkpoint slot before declaring its txs missing. Drives both the data-withholding slasher check and the missing-tx collection deadline.
+  *Environment: `$SLASH_DATA_WITHHOLDING_TOLERANCE_SLOTS`*
+
+- `--p2p.p2pMissingTxCollectionDeadlineSlots <value>`
+  Optional deadline (in L2 slots after the block slot) for collecting missing txs for unproven mined blocks. Clamped up to the data-withholding tolerance window so collection never gives up before the slash verdict.
+  *Environment: `$P2P_MISSING_TX_COLLECTION_DEADLINE_SLOTS`*
+
+- `--p2p.priceBumpPercentage <value>` (default: `10`)
+  Minimum percentage fee increase required to replace an existing tx via RPC. Even at 0%, replacement still requires paying at least 1 unit more.
+  *Environment: `$P2P_RPC_PRICE_BUMP_PERCENTAGE`*
+
+- `--p2p.keepFinalizedTxsForSlots <value>`
+  Number of slots behind the finalized tip to keep finalized txs for before deleting them. 0 deletes at the finalized tip.
+  *Environment: `$P2P_KEEP_FINALIZED_TXS_FOR_SLOTS`*
+
+- `--p2p.expectedBlockProposalsPerSlot <value>`
+  Expected number of block proposals per slot for P2P peer scoring. 0 (default) disables block proposal scoring. Set to a positive value to enable.
+  *Environment: `$SEQ_EXPECTED_BLOCK_PROPOSALS_PER_SLOT`*
+
+- `--p2p.maxTxsPerBlock <value>`
+  The maximum number of txs to include in a block.
+  *Environment: `$SEQ_MAX_TX_PER_BLOCK`*
+
+- `--p2p.checkpointProposalSyncGraceSeconds <value>` (default: `6`)
+  Consensus grace in seconds for a received checkpoint proposal to materialize into local proposed state. Defaults to twice the block duration.
+  *Environment: `$CHECKPOINT_PROPOSAL_SYNC_GRACE_SECONDS`*
+
+- `--p2p.maxBlocksPerCheckpoint <value>` (default: `24`)
+  Maximum number of blocks the sequencer packs into a single checkpoint, and the maximum indexWithinCheckpoint accepted on inbound block proposals.
+  *Environment: `$MAX_BLOCKS_PER_CHECKPOINT`*
+
+- `--p2p.blockDurationMs <value>` (default: `3000`)
+  Duration per block in milliseconds, used to derive how many blocks fit in a slot.
+  *Environment: `$SEQ_BLOCK_DURATION_MS`*
+
+- `--p2p.overallRequestTimeoutMs <value>` (default: `10000`)
+  The overall timeout for a request response operation.
+  *Environment: `$P2P_REQRESP_OVERALL_REQUEST_TIMEOUT_MS`*
+
+- `--p2p.individualRequestTimeoutMs <value>` (default: `10000`)
+  The timeout for an individual request response peer interaction.
+  *Environment: `$P2P_REQRESP_INDIVIDUAL_REQUEST_TIMEOUT_MS`*
+
+- `--p2p.dialTimeoutMs <value>` (default: `5000`)
+  How long to wait for the dial protocol to establish a connection
+  *Environment: `$P2P_REQRESP_DIAL_TIMEOUT_MS`*
+
+- `--p2p.p2pOptimisticNegotiation <value>`
+  Whether to use optimistic protocol negotiation when dialing to another peer (opposite of `negotiateFully`).
+  *Environment: `$P2P_REQRESP_OPTIMISTIC_NEGOTIATION`*
+
+- `--p2p.batchTxRequesterSmartParallelWorkerCount <value>` (default: `10`)
+  Max concurrent requests to smart peers for batch tx requester.
+  *Environment: `$P2P_BATCH_TX_REQUESTER_SMART_PARALLEL_WORKER_COUNT`*
+
+- `--p2p.batchTxRequesterDumbParallelWorkerCount <value>` (default: `10`)
+  Max concurrent requests to dumb peers for batch tx requester.
+  *Environment: `$P2P_BATCH_TX_REQUESTER_DUMB_PARALLEL_WORKER_COUNT`*
+
+- `--p2p.batchTxRequesterTxBatchSize <value>` (default: `8`)
+  Max transactions per request / chunk size for batch tx requester.
+  *Environment: `$P2P_BATCH_TX_REQUESTER_TX_BATCH_SIZE`*
+
+- `--p2p.batchTxRequesterBadPeerThreshold <value>` (default: `2`)
+  Failures before a peer is considered bad (see &gt; threshold logic).
+  *Environment: `$P2P_BATCH_TX_REQUESTER_BAD_PEER_THRESHOLD`*
+
+- `--p2p.txCollectionFastNodesTimeoutBeforeReqRespMs <value>` (default: `200`)
+  How long to wait before starting reqresp for fast collection
+  *Environment: `$TX_COLLECTION_FAST_NODES_TIMEOUT_BEFORE_REQ_RESP_MS`*
+
+- `--p2p.txCollectionFastNodeIntervalMs <value>` (default: `500`)
+  How many ms to wait between retried request to a node via RPC during fast collection
+  *Environment: `$TX_COLLECTION_FAST_NODE_INTERVAL_MS`*
+
+- `--p2p.txCollectionNodeRpcUrls <value>`
+  A comma-separated list of Aztec node RPC URLs to use for tx collection
+  *Environment: `$TX_COLLECTION_NODE_RPC_URLS`*
+
+- `--p2p.txCollectionFastMaxParallelRequestsPerNode <value>` (default: `4`)
+  Maximum number of parallel requests to make to a node during fast collection
+  *Environment: `$TX_COLLECTION_FAST_MAX_PARALLEL_REQUESTS_PER_NODE`*
+
+- `--p2p.txCollectionNodeRpcMaxBatchSize <value>` (default: `50`)
+  Maximum number of transactions to request from a node in a single batch
+  *Environment: `$TX_COLLECTION_NODE_RPC_MAX_BATCH_SIZE`*
+
+- `--p2p.txCollectionFileStoreUrls <value>`
+  A comma-separated list of file store URLs (s3://, gs://, file://, http://) for tx collection
+  *Environment: `$TX_COLLECTION_FILE_STORE_URLS`*
+
+- `--p2p.txCollectionFileStoreFastDelayMs <value>` (default: `2000`)
+  Delay in ms from reqresp start before file store collection begins
+  *Environment: `$TX_COLLECTION_FILE_STORE_FAST_DELAY_MS`*
+
+- `--p2p.txCollectionFileStoreFastWorkerCount <value>` (default: `5`)
+  Number of concurrent workers for fast file store collection
+  *Environment: `$TX_COLLECTION_FILE_STORE_FAST_WORKER_COUNT`*
+
+- `--p2p.txCollectionFileStoreFastBackoffBaseMs <value>` (default: `1000`)
+  Base backoff time in ms for fast file store collection retries
+  *Environment: `$TX_COLLECTION_FILE_STORE_FAST_BACKOFF_BASE_MS`*
+
+- `--p2p.txCollectionFileStoreFastBackoffMaxMs <value>` (default: `5000`)
+  Max backoff time in ms for fast file store collection retries
+  *Environment: `$TX_COLLECTION_FILE_STORE_FAST_BACKOFF_MAX_MS`*
+
+- `--p2p.txFileStoreUrl <value>`
+  URL for uploading txs to file storage (s3://, gs://, file://)
+  *Environment: `$TX_FILE_STORE_URL`*
+
+- `--p2p.txFileStoreUploadConcurrency <value>` (default: `10`)
+  Maximum number of concurrent tx uploads
+  *Environment: `$TX_FILE_STORE_UPLOAD_CONCURRENCY`*
+
+- `--p2p.txFileStoreMaxQueueSize <value>` (default: `1000`)
+  Maximum queue size for pending uploads (oldest dropped when exceeded)
+  *Environment: `$TX_FILE_STORE_MAX_QUEUE_SIZE`*
+
+- `--p2p.txFileStoreEnabled <value>`
+  Enable uploading transactions to file storage
+  *Environment: `$TX_FILE_STORE_ENABLED`*
+
+- `--p2p-bootstrap`
+  Starts Aztec P2P Bootstrap with options
+
+- `--p2pBootstrap.p2pBroadcastPort <value>`
+  The port to broadcast the P2P service on (included in the node's ENR). Defaults to P2P_PORT.
+  *Environment: `$P2P_BROADCAST_PORT`*
+
+- `--p2pBootstrap.peerIdPrivateKeyPath <value>`
+  An optional path to store generated peer id private keys. If blank, will default to storing any generated keys in the root of the data directory.
+  *Environment: `$PEER_ID_PRIVATE_KEY_PATH`*
+
+- `--p2pBootstrap.queryForIp <value>`
+  If announceUdpAddress or announceTcpAddress are not provided, query for the IP address of the machine. Default is false.
+  *Environment: `$P2P_QUERY_FOR_IP`*
+
+- `--p2pBootstrap.publicIpServices <value>` (default: `https://api.ipify.org/,https://checkip.amazonaws.com/,https://ifconfig.me/ip,https://icanhazip.com/`)
+  Comma-separated HTTPS URLs that return plain-text public IPv4. Used when P2P_QUERY_FOR_IP is true and P2P_IP is unset. Tried in order until one succeeds.
+  *Environment: `$P2P_PUBLIC_IP_SERVICES`*
+
+**TELEMETRY**
+
+- `--tel.metricsCollectorUrl <value>`
+  The URL of the telemetry collector for metrics
+  *Environment: `$OTEL_EXPORTER_OTLP_METRICS_ENDPOINT`*
+
+- `--tel.tracesCollectorUrl <value>`
+  The URL of the telemetry collector for traces
+  *Environment: `$OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`*
+
+- `--tel.logsCollectorUrl <value>`
+  The URL of the telemetry collector for logs
+  *Environment: `$OTEL_EXPORTER_OTLP_LOGS_ENDPOINT`*
+
+- `--tel.otelCollectIntervalMs <value>` (default: `60000`)
+  The interval at which to collect metrics
+  *Environment: `$OTEL_COLLECT_INTERVAL_MS`*
+
+- `--tel.otelExportTimeoutMs <value>` (default: `30000`)
+  The timeout for exporting metrics
+  *Environment: `$OTEL_EXPORT_TIMEOUT_MS`*
+
+- `--tel.otelExcludeMetrics <value>`
+  A list of metric prefixes to exclude from export
+  *Environment: `$OTEL_EXCLUDE_METRICS`*
+
+- `--tel.otelMinTraceDurationMs <value>` (default: `10`)
+  The minimum successful trace duration to export in milliseconds. Set to 0 to export all traces.
+  *Environment: `$OTEL_MIN_TRACE_DURATION_MS`*
+
+- `--tel.otelBspMaxQueueSize <value>` (default: `65536`)
+  The maximum number of completed spans to queue before export.
+  *Environment: `$OTEL_BSP_MAX_QUEUE_SIZE`*
+
+- `--tel.otelBspMaxExportBatchSize <value>` (default: `4096`)
+  The maximum number of spans to send to the collector in a single export.
+  *Environment: `$OTEL_BSP_MAX_EXPORT_BATCH_SIZE`*
+
+- `--tel.otelBspScheduleDelayMs <value>` (default: `5000`)
+  How long to wait before exporting a partially filled batch of spans, in milliseconds.
+  *Environment: `$OTEL_BSP_SCHEDULE_DELAY`*
+
+- `--tel.otelIncludeMetrics <value>`
+  A list of metric prefixes to include in export (ignored if OTEL_EXCLUDE_METRICS is set)
+  *Environment: `$OTEL_INCLUDE_METRICS`*
+
+- `--tel.publicMetricsCollectorUrl <value>`
+  A URL to publish a subset of metrics for public consumption
+  *Environment: `$PUBLIC_OTEL_EXPORTER_OTLP_METRICS_ENDPOINT`*
+
+- `--tel.publicMetricsCollectFrom <value>`
+  The role types to collect metrics from
+  *Environment: `$PUBLIC_OTEL_COLLECT_FROM`*
+
+- `--tel.publicIncludeMetrics <value>`
+  A list of metric prefixes to publicly export
+  *Environment: `$PUBLIC_OTEL_INCLUDE_METRICS`*
+
+- `--tel.publicMetricsOptOut <value>` (default: `true`)
+  Whether to opt out of sharing optional telemetry
+  *Environment: `$PUBLIC_OTEL_OPT_OUT`*
+
+**BOT**
+
+- `--bot`
+  Starts Aztec Bot with options
+
+- `--bot.nodeUrl <value>`
+  The URL to the Aztec node to check for tx pool status.
+  *Environment: `$AZTEC_NODE_URL`*
+
+- `--bot.nodeAdminUrl <value>`
+  The URL to the Aztec node admin API to force-flush txs if configured.
+  *Environment: `$AZTEC_NODE_ADMIN_URL`*
+
+- `--bot.l1Mnemonic <value>`
+  The mnemonic for the account to bridge fee juice from L1.
+  *Environment: `$BOT_L1_MNEMONIC`*
+
+- `--bot.l1PrivateKey <value>`
+  The private key for the account to bridge fee juice from L1.
+  *Environment: `$BOT_L1_PRIVATE_KEY`*
+
+- `--bot.l1ToL2MessageTimeoutSeconds <value>` (default: `3600`)
+  How long to wait for L1 to L2 messages to become available on L2
+  *Environment: `$BOT_L1_TO_L2_TIMEOUT_SECONDS`*
+
+- `--bot.senderPrivateKey <value>`
+  Signing private key for the sender account.
+  *Environment: `$BOT_PRIVATE_KEY`*
+
+- `--bot.senderSalt <value>`
+  The salt to use to deploy the sender account.
+  *Environment: `$BOT_ACCOUNT_SALT`*
+
+- `--bot.tokenSalt <value>` (default: `0x0000000000000000000000000000000000000000000000000000000000000001`)
+  The salt to use to deploy the token contract.
+  *Environment: `$BOT_TOKEN_SALT`*
+
+- `--bot.txIntervalSeconds <value>` (default: `60`)
+  Every how many seconds should a new tx be sent.
+  *Environment: `$BOT_TX_INTERVAL_SECONDS`*
+
+- `--bot.privateTransfersPerTx <value>` (default: `1`)
+  How many private token transfers are executed per tx.
+  *Environment: `$BOT_PRIVATE_TRANSFERS_PER_TX`*
+
+- `--bot.publicTransfersPerTx <value>` (default: `1`)
+  How many public token transfers are executed per tx.
+  *Environment: `$BOT_PUBLIC_TRANSFERS_PER_TX`*
+
+- `--bot.feePaymentMethod <value>` (default: `fee_juice`)
+  How to handle fee payments. (Options: fee_juice)
+  *Environment: `$BOT_FEE_PAYMENT_METHOD`*
+
+- `--bot.minFeePadding <value>` (default: `3`)
+  How much is the bot willing to overpay vs. the current base fee
+  *Environment: `$BOT_MIN_FEE_PADDING`*
+
+- `--bot.noStart <value>`
+  True to not automatically setup or start the bot on initialization.
+  *Environment: `$BOT_NO_START`*
+
+- `--bot.txMinedWaitSeconds <value>` (default: `180`)
+  How long to wait for a tx to be mined before reporting an error.
+  *Environment: `$BOT_TX_MINED_WAIT_SECONDS`*
+
+- `--bot.followChain <value>` (default: `NONE`)
+  Which chain the bot follows
+  *Environment: `$BOT_FOLLOW_CHAIN`*
+
+- `--bot.maxPendingTxs <value>` (default: `128`)
+  Do not send a tx if the node's tx pool already has this many pending txs.
+  *Environment: `$BOT_MAX_PENDING_TXS`*
+
+- `--bot.flushSetupTransactions <value>`
+  Make a request for the sequencer to build a block after each setup transaction.
+  *Environment: `$BOT_FLUSH_SETUP_TRANSACTIONS`*
+
+- `--bot.l2GasLimit <value>`
+  L2 gas limit for the tx (empty to let the bot's wallet estimate).
+  *Environment: `$BOT_L2_GAS_LIMIT`*
+
+- `--bot.daGasLimit <value>`
+  DA gas limit for the tx (empty to let the bot's wallet estimate).
+  *Environment: `$BOT_DA_GAS_LIMIT`*
+
+- `--bot.contract <value>` (default: `TokenContract`)
+  Token contract to use
+  *Environment: `$BOT_TOKEN_CONTRACT`*
+
+- `--bot.maxConsecutiveErrors <value>`
+  The maximum number of consecutive errors before the bot shuts down
+  *Environment: `$BOT_MAX_CONSECUTIVE_ERRORS`*
+
+- `--bot.stopWhenUnhealthy <value>`
+  Stops the bot if service becomes unhealthy
+  *Environment: `$BOT_STOP_WHEN_UNHEALTHY`*
+
+- `--bot.botMode <value>` (default: `transfer`)
+  Bot mode: transfer, amm, crosschain, or inbox
+  *Environment: `$BOT_MODE`*
+
+- `--bot.l2ToL1MessagesPerTx <value>` (default: `1`)
+  Number of L2→L1 messages per tx (crosschain mode)
+  *Environment: `$BOT_L2_TO_L1_MESSAGES_PER_TX`*
+
+- `--bot.l1ToL2SeedCount <value>`
+  Max L1→L2 messages to keep in-flight (crosschain and inbox modes). Defaults to 1, or 512 in inbox mode.
+  *Environment: `$BOT_L1_TO_L2_SEED_COUNT`*
+
+- `--bot.inboxMessagesPerBatch <value>` (default: `4`)
+  How many L1→L2 messages the inbox bot sends per atomic L1 batch (inbox mode)
+  *Environment: `$BOT_INBOX_MESSAGES_PER_BATCH`*
+
+- `--bot.inboxConsumeMode <value>` (default: `mixed`)
+  Which L2 domain the inbox bot consumes through: mixed, public, or private (inbox mode)
+  *Environment: `$BOT_INBOX_CONSUME_MODE`*
+
+- `--bot.inboxSaturationIntervalSeconds <value>` (default: `86400`)
+  How often the inbox bot runs a full-bucket saturation batch, in seconds; 0 disables it
+  *Environment: `$BOT_INBOX_SATURATION_INTERVAL_SECONDS`*
+
+**PXE**
+
+- `--pxe.l2BlockBatchSize <value>` (default: `50`)
+  Maximum amount of blocks to pull from the stream in one request when synchronizing
+  *Environment: `$PXE_L2_BLOCK_BATCH_SIZE`*
+
+- `--pxe.proverEnabled <value>` (default: `true`)
+  Enable real proofs
+  *Environment: `$PXE_PROVER_ENABLED`*
+
+- `--pxe.syncChainTip <value>` (default: `proposed`)
+  Which chain tip to sync to (proposed, checkpointed, proven, finalized)
+  *Environment: `$PXE_SYNC_CHAIN_TIP`*
+
+- `--pxe.autoSync <value>` (default: `true`)
+  Whether PXE syncs with the node automatically before each operation. Disable to let the caller (e.g. a wallet) drive syncs explicitly via pxe.sync().
+  *Environment: `$PXE_AUTO_SYNC`*
+
+- `--pxe.concurrentContractSyncEnabled <value>`
+  Whether PXE speculatively syncs contracts it predicts will follow the one requested, running them concurrently with it. Repeated flows sync faster, but a wrong prediction spends unnecessary node requests. Experimental, off by default.
+  *Environment: `$PXE_CONCURRENT_CONTRACT_SYNC_ENABLED`*
+
+- `--pxe.nodeUrl <value>`
+  Custom Aztec Node URL to connect to
+  *Environment: `$AZTEC_NODE_URL`*
+
+**TXE**
+
+- `--txe`
+  Starts Aztec TXE with options
 
 ### aztec test
 
@@ -1923,9 +2370,141 @@ aztec update [options] [projectPath]
 - `--aztec-version <semver>` - The version to update Aztec packages to. Defaults to latest (default: "latest")
 - `-h, --help` - display help for command
 
-### aztec validator-keys|valKeys
+### aztec validator-keys
 
-*This subcommand does not provide its own help information.*
+Manage validator keystores for node operators
+
+**Usage:**
+```bash
+aztec validator-keys|valKeys [options] [command]
+```
+
+**Available Commands:**
+
+- `add [options] <existing>` - Augment an existing validator keystore JSON
+- `help [command]` - display help for command
+- `new [options]` - Generate a new validator keystore JSON
+- `set-funding-account [options] <existing> <privateKey|address>` - Set the funding account of an existing keystore
+- `staker [options]` - Generate staking JSON from keystore
+
+**Options:**
+
+- `-h --help` - display help for command
+
+#### Subcommands
+
+#### aztec validator-keys add
+
+Adds attester/publisher/BLS entries to an existing keystore using the same flags as new
+
+**Usage:**
+```bash
+aztec validator-keys add [options] <existing>
+```
+
+**Options:**
+
+- `--data-dir <path>` - Directory where keystore(s) live. (default: ~/.aztec/keystore)
+- `--file <name>` - Override output file name. (default: key&lt;N&gt;.json)
+- `--count <N>` - Number of validators to add. (default: 1)
+- `--publisher-count <N>` - Number of publisher accounts per validator (default 0)
+- `--publishers <privateKeys>` - Comma-separated list of publisher private keys for all validators.
+- `--mnemonic <mnemonic>` - Mnemonic for ETH/BLS derivation
+- `--passphrase <str>` - Optional passphrase for mnemonic
+- `--account-index <N>` - Base account index for ETH/BLS derivation
+- `--address-index <N>` - Base address index for ETH/BLS derivation
+- `--coinbase <address>` - Coinbase ETH address to use when proposing. Defaults to attester address.
+- `--remote-signer <url>` - Default remote signer URL for accounts in this file
+- `--ikm <hex>` - Initial keying material for BLS (alternative to mnemonic)
+- `--bls-path <path>` - EIP-2334 path (default m/12381/3600/0/0/0)
+- `--bls-key-derivation-v6` - Replace any BLS key whose estimated proof-of-possession gas exceeds the budget with the next deterministic candidate from the same mnemonic (BLS key derivation v6, budget 270000 gas). ETH keys never change. Pass it again to regenerate the same keys.
+- `--bls-key-derivation-max-gas <gas>` - Stricter budget for the estimated proof-of-possession verification gas of each BLS key. The L1 limit (GSE proofOfPossessionGasLimit) is 300,000 gas from the v6 upgrade, and governance may change it; the default budget is 270000, that cap minus a 10% margin. Must be between 137790 and 270000. Without --bls-key-derivation-v6, an over-budget key is an error. Pass the same value again to regenerate the same keys.
+- `--skip-bls-key-gas-check` - Keep the first derived BLS key even if its proof-of-possession check could exceed the L1 gas cap (for example, a key already registered).
+- `--empty` - Generate an empty skeleton without keys
+- `--password <str>` - Password for writing keystore files (ETH JSON V3 and BLS EIP-2335). Empty string allowed
+- `--encrypted-keystore-dir <dir>` - Output directory for encrypted keystore file(s)
+- `--json` - Echo resulting JSON to stdout
+- `--fee-recipient <address>` - Aztec address that will receive fees
+- `-h, --help` - display help for command
+
+#### aztec validator-keys new
+
+Generates a new validator keystore with ETH secp256k1 accounts and optional BLS accounts
+
+**Usage:**
+```bash
+aztec validator-keys new [options]
+```
+
+**Options:**
+
+- `--data-dir <path>` - Directory to store keystore(s). Defaults to ~/.aztec/keystore
+- `--file <name>` - Keystore file name. Defaults to key1.json (or keyN.json if key1.json exists)
+- `--count <N>` - Number of validators to generate
+- `--publisher-count <N>` - Number of publisher accounts per validator (default 0)
+- `--publishers <privateKeys>` - Comma-separated list of publisher private keys for all validators.
+- `--mnemonic <mnemonic>` - Mnemonic for ETH/BLS derivation
+- `--passphrase <str>` - Optional passphrase for mnemonic
+- `--account-index <N>` - Base account index for ETH/BLS derivation
+- `--address-index <N>` - Base address index for ETH/BLS derivation
+- `--coinbase <address>` - Coinbase ETH address to use when proposing. Defaults to attester address.
+- `--funding-account <privateKey|address>` - ETH funding account used to top up publisher EOAs. Provide a private key, or an address together with --remote-signer.
+- `--remote-signer <url>` - Default remote signer URL for accounts in this file
+- `--ikm <hex>` - Initial keying material for BLS (alternative to mnemonic)
+- `--bls-path <path>` - EIP-2334 path (default m/12381/3600/0/0/0)
+- `--bls-key-derivation-v6` - Replace any BLS key whose estimated proof-of-possession gas exceeds the budget with the next deterministic candidate from the same mnemonic (BLS key derivation v6, budget 270000 gas). ETH keys never change. Pass it again to regenerate the same keys.
+- `--bls-key-derivation-max-gas <gas>` - Stricter budget for the estimated proof-of-possession verification gas of each BLS key. The L1 limit (GSE proofOfPossessionGasLimit) is 300,000 gas from the v6 upgrade, and governance may change it; the default budget is 270000, that cap minus a 10% margin. Must be between 137790 and 270000. Without --bls-key-derivation-v6, an over-budget key is an error. Pass the same value again to regenerate the same keys.
+- `--skip-bls-key-gas-check` - Keep the first derived BLS key even if its proof-of-possession check could exceed the L1 gas cap (for example, a key already registered).
+- `--password <str>` - Shared password for writing ETH JSON V3 and BLS EIP-2335 keystore files (env: AZTEC_KEYSTORE_PASSWORD)
+- `--password-file <path>` - File containing the shared password for writing keystore files
+- `--eth-password <str>` - Password for writing ETH JSON V3 keystore files (env: AZTEC_ETH_KEYSTORE_PASSWORD)
+- `--eth-password-file <path>` - File containing the password for writing ETH JSON V3 keystore files
+- `--bls-password <str>` - Password for writing BLS EIP-2335 keystore files (env: AZTEC_BLS_KEYSTORE_PASSWORD)
+- `--bls-password-file <path>` - File containing the password for writing BLS EIP-2335 keystore files
+- `--encrypted-keystore-dir <dir>` - Output directory for encrypted keystore file(s)
+- `--json` - Echo resulting JSON to stdout
+- `--staker-output` - Generate a single staker output JSON file with an array of validator entries
+- `--gse-address <address>` - GSE contract address (required with --staker-output)
+- `--l1-rpc-urls <urls>` - L1 RPC URLs (comma-separated, required with --staker-output)
+- `-c, --l1-chain-id <number>` - L1 chain ID (required with --staker-output) (default: 31337)
+- `--fee-recipient <address>` - Aztec address that will receive fees
+- `-h, --help` - display help for command
+
+#### aztec validator-keys set-funding-account
+
+Sets the keystore-level ETH funding account used to top up publisher EOAs, replacing any existing one
+
+**Usage:**
+```bash
+aztec validator-keys set-funding-account [options] <existing> <privateKey|address>
+```
+
+**Options:**
+
+- `--remote-signer <url>` - Remote signer URL for the funding account (required with an address unless the keystore already defines one)
+- `--password <str>` - Password for writing the funding key as an encrypted ETH JSON V3 file. Empty string allowed
+- `--encrypted-keystore-dir <dir>` - Output directory for the encrypted funding key file
+- `--json` - Echo resulting JSON to stdout
+- `-h, --help` - display help for command
+
+#### aztec validator-keys staker
+
+Reads a validator keystore and outputs staking data with BLS public keys for each attester (skips mnemonics)
+
+**Usage:**
+```bash
+aztec validator-keys staker [options]
+```
+
+**Options:**
+
+- `--from <keystore>` - Path to keystore JSON file
+- `--password <password>` - Password for decrypting encrypted keystores (if not specified in keystore file)
+- `--gse-address <address>` - GSE contract address
+- `--l1-rpc-urls <urls>` - L1 RPC URLs (comma-separated) (default: ["http://localhost:8545"])
+- `-c, --l1-chain-id <number>` - L1 chain ID (default: 31337)
+- `--output <file>` - Output file path (if not specified, JSON is written to stdout)
+- `-h, --help` - display help for command
 
 ### aztec vote-on-governance-proposal
 
