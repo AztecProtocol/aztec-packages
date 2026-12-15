@@ -283,6 +283,9 @@ export function maskSecret(val) {
 // reads to render the version label in the navbar. Bump that file on each release;
 // it cascades to compose snippets and install-toolchain version examples.
 //
+// COINBASE_ROUTER_ADDR is the coinbase router behind `aztec validator-keys new --coinbase-router`. It has no
+// deployment yet: replace the placeholders with the deployed proxy addresses before the pages that use it publish.
+//
 // Contract addresses (REGISTRY_ADDR, ROLLUP_ADDR, GSE_ADDR, SLASHER_ADDR) are hardcoded
 // from https://docs.aztec.network/networks. Rollup and Slasher addresses change when
 // governance migrates contracts; Registry and GSE addresses are stable anchors and
@@ -294,6 +297,7 @@ const NETWORK_TOKENS = {
     ROLLUP_ADDR: '0x1f435a7F2dA358caF887A470FAeEE7d5D5f4eFBA',
     GSE_ADDR: '0xb6a38a51a6c1de9012f9d8ea9745ef957212eaac',
     STAKING_REGISTRY_ADDR: '0xC6EcC1832c8BF6a41c927BEb4E9ec610FBeDd1C2',
+    COINBASE_ROUTER_ADDR: '<coinbase-router-not-deployed>',
     SLASHER_ADDR: '0xaFfC002e2dA0A45176ed6015604aC1fFF1b55fA7',
     L1_CHAIN_ID: '11155111',
     NETWORK_NAME: 'testnet',
@@ -306,6 +310,7 @@ const NETWORK_TOKENS = {
     ROLLUP_ADDR: '0xE37A2663Cc9c119BA41572C40fAb0bbb23a5402f',
     GSE_ADDR: '0xa92ecFD0E70c9cd5E5cd76c50Af0F7Da93567a4f',
     STAKING_REGISTRY_ADDR: '0x042dF8f42790d6943F41C25C2132400fd727f452',
+    COINBASE_ROUTER_ADDR: '<coinbase-router-not-deployed>',
     SLASHER_ADDR: '0x08B364720b6E4C2089FBdD8A6A722F474013a2B7',
     L1_CHAIN_ID: '1',
     NETWORK_NAME: 'mainnet',

@@ -13,3 +13,13 @@ examples/bootstrap.sh: Main's examples tooling, which also builds the line's exa
 examples/ts/README.md: Documents main's examples tooling, which also builds the line's examples.
 examples/ts/bootstrap.sh: Main's examples tooling, which also builds the line's examples (examples/bootstrap.sh --line v6).
 examples/ts/docker-compose.yml: Runs main's TypeScript examples against a local network; a line's run only at its release cut.
+docs-operate/operators/concepts/identity-model.md: Documents the coinbase router flags of aztec validator-keys (--coinbase-router, --provider-id), which only main's aztec-node has.
+docs-operate/operators/provider/configure-environment.mdx: Documents the coinbase router flags of aztec validator-keys (--coinbase-router, --provider-id), which only main's aztec-node has.
+docs-operate/operators/provider/day-2-essentials.mdx: Documents the coinbase router flags of aztec validator-keys (--coinbase-router, --provider-id), which only main's aztec-node has.
+docs-operate/operators/provider/fund-accounts.mdx: Documents the coinbase router flags of aztec validator-keys (--coinbase-router, --provider-id), which only main's aztec-node has.
+docs-operate/operators/provider/generate-keystore.mdx: Documents the coinbase router flags of aztec validator-keys (--coinbase-router, --provider-id), which only main's aztec-node has.
+docs-operate/operators/provider/provider-operations.mdx: Documents the coinbase router flags of aztec validator-keys (--coinbase-router, --provider-id), which only main's aztec-node has.
+docs-operate/operators/provider/register-sequencer.mdx: Documents the coinbase router flags of aztec validator-keys (--coinbase-router, --provider-id), which only main's aztec-node has.
+docs-operate/operators/sequencer-management/claiming-rewards.md: Documents the coinbase router flags of aztec validator-keys (--coinbase-router, --provider-id), which only main's aztec-node has.
+docs-operate/operators/solo-sequencer/generate-keystore.mdx: Documents the coinbase router flags of aztec validator-keys (--coinbase-router, --provider-id), which only main's aztec-node has.
+docs-operate/operators/solo-sequencer/register-sequencer.mdx: Documents the coinbase router flags of aztec validator-keys (--coinbase-router, --provider-id), which only main's aztec-node has.

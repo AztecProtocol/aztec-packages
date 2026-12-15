@@ -102,7 +102,7 @@ Provider rewards: the protocol pays your sequencer rewards into the Rollup contr
 
 Provider mode handles attester-level addresses differently:
 
-- **Coinbase (per attester, per delegation):** when a delegator stakes to your provider, the protocol creates a [Splits-V2 Split contract](https://docs.splits.org/core/split) for that delegation. In the default flow, you update **that specific attester's keystore** to set `coinbase = <Split contract address>` and reload the keystore. See [Configure environment](./configure-environment#after-delegation-set-coinbase-to-the-split-contract) for the per-delegation procedure and the payout-script alternative.
+- **Coinbase (per attester):** keys generated with `--coinbase-router` already use their router coinbase, so you set nothing here. For keys without one, when a delegator stakes to your provider, the protocol creates a [Splits-V2 Split contract](https://docs.splits.org/core/split) for that delegation, and in the Split flow you update **that specific attester's keystore** to set `coinbase = <Split contract address>` and reload the keystore. See [Configure environment](./configure-environment#after-delegation-set-coinbase-to-the-split-contract) for the per-delegation procedure and the payout-script alternative.
 - **Withdrawer (per attester):** set by the delegated-stake flow, not by you. You don't need to fill the **Withdrawer Address** field above for delegated attesters.
 
 What you *do* configure at registration time (one-time, applies to the whole provider entry, lives on the StakingRegistry):
