@@ -89,19 +89,12 @@ The governance process follows these stages:
 
 1. **Signaling**: Sequencers signal support for a payload when proposing blocks. A payload needs a quorum of support to be promoted to a proposal. Signaling can start any time from the moment a payload is deployed.
 2. **Proposal Creation**: After reaching quorum, anyone can submit the payload as an official proposal.
-#if(testnet)
-3. **Voting Delay** (2 minutes): A mandatory waiting period before voting opens (allows time for community review).
-4. **Voting Period** (6 minutes): Users who hold stake in the network vote on the proposal using their staked tokens.
-5. **Execution Delay** (2 minutes): After passing the vote, another mandatory delay before execution (allows time for node upgrades).
-6. **Execution**: Anyone can execute the proposal, which applies the changes.
+3. **Voting Delay**: A mandatory waiting period before voting opens (allows time for community review).
+4. **Voting Period**: Users who hold stake in the network vote on the proposal using their staked tokens. A proposal passes if enough of the total voting power votes (the quorum), enough of the votes cast are "yea" (the yea margin), and the total voting power is at least the minimum.
+5. **Execution Delay**: After passing the vote, another mandatory delay before execution (allows time for node upgrades).
+6. **Execution**: Anyone can execute the proposal, which applies the changes, during the grace period that follows the execution delay.
 
-**Note:** These timeline values are specific to testnet and are subject to change for future network phases.
-#else
-3. **Voting Delay** (3 days): A mandatory waiting period before voting opens (allows time for community review).
-4. **Voting Period** (7 days): Users who hold stake in the network vote on the proposal using their staked tokens. A proposal passes if at least 20% of the total voting power votes, more than 66.5% of the votes cast are "yea", and the total voting power is at least 500 validators' worth.
-5. **Execution Delay** (2 days): After passing the vote, another mandatory delay before execution (allows time for node upgrades).
-6. **Execution**: Anyone can execute the proposal, which applies the changes. There is a 7-day grace period after the execution delay during which the proposal can still be executed.
-#endif
+Each network sets its own durations and thresholds: see [Governance parameters](/networks#governance-parameters).
 
 ## Signaling Support for a Payload
 
@@ -111,15 +104,8 @@ As a sequencer, you initiate proposals through signaling. When you propose a blo
 
 - Only you can signal during slots when you're the block proposer
 - Your sequencer node automatically calls `signal` on the `GovernanceProposer` contract when proposing a block (if you've configured a payload address)
-#if(testnet)
-- Rounds consist of 100 slots each (2 hours at 72 seconds per slot). At every 100-slot boundary, the system checks if any payload has received 60 or more signals (the quorum threshold, which is 60% of the round size)
+- Signals are counted in rounds of a fixed number of slots. At the end of each round, the system checks whether any payload has received the quorum of signals in that round. The **Proposer Quorum** row of [Governance parameters](/networks#governance-parameters) gives each network's quorum and round size, as signals over slots.
 - Payloads that reach quorum can be submitted as official proposals by anyone
-
-**Note:** These round size and quorum values apply to testnet only.
-#else
-- Rounds consist of 1000 slots each (20 hours at 72 seconds per slot). At every 1000-slot boundary, the system checks if any payload has received 600 or more signals (the quorum threshold, which is 60% of the round size)
-- Payloads that reach quorum can be submitted as official proposals by anyone
-#endif
 
 ### Configure Your Signaling Preference
 
@@ -127,8 +113,7 @@ Use the `setConfig` method on your node's admin interface to specify which paylo
 
 The admin API requires an API key by default. The node generates one at first startup and prints it once to the logs. See [admin API key authentication](../reference/changelog/v4.md#admin-api-key-authentication).
 
-#if(testnet)
-**CLI Method**:
+**CLI Method** (a node started with `aztec start`):
 
 ```bash
 curl -X POST http://localhost:8880 \
@@ -143,7 +128,6 @@ curl -X POST http://localhost:8880 \
 ```
 
 **Docker Method**:
-#endif
 
 ```bash
 docker exec -it aztec-sequencer curl -X POST http://localhost:8880 \
@@ -168,8 +152,7 @@ Expected response:
 
 Use the `getConfig` method to verify the payload address:
 
-#if(testnet)
-**CLI Method**:
+**CLI Method** (a node started with `aztec start`):
 
 ```bash
 curl -X POST http://localhost:8880 \
@@ -183,7 +166,6 @@ curl -X POST http://localhost:8880 \
 ```
 
 **Docker Method**:
-#endif
 
 ```bash
 docker exec -it aztec-sequencer curl -X POST http://localhost:8880 \
@@ -204,11 +186,7 @@ Since v5.2.0 the node stops signalling on its own once the payload's proposal go
 
 ## Creating a Proposal
 
-#if(testnet)
-Once a payload receives the required quorum (60 signals in a 100-slot round), you or any user can call `submitRoundWinner` on the `GovernanceProposer` contract to officially create the proposal.
-#else
-Once a payload receives the required quorum (600 signals in a 1000-slot round), you or any user can call `submitRoundWinner` on the `GovernanceProposer` contract to officially create the proposal.
-#endif
+Once a payload receives the required quorum of signals in a round, you or any user can call `submitRoundWinner` on the `GovernanceProposer` contract to officially create the proposal.
 
 ### Submit the Payload
 

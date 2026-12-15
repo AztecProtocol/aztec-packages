@@ -144,36 +144,20 @@ Never transmit private keys over unencrypted channels or store them in version c
 
 Generate a base keystore with multiple publishers using the Aztec CLI. This will create one attester identity with multiple publisher keys that can be distributed across your nodes.
 
-#if(testnet)
-
-```bash
-# Generate base keystore with one attester and 3 publishers
-aztec validator-keys new \
-  --fee-recipient [YOUR_AZTEC_FEE_RECIPIENT_ADDRESS] \
-  --gse-address 0xb6a38a51a6c1de9012f9d8ea9745ef957212eaac \
-  --l1-rpc-urls $ETH_RPC \
-  --mnemonic "your shared mnemonic phrase for key derivation" \
-  --address-index 0 \
-  --publisher-count 3 \
-  --data-dir ~/ha-keys-temp
-```
-
-#else
+Set `ETH_RPC` and `GSE_ADDRESS` for your network first, as in [Creating keystores](../keystore/creating-keystores.md#step-1-create-publisher-address-and-set-rpc-endpoint).
 
 ```bash
 # Generate base keystore with one attester and 2 publishers
 aztec validator-keys new \
   --fee-recipient 0x0000000000000000000000000000000000000000000000000000000000000000 \
   --staker-output \
-  --gse-address 0xa92ecFD0E70c9cd5E5cd76c50Af0F7Da93567a4f \
+  --gse-address $GSE_ADDRESS \
   --l1-rpc-urls $ETH_RPC \
   --mnemonic "your shared mnemonic phrase for key derivation" \
   --address-index 0 \
   --publisher-count 2 \
   --data-dir ~/ha-keys-temp
 ```
-
-#endif
 
 This command generates:
 
@@ -197,14 +181,11 @@ Never commit mnemonics to version control or share them over insecure channels.
 
 Each publisher account needs ETH to pay for L1 gas when submitting proposals. You must maintain at least **0.1 ETH** in each publisher account.
 
-#if(testnet)
-**Get Sepolia ETH from faucets:**
+On Testnet, get Sepolia ETH from a faucet:
 
-- [Sepolia Faucet](https://sepoliafaucet.com/)
-- [Infura Sepolia Faucet](https://www.infura.io/faucet/sepolia)
-- [Alchemy Sepolia Faucet](https://sepoliafaucet.com/)
+- [Alchemy Sepolia faucet](https://www.alchemy.com/faucets/ethereum-sepolia)
+- [Google Cloud Sepolia faucet](https://cloud.google.com/application/web3/faucet/ethereum/sepolia)
 
-#endif
 **Check publisher balances:**
 
 ```bash

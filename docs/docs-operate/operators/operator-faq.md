@@ -196,28 +196,13 @@ Error: Insufficient L1 funds
 Error: insufficient funds for gas * price + value
 ```
 
-#if(testnet)
-**Cause**: Your publisher address has run out of Sepolia ETH to pay for L1 gas. Publisher balance decays slowly, so this usually means you started small and let it drift to zero.
-
-**Solutions**:
-
-1. **Get Sepolia ETH from a faucet**:
-
-   - [Sepolia Faucet](https://sepoliafaucet.com/)
-   - [Alchemy Sepolia Faucet](https://www.alchemy.com/faucets/ethereum-sepolia)
-   - [Infura Sepolia Faucet](https://www.infura.io/faucet/sepolia)
-
-   For Aztec testnet tokens (TST), use the **[Aztec Testnet Faucet](https://testnet.aztec.network/)**.
-
-2. **Top up the publisher account**:
-#else
-**Cause**: Your publisher address has run out of ETH to pay for L1 gas.
+**Cause**: Your publisher address has run out of ETH (Sepolia ETH on Testnet) to pay for L1 gas. Publisher balance decays slowly, so this usually means you started small and let it drift to zero.
 
 **Solutions**:
 
 1. **Top up the publisher account**:
-#endif
 
+   - On Testnet, get Sepolia ETH from a faucet: the [Alchemy Sepolia faucet](https://www.alchemy.com/faucets/ethereum-sepolia) or the [Google Cloud Sepolia faucet](https://cloud.google.com/application/web3/faucet/ethereum/sepolia)
    - The [funding calculator](./solo-sequencer/fund-accounts#fund-the-publisher) in Fund accounts converts a top-up amount into a runway estimate at current and elevated gas prices once you have scanned the network with your RPC
 
 2. **Check your publisher balance**:

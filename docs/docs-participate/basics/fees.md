@@ -82,7 +82,7 @@ Remember: this conversion is one-way. Bridge amounts sized for fee spending, not
 
 ### On testnet
 
-If you are using the Aztec testnet rather than mainnet, you can skip the bridge entirely: the [Aztec Fee Juice Faucet](https://aztec-faucet.nethermind.io/) dispenses testnet Fee Juice directly to your Aztec account. The faucet dispenses Fee Juice only, not AZTEC tokens. If you want to try the full bridging flow instead, you will also need Sepolia ETH, available from [Sepolia faucets](https://sepoliafaucet.com/).
+On Testnet you can skip AZTEC tokens entirely. The `aztec-wallet bridge-fee-juice` command with `--mint` mints testnet Fee Juice on Sepolia and bridges it to your Aztec account; the Sepolia account that sends it pays the gas, so it needs Sepolia ETH, from the [Alchemy Sepolia faucet](https://www.alchemy.com/faucets/ethereum-sepolia) or the [Google Cloud Sepolia faucet](https://cloud.google.com/application/web3/faucet/ethereum/sepolia). The [`aztec-wallet` reference](/developers/docs/cli/aztec_wallet_cli_reference#aztec-wallet-bridge-fee-juice) lists its options. Or pay no Fee Juice at all: the Sponsored FPC pays fees on Testnet ([Paying Fees](/developers/docs/aztec-js/how_to_pay_fees#sponsored-fpc)).
 
 ## Do you always need Fee Juice?
 

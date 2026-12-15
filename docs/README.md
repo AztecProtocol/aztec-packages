@@ -87,6 +87,8 @@ In a snippet, `// highlight-next-line`, `// highlight-start` and `// highlight-e
 
 `#if(<type>)`, `#elif(<type>)`, `#else` and `#endif` keep a block for one `RELEASE_TYPE` (`nightly`, `devnet`, `testnet`, `mainnet`). They are expanded before the version macros, so a block may hold one, and they do not nest.
 
+A release's snapshots serve Alpha and Testnet alike, so no developer or operator page branches on `testnet` or `mainnet`: write text that is true on both networks. `scripts/__tests__/network_neutral_pages.test.mts` fails on such a branch in any page outside its allow list, and on a GSE address in an operator page or in `NETWORK_TOKENS` that differs from the `docs/networks.md` row.
+
 Build variables: `RELEASE_TYPE` (default `mainnet`); `DOCS_COMMIT`, required whenever `RELEASE_TYPE` is set to anything but `nightly`, and on `origin/next`; the `*_TAG` variables above; `COMMIT_TAG`; `KEEP_DEVELOPER_VERSIONS=1` for a network-only cut. `CONTEXT=production` drops the dev docs and the lines.
 
 ## Versions and release cuts

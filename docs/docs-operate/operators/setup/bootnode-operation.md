@@ -24,27 +24,11 @@ Before proceeding, you should:
 
 ## Connecting to a bootnode
 
-To connect your node to a bootnode for peer discovery:
+To connect your node to a bootnode for peer discovery, obtain the bootnode's ENR (Ethereum Node Record) and pass it to your node at startup. The setting accepts a comma-separated list of bootstrap node ENRs.
 
-1. Obtain the bootnode's ENR (Ethereum Node Record)
-#if(testnet)
-2. Pass the ENR to your node at startup using the `--p2p.bootstrapNodes` flag
+### Connect with Docker Compose
 
-The flag accepts a comma-separated list of bootstrap node ENRs:
-
-```bash
-aztec start --node --p2p.bootstrapNodes [ENR]
-```
-
-For multiple bootnodes:
-
-```bash
-aztec start --node --p2p.bootstrapNodes [ENR1],[ENR2],[ENR3]
-```
-#else
-2. Add the ENR to your node's `.env` file using the `BOOTSTRAP_NODES` environment variable
-
-The variable accepts a comma-separated list of bootstrap node ENRs:
+Add the ENR to your node's `.env` file using the `BOOTSTRAP_NODES` environment variable:
 
 ```bash
 BOOTSTRAP_NODES=[ENR]
@@ -63,40 +47,33 @@ environment:
   # ... other environment variables
   BOOTSTRAP_NODES: ${BOOTSTRAP_NODES}
 ```
-#endif
+
+### Connect with the CLI
+
+Pass the ENR to your node using the `--p2p.bootstrapNodes` flag:
+
+```bash
+aztec start --node --p2p.bootstrapNodes [ENR]
+```
+
+For multiple bootnodes:
+
+```bash
+aztec start --node --p2p.bootstrapNodes [ENR1],[ENR2],[ENR3]
+```
 
 ## Running a bootnode
 
-#if(testnet)
-To run your own bootnode, use the `--p2p-bootstrap` flag:
+You can run a bootnode with Docker Compose or with the CLI. Both start the node with `--p2p-bootstrap` and take the same two settings:
 
-```bash
-aztec start --p2p-bootstrap
-```
+| Setting | `.env` variable | CLI flag |
+| --- | --- | --- |
+| The port the bootnode advertises in its ENR (defaults to the `P2P_PORT` value) | `P2P_BROADCAST_PORT` | `--p2pBootstrap.p2pBroadcastPort` |
+| The file holding the bootnode's private key, which keeps its identity across restarts | `PEER_ID_PRIVATE_KEY_PATH` | `--p2pBootstrap.peerIdPrivateKeyPath` |
 
-### Configuring the bootnode port
+If a private key exists at that path, the bootnode uses it for its identity. If none exists, the bootnode generates one and saves it there, so it keeps the same ENR across restarts.
 
-By default, the bootnode uses the `P2P_PORT` value. To customize the port:
-
-```bash
-aztec start --p2p-bootstrap --p2pBootstrap.p2pBroadcastPort [PORT]
-```
-
-### Persisting bootnode identity
-
-To maintain a consistent bootnode identity across restarts, use the `--p2pBootstrap.peerIdPrivateKeyPath` flag to specify a private key location:
-
-```bash
-aztec start --p2p-bootstrap --p2pBootstrap.peerIdPrivateKeyPath [path]
-```
-
-**How it works:**
-
-- If a private key exists at `[path]`, the bootnode will use it for its identity
-- If no private key exists, a new one will be generated and saved to `[path]`
-- This ensures your bootnode maintains the same ENR across restarts
-#else
-To run your own bootnode, create a dedicated Docker Compose configuration.
+### Run with Docker Compose
 
 Create a `docker-compose.yml` file for your bootnode:
 
@@ -129,30 +106,22 @@ networks:
     name: aztec
 ```
 
-### Configuring the bootnode port
-
-By default, the bootnode uses the `P2P_PORT` value. To customize the port, add to your `.env` file:
+Then set the ports, the data directory and the key path in your `.env` file:
 
 ```bash
 P2P_PORT=40400
 P2P_BROADCAST_PORT=[PORT]
-```
-
-### Persisting bootnode identity
-
-To maintain a consistent bootnode identity across restarts, specify a private key location in your `.env` file:
-
-```bash
 DATA_DIRECTORY=./data
 PEER_ID_PRIVATE_KEY_PATH=/var/lib/data/bootnode-peer-id
 ```
 
-**How it works:**
+### Run with the CLI
 
-- If a private key exists at the path, the bootnode will use it for its identity
-- If no private key exists, a new one will be generated and saved to that location
-- This ensures your bootnode maintains the same ENR across restarts
-#endif
+```bash
+aztec start --p2p-bootstrap \
+  --p2pBootstrap.p2pBroadcastPort [PORT] \
+  --p2pBootstrap.peerIdPrivateKeyPath [PATH]
+```
 
 ### Obtaining your bootnode's ENR
 
@@ -201,35 +170,22 @@ To verify your bootnode setup:
 **Issue**: Your bootnode isn't discovering or storing peers.
 
 **Solutions**:
-#if(testnet)
-- Verify the bootnode process is running with the correct flags
-#else
-- Verify the bootnode container is running with the correct configuration
-#endif
+- Verify the bootnode (its container, or the `aztec start --p2p-bootstrap` process) is running with the correct configuration
 - Check that the P2P port is properly configured and accessible
 - Review logs for error messages or connection issues
 - Ensure sufficient system resources are available
 
 ### Private key path errors
 
-#if(testnet)
-**Issue**: Errors occur when specifying `--p2pBootstrap.peerIdPrivateKeyPath`.
+**Issue**: Errors occur when specifying the peer ID private key path (`PEER_ID_PRIVATE_KEY_PATH` or `--p2pBootstrap.peerIdPrivateKeyPath`).
 
 **Solutions**:
-- Verify the path exists and is writable
+
+- Verify the path exists and is writable (on Docker, within the container)
 - Check file permissions for the directory and file
 - Ensure the path doesn't contain invalid characters
+- On Docker, ensure the volume mount is correctly configured in docker-compose.yml
 - Confirm the private key file format is correct (if reusing an existing key)
-#else
-**Issue**: Errors occur when specifying the peer ID private key path.
-
-**Solutions**:
-
-- Verify the path exists and is writable within the container
-- Check file permissions for the directory and file
-- Ensure the volume mount is correctly configured in docker-compose.yml
-- Confirm the private key file format is correct (if reusing an existing key)
-#endif
 
 ## Next Steps
 

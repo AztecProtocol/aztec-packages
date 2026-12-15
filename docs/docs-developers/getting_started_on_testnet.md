@@ -195,14 +195,27 @@ After registration, you can interact with it using `aztec-wallet send` and `azte
 
 The Sponsored FPC is convenient for getting started, but you can also pay fees directly by bridging Fee Juice from Ethereum Sepolia. See [Paying Fees](./docs/aztec-js/how_to_pay_fees.md#bridge-fee-juice-from-l1) for details on bridging and other fee payment methods.
 
-## Getting Fee Juice from the faucet
+## Getting Fee Juice on testnet
 
-If you want to pay fees directly instead of using the Sponsored FPC, you can request **Fee Juice** from the testnet faucet:
+If you want to pay fees directly instead of using the Sponsored FPC, your account needs **Fee Juice**. On Testnet, `aztec-wallet bridge-fee-juice` with `--mint` mints Fee Juice on Sepolia and bridges it to your account:
 
-- [Aztec Fee Juice Faucet](https://aztec-faucet.nethermind.io/) - dispenses testnet Fee Juice to your account
+```bash
+aztec-wallet bridge-fee-juice 1000000000000000000000 my-wallet \
+    --node-url $NODE_URL \
+    --mint \
+    --l1-rpc-urls [SEPOLIA_RPC_URL] \
+    --l1-chain-id 11155111 \
+    --l1-private-key [SEPOLIA_PRIVATE_KEY]
+```
+
+- The Sepolia account of `--l1-private-key` sends three Sepolia transactions (mint, approve, deposit), so it needs Sepolia ETH for gas: get some from the [Alchemy Sepolia faucet](https://www.alchemy.com/faucets/ethereum-sepolia) or the [Google Cloud Sepolia faucet](https://cloud.google.com/application/web3/faucet/ethereum/sepolia).
+- With `--mint`, the amount must equal the fixed amount Testnet's Fee Asset Handler mints, 1,000 Fee Juice (`1000000000000000000000`) today. If that changes, the command stops with `Minting amount must be <amount>`.
+- The command waits until the Fee Juice can be claimed on Aztec. Your next transaction from `my-wallet` claims it and pays its own fee from it with `--payment method=fee_juice,claim`.
+
+[Paying Fees](./docs/aztec-js/how_to_pay_fees.md#bridge-fee-juice-from-l1) shows the same flow in Aztec.js.
 
 :::note Fee Juice is not the AZTEC token
-This faucet dispenses **Fee Juice**, the asset used to pay transaction fees (gas) on Aztec. Fee Juice lives on Aztec (L2) and is only used to pay fees. It is **not** the AZTEC token, which is a separate asset that lives on Ethereum (L1). This faucet does not dispense AZTEC tokens.
+Fee Juice is the asset used to pay transaction fees (gas) on Aztec. It lives on Aztec (L2) and is only used to pay fees. It is **not** the AZTEC token, which is a separate asset that lives on Ethereum (L1).
 :::
 
 ## Testnet information
