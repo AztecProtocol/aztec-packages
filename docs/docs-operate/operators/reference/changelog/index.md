@@ -11,6 +11,24 @@ This changelog documents all configuration changes, new features, and breaking c
 
 ## Version history
 
+### [v6.1.0](./v6.1.md)
+
+Security release, and a drop-in upgrade on the same rollup. It fixes a denial of service through JSON-RPC input, rejects static and underfunded setup calls, and checks a prover's world-state retention at startup.
+
+**Key changes:**
+- Security fix: a crafted JSON-RPC request could exhaust a node's memory or crash it. Upgrade first any node whose RPC port untrusted clients can reach
+- `TX_PUBLIC_SETUP_ALLOWLIST`: static setup calls are rejected, entries can declare a minimum setup gas with `l2=N` and `da=N`, and `cl=N` now accepts only a plain integer, so a malformed value stops the node at startup
+- Prover nodes refuse to start with a `rolling:N` `WS_HISTORY_RETENTION` shorter than the proof submission window; left unset, the default now covers that window
+- `aztec sequencers` is removed: use `aztec add-l1-validator`, `aztec remove-l1-validator` and `aztec debug-rollup`, or call the rollup's `flushEntryQueue` directly
+- With two or more `ETHEREUM_HOSTS`, the node stops sending requests to URLs that fall behind or stop answering
+- New admin method `aztecAdmin_getSnapshotUploadStatus`; new settings `ETHEREUM_HOSTS_GRADER_*`, `L1_MINIMUM_PRIORITY_FEE_PER_GAS_FOR_CAP_GWEI` and `RPC_TRUST_CLIENT_ID_HEADER`
+
+**Migration difficulty**: Low
+
+[View full changelog →](./v6.1.md)
+
+---
+
 ### [v6.0.0](./v6.md)
 
 Hard fork: a complete new deployment from genesis. Every artifact location moved, and the executor configuration was renamed with no fallback.

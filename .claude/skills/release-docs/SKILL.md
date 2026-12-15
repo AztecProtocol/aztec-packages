@@ -165,10 +165,12 @@ type will also read this version, its readers get the cut type's content. The v6
 snapshot served testnet mainnet's governance timings, and a mainnet-only rehearsal's
 testnet guide said `5.2.0` while testnet ran 6.0.0. **Owner approval required.** Count
 the pages with release-type branches and get the owner's call on which type the shared
-snapshot renders:
+snapshot renders. A line cut snapshots the line's pages (Step 2b), so count those:
 
 ```bash
-grep -rlE '#if\((devnet|testnet|mainnet|nightly)\)' docs/docs-developers/ docs/docs-operate/ | wc -l
+major=<new_version>; major=${major%%.*}
+src=docs; [ -f "docs/lines/v$major/aztec-node.json" ] && src=docs/lines/v$major
+grep -rlE '#if\((devnet|testnet|mainnet|nightly)\)' "$src/docs-developers/" "$src/docs-operate/" | wc -l
 ```
 
 Then set each other type's `<TAG_VAR>` in `docs_env` (2b) to the version its network
@@ -208,6 +210,15 @@ node -p "require('./$PINFILE').ref" | grep -q "^v$major\." \
   || { echo "no dev docs follow v$major: neither main's pin nor a line (docs/lines/v$major/)" >&2; exit 1; }
 git diff --quiet "$DOCS_COMMIT" HEAD -- "$EXAMPLES" "${EXAMPLES%/examples}/Nargo.toml" \
   || { echo "$EXAMPLES or its Nargo.toml differs from origin/next: land those changes on next first" >&2; exit 1; }
+v=${LABS_TAG#v} minor=${v#*.} minor=${minor%%.*}
+if [ "$minor" = 0 ] || [[ $v == *-nightly* ]]; then page=v$major.md; else page=v$major.$minor.md; fi
+src=docs${LINE:+/lines/$LINE} log=docs${LINE:+/lines/$LINE}/docs-operate/operators/reference/changelog
+[[ $v == *-devnet* ]] || {
+  git cat-file -e "HEAD:$log/$page" 2>/dev/null \
+    && { [[ $v == *-nightly* ]] || git show "HEAD:$log/index.md" | grep '^### ' | grep -qF "](./$page)"; } \
+    && git show "HEAD:$src/sidebars-operate.js" | grep -qF "\"operators/reference/changelog/${page%.md}\"" \
+    || { echo "the operator changelog lacks $page, its '### ' entry in index.md or its sidebar line: Step 10b" >&2; exit 1; }
+}
 CUT_ID=<cut>
 STATE=$HOME/.cache/aztec-docs-cut/$CUT_ID
 ! git show-ref --verify -q "refs/heads/docs-cut/$CUT_ID" && mkdir -p "${STATE%/*}" && mkdir "$STATE" \
@@ -262,7 +273,9 @@ destination's base on `origin/next`, and the check above proves the destination'
 lines. The tutorials' clone blocks fetch those examples at it with their `Nargo.toml`, so the
 check covers that file too. `AZTEC_NODE_DIR` puts the cut's checkout outside the worktree: nargo run anywhere
 under `docs/` takes `docs/Nargo.toml` as its workspace, and nothing run in the checkout
-(2d, Step 6) may see it.
+(2d, Step 6) may see it. The block also refuses a destination whose operator changelog
+lacks this release's page, index entry or sidebar line (Step 10b, checks 1 to 3): Step 11
+cuts that page into the network snapshot, and it lands on the destination, not in the cut.
 
 #### 2c. Create the worktree and move its pin to the tag
 
@@ -344,6 +357,7 @@ while read -r name location; do
   mkdir -p "$PUB/x/$location" && tar xzf "$PUB/$tgz" -C "$PUB/x/$location" --strip-components=1 &&
     rsync -a --ignore-existing "$PUB/x/$location/" "$location/" || { echo "cannot overlay $name" >&2; exit 1; }
 done <"$PUB/workspaces.txt"
+rm -rf "$PUB"
 git -C "$AZTEC_NODE_DIR" status --porcelain
 ```
 
@@ -354,7 +368,8 @@ loop adds what the build would have added, never overwriting a tracked file. All
 gitignored in aztec-node, so `status` prints nothing (2e checks it again: `aztec_node.mts`
 refuses an edited or untracked file). Step 4 and TypeDoc (Step 6) read this tree; no bb or
 nargo runs. At v6.0.0 it took 85 s and reproduced the SponsoredFPC address and the
-TypeScript API byte for byte.
+TypeScript API byte for byte. The packed tarballs (about 0.5 GB) are removed once overlaid;
+Step 7b removes the install itself, so rerun 2d before Step 4 or 6 runs again.
 
 - Overlay the packages into their workspaces, never install them into `node_modules`:
   TypeDoc's `--excludeExternals` drops every re-export it resolves there.
@@ -547,6 +562,19 @@ It warns about methods missing from `METHOD_GROUPS` in
 `docs/scripts/node_api_reference_generation/node_api_reference_document.mts`, which it
 renders under "Other methods". Add each to its group and rerun; the destination needs the
 same edit (a shared source repair, Step 17).
+
+Once the page is final, remove the yarn-project install (about 3 GB):
+
+```bash
+. ~/.cache/aztec-docs-cut/<cut>/env.sh &&
+  rm -rf "${AZTEC_NODE_DIR:?}/yarn-project/node_modules" "${AZTEC_NODE_DIR:?}/yarn-project/.yarn/cache"
+```
+
+This parser reads the sources without resolving imports, so a rerun of this step needs no
+install. No later step reads it: they reach `$AZTEC_NODE_DIR` through git, grep,
+`package.json`, the Dockerfile and snippet files, and
+`aztec_node.mts` checks the checkout with `git status --porcelain`, which skips ignored
+files. Only Steps 4 and 6 need it: rerun 2d first. `.yarn/` keeps its tracked files.
 
 ### Step 7c: Collect the Labs Release Notes
 
@@ -923,38 +951,37 @@ section of `docs/docs/networks.md`.
 
 ### Step 10b: Check the Operator Changelog Covers This Release
 
-**File:** `docs/docs-operate/operators/reference/changelog/v<major>.md`, plus the
-`## Version history` list in that directory's `index.md`.
+**File:** `docs/docs-operate/operators/reference/changelog/<page>`, plus the
+`## Version history` list in that directory's `index.md`. `<page>` is the minor's page
+(`v6.1.md`) for a minor release, its rcs and its patches, and the major's page (`v6.md`) for
+a `.0` release and a nightly.
 
 `/updating-changelog` maintains it per PR on the destination; Step 11 cuts it into the
 network snapshot, so a gap publishes a page that announces the new version and lists an
 older one as the newest release. Check the **destination commit**: for the first release
-of a major the page usually lands after the tag.
+of a major the page usually lands after the tag. Step 2b refuses to start a cut without
+checks 1 to 3; this step repeats them on the same commit and adds check 4. A devnet cut
+cuts no network docs and skips both.
 
 ```bash
 . ~/.cache/aztec-docs-cut/<cut>/env.sh
-major=$({ jq -r '."."' "$AZTEC_NODE_DIR/.version-manifest.json" 2>/dev/null ||
-  jq -r '."."' "$AZTEC_NODE_DIR/.release-please-manifest.json"; } | cut -d. -f1)
+v=${LABS_TAG#v} major=${v%%.*} minor=${v#*.} minor=${minor%%.*}
+if [ "$minor" = 0 ] || [[ $v == *-nightly* ]]; then page=v$major.md; else page=v$major.$minor.md; fi
 src=docs${LINE:+/lines/$LINE}
-git -C "$DEST_ROOT" show "$DEST:$src/docs-operate/operators/reference/changelog/v$major.md" >/dev/null \
-  && echo "page present" || echo "MISSING: v$major.md"
+git -C "$DEST_ROOT" show "$DEST:$src/docs-operate/operators/reference/changelog/$page" >/dev/null \
+  && echo "page present" || echo "MISSING: $page"
 git -C "$DEST_ROOT" show "$DEST:$src/docs-operate/operators/reference/changelog/index.md" | grep -n '^### ' | head -3
-git -C "$DEST_ROOT" show "$DEST:$src/sidebars-operate.js" | grep -n "changelog/v$major"
+git -C "$DEST_ROOT" show "$DEST:$src/sidebars-operate.js" | grep -nF "changelog/${page%.md}\""
 ```
 
-The major is the Labs version, read from the manifest in the checkout; the root manifest
-versions the Foundation. aztec-node renamed that file, so the command reads whichever name the
-pinned commit carries. A line cut checks the line's copy (`$src`), which it promoted.
-All of these must hold:
+A line cut checks the line's copy (`$src`), which it promoted. All of these must hold:
 
-1. The page exists (a major with several releases may use a minor-qualified name such as
-   `v5.2.md`; check that name).
-2. `index.md` has a `### ` entry for this release's major (and minor, once the series has
-   more than one); an rc or patch is covered by its minor's entry, and a nightly by its
-   major's page. A minor release such as `6.1.0` needs its `### [v6.1.x]` entry landed
-   first.
-3. `docs/sidebars-operate.js` lists the page; an unlisted page is published but has no
-   nav entry.
+1. The page exists.
+2. A `### ` entry of `index.md` links the page and names the release's minor (`v6.1.0` or
+   `v6.1.x`, either spelling), first in the list unless a newer minor has its own entry; an
+   rc or patch is covered by its minor's entry. A nightly needs only its major's page.
+3. The sidebar (`sidebars-operate.js`, the line's in a line cut) lists the page; an
+   unlisted page is published but has no nav entry.
 4. From v6.1.0, every operator breaking entry of the release notes (Step 7c), routed with
    `/updating-changelog` Step 1's table, is on the page or is dismissed with a reason. Add
    their rows to the coverage table of Step 8b item 1.
@@ -1208,7 +1235,7 @@ instead of 57/2). Then:
 Run after the cut: docusaurus validates `lastVersion` against the versioned directories.
 
 ```bash
-. ~/.cache/aztec-docs-cut/<cut>/env.sh && cd "$CUT/docs"
+. ~/.cache/aztec-docs-cut/<cut>/env.sh && cd "$CUT/docs" && . scripts/node_options.sh
 docs_env yarn build >"$STATE/build.log" 2>&1; echo "dev build: $?"
 CONTEXT=production docs_env yarn build >"$STATE/build-production.log" 2>&1; echo "production build: $?"
 scripts/check_warnings.sh "$STATE/build.log" "$STATE/build-production.log"
@@ -1216,7 +1243,8 @@ grep -rlE 'github\.com/aztec-labs-eng/aztec-node/edit/' build/ | head
 ```
 
 Both builds must exit 0 and the warning extract must be empty; a warning that cannot be
-fixed goes to the owner. Edit links must name `AztecProtocol/aztec-packages/edit/next/docs/`,
+fixed goes to the owner. `node_options.sh` sets the flag CI and Netlify build with: without it,
+Node 25 and later print a localStorage warning per render worker. Edit links must name `AztecProtocol/aztec-packages/edit/next/docs/`,
 so the last grep prints nothing. Fix and iterate:
 
 - broken redirect targets (`validate_redirect_targets.sh`), broken API reference links
@@ -1436,6 +1464,45 @@ every removed path to `$STATE/deleted.txt`, one per line and written as listed b
 (from the repository root, `docs/...`): Step 17 removes the same paths on the destination.
 Config entries are not paths; the configs travel whole.
 
+#### List the pages served at a version's own name
+
+Production serves a version no network reads at its own name (`/developers/<v>/*`,
+`/operate/<v>/*`) and leaves those pages out of the sitemap (`noIndex`), so neither the
+live sitemap nor `snapshots/published-urls.txt` lists them. A version a network reads is
+served at the instance root instead, and its own name answers 404 (v6.0.0 before the v6.1.0
+cut); the sitemap lists its pages. List the first kind before deleting anything, from the
+Step 13 production build, which holds their routes with ids, slugs and number prefixes
+resolved:
+
+```bash
+. ~/.cache/aztec-docs-cut/<cut>/env.sh && cd "$CUT/docs" || exit 1
+prod=$(curl -fsS https://docs.aztec.network/commit.txt) && git cat-file -e "$prod^{commit}" 2>/dev/null \
+  || { echo "WARNING: production's commit is unknown here; comparing with the destination's" >&2; prod=$DEST; }
+: >"$STATE/archived-routes.txt"
+for tree in developer network; do
+  inst=developers; [ "$tree" = network ] && inst=operate
+  git diff --quiet "$prod" "$DEST" -- "${tree}_versions.json" "${tree}_version_config.json" \
+    || { echo "$tree: the destination's versions differ from production's" >&2; exit 1; }
+  config=$(git show "$DEST:docs/${tree}_version_config.json")
+  for v in $(git show "$DEST:docs/${tree}_versions.json" | jq -r '.[]'); do
+    jq -e --arg v "$v" '[.mainnet, .testnet] | any(. == $v)' <<<"$config" >/dev/null && continue
+    git diff --quiet "$prod" -- "${tree}_versioned_docs/version-$v" "${tree}_versioned_sidebars/version-$v-sidebars.json" \
+        docusaurus.config.js src/network_docs.js \
+      || { echo "$inst/$v: the cut's sources differ from production's, so its routes may too" >&2; exit 1; }
+    routes=$(cd build && find "$inst/$v" -name '*.html' | sed -E 's#^#/#; s#\.html$##; s#/index$##' | grep -vE '/tags(/|$)')
+    [ -n "$routes" ] || { echo "$inst/$v: no pages in build/: rerun Step 13" >&2; exit 1; }
+    printf '%s\n' "$routes" >>"$STATE/archived-routes.txt"
+  done
+done
+sort -u -o "$STATE/archived-routes.txt" "$STATE/archived-routes.txt"
+wc -l <"$STATE/archived-routes.txt"
+```
+
+The versions come from the destination, whose versions and configs must be production's;
+the routes from the cut's build, so the cut's copy of each such version and of the two
+files that place it must equal production's too. An empty list is right only when every
+version the destination lists is a network's.
+
 #### Developer docs
 
 Identify the previous developer version for this release type from
@@ -1521,11 +1588,11 @@ scripts/update_docs_versions.sh network
 Verify neither `network_version_config.json` nor `network_versions.json` names the old
 version.
 
-#### Redirect the deleted versions' paths
+#### Redirect the deleted versions' pages
 
-A version no network reads is served at its own name (`/developers/<old_version>/*`), and
-the live sitemap lists those URLs. For each deleted version production served there, add
-a redirect to `docs/netlify.toml`, next to the `/developers/testnet/*` rule, and the same for `/operate/<old_network_version>/*`:
+For each deleted version with routes in `$STATE/archived-routes.txt` (a version that was
+served at the root has none), add a redirect to `docs/netlify.toml`, next to the
+`/developers/testnet/*` rule, and the same for `/operate/<v>/*`:
 
 ```toml
 [[redirects]]
@@ -1534,23 +1601,69 @@ a redirect to `docs/netlify.toml`, next to the `/developers/testnet/*` rule, and
     status = 301
 ```
 
-Then check every live URL still resolves (the build must be current):
+Then check that every page still answers and that every redirect lands on a page:
 
 ```bash
-FAIL_ON_ORPHAN=1 scripts/check_orphaned_urls.sh https://docs.aztec.network/sitemap.xml
+. ~/.cache/aztec-docs-cut/<cut>/env.sh && cd "$CUT/docs" || exit 1
+[ -f "$STATE/archived-routes.txt" ] || { echo "no archived-routes.txt: list the pages first" >&2; exit 1; }
+FAIL_ON_ORPHAN=1 scripts/check_orphaned_urls.sh https://docs.aztec.network/sitemap.xml || exit 1
+FAIL_ON_ORPHAN=1 scripts/check_orphaned_urls.sh "$STATE/archived-routes.txt" || exit 1
+(. scripts/lib/docs_routes.sh && docs_routes_init || exit 1
+  rules=$(awk '
+    function flush() { if (f != "") print f " " t; f = t = "" }
+    /^[[:space:]]*#/ { next }
+    /^[[:space:]]*\[/ { flush(); in_redirect = ($0 ~ /^[[:space:]]*\[\[redirects\]\]/); next }
+    in_redirect && /^[[:space:]]*from[[:space:]]*=/ { f = $0; sub(/^[^"]*"/, "", f); f = substr(f, 1, index(f, "\"") - 1) }
+    in_redirect && /^[[:space:]]*to[[:space:]]*=/ { t = $0; sub(/^[^"]*"/, "", t); t = substr(t, 1, index(t, "\"") - 1) }
+    END { flush() }' netlify.toml) || exit 1
+  while IFS= read -r r; do
+    resolves_locally "$r" && continue
+    printf '%s\n' "${REDIRECT_FROMS[@]}" | grep -qxF -e "$r" -e "$r/" && continue
+    inst=${r#/} inst=${inst%%/*} rest=${r#/"$inst"/} v=${rest%%/*}
+    grep -qxF "/$inst/$v/* /$inst/:splat" <<<"$rules" || { echo "$r: no /$inst/$v/* rule to /$inst/:splat"; continue; }
+    resolves_locally "/$inst${rest#"$v"}" || echo "$r -> /$inst${rest#"$v"}"
+  done <"$STATE/archived-routes.txt") >"$STATE/redirect-targets.txt" || exit 1
+cat "$STATE/redirect-targets.txt"; [ ! -s "$STATE/redirect-targets.txt" ]
 ```
 
-That matches a redirect's source only, not its target. Check the targets too, and add a
-specific redirect above the wildcard for any page the default version lacks:
+`check_orphaned_urls.sh` matches a redirect's source, not its target. The loop takes each
+listed page the cut no longer serves and no exact rule names, checks that its version's
+wildcard is the rule above, and that it sends the page to a page of the version now served
+at the root, not to another redirect. For each
+line it prints, add a specific redirect to a page above the wildcard; an exact rule's target
+is checked by `validate_redirect_targets.sh` below. Then add the list to the URL snapshot,
+so later changes keep those pages answering (Step 17 carries the file):
 
 ```bash
-curl -fsSL https://docs.aztec.network/sitemap.xml | grep -oE '<loc>[^<]+</loc>' \
-  | sed -E 's#<loc>https?://[^/]+##; s#</loc>##' | grep '^/developers/<old_version>/' \
-  | sed 's#^/developers/<old_version>/#/developers/#' >"$STATE/redirect-targets.txt"
-FAIL_ON_ORPHAN=1 scripts/check_orphaned_urls.sh "$STATE/redirect-targets.txt"
+. ~/.cache/aztec-docs-cut/<cut>/env.sh && cd "$CUT/docs" || exit 1
+sed 's#.*#<loc>https://docs.aztec.network&</loc>#' "${STATE:?}/archived-routes.txt" >"$STATE/archived-routes.xml" || exit 1
+[ ! -s "$STATE/archived-routes.xml" ] || scripts/refresh_url_snapshot.sh "file://$STATE/archived-routes.xml"
 ```
 
-Repeat it for `operate` and `<old_network_version>`.
+`refresh_url_snapshot.sh` keeps every URL already listed and drops none.
+
+#### Check the cut
+
+Look for each deleted version the cut's sources still name, then run the checks that hold
+in a cut:
+
+```bash
+. ~/.cache/aztec-docs-cut/<cut>/env.sh && cd "$CUT/docs" || exit 1
+for v in <each deleted version>; do
+  grep -rnF -- "${v#v}" scripts src netlify netlify.toml ../context7.json
+  grep -rlF -- "${v#v}" lines
+done
+node --test scripts/__tests__/{snapshot_hygiene,api_reference_folders,netlify_redirects,migration_ranges}.test.mts
+scripts/check_static_redirects.sh
+scripts/check_source_urls.sh && scripts/check_source_urls.sh --self-test
+scripts/validate_redirect_targets.sh
+scripts/validate_api_ref_links.sh
+```
+
+Fix each hit that serves, links or tests the deleted version; a changelog or migration-note
+line about it is history and stays. Every check must pass. `yarn test` and
+`./bootstrap.sh check` run on the destination in Step 17, not here: the promotion fails
+`line_copies`, `example_links` and `page_tests` in a line cut by design.
 
 ### Step 17: Carry the Results Back to the Destination
 
@@ -1598,7 +1711,8 @@ Sort every listed path into exactly one class:
 2. **Shared source repairs**: edits to files the destination also has that hold at the
    destination's pin too (source fixes from Steps 8, 8b, 10 and 15, a new
    `release_names.json` entry from Step 5, Step 16's `netlify.toml` redirects, including the
-   API reference rules, Step 6's `published-static.txt` lines, edits to existing snapshots). Carry them as
+   API reference rules, and its `published-urls.txt` lines, Step 6's `published-static.txt`
+   lines, edits to existing snapshots). Carry them as
    reviewed hunks; the cut shares this repository's objects, so
    `-3` can merge them:
 
@@ -1680,6 +1794,7 @@ the cut's `AZTEC_NODE_DIR` first:
 
 ```bash
 . ~/.cache/aztec-docs-cut/<cut>/env.sh && cd "$DEST_ROOT/docs" && unset AZTEC_NODE_DIR
+. scripts/node_options.sh
 yarn install --immutable && yarn test
 CONTEXT=production yarn build >"$STATE/destination-build.log" 2>&1; echo "production build: $?"
 scripts/check_warnings.sh "$STATE/destination-build.log"
