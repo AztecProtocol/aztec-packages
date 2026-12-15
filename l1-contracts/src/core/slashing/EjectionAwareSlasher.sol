@@ -18,11 +18,11 @@ import {IPayload} from "@aztec/governance/interfaces/IPayload.sol";
  *
  *         The rollup cannot say why an exit exists: an exit a slash created and one the attester started with
  *         `initiateWithdrawByAttester` are stored identically (`isRecipient: false`), and the withdrawer can
- *         later flip either to `isRecipient: true`. So this contract records the ejections it causes itself,
- *         keyed by the GSE withdrawal id of the exit the slash created. A voluntary exit is never recorded and
- *         stays slashable through its exit delay, so exiting early is no way to outrun a pending slash. A
- *         re-stake after the exit is finalized gets a new withdrawal id, so it is slashable (and ejectable)
- *         afresh.
+ *         later flip either to `isRecipient: true`. So this contract records the ejections it causes itself. A
+ *         voluntary exit is never recorded and stays slashable through its exit delay, so exiting early is no
+ *         way to outrun a pending slash. A record per attester address is enough: the GSE sets an attester's
+ *         keys once and never clears them (`GSE__CannotChangePublicKeys`), so an ejected attester can never
+ *         register again under the same address.
  *
  *         Skipping is per action, never a revert: one payload carries every offender of a round, and a
  *         revert would drop all of them. Actions that are not `slash(address,uint256)` on `ROLLUP` run
@@ -31,7 +31,7 @@ import {IPayload} from "@aztec/governance/interfaces/IPayload.sol";
  *         Everything else (proposer and governance authority, the vetoer, the disable window) is `Slasher`'s.
  */
 contract EjectionAwareSlasher is ISlasher {
-  event EjectionRecorded(address indexed attester, uint256 withdrawalId);
+  event EjectionRecorded(address indexed attester);
   event SlashSkipped(address indexed attester, uint256 amount);
 
   error Slasher__SlashFailed(address target, bytes data, bytes returnData);
@@ -54,9 +54,8 @@ contract EjectionAwareSlasher is ISlasher {
 
   mapping(address payload => bool vetoed) public vetoedPayloads;
 
-  /// @notice The withdrawal id of the exit a slash ejected the attester into, plus one (zero: none recorded).
-  ///         The offset keeps withdrawal id 0 distinguishable from an empty slot.
-  mapping(address attester => uint256 withdrawalIdPlusOne) public ejectedInto;
+  /// @notice Attesters a slash through this contract (or, seeded at deployment, an earlier slasher) ejected.
+  mapping(address attester => bool ejected) public ejected;
 
   /**
    * @param _alreadyEjected Attesters an earlier slasher ejected whose exits have not matured. This contract
@@ -79,8 +78,8 @@ contract EjectionAwareSlasher is ISlasher {
     for (uint256 i = 0; i < _alreadyEjected.length; i++) {
       Exit memory exit = _rollup.getExit(_alreadyEjected[i]);
       require(exit.exists, Slasher__NotExiting(_alreadyEjected[i]));
-      ejectedInto[_alreadyEjected[i]] = exit.withdrawalId + 1;
-      emit EjectionRecorded(_alreadyEjected[i], exit.withdrawalId);
+      ejected[_alreadyEjected[i]] = true;
+      emit EjectionRecorded(_alreadyEjected[i]);
     }
   }
 
@@ -141,7 +140,7 @@ contract EjectionAwareSlasher is ISlasher {
 
     Exit memory before = ROLLUP.getExit(attester);
     if (before.exists) {
-      if (ejectedInto[attester] == before.withdrawalId + 1) {
+      if (ejected[attester]) {
         emit SlashSkipped(attester, amount);
         return;
       }
@@ -154,8 +153,8 @@ contract EjectionAwareSlasher is ISlasher {
 
     Exit memory afterwards = ROLLUP.getExit(attester);
     if (afterwards.exists) {
-      ejectedInto[attester] = afterwards.withdrawalId + 1;
-      emit EjectionRecorded(attester, afterwards.withdrawalId);
+      ejected[attester] = true;
+      emit EjectionRecorded(attester);
     }
   }
 

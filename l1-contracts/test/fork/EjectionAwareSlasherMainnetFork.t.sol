@@ -91,7 +91,7 @@ contract EjectionAwareSlasherMainnetForkTest is Test {
     Exit memory ejected = STAKING.getExit(a);
     assertTrue(ejected.exists, "ejected into an exit");
     assertEq(STAKING.getAttesterView(a).effectiveBalance, 0, "nothing left staked");
-    assertEq(s.ejectedInto(a), ejected.withdrawalId + 1, "ejection recorded");
+    assertTrue(s.ejected(a), "ejection recorded");
 
     _slash(ISlasher(address(s)), _one(a), LARGE);
     _slash(ISlasher(address(s)), _one(a), SMALL);
@@ -124,7 +124,7 @@ contract EjectionAwareSlasherMainnetForkTest is Test {
 
     Exit memory e = STAKING.getExit(a);
     assertTrue(e.exists, "first entry ejected");
-    assertEq(s.ejectedInto(a), e.withdrawalId + 1, "recorded");
+    assertTrue(s.ejected(a), "recorded");
     assertEq(e.amount, threshold - 1, "only the first entry took LARGE");
     assertEq(STAKING.getAttesterView(b).effectiveBalance, bBefore - LARGE, "other offender still slashed");
   }
@@ -138,7 +138,7 @@ contract EjectionAwareSlasherMainnetForkTest is Test {
 
     _slash(ISlasher(address(s)), _one(a), LARGE);
     assertEq(STAKING.getExit(a).amount, exitAmount - LARGE, "voluntary exit slashed");
-    assertEq(s.ejectedInto(a), 0, "not recorded as an ejection");
+    assertFalse(s.ejected(a), "not recorded as an ejection");
   }
 
   function test_fork_seededEjectionIsSkipped() public {
