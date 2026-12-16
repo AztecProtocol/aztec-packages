@@ -1,5 +1,5 @@
 //! The echo handlers, shared by the socket server (echo_server.zig) and the
-//! in-process FFI entry (ffi_test.zig).
+//! in-process FFI (ffi_test.zig).
 const types = @import("generated/echo_types.zig");
 const echo_server = @import("generated/echo_server.zig");
 
@@ -39,5 +39,12 @@ pub const EchoHandler = struct {
     pub fn fail(self: *EchoHandler, cmd: types.EchoFail, respond: *echo_server.Responder(types.EchoFailResponse)) void {
         _ = self;
         respond.err(cmd.message);
+    }
+
+    /// The Zig bindings have no host calls, so a relay of any hops fails; one of none answers.
+    pub fn relay(self: *EchoHandler, cmd: types.EchoRelay, respond: *echo_server.Responder(types.EchoRelayResponse)) void {
+        _ = self;
+        if (cmd.hops != 0) return respond.err("relay: the Zig echo server makes no host calls");
+        respond.ok(.{ .data = cmd.data });
     }
 };

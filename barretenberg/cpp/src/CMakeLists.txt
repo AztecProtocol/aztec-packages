@@ -123,7 +123,7 @@ add_subdirectory(barretenberg/vm2_stub)
 #     vm2; vm2 defines vm2_sim whatever AVM says)
 #   bb-avm-sim (avm)                                 yes    yes    -     -
 #   wsdb-ref (wsdb_ref)                              yes    yes    -     -
-#   wsdb and cdb IPC clients (vm2_wsdb, cdb)         yes     -     -     -
+#   wsdb and cdb clients (vm2_wsdb, cdb)             yes    yes    -     -
 #   ipc-runtime                                      yes    yes    -     -
 #   world_state_reference and api in the archives    yes     -     -     -
 #
@@ -138,6 +138,7 @@ if(WASM)
     set(BB_WITH_AVM_SIM ON)
     set(BB_WITH_AVM_SERVICE ON)
     set(BB_WITH_WSDB_REF ON)
+    set(BB_WITH_IPC_CLIENTS ON)
     set(BB_WITH_IPC_RUNTIME ON)
 elseif(FUZZING)
     set(BB_WITH_AVM_SIM ${FUZZING_AVM})
@@ -229,7 +230,7 @@ set(BARRETENBERG_TARGET_OBJECTS
     $<TARGET_OBJECTS:translator_vm_objects>
     $<TARGET_OBJECTS:ultra_honk_objects>)
 
-# The core object list: what FFI consumers of bb-external need (bb_ipc_ffi_entry()).
+# The core object list: what FFI consumers of bb-external need (bb_ipc_ffi_create() and the rest).
 set(BB_EXTERNAL_TARGET_OBJECTS ${BARRETENBERG_TARGET_OBJECTS})
 
 # world_state_reference is the in-memory reference world state. It is vm2-free; vm2_stub satisfies its
@@ -255,6 +256,27 @@ if(NOT WASM)
         ${BB_EXTERNAL_TARGET_OBJECTS}
         $<TARGET_OBJECTS:vm2_stub>
     )
+
+    # The same objects as bb's FFI in a plain shared library, for the napi transport: ipc-runtime's
+    # Node-API addon loads it, and it exports only the FFI symbols, like libbb_avm_sim.so (see
+    # avm/CMakeLists.txt). Named .so on every platform.
+    add_library(
+        bb_ffi
+        SHARED
+        ${BB_EXTERNAL_TARGET_OBJECTS}
+        $<TARGET_OBJECTS:vm2_stub>
+    )
+    set_target_properties(bb_ffi PROPERTIES
+        PREFIX "lib"
+        SUFFIX ".so"
+        OUTPUT_NAME bb
+        LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
+    if(NOT APPLE)
+        set(BB_FFI_VERSION_SCRIPT ${CMAKE_CURRENT_BINARY_DIR}/bb_ffi.map)
+        file(WRITE ${BB_FFI_VERSION_SCRIPT} "{ global: bb_ipc_ffi_*; local: *; };\n")
+        target_link_options(bb_ffi PRIVATE "LINKER:--version-script,${BB_FFI_VERSION_SCRIPT}")
+        set_property(TARGET bb_ffi APPEND PROPERTY LINK_DEPENDS ${BB_FFI_VERSION_SCRIPT})
+    endif()
 endif()
 
 if(WASM)

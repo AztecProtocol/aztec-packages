@@ -10,6 +10,10 @@ truth — see `SCHEMA_SPEC.md` for its format. Wire format is msgpack; the actua
 [`/ipc-runtime`](../ipc-runtime) — clients and servers in different languages
 talk byte-compatibly because they all pack the same wire types.
 
+[`docs/where-a-service-runs.html`](docs/where-a-service-runs.html) explains, with diagrams, how one
+service runs as a process, a native library or a wasm module, what an instance is in each, and which
+thread runs it.
+
 Published to npm as `@aztec-foundation/ipc-codegen`; the `ipc-codegen` bin runs the generator from
 its TypeScript sources with Node's type stripping, so consumers outside this repository invoke it as
 `node_modules/.bin/ipc-codegen --schema ... --lang ...` with the same flags as below.
@@ -72,8 +76,6 @@ ipc-codegen/
     naming.ts              # snake_case / PascalCase helpers
   templates/             # static templates copied alongside generated code
     cpp/ipc_codegen/*.hpp   # C++ support headers copied into generated output
-    rust/{backend,error}.rs
-    zig/backend.zig
   echo_example/          # 4-language echo service (cross-lang test harness)
   SCHEMA_SPEC.md         # wire protocol and schema-format reference
 ```
@@ -106,14 +108,12 @@ node --experimental-strip-types --no-warnings \
 |---|---|
 | `--server` | Emit server dispatch (matches request name to handler, deserialises, calls handler, serialises response). Pair it with an `ipc::IpcServer` from ipc-runtime. |
 | `--client` | Emit the typed client: one method per command over a byte backend, the same shape in every language — `<Service>Api<B: Backend>` (Rust), `<Service>Api<ipc_codegen::Backend B>` (C++), `Client(Backend)` (Zig), `AsyncApi`/`SyncApi` over `IpcClientAsync`/`IpcClientSync` (TS). A backend takes the msgpack request bytes and returns the response bytes: ipc-runtime's transport (C++: `ipc_codegen::IpcBackend`), the service in-process (`--ffi`), or your own. |
-| `--package <dir>` | TS only. Emit a complete client package: the generated API over every backend the package has (`--package-transports`), with a `<Service>Service.create(options)` that picks one by default (the first of the spawned process, the napi addon and the wasm module that is available, falling back along that order), can be forced to one, or takes a backend object of the consumer's own; one entry per host (node, `browser`, `react-native`) so each host sees only the backends that exist there; the binary resolved from an override path, an environment variable, or the installed per-platform arch package (this package's optional dependencies). With `--server` and no `--client`: a pure-TS server binding package instead, holding wire types, the `Handler` interface and `handleRequest`/`dispatch`, plus the schema file at the package root, with no binary launcher and no arch packages. The byte transport is then supplied by the consumer, e.g. `UdsIpcServer` from ipc-runtime. |
-| `--uds` | Rust/Zig only. Copies the `Backend` trait template (and `error.rs` for Rust) into `<out>` so consumers can plug ipc-runtime — or any custom transport — behind the generated client. The flag name is historical: the trait is transport-agnostic. |
-| `--ffi` | In-process FFI, both directions of the contract in `SCHEMA_SPEC.md` ("FFI entry"). With `--client` (Rust/Zig/C++): generates the FFI backend (`ffi_backend.{rs,zig}`, `<service>_ffi_backend.hpp`), which calls a linked library's `<service>_ipc_ffi_entry`. With `--server` (Rust/Zig/C++): emits the entry itself — `<service>_ffi.rs` with an `export_<service>_ffi!` macro over a `Handler + Default` type, `<service>_ffi.zig` with `exportFfi(Handler)` over a default-initialised handler, or `<service>_ffi.{hpp,cpp}` defining `<service>_ipc_ffi_entry`/`_alloc`/`_free` over the generated dispatch (the service defines `ipc_ffi_dispatcher()`). Each example's FFI test runs the generated client over the FFI backend against its own entry, in-process. The service prefix on the symbols lets several services be linked into one binary. A wasm reactor built from these is what the TS `wasm` transport runs. |
-| `--napi` | C++ with `--server --ffi`. Also emits `<service>_napi.cpp`, a Node-API addon over the FFI entry: `call(bytes)` on the calling thread and `callAsync(bytes)` on the libuv thread pool, serialized as the entry requires. It needs only the FFI header and `node-addon-api`; build it as a shared library named `*.node`. It is what the TS `napi` transport loads. |
-| `--package-transports <t>` | TS `--package` only. Comma-separated transports the package offers: `uds`, `shm` (spawned process), `napi` (the service's Node-API addon, run in-process in node) and `wasm` (the service's wasm module, run in-process through `@aztec-foundation/ipc-runtime/wasm`; adds a browser entry). A package without `uds`/`shm` has no binary and no `bin`. |
-| `--package-napi-addon <file>`, `--package-napi-addon-env-var <name>` | TS `napi` transport. File name of the addon the owning project builds from `--napi` and ships in the arch packages (see `--package-native`), and the environment variable that overrides its path (default `<ADDON_STEM>_PATH`). Node loads an addon once per process, so every napi backend in a process shares one service context. |
+| `--package <dir>` | TS only. Emit a complete client package: the generated API over every backend the package has (`--package-transports`), with a `<Service>Service.create(options)` that picks one by default (the first of the spawned process, the napi library and the wasm module that is available, falling back along that order), can be forced to one, or takes a backend object of the consumer's own; one entry per host (node, `browser`, `react-native`) so each host sees only the backends that exist there; the binary resolved from an override path, an environment variable, or the installed per-platform arch package (this package's optional dependencies). With `--server` and no `--client`: a pure-TS server binding package instead, holding wire types, the `Handler` interface and `handleRequest`/`dispatch`, plus the schema file at the package root, with no binary launcher and no arch packages. The byte transport is then supplied by the consumer, e.g. `UdsIpcServer` from ipc-runtime. |
+| `--ffi` | In-process FFI, both directions of the contract in `SCHEMA_SPEC.md` ("FFI"). With `--client` (Rust/Zig/C++): generates the FFI backend (`ffi_backend.{rs,zig}`, `<service>_ffi_backend.hpp`), which makes an instance of a linked library's service (`<service>_ipc_ffi_create`) and calls it. With `--server` (Rust/Zig/C++): emits the exports themselves — `<service>_ffi.rs` with an `export_<service>_ffi!` macro over a `Handler + Default` type, `<service>_ffi.zig` with `exportFfi(Handler)` over a default-initialised handler, or `<service>_ffi.{hpp,cpp}` defining `<service>_ipc_ffi_create`/`_call`/`_destroy`/`_alloc`/`_free` over the generated dispatch (the service defines `make_service()`, the one factory the generated `serve()` also runs). Each example's FFI test runs the generated client over the FFI backend against its own exports, in-process. The service prefix on the symbols lets several services be linked into one binary. A wasm reactor built from these is what the TS `wasm` transport runs. |
+| `--package-transports <t>` | TS `--package` only. Comma-separated transports the package offers: `uds`, `shm` (spawned process), `napi` (the service's shared library, run in-process in node through ipc-runtime's Node-API addon) and `wasm` (the service's wasm module, run in-process through `@aztec-foundation/ipc-runtime/wasm`; adds a browser entry). A package without `uds`/`shm` has no binary and no `bin`. |
+| `--package-napi-library <file>`, `--package-napi-library-env-var <name>` | TS `napi` transport. File name of the shared library the owning project builds from the C++ `--ffi --server` output (it exports `<ffi-name>_ipc_ffi_create`, `_call`, `_destroy`, `_alloc` and `_free`, and needs no Node-API code) and ships in the arch packages (see `--package-native`), and the environment variable that overrides its path (default `<LIBRARY_STEM>_NAPI_PATH`). `@aztec-foundation/ipc-runtime`'s Node-API addon loads it with `dlopen`. A library is loaded once per process, and each napi backend makes an instance of the service of its own. |
 | `--package-wasm-module <name>=<path>`, `--package-wasm-threads-module <name>=<path>` | TS `wasm` transport. The single-thread and threads builds at `<path>`, installed into the package's `wasm/` directory as `<name>`; at least one is required. Generation reads each module's memory import and records it in the package, since a host must create an imported memory matching it and JS cannot read it from a compiled module. |
-| `--package-native <platform>=<path>`, `--package-native <platform>:<file>=<path>` | TS `--package` with a native transport. Copies a built native file into the per-platform package under `packages/<stem>-<platform>/`; repeat it for each platform and file. `<platform>` is `linux-x64`, `linux-arm64`, `darwin-x64` or `darwin-arm64`, or the build directory name (`amd64-linux`, `arm64-linux`, `amd64-macos`, `arm64-macos`). The bare form names the binary (the napi addon in a package without one); `<file>` picks the addon in a package with both. Every per-platform manifest is generated either way; a file not given is not shipped, and a copy an earlier run left is removed. |
+| `--package-native <platform>=<path>`, `--package-native <platform>:<file>=<path>` | TS `--package` with a native transport. Copies a built native file into the per-platform package under `packages/<stem>-<platform>/`; repeat it for each platform and file. `<platform>` is `linux-x64`, `linux-arm64`, `darwin-x64` or `darwin-arm64`, or the build directory name (`amd64-linux`, `arm64-linux`, `amd64-macos`, `arm64-macos`). The bare form names the binary (the napi library in a package without one); `<file>` picks the library in a package with both. Every per-platform manifest is generated either way; a file not given is not shipped, and a copy an earlier run left is removed. |
 | `--package-every-platform` | With `--package-native`: fail unless every platform is given every native file, which is what publishing all the per-platform packages requires. |
 | `--package-wasm-wide-module <name>=<path>`, `--package-wasm-wide-threads-module <name>=<path>` | TS `wasm` transport. Optional wide-arithmetic builds of the two, installed the same way; the package runs one in place of its counterpart where the engine validates the wide-arithmetic proposal. |
 
@@ -211,6 +211,11 @@ client is header-only, `MyServiceApi<B>`; over ipc-runtime it is
 `MyServiceApi<ipc_codegen::IpcBackend> api(ipc_codegen::IpcBackend("/tmp/myservice.sock"))`
 (`ipc_codegen/ipc_backend.hpp`, which links `ipc_runtime`), and with `--ffi` a
 default-constructed `MyServiceApi<my::ns::FfiBackend>` calls the service linked in-process.
+From a wasm module, `MyServiceApi<ipc_codegen::HostCallBackend>
+api(ipc_codegen::HostCallBackend("myservice"))` (`ipc_codegen/host_call_backend.hpp`) calls
+whatever the host binds to `myservice` through the `ipc_runtime.host_call` import (see
+ipc-runtime's `hostCall` option). `ipc_codegen::AnyBackend` (`ipc_codegen/any_backend.hpp`)
+holds any of these behind one type, for code built once for native and wasm binaries.
 Generated C++ includes support headers as `ipc_codegen/...`; the generator
 copies those headers from `templates/cpp/ipc_codegen/` into the output
 directory.
@@ -222,12 +227,25 @@ src/generate.ts \
   --schema /path/to/myservice_schema.jsonc \
   --lang rust \
   --out /path/to/crate/src/generated \
-  --client --uds --ffi \
+  --client --ffi \
   --skeleton /path/to/crate/src
 ```
 
-Produces `myservice_types.rs`, `myservice_client.rs`, plus `backend.rs`,
-`error.rs`, `ffi_backend.rs`. UDS/SHM transport is provided by the
+Produces `myservice_types.rs`, `myservice_client.rs` and `ffi_backend.rs`. What they run on comes
+from the `ipc-runtime` crate, which the crate depends on: the `Backend` and `AsyncBackend` traits
+(`ipc_runtime::backend`), the error type (`ipc_runtime::error`), host calls
+(`ipc_runtime::host_call_backend`) and asynchronous instances (`ipc_runtime::async_host`), all pure
+Rust; and, with its `sockets` feature (on by default, compiling ipc-runtime's C++), `IpcServer`,
+`IpcClient` and `ipc_runtime::process_host_calls`. A wasm module or a mobile library depends on it
+with `default-features = false`, so it needs no C++ toolchain. `MyServiceApi::new(HostCallBackend::new("myservice"))`
+calls whatever the host binds to `myservice`, as the C++ `HostCallBackend` does: in a wasm module
+through the `ipc_runtime.host_call` import (on wasm32 it needs the `libc` crate), in a native
+library through the function its host passes to `<service>_ipc_ffi_set_host_call`, and in a server
+process at the paths `--host-call name=path` names, once the process calls
+`process_host_calls::route_host_calls(process_host_calls::host_call_args(&args)?)`. A server whose
+handlers await their host calls (`AsyncHostCall`) is served with `process_host_calls::serve_async`
+instead, which keeps taking requests while host calls are out, so a target that calls back into the
+server is answered rather than deadlocking it. UDS/SHM transport is provided by the
 `ipc-runtime` Rust crate; the consumer chooses which to use via the path
 suffix passed at runtime. The skeleton flag also writes a one-time
 `myservice_handlers.rs`, `main.rs`, `Cargo.toml`, and `generate.sh` into the
@@ -240,13 +258,15 @@ src/generate.ts \
   --schema /path/to/myservice_schema.jsonc \
   --lang zig \
   --out /path/to/output/generated \
-  --server --client --uds --ffi
+  --server --client --ffi
 ```
 
 Produces `myservice_types.zig`, `myservice_client.zig`,
-`myservice_server.zig`, `myservice_ffi.zig`, plus `backend.zig` and `ffi_backend.zig`.
-Consumers `@import("ipc_runtime")` for transport (`ipc_runtime.Client` is a backend), or
-link a library exporting the FFI entry and use `Client(FfiBackend)`.
+`myservice_server.zig`, `myservice_ffi.zig` and `ffi_backend.zig`. The generated client imports
+the `Backend` interface from ipc-runtime/zig's pure-Zig `ipc_backend` module, so the consumer's
+build.zig adds that import. Consumers `@import("ipc_runtime")` for transport (`ipc_runtime.Client`
+is a backend), or link a library exporting the service's FFI and use `Client(FfiBackend)` over
+`FfiBackend.init()`, which needs only `ipc_backend`.
 
 ## Adding a new service
 
