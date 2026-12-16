@@ -732,13 +732,26 @@ template <TestBase Base_> class TestClass {
                                const size_t expected_num_gates,
                                const size_t expected_num_opcodes)
     {
-        using ProverInstance = ProverInstance_<Flavor>;
-        using VerificationKey = Flavor::VerificationKey;
-
-        // Generate the constraint system
         AcirConstraint constraint;
         WitnessVector witness_values;
         Base::generate_constraints(constraint, witness_values);
+        test_pinned_vk<Flavor>(constraint, witness_values, expected_vk_hash, expected_num_gates, expected_num_opcodes);
+    }
+
+    /**
+     * @brief Check the outer circuit built from a given constraint against a pinned vk hash and gate count.
+     * @details For constraints whose randomly generated shape or constant values would change the circuit from run
+     * to run: the caller supplies a fixed constraint instead.
+     */
+    template <typename Flavor>
+    static void test_pinned_vk(const AcirConstraint& constraint,
+                               const WitnessVector& witness_values,
+                               const bb::fr& expected_vk_hash,
+                               const size_t expected_num_gates,
+                               const size_t expected_num_opcodes)
+    {
+        using ProverInstance = ProverInstance_<Flavor>;
+        using VerificationKey = Flavor::VerificationKey;
 
         // Use the full ACIR flow: constraint -> Acir::Opcode -> Acir::Circuit -> circuit_serde_to_acir_format
         AcirFormat constraint_system = constraint_to_acir_format(constraint);
