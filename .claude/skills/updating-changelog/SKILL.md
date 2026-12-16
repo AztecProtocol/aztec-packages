@@ -1,6 +1,6 @@
 ---
 name: updating-changelog
-description: Updates changelog documentation for contract developers and node operators from aztec-node's own operator changelog, its GitHub release notes and the branch changes relative to 'next'. Use when preparing a PR, updating migration notes, documenting breaking changes, or when asked to update changelog/release notes.
+description: Updates changelog documentation for contract developers and node operators from aztec-node's own operator and developer changelogs, its GitHub release notes and the branch changes relative to 'next'. Use when preparing a PR, updating migration notes, documenting breaking changes, or when asked to update changelog/release notes.
 ---
 
 # Updating Changelog
@@ -19,7 +19,11 @@ aztec-node records operator-facing changes as they land, in `CHANGELOG-OPERATORS
 root. It keeps one copy per release line, on that line's branch, so the checkout holds the copy
 for the line the pin names. Those entries are the operator changelog's source: this skill moves
 them here and re-heads them under the release, rather than reconstructing them from the diff.
-The diff is still read, as the check on what the file missed.
+The diff is still read, as the check on what the file missed. Developer-facing changes (Aztec.nr,
+the PXE, Aztec.js, the CLI) have the same kind of file from 6.1.0 on, `CHANGELOG-DEVELOPERS.md`,
+kept the same way. Its breaking changes and deprecations are the migration notes' source, read
+and carried like the operator file's entries; its new features and fixes stay out unless a
+project must act on one.
 
 ## Steps
 
@@ -56,10 +60,11 @@ line: never edit them.
 same under `docs/lines/v6/`):
 
 - Aztec contract developers: `docs/docs-developers/docs/resources/migration_notes.md`
-- Node operators and Ethereum contract developers: `docs/docs-operate/operators/reference/changelog/v{major}.md`
+- Node operators and Ethereum contract developers: `docs/docs-operate/operators/reference/changelog/v{major}.md`,
+  or the minor's page, `v{major}.{minor}.md`, once that minor has its own (`v6.1.md` from v6.1.0)
 
-When that file is new (the first entry of a major), two more files of the same line must
-be updated or the page ships unreachable:
+When that file is new (the first entry of a major, or of a minor with its own page), two
+more files of the same line must be updated or the page ships unreachable:
 
 - `docs/docs-operate/operators/reference/changelog/index.md`: add a
   `### [<version>](./<page>.md)` entry at the top of `## Version history`. The heading
@@ -119,7 +124,7 @@ lives:
    node docs/scripts/aztec_node.mts $lineopt fetch && pin=$(node docs/scripts/aztec_node.mts $lineopt env) || exit 1
    eval "$pin"
    git -C "$AZTEC_NODE_DIR" fetch --depth 1 --no-tags origin "$old" "$new"
-   git -C "$AZTEC_NODE_DIR" diff "$old" "$new" -- CHANGELOG-OPERATORS.md
+   git -C "$AZTEC_NODE_DIR" diff "$old" "$new" -- CHANGELOG-OPERATORS.md CHANGELOG-DEVELOPERS.md
    git -C "$AZTEC_NODE_DIR" diff --stat "$old" "$new"
    git -C "$AZTEC_NODE_DIR" diff "$old" "$new" -- yarn-project/ noir-projects/ <other paths>
    gh api "repos/aztec-labs-eng/aztec-node/compare/$old...$new" \
@@ -128,19 +133,21 @@ lives:
      --jq '.commits[].commit.message | select(test("!:"))'
    ```
 
-   The lines that diff adds to `CHANGELOG-OPERATORS.md` are the operator entries for this pin
-   move, written by whoever made each change. Take them as they stand: the author knew what
-   breaks. A pin whose `$old` predates the file has nothing to diff, so read the section whole
-   instead:
+   The lines that diff adds are the entries for this pin move, written by whoever made each
+   change: those in `CHANGELOG-OPERATORS.md` go to the operator changelog, and the
+   `#### Breaking changes` and `#### Deprecations` entries of `CHANGELOG-DEVELOPERS.md` to the
+   migration notes. Its `#### New features` and `#### Fixes` entries go there only when a
+   project on the previous version must act on one (Step 1's routing rule). Take them as they
+   stand: the author knew what breaks. A file that `$old` predates shows whole, as added; one
+   that `$new` predates shows nothing, and for it the commit scan is the only source, as it
+   was before. To read a file whole:
 
    ```bash
    git -C "$AZTEC_NODE_DIR" show "$new:CHANGELOG-OPERATORS.md"
+   git -C "$AZTEC_NODE_DIR" show "$new:CHANGELOG-DEVELOPERS.md"
    ```
 
-   Both commands come back empty for a pin either side of which predates the file; the commit
-   scan is then the only source, as it was before.
-
-   Everything below is the check on what that file missed. The entry is a convention rather
+   Everything below is the check on what those files missed. The entry is a convention rather
    than something CI enforces, so a PR that renamed a flag without writing one still has to be
    documented. When the diff turns up such a change, say so: the entry is missing in aztec-node
    too, and the next person to read that file will not know the change happened.
@@ -165,10 +172,11 @@ lives:
    gh pr diff <PR_NUMBER> --repo aztec-labs-eng/aztec-node
    ```
 
-   When the PR touches `CHANGELOG-OPERATORS.md`, that entry is what to document, and the branch
-   the PR targets names the release line it belongs to. When it changes something operators
-   configure and carries no entry, the entry is missing there: say so, so it can be added before
-   the pin moves and the change has to be reconstructed from the diff alone.
+   When the PR touches `CHANGELOG-OPERATORS.md` or `CHANGELOG-DEVELOPERS.md`, that entry is
+   what to document, and the branch the PR targets names the release line it belongs to. When
+   it changes something operators configure or developers call and carries no entry, the entry
+   is missing there: say so, so it can be added before the pin moves and the change has to be
+   reconstructed from the diff alone.
 
 4. **The Labs release notes**, when this branch moves a line's pin to a release or rc tag of
    v6.1.0 or later (`v6.1.0-rc.1` counts). They index what changed; `docs/CLAUDE.md` ("Labs
@@ -203,11 +211,13 @@ lives:
 Present draft entries for review BEFORE editing files. Match the formatting conventions by
 reading existing entries in each file.
 
-An operator entry that came from `CHANGELOG-OPERATORS.md` has already been written and
-reviewed. Carry the wording across and change only what the move requires: where the heading
-sits in the release, and links that pointed at an unreleased version. Rewriting it to taste
-drops what the author knew about the failure mode, and leaves two descriptions of one change
-that no one will notice have drifted apart.
+An entry that came from `CHANGELOG-OPERATORS.md` or `CHANGELOG-DEVELOPERS.md` has already
+been written and reviewed. Carry the wording across and change only what the move requires:
+where the heading sits in the release, links that pointed at an unreleased version, and, for
+a developer entry, its PR link: the migration notes cite `aztec-node#N` ("Citing the PR"),
+where the file writes a bare `#N`. Rewriting it to taste drops what the author knew about the
+failure mode, and leaves two descriptions of one change that no one will notice have drifted
+apart.
 
 **From the Labs release notes** (source 4), route each entry with the table in Step 1, and:
 
@@ -221,8 +231,9 @@ that no one will notice have drifted apart.
   Do not draft a filed entry again, and never edit a released one.
 - **Operator entries**: an entry that `CHANGELOG-OPERATORS.md` also has keeps that file's
   wording. The notes fill what the file lacks, and check it.
-- **Developer entries**: draft from the notes, then confirm each one in the code at the tag
-  (`$AZTEC_NODE_DIR`). The code wins; report a contradiction with both readings.
+- **Developer entries**: an entry that `CHANGELOG-DEVELOPERS.md` also has keeps that file's
+  wording. Draft the rest from the notes. Confirm each one in the code at the tag
+  (`$AZTEC_NODE_DIR`); the code wins, and a contradiction is reported with both readings.
 - **Breaking or not**: cross-check the notes against the `!:` commits of source 2, and report
   a disagreement instead of picking one.
 - **Coverage table**, presented with the drafts, one row per breaking entry of the notes:
@@ -233,7 +244,8 @@ that no one will notice have drifted apart.
   - Every row ends in a file or a reason: already filed under an earlier heading, contradicted
     by the code at the tag, or not in this line.
   - The last column names the evidence: a path in the checkout, a `CHANGELOG-OPERATORS.md`
-    entry or a commit.
+    entry or a commit. A developer row names code at the tag (a path or a commit), never a
+    `CHANGELOG-DEVELOPERS.md` entry: the notes' developer part is written from that file.
   - Without notes (`missing` or `empty`) the table is empty, and sources 2 and 3 stand as before.
 
 ### 4. Edit Documentation
@@ -264,14 +276,16 @@ Explanation of what changed.
 
 **Component tags:** `[Aztec.nr]`, `[Aztec.js]`, `[PXE]`, `[Aztec Node]`, `[AVM]`, `[L1 Contracts]`, `[CLI]`
 
-**Citing the PR.** When the Labs release notes name the entry's PR, end the explanation with
-it: `([aztec-node#511](https://github.com/aztec-labs-eng/aztec-node/pull/511))`, or
+**Citing the PR.** When the Labs release notes, or the `CHANGELOG-DEVELOPERS.md` entry a
+migration note carries, name the entry's PR, end the explanation with it:
+`([aztec-node#511](https://github.com/aztec-labs-eng/aztec-node/pull/511))`, or
 `([aztec-packages#N](https://github.com/AztecProtocol/aztec-packages/pull/N))` for work ported
 from this repository. Write the URL from the repository and the number; never copy the link
-from the notes, and cite no other repository. Cite only once the change is proven in the tag
-(`/release-docs` Step 8 item 1: the commit's ancestry, a backport's, or the new syntax at the
-tag). A ported PR's merge commit is never in aztec-node's history: prove it by the port commit
-or by the syntax.
+from the notes or the file, and cite no other repository. Cite only once the change is
+proven in the code the entry documents: the tag for the notes (`/release-docs` Step 8 item 1:
+the commit's ancestry, a backport's, or the new syntax at the tag), `$new` for a pin move
+(source 2), the PR's own diff for one PR (source 3). A ported PR's merge commit is never in
+aztec-node's history: prove it by the port commit or by the syntax.
 
 ## Node Operator Changelog Format
 
