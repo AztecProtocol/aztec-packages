@@ -1,7 +1,11 @@
 #include "aes128.hpp"
 
 #include "barretenberg/common/assert.hpp"
+
+#include <array>
 #include <gtest/gtest.h>
+#include <random>
+#include <vector>
 
 using namespace bb;
 
@@ -79,4 +83,143 @@ TEST(aes128, decrypt_buffer_cbc_rejects_non_block_aligned_length)
     uint8_t iv[16]{};
     uint8_t buf[17]{};
     EXPECT_THROW_OR_ABORT(crypto::aes128_decrypt_buffer_cbc(buf, iv, key, 17), ".*multiple of 16.*");
+}
+// FIPS 197, Appendix C.3.
+TEST(aes256, verify_cipher)
+{
+    uint8_t key[32]{ 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f,
+                     0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e, 0x1f };
+    uint8_t expected[16]{
+        0x8e, 0xa2, 0xb7, 0xca, 0x51, 0x67, 0x45, 0xbf, 0xea, 0xfc, 0x49, 0x90, 0x4b, 0x49, 0x60, 0x89
+    };
+    uint8_t state[16]{ 0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff };
+
+    uint8_t round_key[240];
+    crypto::aes256_expand_key(key, round_key);
+    crypto::aes256_cipher(state, round_key);
+
+    for (size_t i = 0; i < 16; ++i) {
+        EXPECT_EQ(state[i], expected[i]);
+    }
+
+    crypto::aes256_inverse_cipher(state, round_key);
+    for (size_t i = 0; i < 16; ++i) {
+        EXPECT_EQ(state[i], static_cast<uint8_t>(i * 0x11));
+    }
+}
+
+// NIST SP 800-38A, F.2.5 (CBC-AES256.Encrypt) and F.2.6 (CBC-AES256.Decrypt).
+namespace {
+constexpr uint8_t AES256_CBC_KEY[32]{ 0x60, 0x3d, 0xeb, 0x10, 0x15, 0xca, 0x71, 0xbe, 0x2b, 0x73, 0xae,
+                                      0xf0, 0x85, 0x7d, 0x77, 0x81, 0x1f, 0x35, 0x2c, 0x07, 0x3b, 0x61,
+                                      0x08, 0xd7, 0x2d, 0x98, 0x10, 0xa3, 0x09, 0x14, 0xdf, 0xf4 };
+constexpr uint8_t AES256_CBC_IV[16]{ 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
+                                     0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f };
+constexpr uint8_t AES256_CBC_PLAINTEXT[64]{ 0x6b, 0xc1, 0xbe, 0xe2, 0x2e, 0x40, 0x9f, 0x96, 0xe9, 0x3d, 0x7e,
+                                            0x11, 0x73, 0x93, 0x17, 0x2a, 0xae, 0x2d, 0x8a, 0x57, 0x1e, 0x03,
+                                            0xac, 0x9c, 0x9e, 0xb7, 0x6f, 0xac, 0x45, 0xaf, 0x8e, 0x51, 0x30,
+                                            0xc8, 0x1c, 0x46, 0xa3, 0x5c, 0xe4, 0x11, 0xe5, 0xfb, 0xc1, 0x19,
+                                            0x1a, 0x0a, 0x52, 0xef, 0xf6, 0x9f, 0x24, 0x45, 0xdf, 0x4f, 0x9b,
+                                            0x17, 0xad, 0x2b, 0x41, 0x7b, 0xe6, 0x6c, 0x37, 0x10 };
+constexpr uint8_t AES256_CBC_CIPHERTEXT[64]{ 0xf5, 0x8c, 0x4c, 0x04, 0xd6, 0xe5, 0xf1, 0xba, 0x77, 0x9e, 0xab,
+                                             0xfb, 0x5f, 0x7b, 0xfb, 0xd6, 0x9c, 0xfc, 0x4e, 0x96, 0x7e, 0xdb,
+                                             0x80, 0x8d, 0x67, 0x9f, 0x77, 0x7b, 0xc6, 0x70, 0x2c, 0x7d, 0x39,
+                                             0xf2, 0x33, 0x69, 0xa9, 0xd9, 0xba, 0xcf, 0xa5, 0x30, 0xe2, 0x63,
+                                             0x04, 0x23, 0x14, 0x61, 0xb2, 0xeb, 0x05, 0xe2, 0xc3, 0x9b, 0xe9,
+                                             0xfc, 0xda, 0x6c, 0x19, 0x07, 0x8c, 0x6a, 0x9d, 0x1b };
+} // namespace
+
+TEST(aes256, encrypt_buffer_cbc)
+{
+    uint8_t buffer[64];
+    uint8_t iv[16];
+    memcpy(buffer, AES256_CBC_PLAINTEXT, 64);
+    memcpy(iv, AES256_CBC_IV, 16);
+
+    crypto::aes256_encrypt_buffer_cbc(buffer, iv, AES256_CBC_KEY, 64);
+
+    for (size_t i = 0; i < 64; ++i) {
+        EXPECT_EQ(buffer[i], AES256_CBC_CIPHERTEXT[i]);
+    }
+}
+
+TEST(aes256, decrypt_buffer_cbc)
+{
+    uint8_t buffer[64];
+    uint8_t iv[16];
+    memcpy(buffer, AES256_CBC_CIPHERTEXT, 64);
+    memcpy(iv, AES256_CBC_IV, 16);
+
+    crypto::aes256_decrypt_buffer_cbc(buffer, iv, AES256_CBC_KEY, 64);
+
+    for (size_t i = 0; i < 64; ++i) {
+        EXPECT_EQ(buffer[i], AES256_CBC_PLAINTEXT[i]);
+    }
+}
+
+TEST(aes256, encrypt_buffer_cbc_rejects_non_block_aligned_length)
+{
+    uint8_t key[32]{};
+    uint8_t iv[16]{};
+    uint8_t buf[17]{};
+    EXPECT_THROW_OR_ABORT(crypto::aes256_encrypt_buffer_cbc(buf, iv, key, 17), ".*multiple of 16.*");
+}
+
+TEST(aes256, decrypt_buffer_cbc_rejects_non_block_aligned_length)
+{
+    uint8_t key[32]{};
+    uint8_t iv[16]{};
+    uint8_t buf[17]{};
+    EXPECT_THROW_OR_ABORT(crypto::aes256_decrypt_buffer_cbc(buf, iv, key, 17), ".*multiple of 16.*");
+}
+
+namespace {
+std::mt19937 rng(0x5eed); // NOLINT(cert-msc32-c,cert-msc51-cpp): deterministic test data
+
+uint8_t random_byte()
+{
+    return static_cast<uint8_t>(rng() & 0xff);
+}
+
+template <size_t KEY_BYTES> void test_cbc_roundtrip_random()
+{
+    for (size_t num_blocks = 0; num_blocks <= 5; ++num_blocks) {
+        std::array<uint8_t, KEY_BYTES> key{};
+        std::array<uint8_t, 16> iv{};
+        std::vector<uint8_t> plaintext(num_blocks * 16);
+        for (auto& b : key) {
+            b = random_byte();
+        }
+        for (auto& b : iv) {
+            b = random_byte();
+        }
+        for (auto& b : plaintext) {
+            b = random_byte();
+        }
+
+        std::vector<uint8_t> buffer = plaintext;
+        auto encrypt_iv = iv;
+        auto decrypt_iv = iv;
+        if constexpr (KEY_BYTES == 16) {
+            crypto::aes128_encrypt_buffer_cbc(buffer.data(), encrypt_iv.data(), key.data(), buffer.size());
+            crypto::aes128_decrypt_buffer_cbc(buffer.data(), decrypt_iv.data(), key.data(), buffer.size());
+        } else {
+            crypto::aes256_encrypt_buffer_cbc(buffer.data(), encrypt_iv.data(), key.data(), buffer.size());
+            crypto::aes256_decrypt_buffer_cbc(buffer.data(), decrypt_iv.data(), key.data(), buffer.size());
+        }
+        EXPECT_EQ(buffer, plaintext) << num_blocks << " block(s)";
+        // Both directions leave the IV at the last ciphertext block, so a following call continues the chain.
+        EXPECT_EQ(encrypt_iv, decrypt_iv);
+    }
+}
+} // namespace
+
+TEST(aes128, cbc_roundtrip_random)
+{
+    test_cbc_roundtrip_random<16>();
+}
+
+TEST(aes256, cbc_roundtrip_random)
+{
+    test_cbc_roundtrip_random<32>();
 }

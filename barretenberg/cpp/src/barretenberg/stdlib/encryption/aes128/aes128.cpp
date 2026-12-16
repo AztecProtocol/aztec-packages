@@ -13,6 +13,7 @@
 #include "barretenberg/stdlib/primitives/circuit_builders/circuit_builders.hpp"
 #include "barretenberg/stdlib/primitives/plookup/plookup.hpp"
 
+#include <algorithm>
 #include <span>
 
 using namespace bb::crypto;
@@ -22,7 +23,7 @@ namespace bb::stdlib::aes128 {
 template <typename Builder> using byte_pair = std::pair<field_t<Builder>, field_t<Builder>>;
 template <typename Builder> using state_span = std::span<byte_pair<Builder>, BLOCK_SIZE>;
 template <typename Builder> using column_span = std::span<byte_pair<Builder>, COLUMN_SIZE>;
-template <typename Builder> using key_span = std::span<field_t<Builder>, EXTENDED_KEY_LENGTH>;
+template <typename Builder> using key_span = std::span<const field_t<Builder>>;
 template <typename Builder> using block_span = std::span<field_t<Builder>, BLOCK_SIZE>;
 using namespace bb::plookup;
 
@@ -76,16 +77,17 @@ template <typename Builder> field_t<Builder> convert_from_sparse_bytes(Builder* 
 }
 
 /**
- * @brief Expands a 128-bit AES key into the full key schedule (EXTENDED_KEY_LENGTH bytes / 11 round keys).
+ * @brief Expands an AES key into the full key schedule (NUM_ROUNDS + 1 round keys of 16 bytes each).
  *
- * Implements the AES-128 key expansion algorithm (FIPS 197, Section 5.2) in-circuit.
- * The key schedule derives 11 round keys (each 16 bytes) from the original 128-bit key:
- *   - Round key 0: The original key (used before round 1)
- *   - Round keys 1-10: Derived keys for each encryption round
+ * Implements the AES key expansion algorithm (FIPS 197, Section 5.2) in-circuit for a key of KEY_WORDS 4-byte words
+ * (4 for AES-128, 8 for AES-256):
+ *   - Round keys 0 .. KEY_WORDS / 4 - 1: The original key
+ *   - The remaining round keys: Derived as below
  *
  * Algorithm per word i (where each word is 4 bytes):
- *   - If i % 4 == 0: Apply RotWord (rotate left), SubWord (S-box), and XOR with Rcon[i/4]
- *   - XOR with word[i-4] to produce word[i]
+ *   - If i % KEY_WORDS == 0: Apply RotWord (rotate left), SubWord (S-box), and XOR with Rcon[i / KEY_WORDS]
+ *   - Else, for AES-256 only, if i % KEY_WORDS == 4: Apply SubWord
+ *   - XOR with word[i - KEY_WORDS] to produce word[i]
  *
  * The function uses sparse form representation (base-9 digits) for efficient S-box lookups
  * via plookup tables. Sparse form allows the S-box to be computed as a sequence of
@@ -93,26 +95,34 @@ template <typename Builder> field_t<Builder> convert_from_sparse_bytes(Builder* 
  *
  * Normalization: The `add_counts` array tracks how many additions have been accumulated
  * in each sparse byte. When the count exceeds a threshold (3), or when the byte will be
- * used as input to the S-box (indices where (j & 12) == 12), the value is normalized
+ * used as input to the S-box (words i with i % 4 == 3, for both key sizes), the value is normalized
  * via a plookup to prevent overflow in the sparse representation.
  *
+ * @tparam KEY_BITS 128 or 256
  * @tparam Builder
  * @param ctx Pointer to the circuit builder context
- * @param key The 128-bit encryption key packed into a field element (16 bytes, big-endian)
+ * @param key The key as KEY_BITS / 128 field elements of 16 bytes each, big-endian
  * @return std::array<field_t<Builder>, EXTENDED_KEY_LENGTH> The expanded key schedule as EXTENDED_KEY_LENGTH
  * sparse-form bytes
  *
  * @note Round constants array is 0-indexed with a placeholder at index 0 (0x8d = 2^{-1} in GF(2^8))
  *       so that round_constants[i] corresponds to Rcon[i] from FIPS 197.
  */
-template <typename Builder>
-std::array<field_t<Builder>, EXTENDED_KEY_LENGTH> expand_key(Builder* ctx, const field_t<Builder>& key)
+template <size_t KEY_BITS, typename Builder>
+std::array<field_t<Builder>, AesParams<KEY_BITS>::EXTENDED_KEY_LENGTH> expand_key(Builder* ctx,
+                                                                                  const aes_key<Builder, KEY_BITS>& key)
 {
+    constexpr size_t KEY_WORDS = AesParams<KEY_BITS>::KEY_WORDS;
+    constexpr size_t EXTENDED_KEY_LENGTH = AesParams<KEY_BITS>::EXTENDED_KEY_LENGTH;
+    constexpr size_t NUM_WORDS = EXTENDED_KEY_LENGTH / COLUMN_SIZE;
+
     // Round constants (Rcon) from FIPS 197. Index 0 is a placeholder (never used);
     // indices 1-10 are Rcon[1] through Rcon[10] = {0x01, 0x02, 0x04, ..., 0x36}.
     // These are powers of 2 in GF(2^8): Rcon[i] = 2^(i-1) mod P(x).
+    // AES-128 uses Rcon[1..10], AES-256 uses Rcon[1..7].
     constexpr std::array<uint8_t, 11> round_constants = { 0x8d, 0x01, 0x02, 0x04, 0x08, 0x10,
                                                           0x20, 0x40, 0x80, 0x1b, 0x36 };
+    static_assert((NUM_WORDS - 1) / KEY_WORDS < round_constants.size());
     const auto sparse_round_constants = [&]() {
         std::array<field_t<Builder>, 11> result;
         for (size_t i = 0; i < 11; ++i) {
@@ -122,7 +132,6 @@ std::array<field_t<Builder>, EXTENDED_KEY_LENGTH> expand_key(Builder* ctx, const
     }();
 
     std::array<field_t<Builder>, EXTENDED_KEY_LENGTH> round_key{};
-    const auto sparse_key = convert_into_sparse_bytes(ctx, key);
 
     std::array<field_t<Builder>, 4> temp{};
     std::array<uint64_t, 4> temp_add_counts{};
@@ -132,13 +141,15 @@ std::array<field_t<Builder>, EXTENDED_KEY_LENGTH> expand_key(Builder* ctx, const
         add_counts[i] = 1;
     }
 
-    // For the first round (first 16 bytes of the expanded key), the round key is the same as the original key
-    for (size_t i = 0; i < 16; ++i) {
-        round_key[i] = sparse_key[i];
+    // The first KEY_WORDS words of the expanded key are the original key
+    for (size_t block = 0; block < key.size(); ++block) {
+        const auto sparse_key_block = convert_into_sparse_bytes(ctx, key[block]);
+        for (size_t i = 0; i < BLOCK_SIZE; ++i) {
+            round_key[block * BLOCK_SIZE + i] = sparse_key_block[i];
+        }
     }
 
-    // Ittereate over the 40 words (4 words per round for 10 rounds)
-    for (size_t i = 4; i < 44; ++i) {
+    for (size_t i = KEY_WORDS; i < NUM_WORDS; ++i) {
         size_t k = (i - 1) * 4;
         // Each word is 4 bytes, hence all the operations are done on 4 bytes at a time
         temp_add_counts[0] = add_counts[k + 0];
@@ -151,31 +162,37 @@ std::array<field_t<Builder>, EXTENDED_KEY_LENGTH> expand_key(Builder* ctx, const
         temp[2] = round_key[k + 2];
         temp[3] = round_key[k + 3];
 
-        // If the word index is a multiple of 4, then we need to apply the RotWord and SubWord operations
-        if ((i & 0x03) == 0) {
+        const bool rotate_and_add_round_constant = i % KEY_WORDS == 0;
+        const bool sub_word = rotate_and_add_round_constant || (KEY_WORDS > 6 && i % KEY_WORDS == 4);
+
+        if (rotate_and_add_round_constant) {
             // Apply the RotWord operation to the 4 bytes
             const auto t = temp[0];
             temp[0] = temp[1];
             temp[1] = temp[2];
             temp[2] = temp[3];
             temp[3] = t;
+        }
 
+        if (sub_word) {
             // Apply the SubWord operation to the 4 bytes by looking up the S-box value in the AES_SBOX lookup table
-            temp[0] = apply_aes_sbox_map(ctx, temp[0]).first;
-            temp[1] = apply_aes_sbox_map(ctx, temp[1]).first;
-            temp[2] = apply_aes_sbox_map(ctx, temp[2]).first;
-            temp[3] = apply_aes_sbox_map(ctx, temp[3]).first;
+            for (size_t b = 0; b < 4; ++b) {
+                temp[b] = apply_aes_sbox_map(ctx, temp[b]).first;
+                temp_add_counts[b] = 1;
+            }
+        }
 
+        if (rotate_and_add_round_constant) {
             // Add the round constant to the word. Since the round constants are 1 byte long we can just add them to the
             // first byte of the word
-            temp[0] = temp[0] + sparse_round_constants[i >> 2];
+            temp[0] = temp[0] + sparse_round_constants[i / KEY_WORDS];
             ++temp_add_counts[0];
         }
 
         // The index of the expanded key bytes that need to be updated
         size_t j = i * 4;
-        // The index if the key bytes corresponding to the previous word
-        k = (i - 4) * 4;
+        // The index of the key bytes corresponding to word i - KEY_WORDS
+        k = (i - KEY_WORDS) * 4;
         round_key[j] = round_key[k] + temp[0];
         round_key[j + 1] = round_key[k + 1] + temp[1];
         round_key[j + 2] = round_key[k + 2] + temp[2];
@@ -186,13 +203,15 @@ std::array<field_t<Builder>, EXTENDED_KEY_LENGTH> expand_key(Builder* ctx, const
         add_counts[j + 2] = add_counts[k + 2] + temp_add_counts[2];
         add_counts[j + 3] = add_counts[k + 3] + temp_add_counts[3];
 
+        // Word i is the input to SubWord when computing word i + 1, which happens iff (i + 1) % KEY_WORDS is 0, or 4
+        // for AES-256. For both key sizes this is exactly i % 4 == 3.
+        const bool feeds_sub_word = (i % 4) == 3;
+
         // Number of additions before we need to normalize the sparse form
         constexpr uint64_t target = 3;
-        for (size_t k = 0; k < 4; ++k) {
-            // If the number of additions exceeds the target or the byte corresponds to a word index that is a multiple
-            // of 4 (i.e. the byte is used as input to the S-box) we normalize the sparse form
-            size_t byte_index = j + k;
-            if (add_counts[byte_index] > target || (add_counts[byte_index] > 1 && (byte_index & 12) == 12)) {
+        for (size_t b = 0; b < 4; ++b) {
+            size_t byte_index = j + b;
+            if (add_counts[byte_index] > target || (add_counts[byte_index] > 1 && feeds_sub_word)) {
                 round_key[byte_index] = normalize_sparse_form(ctx, round_key[byte_index]);
                 // Reset the addition counter
                 add_counts[byte_index] = 1;
@@ -259,7 +278,7 @@ template <typename Builder> void shift_rows(state_span<Builder> state)
  * @tparam Builder The circuit builder type
  * @param column_pairs Span of 4 byte_pairs representing one column of the state after SubBytes
  * @param round_key The expanded key schedule (EXTENDED_KEY_LENGTH bytes in sparse form)
- * @param round The current round number (1-10), used to index into round_key
+ * @param round The current round number (1 to NUM_ROUNDS - 1), used to index into round_key
  * @param column The column index (0-3), used to offset into round_key
  */
 template <typename Builder>
@@ -327,8 +346,8 @@ template <typename Builder> void xor_with_iv(state_span<Builder> state, block_sp
     }
 }
 
-template <typename Builder>
-void aes128_cipher(Builder* ctx, state_span<Builder> state, key_span<Builder> sparse_round_key)
+template <size_t NUM_ROUNDS, typename Builder>
+void aes_cipher(Builder* ctx, state_span<Builder> state, key_span<Builder> sparse_round_key)
 {
     add_round_key<Builder>(state, sparse_round_key, 0);
     for (size_t i = 0; i < BLOCK_SIZE; ++i) {
@@ -349,13 +368,18 @@ void aes128_cipher(Builder* ctx, state_span<Builder> state, key_span<Builder> sp
     add_round_key<Builder>(state, sparse_round_key, NUM_ROUNDS);
 }
 
-template <typename Builder>
+template <size_t KEY_BITS, typename Builder>
 std::vector<field_t<Builder>> encrypt_buffer_cbc(const std::vector<field_t<Builder>>& input,
                                                  const field_t<Builder>& iv,
-                                                 const field_t<Builder>& key)
+                                                 const aes_key<Builder, KEY_BITS>& key)
 {
+    constexpr size_t KEY_BLOCKS = AesParams<KEY_BITS>::KEY_BLOCKS;
+
+    const bool key_is_constant =
+        std::all_of(key.begin(), key.end(), [](const field_t<Builder>& block) { return block.is_constant(); });
+
     // Check if all inputs are constants
-    bool all_constants = key.is_constant() && iv.is_constant();
+    bool all_constants = key_is_constant && iv.is_constant();
     for (const auto& input_block : input) {
         if (!input_block.is_constant()) {
             all_constants = false;
@@ -366,32 +390,36 @@ std::vector<field_t<Builder>> encrypt_buffer_cbc(const std::vector<field_t<Build
     if (all_constants) {
         // Compute result directly using native crypto implementation
         std::vector<field_t<Builder>> result;
-        std::vector<uint8_t> key_bytes(16);
+        std::vector<uint8_t> key_bytes(KEY_BLOCKS * 16);
         std::vector<uint8_t> iv_bytes(16);
         std::vector<uint8_t> input_bytes(input.size() * 16);
 
-        // Convert key to bytes
-        uint256_t key_value = key.get_value();
-        for (size_t i = 0; i < 16; ++i) {
-            key_bytes[15 - i] = static_cast<uint8_t>((key_value >> (i * 8)) & 0xFF);
-        }
-
-        // Convert IV to bytes
-        uint256_t iv_value = iv.get_value();
-        for (size_t i = 0; i < 16; ++i) {
-            iv_bytes[15 - i] = static_cast<uint8_t>((iv_value >> (i * 8)) & 0xFF);
-        }
-
-        // Convert input blocks to bytes
-        for (size_t block_idx = 0; block_idx < input.size(); ++block_idx) {
-            uint256_t block_value = input[block_idx].get_value();
+        // Writes a constant's 16 bytes, big-endian. The circuit path cannot decompose a value of 2^128 or more into
+        // 16 bytes, so such a value is rejected here too rather than truncated.
+        const auto write_block_bytes = [](const field_t<Builder>& block, uint8_t* out) {
+            const uint256_t value = block.get_value();
+            BB_ASSERT_LT(value, uint256_t(1) << 128, "aes: every input, IV and key block must fit in 128 bits");
             for (size_t i = 0; i < 16; ++i) {
-                input_bytes[block_idx * 16 + 15 - i] = static_cast<uint8_t>((block_value >> (i * 8)) & 0xFF);
+                out[15 - i] = static_cast<uint8_t>((value >> (i * 8)) & 0xFF);
             }
+        };
+
+        for (size_t block = 0; block < KEY_BLOCKS; ++block) {
+            write_block_bytes(key[block], &key_bytes[block * 16]);
+        }
+        write_block_bytes(iv, iv_bytes.data());
+        for (size_t block_idx = 0; block_idx < input.size(); ++block_idx) {
+            write_block_bytes(input[block_idx], &input_bytes[block_idx * 16]);
         }
 
         // Run native AES encryption
-        crypto::aes128_encrypt_buffer_cbc(input_bytes.data(), iv_bytes.data(), key_bytes.data(), input_bytes.size());
+        if constexpr (KEY_BITS == 128) {
+            crypto::aes128_encrypt_buffer_cbc(
+                input_bytes.data(), iv_bytes.data(), key_bytes.data(), input_bytes.size());
+        } else {
+            crypto::aes256_encrypt_buffer_cbc(
+                input_bytes.data(), iv_bytes.data(), key_bytes.data(), input_bytes.size());
+        }
 
         // Convert result back to field elements
         for (size_t block_idx = 0; block_idx < input.size(); ++block_idx) {
@@ -408,11 +436,16 @@ std::vector<field_t<Builder>> encrypt_buffer_cbc(const std::vector<field_t<Build
 
     // Find a valid context from any of the inputs
     Builder* ctx = nullptr;
-    if (!key.is_constant()) {
-        ctx = key.get_context();
-    } else if (!iv.is_constant()) {
+    for (const auto& key_block : key) {
+        if (!key_block.is_constant()) {
+            ctx = key_block.get_context();
+            break;
+        }
+    }
+    if (ctx == nullptr && !iv.is_constant()) {
         ctx = iv.get_context();
-    } else {
+    }
+    if (ctx == nullptr) {
         for (const auto& input_block : input) {
             if (!input_block.is_constant()) {
                 ctx = input_block.get_context();
@@ -423,7 +456,7 @@ std::vector<field_t<Builder>> encrypt_buffer_cbc(const std::vector<field_t<Build
 
     BB_ASSERT(ctx);
 
-    auto round_key = expand_key(ctx, key);
+    const auto round_key = expand_key<KEY_BITS>(ctx, key);
     key_span<Builder> round_key_span{ round_key };
 
     const size_t num_blocks = input.size();
@@ -442,7 +475,7 @@ std::vector<field_t<Builder>> encrypt_buffer_cbc(const std::vector<field_t<Build
     for (size_t i = 0; i < num_blocks; ++i) {
         state_span<Builder> round_state{ &sparse_state[i * BLOCK_SIZE], BLOCK_SIZE };
         xor_with_iv<Builder>(round_state, sparse_iv_span);
-        aes128_cipher(ctx, round_state, round_key_span);
+        aes_cipher<AesParams<KEY_BITS>::NUM_ROUNDS>(ctx, round_state, round_key_span);
 
         for (size_t j = 0; j < BLOCK_SIZE; ++j) {
             sparse_iv[j] = round_state[j].first;
@@ -461,10 +494,23 @@ std::vector<field_t<Builder>> encrypt_buffer_cbc(const std::vector<field_t<Build
     }
     return output;
 }
+
+template <typename Builder>
+std::vector<field_t<Builder>> encrypt_buffer_cbc(const std::vector<field_t<Builder>>& input,
+                                                 const field_t<Builder>& iv,
+                                                 const field_t<Builder>& key)
+{
+    return encrypt_buffer_cbc<128>(input, iv, aes_key<Builder, 128>{ key });
+}
+
 // Explicit template instantiations
 #define INSTANTIATE_AES128_TEMPLATES(Builder)                                                                          \
     template std::vector<field_t<Builder>> encrypt_buffer_cbc<Builder>(                                                \
         const std::vector<field_t<Builder>>&, const field_t<Builder>&, const field_t<Builder>&);                       \
+    template std::vector<field_t<Builder>> encrypt_buffer_cbc<128, Builder>(                                           \
+        const std::vector<field_t<Builder>>&, const field_t<Builder>&, const aes_key<Builder, 128>&);                  \
+    template std::vector<field_t<Builder>> encrypt_buffer_cbc<256, Builder>(                                           \
+        const std::vector<field_t<Builder>>&, const field_t<Builder>&, const aes_key<Builder, 256>&);                  \
     template std::array<field_t<Builder>, BLOCK_SIZE> convert_into_sparse_bytes<Builder>(Builder*,                     \
                                                                                          const field_t<Builder>&);     \
     template field_t<Builder> convert_from_sparse_bytes<Builder>(Builder*, std::span<field_t<Builder>, BLOCK_SIZE>)
