@@ -181,10 +181,10 @@ uint8_t random_byte()
     return static_cast<uint8_t>(rng() & 0xff);
 }
 
-template <size_t KEY_BYTES> void test_cbc_roundtrip_random()
+template <size_t KEY_BITS> void test_cbc_roundtrip_random()
 {
     for (size_t num_blocks = 0; num_blocks <= 5; ++num_blocks) {
-        std::array<uint8_t, KEY_BYTES> key{};
+        std::array<uint8_t, KEY_BITS / 8> key{};
         std::array<uint8_t, 16> iv{};
         std::vector<uint8_t> plaintext(num_blocks * 16);
         for (auto& b : key) {
@@ -200,10 +200,11 @@ template <size_t KEY_BYTES> void test_cbc_roundtrip_random()
         std::vector<uint8_t> buffer = plaintext;
         auto encrypt_iv = iv;
         auto decrypt_iv = iv;
-        if constexpr (KEY_BYTES == 16) {
+        if constexpr (KEY_BITS == 128) {
             crypto::aes128_encrypt_buffer_cbc(buffer.data(), encrypt_iv.data(), key.data(), buffer.size());
             crypto::aes128_decrypt_buffer_cbc(buffer.data(), decrypt_iv.data(), key.data(), buffer.size());
         } else {
+            static_assert(KEY_BITS == 256);
             crypto::aes256_encrypt_buffer_cbc(buffer.data(), encrypt_iv.data(), key.data(), buffer.size());
             crypto::aes256_decrypt_buffer_cbc(buffer.data(), decrypt_iv.data(), key.data(), buffer.size());
         }
@@ -216,10 +217,10 @@ template <size_t KEY_BYTES> void test_cbc_roundtrip_random()
 
 TEST(aes128, cbc_roundtrip_random)
 {
-    test_cbc_roundtrip_random<16>();
+    test_cbc_roundtrip_random<128>();
 }
 
 TEST(aes256, cbc_roundtrip_random)
 {
-    test_cbc_roundtrip_random<32>();
+    test_cbc_roundtrip_random<256>();
 }

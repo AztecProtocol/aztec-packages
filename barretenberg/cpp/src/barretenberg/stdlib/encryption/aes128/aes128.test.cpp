@@ -492,6 +492,7 @@ std::vector<uint8_t> native_encrypt(const std::vector<uint8_t>& key,
     if constexpr (KEY_BITS == 128) {
         crypto::aes128_encrypt_buffer_cbc(buffer.data(), iv_copy.data(), key.data(), buffer.size());
     } else {
+        static_assert(KEY_BITS == 256);
         crypto::aes256_encrypt_buffer_cbc(buffer.data(), iv_copy.data(), key.data(), buffer.size());
     }
     return buffer;

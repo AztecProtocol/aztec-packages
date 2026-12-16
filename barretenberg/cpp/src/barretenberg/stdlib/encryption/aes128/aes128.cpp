@@ -417,6 +417,7 @@ std::vector<field_t<Builder>> encrypt_buffer_cbc(const std::vector<field_t<Build
             crypto::aes128_encrypt_buffer_cbc(
                 input_bytes.data(), iv_bytes.data(), key_bytes.data(), input_bytes.size());
         } else {
+            static_assert(KEY_BITS == 256);
             crypto::aes256_encrypt_buffer_cbc(
                 input_bytes.data(), iv_bytes.data(), key_bytes.data(), input_bytes.size());
         }
