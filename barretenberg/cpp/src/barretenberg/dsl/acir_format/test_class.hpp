@@ -248,6 +248,30 @@ template <typename ConstraintType> std::vector<Acir::Opcode> constraint_to_acir_
                                                                         .key = key,
                                                                         .outputs = std::move(outputs),
                                                                     } } } } };
+    } else if constexpr (std::is_same_v<ConstraintType, AES256Constraint>) {
+        std::vector<Acir::FunctionInput> inputs;
+        for (const auto& input : constraint.inputs) {
+            inputs.push_back(witness_or_constant_to_function_input(input));
+        }
+        auto iv = std::make_shared<std::array<Acir::FunctionInput, 16>>();
+        for (size_t i = 0; i < 16; ++i) {
+            (*iv)[i] = witness_or_constant_to_function_input(constraint.iv[i]);
+        }
+        auto key = std::make_shared<std::array<Acir::FunctionInput, 32>>();
+        for (size_t i = 0; i < 32; ++i) {
+            (*key)[i] = witness_or_constant_to_function_input(constraint.key[i]);
+        }
+        std::vector<Acir::Witness> outputs;
+        for (const auto& out : constraint.outputs) {
+            outputs.push_back(Acir::Witness{ .value = out });
+        }
+        return { Acir::Opcode{ .value = Acir::Opcode::BlackBoxFuncCall{
+                                   .value = Acir::BlackBoxFuncCall{ .value = Acir::BlackBoxFuncCall::AES256Encrypt{
+                                                                        .inputs = std::move(inputs),
+                                                                        .iv = iv,
+                                                                        .key = key,
+                                                                        .outputs = std::move(outputs),
+                                                                    } } } } };
     } else if constexpr (std::is_same_v<ConstraintType, Sha256Compression>) {
         auto inputs = std::make_shared<std::array<Acir::FunctionInput, 16>>();
         for (size_t i = 0; i < 16; ++i) {

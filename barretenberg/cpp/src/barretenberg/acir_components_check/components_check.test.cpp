@@ -282,6 +282,20 @@ TEST_F(AcirComponentsCheckTest, AllBlackBoxFunctionOpcodesPassComponentsCheck)
                                               .outputs =
                                                   witnesses.next_witnesses(16),
                                           } } } },
+        Acir::Opcode{ .value =
+                          Acir::Opcode::BlackBoxFuncCall{
+                              .value =
+                                  Acir::BlackBoxFuncCall{
+                                      .value =
+                                          Acir::BlackBoxFuncCall::AES256Encrypt{
+                                              .inputs =
+                                                  witnesses.next_inputs(16),
+                                              .iv =
+                                                  witnesses.next_input_array<16>(),
+                                              .key = witnesses.next_input_array<32>(),
+                                              .outputs =
+                                                  witnesses.next_witnesses(16),
+                                          } } } },
         Acir::Opcode{
             .value =
                 Acir::Opcode::BlackBoxFuncCall{
