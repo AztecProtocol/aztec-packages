@@ -288,6 +288,7 @@ pub trait BigNum: Neg + Add + Sub + Mul + Div + Eq {
     unconstrained fn __pow(self, exponent: Self) -> Self;
 
     /// **Deprecated**: use `__sqrt` instead.
+    #[deprecated("use __sqrt")]
     unconstrained fn __tonelli_shanks_sqrt(self) -> std::option::Option<Self>;
 
     /// Unconstrained modular square root.
@@ -609,7 +610,6 @@ pub comptime fn derive_bignum(
                 Self {limbs: $crate::internal::__pow(params, self.get_limbs(), exponent.get_limbs())}
             }
 
-            #[deprecated("use __sqrt")]
             unconstrained fn __tonelli_shanks_sqrt(self: Self) -> std::option::Option<Self> {
                 let params = Self::params();
                 let maybe_limbs: Option<[u128; $N]> = $crate::internal::__sqrt(params, self.get_limbs());
