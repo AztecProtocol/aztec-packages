@@ -118,6 +118,19 @@ class AES128TestingFunctions {
             byte = static_cast<uint8_t>(engine.get_random_uint32() & 0xFF);
         }
 
+        generate_constraints(plaintext, key, iv, constraint, witness_values);
+    }
+
+    /**
+     * @brief Generate AES128 encryption constraints for the given plaintext (a whole number of blocks), key and IV,
+     * with the output witnesses computed via native AES-128-CBC.
+     */
+    static void generate_constraints(const std::vector<uint8_t>& plaintext,
+                                     const std::array<uint8_t, 16>& key,
+                                     const std::array<uint8_t, 16>& iv,
+                                     AcirConstraint& constraint,
+                                     WitnessVector& witness_values)
+    {
         // Compute the expected ciphertext using native AES-128-CBC (no padding for full blocks)
         std::vector<uint8_t> ciphertext = native_aes128_cbc_encrypt(plaintext, key, iv);
 
@@ -245,6 +258,43 @@ class AES128TestingFunctions {
 using BuilderTypes = testing::Types<UltraCircuitBuilder, MegaCircuitBuilder>;
 
 // =============================================================================
+// Pinned verification keys
+// =============================================================================
+// Each witness/constant configuration builds a different circuit (constants are baked into it), so each is pinned
+// for a fixed input: NIST SP 800-38A F.2.1 (CBC-AES128), first two blocks. An unchanged vk hash means unchanged
+// selectors, copy constraints and lookup tables. If a change to the circuit is intended, re-pin from the values the
+// failing test prints.
+struct AES128PinnedVK {
+    bb::fr ultra_vk_hash;
+    size_t ultra_num_gates;
+    bb::fr mega_vk_hash;
+    size_t mega_num_gates;
+};
+
+template <typename Fixture, typename Builder> void check_aes128_pinned_vk(const AES128PinnedVK& pinned)
+{
+    const std::vector<uint8_t> plaintext{ 0x6b, 0xc1, 0xbe, 0xe2, 0x2e, 0x40, 0x9f, 0x96, 0xe9, 0x3d, 0x7e,
+                                          0x11, 0x73, 0x93, 0x17, 0x2a, 0xae, 0x2d, 0x8a, 0x57, 0x1e, 0x03,
+                                          0xac, 0x9c, 0x9e, 0xb7, 0x6f, 0xac, 0x45, 0xaf, 0x8e, 0x51 };
+    const std::array<uint8_t, 16> key{ 0x2b, 0x7e, 0x15, 0x16, 0x28, 0xae, 0xd2, 0xa6,
+                                       0xab, 0xf7, 0x15, 0x88, 0x09, 0xcf, 0x4f, 0x3c };
+    const std::array<uint8_t, 16> iv{ 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
+                                      0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f };
+
+    AES128Constraint constraint;
+    WitnessVector witness_values;
+    Fixture::Base::generate_constraints(plaintext, key, iv, constraint, witness_values);
+
+    if constexpr (std::is_same_v<Builder, UltraCircuitBuilder>) {
+        Fixture::template test_pinned_vk<UltraFlavor>(
+            constraint, witness_values, pinned.ultra_vk_hash, pinned.ultra_num_gates, /*expected_num_opcodes=*/1);
+    } else {
+        Fixture::template test_pinned_vk<MegaFlavor>(
+            constraint, witness_values, pinned.mega_vk_hash, pinned.mega_num_gates, /*expected_num_opcodes=*/1);
+    }
+}
+
+// =============================================================================
 // Test Configuration 1: All witnesses (plaintext, key, and IV are witnesses)
 // =============================================================================
 template <typename Builder>
@@ -265,6 +315,17 @@ TYPED_TEST(AES128TestAllWitness, GenerateVKFromConstraints)
 TYPED_TEST(AES128TestAllWitness, Tampering)
 {
     TestFixture::test_tampering();
+}
+
+const AES128PinnedVK AES128_PINNED_VK_ALL_WITNESS{
+    .ultra_vk_hash = bb::fr(uint256_t("0x1dbf644f74b62eec9fb80fe049df90fa3ab53f4d10e4596aef4c5e5693fbe25f")),
+    .ultra_num_gates = 2590,
+    .mega_vk_hash = bb::fr(uint256_t("0x05a5f03ee166b788947ffef4d6ce1224992da598326e0689304f16c96903f6e7")),
+    .mega_num_gates = 2593,
+};
+TYPED_TEST(AES128TestAllWitness, PinnedVK)
+{
+    check_aes128_pinned_vk<TestFixture, TypeParam>(AES128_PINNED_VK_ALL_WITNESS);
 }
 // =============================================================================
 // Test Configuration 2: Constant plaintext (key and IV are witnesses)
@@ -287,6 +348,17 @@ TYPED_TEST(AES128TestConstantPlaintext, GenerateVKFromConstraints)
 TYPED_TEST(AES128TestConstantPlaintext, Tampering)
 {
     TestFixture::test_tampering();
+}
+
+const AES128PinnedVK AES128_PINNED_VK_CONSTANT_PLAINTEXT{
+    .ultra_vk_hash = bb::fr(uint256_t("0x2e586ad77ac0b24ff83bd0327065a51faf0913ab5dc24ef23dd9ba188c5eb8d6")),
+    .ultra_num_gates = 2522,
+    .mega_vk_hash = bb::fr(uint256_t("0x0c88bfb4928a4d70cf9414a24675e30a461b88af17b56aeba54f3105f3949dfa")),
+    .mega_num_gates = 2525,
+};
+TYPED_TEST(AES128TestConstantPlaintext, PinnedVK)
+{
+    check_aes128_pinned_vk<TestFixture, TypeParam>(AES128_PINNED_VK_CONSTANT_PLAINTEXT);
 }
 
 // =============================================================================
@@ -312,6 +384,17 @@ TYPED_TEST(AES128TestConstantKey, Tampering)
     TestFixture::test_tampering();
 }
 
+const AES128PinnedVK AES128_PINNED_VK_CONSTANT_KEY{
+    .ultra_vk_hash = bb::fr(uint256_t("0x0011edad72aab7d97b119d6595299a297b4679aa6048f457f4a1849fef26e3de")),
+    .ultra_num_gates = 2556,
+    .mega_vk_hash = bb::fr(uint256_t("0x1599aafabca7759b735a3e7919ef9e8d6e14f65cddb8e69f9fa21e98ad6f91fb")),
+    .mega_num_gates = 2559,
+};
+TYPED_TEST(AES128TestConstantKey, PinnedVK)
+{
+    check_aes128_pinned_vk<TestFixture, TypeParam>(AES128_PINNED_VK_CONSTANT_KEY);
+}
+
 // =============================================================================
 // Test Configuration 4: Constant IV (plaintext and key are witnesses)
 // =============================================================================
@@ -335,6 +418,17 @@ TYPED_TEST(AES128TestConstantIV, Tampering)
     TestFixture::test_tampering();
 }
 
+const AES128PinnedVK AES128_PINNED_VK_CONSTANT_IV{
+    .ultra_vk_hash = bb::fr(uint256_t("0x2965fb3666e6721ffd14e4d292c22ce0a8c2da0c0631f67b2f43a3b721dd7af1")),
+    .ultra_num_gates = 2556,
+    .mega_vk_hash = bb::fr(uint256_t("0x1e2ebb2516c44c8ee7a85dbec688f87f4238f3efe04e3c81128e80bb78edef44")),
+    .mega_num_gates = 2559,
+};
+TYPED_TEST(AES128TestConstantIV, PinnedVK)
+{
+    check_aes128_pinned_vk<TestFixture, TypeParam>(AES128_PINNED_VK_CONSTANT_IV);
+}
+
 // =============================================================================
 // Test Configuration 5: All constants (plaintext, key, and IV are constants)
 // =============================================================================
@@ -356,6 +450,17 @@ TYPED_TEST(AES128TestAllConstant, GenerateVKFromConstraints)
 TYPED_TEST(AES128TestAllConstant, Tampering)
 {
     TestFixture::test_tampering();
+}
+
+const AES128PinnedVK AES128_PINNED_VK_ALL_CONSTANT{
+    .ultra_vk_hash = bb::fr(uint256_t("0x20d11ce20817369da6f46ccddd369db9a53ac06d76ff707cfcfe5db4d439f7c2")),
+    .ultra_num_gates = 128,
+    .mega_vk_hash = bb::fr(uint256_t("0x298682c15d9fc3c800c9e91c66a38c2ad713ae73e81cd4be08fa22570e08e7be")),
+    .mega_num_gates = 131,
+};
+TYPED_TEST(AES128TestAllConstant, PinnedVK)
+{
+    check_aes128_pinned_vk<TestFixture, TypeParam>(AES128_PINNED_VK_ALL_CONSTANT);
 }
 
 // =============================================================================
