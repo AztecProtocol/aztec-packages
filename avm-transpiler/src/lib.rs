@@ -203,7 +203,9 @@ pub unsafe extern "C" fn avm_free_result(result: *mut TranspileResult) {
 
     if !result.data.is_null() && result.length > 0 {
         // SAFETY: data and length were created by Box::into_raw in create_success_result
-        let _ = unsafe { Box::from_raw(slice::from_raw_parts_mut(result.data, result.length)) };
+        let _ = unsafe {
+            Box::from_raw(std::ptr::slice_from_raw_parts_mut(result.data, result.length))
+        };
         result.data = std::ptr::null_mut();
         result.length = 0;
     }

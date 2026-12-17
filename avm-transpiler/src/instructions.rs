@@ -183,7 +183,7 @@ impl AddressingModeBuilder {
 
         let mut result = 0;
         for (i, (is_indirect, relative)) in
-            self.addressing_mode.into_iter().zip(self.relative.into_iter()).enumerate()
+            self.addressing_mode.into_iter().zip(self.relative).enumerate()
         {
             if is_indirect {
                 // Even bits are indirect
