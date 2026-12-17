@@ -2,6 +2,7 @@
 #include "barretenberg/circuit_checker/circuit_checker.hpp"
 #include "barretenberg/crypto/aes128/aes128.hpp"
 #include "barretenberg/numeric/bitop/sparse_form.hpp"
+#include "barretenberg/numeric/random/engine.hpp"
 #include "barretenberg/stdlib/primitives/plookup/plookup.hpp"
 #include "barretenberg/stdlib_circuit_builders/mega_circuit_builder.hpp"
 #include "barretenberg/stdlib_circuit_builders/ultra_circuit_builder.hpp"
@@ -9,6 +10,10 @@
 #include <gtest/gtest.h>
 
 using namespace bb;
+
+namespace {
+auto& engine = numeric::get_debug_randomness();
+}
 
 // ============================================================================
 // Gadget tests — exercised against both UltraCircuitBuilder and MegaCircuitBuilder
@@ -298,6 +303,391 @@ TYPED_TEST(StdlibAes128, encrypt_64_bytes_mixed_input_all_witness_blocks)
 TYPED_TEST(StdlibAes128, encrypt_64_bytes_mixed_input_all_constant_blocks)
 {
     test_aes128_mixed_input<TypeParam>(false, false, { false, false, false, false });
+}
+
+// ============================================================================
+// AES-256 gadget tests
+// ============================================================================
+
+template <class Builder> class StdlibAes256 : public ::testing::Test {};
+TYPED_TEST_SUITE(StdlibAes256, BuilderTypes);
+
+namespace {
+// NIST SP 800-38A, F.2.5 (CBC-AES256.Encrypt).
+constexpr uint8_t AES256_CBC_KEY[32]{ 0x60, 0x3d, 0xeb, 0x10, 0x15, 0xca, 0x71, 0xbe, 0x2b, 0x73, 0xae,
+                                      0xf0, 0x85, 0x7d, 0x77, 0x81, 0x1f, 0x35, 0x2c, 0x07, 0x3b, 0x61,
+                                      0x08, 0xd7, 0x2d, 0x98, 0x10, 0xa3, 0x09, 0x14, 0xdf, 0xf4 };
+constexpr uint8_t AES256_CBC_IV[16]{ 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
+                                     0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f };
+constexpr uint8_t AES256_CBC_PLAINTEXT[64]{ 0x6b, 0xc1, 0xbe, 0xe2, 0x2e, 0x40, 0x9f, 0x96, 0xe9, 0x3d, 0x7e,
+                                            0x11, 0x73, 0x93, 0x17, 0x2a, 0xae, 0x2d, 0x8a, 0x57, 0x1e, 0x03,
+                                            0xac, 0x9c, 0x9e, 0xb7, 0x6f, 0xac, 0x45, 0xaf, 0x8e, 0x51, 0x30,
+                                            0xc8, 0x1c, 0x46, 0xa3, 0x5c, 0xe4, 0x11, 0xe5, 0xfb, 0xc1, 0x19,
+                                            0x1a, 0x0a, 0x52, 0xef, 0xf6, 0x9f, 0x24, 0x45, 0xdf, 0x4f, 0x9b,
+                                            0x17, 0xad, 0x2b, 0x41, 0x7b, 0xe6, 0x6c, 0x37, 0x10 };
+constexpr uint8_t AES256_CBC_CIPHERTEXT[64]{ 0xf5, 0x8c, 0x4c, 0x04, 0xd6, 0xe5, 0xf1, 0xba, 0x77, 0x9e, 0xab,
+                                             0xfb, 0x5f, 0x7b, 0xfb, 0xd6, 0x9c, 0xfc, 0x4e, 0x96, 0x7e, 0xdb,
+                                             0x80, 0x8d, 0x67, 0x9f, 0x77, 0x7b, 0xc6, 0x70, 0x2c, 0x7d, 0x39,
+                                             0xf2, 0x33, 0x69, 0xa9, 0xd9, 0xba, 0xcf, 0xa5, 0x30, 0xe2, 0x63,
+                                             0x04, 0x23, 0x14, 0x61, 0xb2, 0xeb, 0x05, 0xe2, 0xc3, 0x9b, 0xe9,
+                                             0xfc, 0xda, 0x6c, 0x19, 0x07, 0x8c, 0x6a, 0x9d, 0x1b };
+} // namespace
+
+template <class Builder>
+stdlib::aes128::aes_key<Builder, 256> create_aes256_key(Builder& builder, const uint8_t* key, bool as_witness)
+{
+    return { create_field_element(builder, convert_bytes_to_uint256(key), as_witness),
+             create_field_element(builder, convert_bytes_to_uint256(key + 16), as_witness) };
+}
+
+template <class Builder>
+void test_aes256_combination(bool key_as_witness, bool iv_as_witness, bool input_as_witness, size_t num_blocks = 4)
+{
+    using field_pt = stdlib::field_t<Builder>;
+
+    auto builder = Builder();
+
+    std::vector<field_pt> in_field;
+    for (size_t i = 0; i < num_blocks; ++i) {
+        in_field.push_back(
+            create_field_element(builder, convert_bytes_to_uint256(AES256_CBC_PLAINTEXT + i * 16), input_as_witness));
+    }
+    const auto key = create_aes256_key(builder, AES256_CBC_KEY, key_as_witness);
+    const field_pt iv_field = create_field_element(builder, convert_bytes_to_uint256(AES256_CBC_IV), iv_as_witness);
+
+    const auto result = stdlib::aes128::encrypt_buffer_cbc<256>(in_field, iv_field, key);
+
+    ASSERT_EQ(result.size(), num_blocks);
+    for (size_t i = 0; i < num_blocks; ++i) {
+        EXPECT_EQ(result[i].get_value(), fr(convert_bytes_to_uint256(AES256_CBC_CIPHERTEXT + i * 16)))
+            << "block " << i << ", key=" << (key_as_witness ? "witness" : "constant")
+            << ", iv=" << (iv_as_witness ? "witness" : "constant")
+            << ", input=" << (input_as_witness ? "witness" : "constant");
+    }
+
+    if (key_as_witness || iv_as_witness || input_as_witness) {
+        EXPECT_TRUE(CircuitChecker::check(builder));
+    }
+}
+
+TYPED_TEST(StdlibAes256, EncryptShortPrefixes)
+{
+    for (size_t num_blocks = 1; num_blocks <= 3; ++num_blocks) {
+        test_aes256_combination<TypeParam>(true, true, true, num_blocks);
+        test_aes256_combination<TypeParam>(false, false, false, num_blocks);
+    }
+}
+
+TYPED_TEST(StdlibAes256, EncryptAllCombinations)
+{
+    for (size_t mask = 0; mask < 8; ++mask) {
+        test_aes256_combination<TypeParam>((mask & 1) != 0, (mask & 2) != 0, (mask & 4) != 0);
+    }
+}
+
+// Plaintext blocks that mix witnesses and constants, with the same configurations as the AES-128 mixed-input tests.
+TYPED_TEST(StdlibAes256, EncryptMixedInputBlocks)
+{
+    using field_pt = stdlib::field_t<TypeParam>;
+    struct Config {
+        bool key_as_witness;
+        bool iv_as_witness;
+        std::array<bool, 4> blocks_as_witness;
+    };
+    const std::array<Config, 8> configs{ {
+        { false, false, { true, false, false, false } },
+        { false, false, { true, false, true, false } },
+        { false, false, { false, true, true, true } },
+        { true, false, { true, false, true, false } },
+        { false, true, { false, true, false, true } },
+        { true, true, { true, false, true, false } },
+        { false, false, { true, true, true, true } },
+        { false, false, { false, false, false, false } },
+    } };
+
+    for (const auto& config : configs) {
+        auto builder = TypeParam();
+        std::vector<field_pt> in_field;
+        for (size_t i = 0; i < 4; ++i) {
+            in_field.push_back(create_field_element(
+                builder, convert_bytes_to_uint256(AES256_CBC_PLAINTEXT + i * 16), config.blocks_as_witness[i]));
+        }
+        const auto key = create_aes256_key(builder, AES256_CBC_KEY, config.key_as_witness);
+        const field_pt iv_field =
+            create_field_element(builder, convert_bytes_to_uint256(AES256_CBC_IV), config.iv_as_witness);
+
+        const auto result = stdlib::aes128::encrypt_buffer_cbc<256>(in_field, iv_field, key);
+
+        ASSERT_EQ(result.size(), 4);
+        for (size_t i = 0; i < 4; ++i) {
+            EXPECT_EQ(result[i].get_value(), fr(convert_bytes_to_uint256(AES256_CBC_CIPHERTEXT + i * 16)))
+                << "block " << i;
+        }
+        EXPECT_TRUE(CircuitChecker::check(builder));
+    }
+}
+
+// Only one half of the key a witness: the other half enters the key schedule as a constant.
+TYPED_TEST(StdlibAes256, EncryptKeyHalfWitness)
+{
+    using field_pt = stdlib::field_t<TypeParam>;
+    for (size_t witness_half = 0; witness_half < 2; ++witness_half) {
+        auto builder = TypeParam();
+        stdlib::aes128::aes_key<TypeParam, 256> key{
+            create_field_element(builder, convert_bytes_to_uint256(AES256_CBC_KEY), witness_half == 0),
+            create_field_element(builder, convert_bytes_to_uint256(AES256_CBC_KEY + 16), witness_half == 1),
+        };
+        std::vector<field_pt> in_field{ field_pt(convert_bytes_to_uint256(AES256_CBC_PLAINTEXT)) };
+        const field_pt iv_field(convert_bytes_to_uint256(AES256_CBC_IV));
+
+        const auto result = stdlib::aes128::encrypt_buffer_cbc<256>(in_field, iv_field, key);
+
+        ASSERT_EQ(result.size(), 1);
+        EXPECT_EQ(result[0].get_value(), fr(convert_bytes_to_uint256(AES256_CBC_CIPHERTEXT)));
+        EXPECT_TRUE(CircuitChecker::check(builder));
+    }
+}
+
+// FIPS 197, Appendix C.3: a single block, CBC with a zero IV being plain AES-256.
+TYPED_TEST(StdlibAes256, Fips197SingleBlock)
+{
+    using field_pt = stdlib::field_t<TypeParam>;
+    uint8_t key[32];
+    uint8_t plaintext[16];
+    for (size_t i = 0; i < 32; ++i) {
+        key[i] = static_cast<uint8_t>(i);
+    }
+    for (size_t i = 0; i < 16; ++i) {
+        plaintext[i] = static_cast<uint8_t>(i * 0x11);
+    }
+    const uint8_t expected[16]{ 0x8e, 0xa2, 0xb7, 0xca, 0x51, 0x67, 0x45, 0xbf,
+                                0xea, 0xfc, 0x49, 0x90, 0x4b, 0x49, 0x60, 0x89 };
+
+    auto builder = TypeParam();
+    const auto key_fields = create_aes256_key(builder, key, true);
+    std::vector<field_pt> in_field{ create_field_element(builder, convert_bytes_to_uint256(plaintext), true) };
+    const field_pt iv_field(stdlib::witness_t<TypeParam>(&builder, fr(0)));
+
+    const auto result = stdlib::aes128::encrypt_buffer_cbc<256>(in_field, iv_field, key_fields);
+
+    ASSERT_EQ(result.size(), 1);
+    EXPECT_EQ(result[0].get_value(), fr(convert_bytes_to_uint256(expected)));
+    EXPECT_TRUE(CircuitChecker::check(builder));
+}
+
+// ============================================================================
+// Tests shared by both key sizes
+// ============================================================================
+
+template <class Builder> class StdlibAes : public ::testing::Test {};
+TYPED_TEST_SUITE(StdlibAes, BuilderTypes);
+
+namespace {
+template <size_t KEY_BITS>
+std::vector<uint8_t> native_encrypt(const std::vector<uint8_t>& key,
+                                    const std::vector<uint8_t>& iv,
+                                    std::vector<uint8_t> buffer)
+{
+    std::vector<uint8_t> iv_copy = iv;
+    if constexpr (KEY_BITS == 128) {
+        crypto::aes128_encrypt_buffer_cbc(buffer.data(), iv_copy.data(), key.data(), buffer.size());
+    } else {
+        static_assert(KEY_BITS == 256);
+        crypto::aes256_encrypt_buffer_cbc(buffer.data(), iv_copy.data(), key.data(), buffer.size());
+    }
+    return buffer;
+}
+
+/**
+ * @brief Encrypts with the gadget for either key size and checks the result against the native implementation and,
+ * when anything is a witness, the circuit checker.
+ */
+template <size_t KEY_BITS, class Builder>
+void expect_gadget_matches_native(const std::vector<uint8_t>& key,
+                                  const std::vector<uint8_t>& iv,
+                                  const std::vector<uint8_t>& plaintext,
+                                  bool as_witness)
+{
+    using field_pt = stdlib::field_t<Builder>;
+    constexpr size_t KEY_BLOCKS = stdlib::aes128::AesParams<KEY_BITS>::KEY_BLOCKS;
+    ASSERT_EQ(key.size(), KEY_BLOCKS * 16);
+    ASSERT_EQ(iv.size(), 16);
+    ASSERT_EQ(plaintext.size() % 16, 0);
+
+    auto builder = Builder();
+    stdlib::aes128::aes_key<Builder, KEY_BITS> key_fields;
+    for (size_t i = 0; i < KEY_BLOCKS; ++i) {
+        key_fields[i] = create_field_element(builder, convert_bytes_to_uint256(key.data() + i * 16), as_witness);
+    }
+    const field_pt iv_field = create_field_element(builder, convert_bytes_to_uint256(iv.data()), as_witness);
+    std::vector<field_pt> in_field;
+    for (size_t i = 0; i < plaintext.size(); i += 16) {
+        in_field.push_back(create_field_element(builder, convert_bytes_to_uint256(plaintext.data() + i), as_witness));
+    }
+
+    const auto result = stdlib::aes128::encrypt_buffer_cbc<KEY_BITS>(in_field, iv_field, key_fields);
+    const auto expected = native_encrypt<KEY_BITS>(key, iv, plaintext);
+
+    ASSERT_EQ(result.size(), in_field.size());
+    for (size_t i = 0; i < result.size(); ++i) {
+        EXPECT_EQ(result[i].get_value(), fr(convert_bytes_to_uint256(expected.data() + i * 16)))
+            << "AES-" << KEY_BITS << " block " << i;
+    }
+    if (as_witness) {
+        EXPECT_TRUE(CircuitChecker::check(builder)) << "AES-" << KEY_BITS;
+    }
+}
+
+std::vector<uint8_t> random_bytes(size_t n)
+{
+    std::vector<uint8_t> out(n);
+    for (auto& b : out) {
+        b = engine.get_random_uint8();
+    }
+    return out;
+}
+
+template <size_t KEY_BITS, class Builder> void test_random_inputs()
+{
+    for (size_t num_blocks = 1; num_blocks <= 4; ++num_blocks) {
+        expect_gadget_matches_native<KEY_BITS, Builder>(
+            random_bytes(KEY_BITS / 8), random_bytes(16), random_bytes(num_blocks * 16), true);
+    }
+}
+
+/**
+ * @brief Uniform byte patterns: all-zero and all-0xff bytes put every sparse digit at its extreme, and alternating
+ * bits exercise each digit position independently.
+ */
+template <size_t KEY_BITS, class Builder> void test_edge_value_inputs()
+{
+    constexpr std::array<uint8_t, 4> patterns{ 0x00, 0xff, 0x55, 0xaa };
+    for (const uint8_t key_byte : patterns) {
+        for (const uint8_t data_byte : patterns) {
+            const std::vector<uint8_t> key(KEY_BITS / 8, key_byte);
+            const std::vector<uint8_t> iv(16, data_byte);
+            const std::vector<uint8_t> plaintext(32, data_byte);
+            expect_gadget_matches_native<KEY_BITS, Builder>(key, iv, plaintext, true);
+            expect_gadget_matches_native<KEY_BITS, Builder>(key, iv, plaintext, false);
+        }
+    }
+}
+} // namespace
+
+TYPED_TEST(StdlibAes, RandomInputsMatchNative)
+{
+    test_random_inputs<128, TypeParam>();
+    test_random_inputs<256, TypeParam>();
+}
+
+TYPED_TEST(StdlibAes, EdgeValueInputsMatchNative)
+{
+    test_edge_value_inputs<128, TypeParam>();
+    test_edge_value_inputs<256, TypeParam>();
+}
+
+namespace {
+template <size_t KEY_BITS, class Builder> void test_empty_input()
+{
+    using field_pt = stdlib::field_t<Builder>;
+    auto builder = Builder();
+    const std::vector<field_pt> no_blocks;
+
+    stdlib::aes128::aes_key<Builder, KEY_BITS> witness_key;
+    stdlib::aes128::aes_key<Builder, KEY_BITS> constant_key;
+    for (size_t i = 0; i < witness_key.size(); ++i) {
+        witness_key[i] = field_pt(stdlib::witness_t<Builder>(&builder, fr(i + 1)));
+        constant_key[i] = field_pt(uint256_t(i + 1));
+    }
+    const field_pt iv_field(stdlib::witness_t<Builder>(&builder, fr(convert_bytes_to_uint256(AES256_CBC_IV))));
+
+    EXPECT_TRUE(stdlib::aes128::encrypt_buffer_cbc<KEY_BITS>(no_blocks, iv_field, witness_key).empty());
+    EXPECT_TRUE(stdlib::aes128::encrypt_buffer_cbc<KEY_BITS>(no_blocks, field_pt(uint256_t(0)), constant_key).empty());
+    EXPECT_TRUE(CircuitChecker::check(builder));
+}
+
+/**
+ * @brief Encrypts one block with every input, IV and key block set to a small value, except the one at
+ * `out_of_range_position` (0: input, 1: IV, 2 + i: key block i), which is set to 2^128 + 1. Everything is a witness
+ * or everything is a constant.
+ */
+template <size_t KEY_BITS, class Builder>
+void encrypt_with_out_of_range_value(size_t out_of_range_position, bool as_witness)
+{
+    using field_pt = stdlib::field_t<Builder>;
+    auto builder = Builder();
+    const auto value = [&](size_t position) {
+        const uint256_t v = position == out_of_range_position ? (uint256_t(1) << 128) + 1 : uint256_t(position + 1);
+        return as_witness ? field_pt(stdlib::witness_t<Builder>(&builder, fr(v))) : field_pt(v);
+    };
+    const std::vector<field_pt> in_field{ value(0) };
+    const field_pt iv_field = value(1);
+    stdlib::aes128::aes_key<Builder, KEY_BITS> key;
+    for (size_t i = 0; i < key.size(); ++i) {
+        key[i] = value(2 + i);
+    }
+    stdlib::aes128::encrypt_buffer_cbc<KEY_BITS>(in_field, iv_field, key);
+}
+
+template <size_t KEY_BITS, class Builder> void test_out_of_range_rejected(bool as_witness)
+{
+    constexpr size_t NUM_POSITIONS = 2 + stdlib::aes128::AesParams<KEY_BITS>::KEY_BLOCKS;
+    for (size_t position = 0; position < NUM_POSITIONS; ++position) {
+        if (as_witness) {
+            EXPECT_THROW_OR_ABORT((encrypt_with_out_of_range_value<KEY_BITS, Builder>(position, true)), ".*");
+        } else {
+            EXPECT_THROW_OR_ABORT((encrypt_with_out_of_range_value<KEY_BITS, Builder>(position, false)),
+                                  ".*128 bits.*");
+        }
+    }
+}
+} // namespace
+
+TYPED_TEST(StdlibAes, EmptyInput)
+{
+    test_empty_input<128, TypeParam>();
+    test_empty_input<256, TypeParam>();
+}
+
+// A witness of 2^128 or more cannot be decomposed into 16 bytes, so witness generation must reject it.
+TYPED_TEST(StdlibAes, OutOfRangeWitnessIsRejected)
+{
+    test_out_of_range_rejected<128, TypeParam>(true);
+    test_out_of_range_rejected<256, TypeParam>(true);
+}
+
+// When everything is constant the gadget encrypts natively; it must reject the same out-of-range values as the
+// circuit path rather than silently using their low 128 bits.
+TYPED_TEST(StdlibAes, OutOfRangeConstantIsRejected)
+{
+    test_out_of_range_rejected<128, TypeParam>(false);
+    test_out_of_range_rejected<256, TypeParam>(false);
+}
+
+/**
+ * @brief Pins the gate cost of AES-256 so that changes to the circuit are deliberate (AES-128 is pinned by the DSL
+ * opcode gate-count tests).
+ */
+TEST(StdlibAesGateCount, Aes256AllWitness)
+{
+    using Builder = bb::UltraCircuitBuilder;
+    using field_pt = stdlib::field_t<Builder>;
+    constexpr std::array<std::pair<size_t, size_t>, 2> expected_gates{ { { 1, 1854 }, { 2, 3158 } } };
+
+    for (const auto& [num_blocks, gates] : expected_gates) {
+        auto builder = Builder();
+        std::vector<field_pt> in_field;
+        for (size_t i = 0; i < num_blocks; ++i) {
+            in_field.push_back(
+                create_field_element(builder, convert_bytes_to_uint256(AES256_CBC_PLAINTEXT + i * 16), true));
+        }
+        const field_pt iv_field = create_field_element(builder, convert_bytes_to_uint256(AES256_CBC_IV), true);
+        const auto key = create_aes256_key(builder, AES256_CBC_KEY, true);
+
+        const size_t gates_before = builder.num_gates();
+        stdlib::aes128::encrypt_buffer_cbc<256>(in_field, iv_field, key);
+        EXPECT_EQ(builder.num_gates() - gates_before, gates) << num_blocks << " block(s)";
+    }
 }
 
 // ============================================================================

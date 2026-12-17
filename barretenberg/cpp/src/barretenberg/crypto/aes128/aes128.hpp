@@ -7,9 +7,9 @@
 #pragma once
 
 /**
- * AES-128 Cipher
+ * AES-128 and AES-256 Ciphers
  *
- * Implements AES-128 block cipher, and buffer encryption using cbc cipher chaining
+ * Implements the AES-128 and AES-256 block ciphers, and buffer encryption using cbc cipher chaining
  *
  * Based off of tiny-AES by @kokke : https://github.com/kokke/tiny-AES-c
  **/
@@ -29,6 +29,15 @@ void aes128_cipher(uint8_t* state, const uint8_t* round_key);
 // n.b. these methods will update the initialization vector
 void aes128_encrypt_buffer_cbc(uint8_t* buffer, uint8_t* iv, const uint8_t* key, const size_t length);
 void aes128_decrypt_buffer_cbc(uint8_t* buf, uint8_t* iv, const uint8_t* key, const size_t length);
+
+// AES-256: 32-byte key, expanded to 240 bytes (15 round keys).
+void aes256_expand_key(const uint8_t* key, uint8_t* round_key);
+void aes256_inverse_cipher(uint8_t* state, const uint8_t* round_key);
+void aes256_cipher(uint8_t* state, const uint8_t* round_key);
+
+// n.b. these methods will update the initialization vector
+void aes256_encrypt_buffer_cbc(uint8_t* buffer, uint8_t* iv, const uint8_t* key, const size_t length);
+void aes256_decrypt_buffer_cbc(uint8_t* buf, uint8_t* iv, const uint8_t* key, const size_t length);
 
 constexpr uint64_t aes128_sparse_base = 9;
 

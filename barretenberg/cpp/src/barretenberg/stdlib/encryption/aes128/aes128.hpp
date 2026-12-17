@@ -18,10 +18,39 @@ namespace bb::stdlib::aes128 {
 
 // Constants
 constexpr uint32_t AES128_BASE = 9;
-constexpr size_t BLOCK_SIZE = 16;           // AES block size in bytes
-constexpr size_t EXTENDED_KEY_LENGTH = 176; // 11 round keys × 16 bytes
-constexpr size_t NUM_ROUNDS = 10;           // AES-128 has 10 rounds
-constexpr size_t COLUMN_SIZE = 4;           // Bytes per column in AES state (4x4 byte matrix)
+constexpr size_t BLOCK_SIZE = 16; // AES block size in bytes
+constexpr size_t COLUMN_SIZE = 4; // Bytes per column in AES state (4x4 byte matrix)
+
+/**
+ * @brief Parameters of an AES variant, by key length in bits (FIPS 197, Section 5).
+ * @details Keys are passed to the gadget as 128-bit blocks, one field element each, so only key lengths that are a
+ * multiple of 128 bits are supported (AES-128 and AES-256; not AES-192).
+ */
+template <size_t KEY_BITS> struct AesParams {
+    static_assert(KEY_BITS == 128 || KEY_BITS == 256, "only AES-128 and AES-256 are supported");
+    static constexpr size_t KEY_WORDS = KEY_BITS / 32;   // Nk
+    static constexpr size_t KEY_BLOCKS = KEY_BITS / 128; // 128-bit field elements holding the key
+    static constexpr size_t NUM_ROUNDS = KEY_WORDS + 6;  // Nr: 10 for AES-128, 14 for AES-256
+    static constexpr size_t EXTENDED_KEY_LENGTH = BLOCK_SIZE * (NUM_ROUNDS + 1); // Nr + 1 round keys, in bytes
+};
+
+template <typename Builder, size_t KEY_BITS>
+using aes_key = std::array<stdlib::field_t<Builder>, AesParams<KEY_BITS>::KEY_BLOCKS>;
+
+/**
+ * @brief AES CBC encryption for a 128- or 256-bit key, without padding.
+ *
+ * @tparam KEY_BITS 128 or 256
+ * @param input Plaintext blocks, each a field element holding 16 bytes, big-endian
+ * @param iv Initialization vector, 16 bytes big-endian
+ * @param key The key as KEY_BITS / 128 field elements of 16 bytes each, big-endian; key[0] holds the first 16 key
+ * bytes
+ * @return The ciphertext blocks, in the same encoding as the input
+ */
+template <size_t KEY_BITS, typename Builder>
+std::vector<stdlib::field_t<Builder>> encrypt_buffer_cbc(const std::vector<stdlib::field_t<Builder>>& input,
+                                                         const stdlib::field_t<Builder>& iv,
+                                                         const aes_key<Builder, KEY_BITS>& key);
 
 /**
  * @brief Main public interface: AES-128 CBC encryption
