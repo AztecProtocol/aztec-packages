@@ -27,7 +27,7 @@ The backend API that serves this dashboard is not a supported public surface: it
 
 [aztec-monitoring.sh](/scripts/aztec-monitoring.sh)
 
-A single self-contained script that sets up a full self-hosted monitoring stack for your sequencers: an OpenTelemetry collector next to each node, plus Grafana, Prometheus, and Alertmanager with Telegram alerts on a monitoring machine. The Grafana dashboard, alert rules, and Alertmanager template are embedded in the script. Targets `v5.0.0` and works with nodes run via Docker Compose. This is the recommended starting point for node monitoring; see [Monitoring and metrics](/operate/operators/concepts/monitoring#set-up-monitoring-with-the-installer) for the walkthrough. It is optional and replaceable with your own monitoring.
+A single self-contained script that sets up a full self-hosted monitoring stack for your sequencers: an OpenTelemetry collector next to each node, plus Grafana, Prometheus, and Alertmanager with Telegram alerts on a monitoring machine. The Grafana dashboard, alert rules, and Alertmanager template are embedded in the script. Targets `v6.0.0` or later and works with nodes run via Docker Compose. This is the recommended starting point for node monitoring; see [Monitoring and metrics](/operate/operators/concepts/monitoring#set-up-monitoring-with-the-installer) for the walkthrough. It is optional and replaceable with your own monitoring.
 
 ### Fee model
 
