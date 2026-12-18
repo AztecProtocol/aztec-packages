@@ -1,6 +1,0 @@
-[package]
-name = "aes256_multiple_blocks"
-type = "bin"
-authors = [""]
-
-[dependencies]

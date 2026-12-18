@@ -1,6 +1,0 @@
-[package]
-name = "aes256_constant_key"
-type = "bin"
-authors = [""]
-
-[dependencies]

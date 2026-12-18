@@ -1,6 +1,0 @@
-[package]
-name = "aes256_in_inactive_branch"
-type = "bin"
-authors = [""]
-
-[dependencies]

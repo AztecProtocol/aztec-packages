@@ -1,6 +1,0 @@
-[package]
-name = "aes128_and_aes256"
-type = "bin"
-authors = [""]
-
-[dependencies]
