@@ -160,6 +160,14 @@ void AcirGraph::process_acir_circuit(const Acir::Circuit& circuit)
                                                       collect_witnesses(witnesses, call.outputs);
                                                       add_constraint(witnesses);
                                                   },
+                                                  [&](const Acir::BlackBoxFuncCall::AES256Encrypt& call) {
+                                                      std::vector<uint32_t> witnesses;
+                                                      collect_function_inputs(witnesses, call.inputs);
+                                                      collect_function_inputs(witnesses, *call.iv);
+                                                      collect_function_inputs(witnesses, *call.key);
+                                                      collect_witnesses(witnesses, call.outputs);
+                                                      add_constraint(witnesses);
+                                                  },
                                                   [&](const Acir::BlackBoxFuncCall::Sha256Compression& call) {
                                                       std::vector<uint32_t> witnesses;
                                                       collect_function_inputs(witnesses, *call.inputs);

@@ -16,8 +16,12 @@ using namespace bb;
 
 namespace acir_format {
 
-template <typename Builder> void create_aes128_constraints(Builder& builder, const AES128Constraint& constraint)
+namespace {
+
+template <size_t KEY_BITS, typename Builder, typename Constraint>
+void create_aes_constraints(Builder& builder, const Constraint& constraint)
 {
+    static_assert(std::tuple_size_v<decltype(constraint.key)> == KEY_BITS / 8);
 
     using field_ct = bb::stdlib::field_t<Builder>;
     // Packs 16 bytes from the inputs (plaintext, iv, key) into a field element
@@ -72,20 +76,43 @@ template <typename Builder> void create_aes128_constraints(Builder& builder, con
         converted_outputs.emplace_back(convert_output(outputs));
     }
 
-    const std::vector<field_ct> output_bytes = bb::stdlib::aes128::encrypt_buffer_cbc<Builder>(
-        converted_inputs, convert_input(constraint.iv, builder), convert_input(constraint.key, builder));
+    // The IV is packed before the key: the order of the gates they create is part of the circuit.
+    const field_ct iv = convert_input(constraint.iv, builder);
+    bb::stdlib::aes128::aes_key<Builder, KEY_BITS> key;
+    for (size_t i = 0; i < key.size(); ++i) {
+        key[i] = convert_input(
+            std::span<const WitnessOrConstant<bb::fr>, std::dynamic_extent>{ &constraint.key[16 * i], 16 }, builder);
+    }
+
+    const std::vector<field_ct> output_bytes =
+        bb::stdlib::aes128::encrypt_buffer_cbc<KEY_BITS, Builder>(converted_inputs, iv, key);
 
     for (size_t i = 0; i < output_bytes.size(); ++i) {
         output_bytes[i].assert_equal(converted_outputs[i]);
     }
 }
 
+} // namespace
+
+template <typename Builder> void create_aes128_constraints(Builder& builder, const AES128Constraint& constraint)
+{
+    create_aes_constraints<128>(builder, constraint);
+}
+
+template <typename Builder> void create_aes256_constraints(Builder& builder, const AES256Constraint& constraint)
+{
+    create_aes_constraints<256>(builder, constraint);
+}
+
 template void create_aes128_constraints<UltraCircuitBuilder>(UltraCircuitBuilder& builder,
                                                              const AES128Constraint& constraint);
+template void create_aes256_constraints<UltraCircuitBuilder>(UltraCircuitBuilder& builder,
+                                                             const AES256Constraint& constraint);
 
 // Plookup-backed: only the arithmetizations that keep the lookup gate.
 #define INSTANTIATE_CREATE_AES128_CONSTRAINTS(Builder)                                                                 \
-    template void create_aes128_constraints<Builder>(Builder&, const AES128Constraint& constraint);
+    template void create_aes128_constraints<Builder>(Builder&, const AES128Constraint& constraint);                    \
+    template void create_aes256_constraints<Builder>(Builder&, const AES256Constraint& constraint);
 INSTANTIATE_FOR_EACH_MEGA_BUILDER_WITH_LOOKUP(INSTANTIATE_CREATE_AES128_CONSTRAINTS)
 #undef INSTANTIATE_CREATE_AES128_CONSTRAINTS
 

@@ -109,4 +109,30 @@ AesDecrypt::Response AesDecrypt::execute(BB_UNUSED BBApiRequest& request) &&
     return { std::move(result) };
 }
 
+Aes256Encrypt::Response Aes256Encrypt::execute(BB_UNUSED BBApiRequest& request) &&
+{
+    BB_ASSERT(length == plaintext.size(), "Aes256Encrypt: length must equal plaintext.size()");
+    BB_ASSERT(length % 16 == 0, "Aes256Encrypt: length must be a multiple of 16");
+
+    // Copy plaintext as AES encrypts in-place
+    std::vector<uint8_t> result = plaintext;
+
+    crypto::aes256_encrypt_buffer_cbc(result.data(), iv.data(), key.data(), length);
+
+    return { std::move(result) };
+}
+
+Aes256Decrypt::Response Aes256Decrypt::execute(BB_UNUSED BBApiRequest& request) &&
+{
+    BB_ASSERT(length == ciphertext.size(), "Aes256Decrypt: length must equal ciphertext.size()");
+    BB_ASSERT(length % 16 == 0, "Aes256Decrypt: length must be a multiple of 16");
+
+    // Copy ciphertext as AES decrypts in-place
+    std::vector<uint8_t> result = ciphertext;
+
+    crypto::aes256_decrypt_buffer_cbc(result.data(), iv.data(), key.data(), length);
+
+    return { std::move(result) };
+}
+
 } // namespace bb::bbapi

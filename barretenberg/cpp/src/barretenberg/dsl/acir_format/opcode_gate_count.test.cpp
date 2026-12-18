@@ -255,6 +255,35 @@ TYPED_TEST(OpcodeGateCountTests, Aes128Encryption)
     EXPECT_EQ(program.constraints.gates_per_opcode, std::vector<size_t>({ AES128_ENCRYPTION<TypeParam> }));
 }
 
+TYPED_TEST(OpcodeGateCountTests, Aes256Encryption)
+{
+    AES256Constraint aes256_constraint;
+
+    // A minimal AES256 constraint: one 16-byte block, all witnesses
+    for (size_t i = 0; i < 16; ++i) {
+        aes256_constraint.inputs.push_back(WitnessOrConstant<bb::fr>::from_index(static_cast<uint32_t>(i)));
+        aes256_constraint.iv[i] = WitnessOrConstant<bb::fr>::from_index(static_cast<uint32_t>(i + 16));
+    }
+
+    for (size_t i = 0; i < 32; ++i) {
+        aes256_constraint.key[i] = WitnessOrConstant<bb::fr>::from_index(static_cast<uint32_t>(i + 32));
+    }
+
+    for (size_t i = 0; i < 16; ++i) {
+        aes256_constraint.outputs.push_back(static_cast<uint32_t>(i + 64));
+    }
+
+    WitnessVector witness(80, fr(0));
+
+    AcirFormat constraint_system = constraint_to_acir_format(aes256_constraint);
+
+    AcirProgram program{ constraint_system, witness };
+    const ProgramMetadata metadata{ .collect_gates_per_opcode = true };
+    auto builder = create_circuit<TypeParam>(program, metadata);
+
+    EXPECT_EQ(program.constraints.gates_per_opcode, std::vector<size_t>({ AES256_ENCRYPTION<TypeParam> }));
+}
+
 TYPED_TEST(OpcodeGateCountTests, EcdsaSecp256k1)
 {
     EcdsaConstraint ecdsa_constraint{ .type = bb::CurveType::SECP256K1 };
