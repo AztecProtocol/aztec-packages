@@ -2335,6 +2335,9 @@ abstract contract BaseZKHonkVerifier is IVerifier {
         bool success = true;
         assembly {
             let free := mload(0x40)
+            mstore(0x40, add(free, 0xa0))
+            mstore(free, 0)
+            mstore(add(free, 0x20), 0)
 
             let count := 0x01
             for {} lt(count, add(limit, 1)) { count := add(count, 1) } {
