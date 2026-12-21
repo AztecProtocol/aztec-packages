@@ -800,3 +800,39 @@ TYPED_TEST(PrimeFieldTwoFiftyFourTest, ToMontgomeryFormNoReductionNeeded)
             << "Edge case: Result of to_montgomery_form exceeds [0, 2p) for offset " << offset;
     }
 }
+
+#ifndef __wasm__
+namespace {
+// A 252-bit prime with an input on which a carry out of the third Montgomery reduction round of the ADX squaring
+// reaches the fourth limb. Only the 64-bit limb constants are set; the wasm ones are inherited and wrong.
+struct SqrCarryParams : Bn254FrParams {
+    static constexpr uint64_t modulus_0 = 0x5564c722f1202f65ULL;
+    static constexpr uint64_t modulus_1 = 0xc7e31f50dcc80263ULL;
+    static constexpr uint64_t modulus_2 = 0x520bcab074db70ceULL;
+    static constexpr uint64_t modulus_3 = 0x0e7a209e700fedadULL;
+    static constexpr uint64_t r_inv = 0x51f0de5611c39593ULL;
+};
+} // namespace
+
+TEST(PrimeFieldSqr, ThirdRoundCarry)
+{
+    using F = field<SqrCarryParams>;
+    F a;
+    a.data[0] = 0xee7f5d70d99e83bdULL;
+    a.data[1] = 0xa02142aa9c1c50d9ULL;
+    a.data[2] = 0x268e0b4bda6c059fULL;
+    a.data[3] = 0;
+    // a^2 * 2^{-256} mod p
+    const uint256_t expected{
+        0x88e381e96f01bb33ULL, 0x177c7a5ad78683b4ULL, 0xa83e6e9402a66bbbULL, 0x02ee25c2d57ca6beULL
+    };
+
+    const F sqr = a.sqr().reduce_once();
+    EXPECT_EQ(uint256_t(sqr.data[0], sqr.data[1], sqr.data[2], sqr.data[3]), expected);
+
+    F self_sqr = a;
+    self_sqr.self_sqr();
+    self_sqr.self_reduce_once();
+    EXPECT_EQ(uint256_t(self_sqr.data[0], self_sqr.data[1], self_sqr.data[2], self_sqr.data[3]), expected);
+}
+#endif

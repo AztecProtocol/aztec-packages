@@ -692,6 +692,10 @@
         "adcxq %%rdi, %%r11                        \n\t" /* r[3] += lo(k2*p1) + CF19  {CF->CF20} */                     \
         "adoxq %[zero_reference], %%r12            \n\t" /* r[4] += OF15              {OF->OF16} */                     \
         "adoxq %[zero_reference], %%r13            \n\t" /* r[5] += OF16              {OF->OF17} */                     \
+        "adoxq %[zero_reference], %%r14            \n\t" /* r[6] += OF17              {OF->OF18} */                     \
+        "adoxq %[zero_reference], %%r15            \n\t" /* r[7] += OF18              {OF->OF19} */                     \
+        /* OF17 = 1 when OF15 = 1 and r[4] = r[5] = 2^{64}-1, so the chain must end at r[7]. */                         \
+        /* r[7] < 2^{62}+2+4+2+1 < 2^{64}, so OF19 = 0. */                                                              \
                                                                                                                         \
         /* --- Reduction round 3: reduce r[3] (r11) ------------------------------------------- */                      \
         /* Per-limb totals for k3*p: */                                                                                 \
@@ -703,27 +707,25 @@
         /*  */                                                                                                          \
         /* adcx sequence (CF): r[4], r[5], r[6], r[7] */                                                                \
         /* adox sequence (OF): r[3], r[4], r[5], r[6], r[7] */                                                          \
-        /* {CF=CF20, OF=OF17} */                                                                                        \
-        /* OF17=0: OF15 (from r[3] += hi(k2*p0)) flushes through r[4] and r[5] at lines above, */                       \
-        /* dissipating to 0 since neither limb is near 2^64. */                                                         \
+        /* {CF=CF20, OF=OF19=0} */                                                                                      \
         "movq %%r11, %%rdx                         \n\t" /* rdx = r[3] */                                               \
         "mulxq %[r_inv], %%rdx, %%rdi              \n\t" /* rdx = k3 = r[3] * r_inv */                                  \
         "mulxq %[modulus_0], %%rdi, %%rcx          \n\t" /* (rdi, rcx) = k3 * p[0] */                                   \
         "mulxq %[modulus_1], %%r8, %%r9            \n\t" /* (r8, r9)   = k3 * p[1] */                                   \
-        "adoxq %%rdi, %%r11                        \n\t" /* r[3] += lo(k3*p0) + OF17 -> 0 mod 2^64 {OF->OF18} */        \
+        "adoxq %%rdi, %%r11                        \n\t" /* r[3] += lo(k3*p0) + OF19=0 -> 0 mod 2^64 {OF->OF20} */      \
         "adcxq %%r8, %%r12                         \n\t" /* r[4] += lo(k3*p1) + CF20  {CF->CF21} */                     \
-        "adoxq %%rcx, %%r12                        \n\t" /* r[4] += hi(k3*p0) + OF18  {OF->OF19} */                     \
+        "adoxq %%rcx, %%r12                        \n\t" /* r[4] += hi(k3*p0) + OF20  {OF->OF21} */                     \
         "adcxq %%r9, %%r13                         \n\t" /* r[5] += hi(k3*p1) + CF21  {CF->CF22} */                     \
         "mulxq %[modulus_2], %%r8, %%r9            \n\t" /* (r8, r9)   = k3 * p[2] */                                   \
         "mulxq %[modulus_3], %%r10, %%r11          \n\t" /* (r10, r11) = k3 * p[3] */                                   \
-        "adoxq %%r8, %%r13                         \n\t" /* r[5] += lo(k3*p2) + OF19  {OF->OF20} */                     \
+        "adoxq %%r8, %%r13                         \n\t" /* r[5] += lo(k3*p2) + OF21  {OF->OF22} */                     \
         "adcxq %%r10, %%r14                        \n\t" /* r[6] += lo(k3*p3) + CF22  {CF->CF23} */                     \
-        "adoxq %%r9, %%r14                         \n\t" /* r[6] += hi(k3*p2) + OF20  {OF->OF21} */                     \
+        "adoxq %%r9, %%r14                         \n\t" /* r[6] += hi(k3*p2) + OF22  {OF->OF23} */                     \
         "adcxq %%r11, %%r15                        \n\t" /* r[7] += hi(k3*p3) + CF23  {CF->CF24} */                     \
         /* Result = (a^2 + K*p)/R < 2p < 2^{255}, so r[7] < 2^{63}. */                                                  \
         /* Since r[7] + hi(k3*p3) + CF23 < 2^{63} + 2^{62} + 1 < 2^{64}, CF24 = 0. */                                   \
-        "adoxq %[zero_reference], %%r15            \n\t" /* r[7] += OF21              {OF->OF22} */                     \
-        /* r[7] < 2^{63} + 1 < 2^{64}, so OF22 = 0. Both terminal flags are zero. */                                    \
+        "adoxq %[zero_reference], %%r15            \n\t" /* r[7] += OF23              {OF->OF24} */                     \
+        /* r[7] < 2^{63} + 1 < 2^{64}, so OF24 = 0. Both terminal flags are zero. */                                    \
                                                                                                                         \
         /* Output in (r12, r13, r14, r15) = (r[4], r[5], r[6], r[7]). */                                                \
         /* Since S < 2p < 2^{255}, the top limb r[7] < 2^{63}. Valid input for another SQR/MUL. */
