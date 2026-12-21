@@ -45,6 +45,7 @@ struct AcirFormatOriginalOpcodeIndices {
     std::vector<size_t> logic_constraints;
     std::vector<size_t> range_constraints;
     std::vector<size_t> aes128_constraints;
+    std::vector<size_t> aes256_constraints;
     std::vector<size_t> sha256_compression;
     std::vector<size_t> ecdsa_k1_constraints;
     std::vector<size_t> ecdsa_r1_constraints;
@@ -91,6 +92,7 @@ struct AcirFormat {
     std::vector<LogicConstraint> logic_constraints;
     std::vector<RangeConstraint> range_constraints;
     std::vector<AES128Constraint> aes128_constraints;
+    std::vector<AES256Constraint> aes256_constraints;
     std::vector<Sha256Compression> sha256_compression;
     std::vector<EcdsaConstraint> ecdsa_k1_constraints;
     std::vector<EcdsaConstraint> ecdsa_r1_constraints;

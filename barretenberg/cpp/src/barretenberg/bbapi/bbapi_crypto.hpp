@@ -238,4 +238,50 @@ struct AesDecrypt {
     bool operator==(const AesDecrypt&) const = default;
 };
 
+/**
+ * @struct Aes256Encrypt
+ * @brief AES-256 CBC encryption
+ */
+struct Aes256Encrypt {
+    static constexpr const char MSGPACK_SCHEMA_NAME[] = "Aes256Encrypt";
+
+    struct Response {
+        static constexpr const char MSGPACK_SCHEMA_NAME[] = "Aes256EncryptResponse";
+        std::vector<uint8_t> ciphertext;
+        SERIALIZATION_FIELDS(ciphertext);
+        bool operator==(const Response&) const = default;
+    };
+
+    std::vector<uint8_t> plaintext;
+    std::array<uint8_t, 16> iv;
+    std::array<uint8_t, 32> key;
+    uint32_t length;
+    Response execute(BBApiRequest& request) &&;
+    SERIALIZATION_FIELDS(plaintext, iv, key, length);
+    bool operator==(const Aes256Encrypt&) const = default;
+};
+
+/**
+ * @struct Aes256Decrypt
+ * @brief AES-256 CBC decryption
+ */
+struct Aes256Decrypt {
+    static constexpr const char MSGPACK_SCHEMA_NAME[] = "Aes256Decrypt";
+
+    struct Response {
+        static constexpr const char MSGPACK_SCHEMA_NAME[] = "Aes256DecryptResponse";
+        std::vector<uint8_t> plaintext;
+        SERIALIZATION_FIELDS(plaintext);
+        bool operator==(const Response&) const = default;
+    };
+
+    std::vector<uint8_t> ciphertext;
+    std::array<uint8_t, 16> iv;
+    std::array<uint8_t, 32> key;
+    uint32_t length;
+    Response execute(BBApiRequest& request) &&;
+    SERIALIZATION_FIELDS(ciphertext, iv, key, length);
+    bool operator==(const Aes256Decrypt&) const = default;
+};
+
 } // namespace bb::bbapi

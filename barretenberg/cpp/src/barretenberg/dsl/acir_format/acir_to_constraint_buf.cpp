@@ -140,6 +140,20 @@ void update_max_witness_index_from_opcode(Acir::Opcode const& opcode, AcirFormat
                                                update_max_witness_index_from_witness(output);
                                            }
                                        },
+                                       [&](const Acir::BlackBoxFuncCall::AES256Encrypt& bb_arg) {
+                                           for (const auto& input : bb_arg.inputs) {
+                                               update_max_witness_index_from_function_input(input);
+                                           }
+                                           for (const auto& input : *bb_arg.iv) {
+                                               update_max_witness_index_from_function_input(input);
+                                           }
+                                           for (const auto& input : *bb_arg.key) {
+                                               update_max_witness_index_from_function_input(input);
+                                           }
+                                           for (const auto& output : bb_arg.outputs) {
+                                               update_max_witness_index_from_witness(output);
+                                           }
+                                       },
                                        [&](const Acir::BlackBoxFuncCall::Sha256Compression& bb_arg) {
                                            for (const auto& input : *bb_arg.inputs) {
                                                update_max_witness_index_from_function_input(input);
@@ -535,6 +549,7 @@ void shrink_constraint_vectors(auto& constraints)
     shrink(constraints.logic_constraints,
            constraints.range_constraints,
            constraints.aes128_constraints,
+           constraints.aes256_constraints,
            constraints.sha256_compression,
            constraints.ecdsa_k1_constraints,
            constraints.ecdsa_r1_constraints,
@@ -1298,6 +1313,15 @@ void add_blackbox_func_call_to_acir_format(Acir::Opcode::BlackBoxFuncCall const&
                             .outputs = transform::map(arg.outputs, to_witness),
                         });
                         af.original_opcode_indices.aes128_constraints.push_back(opcode_index);
+                    },
+                    [&](const Acir::BlackBoxFuncCall::AES256Encrypt& arg) {
+                        af.aes256_constraints.push_back(AES256Constraint{
+                            .inputs = transform::map(arg.inputs, to_witness_or_constant),
+                            .iv = transform::map(*arg.iv, to_witness_or_constant),
+                            .key = transform::map(*arg.key, to_witness_or_constant),
+                            .outputs = transform::map(arg.outputs, to_witness),
+                        });
+                        af.original_opcode_indices.aes256_constraints.push_back(opcode_index);
                     },
                     [&](const Acir::BlackBoxFuncCall::Sha256Compression& arg) {
                         af.sha256_compression.push_back(Sha256Compression{

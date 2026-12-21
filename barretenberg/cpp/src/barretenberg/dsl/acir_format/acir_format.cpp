@@ -223,6 +223,13 @@ void build_constraints(Builder& builder, AcirFormat& constraints, const ProgramM
         opcode_indices.aes128_constraints,
         [](auto& target, auto& constraint) { create_aes128_constraints(target, constraint); });
 
+    // Add aes256 constraints
+    translate_opcodes<"acir::aes256_constraints", GateKind::Lookup>(
+        translation,
+        constraints.aes256_constraints,
+        opcode_indices.aes256_constraints,
+        [](auto& target, auto& constraint) { create_aes256_constraints(target, constraint); });
+
     // Add sha256 constraints
     translate_opcodes<"acir::sha256_compression", GateKind::Lookup>(
         translation,
