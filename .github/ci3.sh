@@ -85,9 +85,9 @@ function handle_release_pr {
 }
 
 # Succeeds if this run is for a pull request that is already closed, typically one merged straight after it
-# was opened. ci3.yml's run is then cancelled by cancel-stale-workflows.yml, usually after it has requested an
-# instance; ci3-external.yml's is not cancelled at all. If anything is uncertain (another event, no PR number,
-# an API error or timeout), this fails and CI runs as normal.
+# was opened. The run is then cancelled by cancel-stale-workflows.yml, usually after it has requested an
+# instance. If anything is uncertain (another event, no PR number, an API error or timeout), this fails and CI
+# runs as normal.
 function pr_closed {
   [[ "${GITHUB_EVENT_NAME:-}" == pull_request* ]] && [ -n "${PR_NUMBER:-}" ] && [ -n "${GITHUB_REPOSITORY:-}" ] || return 1
   local state
