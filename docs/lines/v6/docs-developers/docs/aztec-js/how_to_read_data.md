@@ -89,9 +89,7 @@ Events provide typed access to contract emissions. The event metadata from your 
 
 Use the `getAllPublicEvents` helper to retrieve typed public events. It returns every matching event, oldest first, reading as many pages from the node as it needs:
 
-```typescript
-import { type AllPublicEventsFilter, getAllPublicEvents } from "@aztec-labs/aztec.js/events";
-```
+#include_code import_get_public_events /docs/lines/v6/examples/ts/aztecjs_advanced/index.ts typescript
 
 #include_code get_public_events labs/yarn-project/end-to-end/src/automine/effects/event_logs.test.ts typescript
 
@@ -139,37 +137,9 @@ collectedEvents.forEach((ev) => {
 
 To continuously monitor for new events, poll at regular intervals while tracking the last processed block:
 
-The example below shows the pattern with the Token contract's `Transfer` event. Token emits `Transfer` only from private functions, so this public read never returns one: use an event that your contract emits in a public function.
+The example below polls for the `OrderCreated` event of an Orderbook contract, deployed as `orderbook`. A public read finds only the events that a contract emits from its public functions, as Orderbook does with this one.
 
-```typescript
-// Poll for new events at regular intervals
-let lastProcessedBlock = await node.getBlockNumber("checkpointed");
-
-async function pollForTransferEvents() {
-  const tip = await node.getBlockData("checkpointed");
-  if (!tip || tip.header.getBlockNumber() <= lastProcessedBlock) {
-    return;
-  }
-  // Anchoring the read on the tip makes it throw on a reorg instead of mixing forks.
-  const referenceBlock = await tip.header.toBlockParameter();
-  const events = await getAllPublicEvents<Transfer>(node, TokenContract.events.Transfer, {
-    contractAddress: token.address,
-    fromBlock: BlockNumber(lastProcessedBlock + 1),
-    referenceBlock,
-  });
-
-  for (const { event, metadata } of events) {
-    // Process each transfer event
-    console.log(`Transfer: ${event.amount} from ${event.from} to ${event.to}`);
-    console.log(`  in block ${metadata.l2BlockNumber}, tx ${metadata.txHash}`);
-  }
-
-  lastProcessedBlock = referenceBlock.number;
-}
-
-// Example: poll once (in production, use setInterval)
-await pollForTransferEvents();
-```
+#include_code poll_for_events /docs/lines/v6/examples/ts/aztecjs_advanced/index.ts typescript
 
 A checkpointed block can still be dropped in a reorg. If your app must never miss an event, or keep one that was dropped, use `"finalized"` in place of `"checkpointed"`: it lags further behind.
 

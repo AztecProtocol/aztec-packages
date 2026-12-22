@@ -30,5 +30,6 @@ docs-operate/operators/solo-sequencer/fund-accounts.mdx: v6.2.0 does not build w
 examples/.rebuild_patterns: Main's examples tooling, which also builds the line's examples (examples/bootstrap.sh --line v6).
 examples/bootstrap.sh: Main's examples tooling, which also builds the line's examples (examples/bootstrap.sh --line v6).
 examples/ts/README.md: Documents main's examples tooling, which also builds the line's examples.
+examples/ts/aztecjs_advanced/index.ts: The polling example uses v6.2.0's `getAllPublicEvents`, anchored on a block. Main's pin has only the paged `getPublicEvents`.
 examples/ts/bootstrap.sh: Main's examples tooling, which also builds the line's examples (examples/bootstrap.sh --line v6).
 examples/ts/docker-compose.yml: Runs main's TypeScript examples against a local network; a line's run only at its release cut.
