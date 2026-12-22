@@ -46,7 +46,7 @@ curl -X POST http://localhost:8080 \
 
 Returns the checkpoint number at a given checkpoint tag, or the latest checkpointed number when
 `tip` is omitted. The proposed-but-unconfirmed checkpoint frontier is archiver-internal and not
-exposed over RPC, so `'proposed'` is not a valid checkpoint tag (see ).
+exposed over RPC, so `'proposed'` is not a valid checkpoint tag (see `CheckpointTag`).
 
 **Parameters**:
 
@@ -183,7 +183,7 @@ curl -X POST http://localhost:8080 \
 
 ### aztec_getBlocks
 
-Returns up to `limit` blocks starting from `from`, projected to the 
+Returns up to `limit` blocks starting from `from`, projected to the `BlockResponse`
 shape determined by `options`.
 
 **Parameters**:
@@ -225,7 +225,7 @@ curl -X POST http://localhost:8080 \
 ### aztec_getCheckpoints
 
 Returns up to `limit` checkpoints starting from `from`, projected to the
- shape determined by `options`.
+`CheckpointResponse` shape determined by `options`.
 
 **Parameters**:
 
@@ -284,14 +284,14 @@ curl -X POST http://localhost:8080 \
 ### aztec_getTxReceipt
 
 Fetches a transaction receipt for a given transaction hash. Always resolves to one of the lifecycle variants of
-the  union: a  if the tx was included in a block, a 
-if it's still in the mempool of the connected Aztec node, or a  if not found.
+the `TxReceipt` union: a `MinedTxReceipt` if the tx was included in a block, a `PendingTxReceipt`
+if it's still in the mempool of the connected Aztec node, or a `DroppedTxReceipt` if not found.
 
 **Parameters**:
 
 1. `txHash` - `TxHash` - The transaction hash.
 2. `options` - `GetTxReceiptOptions | undefined` - Optional flags controlling which extra data is attached: `includeTxEffect` attaches the full
- to a mined receipt, `includePendingTx` attaches the pending  to a pending receipt, and
+`TxEffect` to a mined receipt, `includePendingTx` attaches the pending `Tx` to a pending receipt, and
 `includeProof` keeps the proof on that attached pending tx (only meaningful with `includePendingTx`).
 
 **Returns**: `TxReceipt` - A receipt of the transaction.
@@ -724,7 +724,7 @@ L1 finality could leave the node serving a witness against a no-longer-canonical
 
 1. `txHash` - `TxHash` - The tx whose L2-to-L1 message we want a witness for.
 2. `message` - `Fr` - The message hash to prove inclusion of.
-3. `messageIndexInTx` - `object | undefined` - Optional index of the message within the tx's L2-to-L1 messages; pass
+3. `messageIndexInTx` - `number | undefined` - Optional index of the message within the tx's L2-to-L1 messages; pass
 this when the same message hash appears multiple times in the tx.
 
 **Returns**: `L2ToL1MembershipWitness | undefined`
@@ -734,14 +734,14 @@ this when the same message hash appears multiple times in the tx.
 ```bash
 curl -X POST http://localhost:8080 \
   -H 'Content-Type: application/json' \
-  -d '{"jsonrpc":"2.0","method":"aztec_getL2ToL1MembershipWitness","params":["0x1234...","0x1234...",{}],"id":1}'
+  -d '{"jsonrpc":"2.0","method":"aztec_getL2ToL1MembershipWitness","params":["0x1234...","0x1234...",12345],"id":1}'
 ```
 
 ### aztec_getL2ToL1Messages
 
 Returns all the L2 to L1 messages in an epoch.
 
-**Deprecated**: Use  to get an L2-to-L1 message witness directly.
+**Deprecated**: Use `getL2ToL1MembershipWitness` to get an L2-to-L1 message witness directly.
 
 **Parameters**:
 
@@ -766,7 +766,7 @@ Gets private logs matching the given tags. Returns one inner array per element o
 input order. An empty inner array means no logs matched that tag. Set `query.includeEffects` to also
 receive the tx's note hashes and nullifiers.
 
-The return type is the widest  shape — `noteHashes`/`nullifiers` are typed as
+The return type is the widest `LogResult` shape — `noteHashes`/`nullifiers` are typed as
 optional even when `includeEffects: true` is set. JSON-RPC validation can't preserve a stricter
 narrowing across the wire. Callers that want a narrowed type at the call site should use the typed
 helpers in `pxe/src/tagging/get_all_logs_by_tags.ts`.
@@ -791,7 +791,7 @@ Gets public logs matching the given tags for the given contract. Returns one inn
 of `query.tags`, in input order. An empty inner array means no logs matched that tag. Set
 `query.includeEffects` to also receive the tx's note hashes and nullifiers.
 
-The return type is the widest  shape — see .
+The return type is the widest `LogResult` shape — see `getPrivateLogsByTags`.
 
 **Parameters**:
 
@@ -1089,7 +1089,7 @@ Results follow input order, including duplicates; missing validators or disabled
 2. `fromSlot` - `SlotNumber | undefined`
 3. `toSlot` - `SlotNumber | undefined`
 
-**Returns**: `object[]`
+**Returns**: `(SingleValidatorStats | null)[]`
 
 **Example**:
 
@@ -1310,7 +1310,7 @@ docker exec -it aztec-node curl -X POST http://localhost:8880 \
 ### aztecAdmin_pauseSequencer
 
 Pauses block production. Pending txs remain in the mempool; no new blocks will be
-produced until  is called. Throws if no sequencer is running.
+produced until `resumeSequencer` is called. Throws if no sequencer is running.
 
 **Parameters**: None
 
@@ -1336,7 +1336,7 @@ docker exec -it aztec-node curl -X POST http://localhost:8880 \
 
 ### aztecAdmin_resumeSequencer
 
-Resumes block production previously paused via .
+Resumes block production previously paused via `pauseSequencer`.
 
 **Parameters**: None
 

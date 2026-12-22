@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { extractJSDocComment, simplifyZodType } from "../node_api_reference_generation/generate_node_api_reference.mts";
 import { generateDocument, type MethodInfo } from "../node_api_reference_generation/node_api_reference_document.mts";
 
 const method = (namespace: string, name: string): MethodInfo => ({
@@ -30,6 +31,21 @@ test("every admin port example sends the API key header the operator pages use",
   const pub = blocks.filter((b) => b.includes("localhost:8080"));
   assert.equal(pub.length, 1);
   assert.doesNotMatch(pub[0], /x-api-key/);
+});
+
+test("a UUID parameter renders as one, and its example is a UUID the node accepts", () => {
+  assert.equal(simplifyZodType("optional(z.uuid())"), "UUID | undefined");
+  assert.equal(simplifyZodType("SingleValidatorStatsSchema.nullable()"), "SingleValidatorStats | null");
+  assert.equal(simplifyZodType("schemas.Integer"), "number");
+  const upload = { ...method("aztecAdmin", "getSnapshotUploadStatus"), paramNames: ["operationId"], paramTypes: ["UUID"] };
+  const doc = generateDocument(new Map([["aztecAdmin:getSnapshotUploadStatus", upload]]), { aztec: [], aztecAdmin: ["getSnapshotUploadStatus"] });
+  assert.match(doc, /"params":\["[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"\]/);
+});
+
+test("a {@link} in a comment keeps the name it points at", () => {
+  const link = { name: { getText: () => "getBlock" }, text: "" };
+  const comment = [{ text: "Use " }, link, { text: " instead." }] as unknown as Parameters<typeof extractJSDocComment>[0]["comment"];
+  assert.equal(extractJSDocComment({ comment }), "Use `getBlock` instead.");
 });
 
 test("the CLI runs when invoked through a symlink", () => {

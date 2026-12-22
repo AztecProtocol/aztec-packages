@@ -249,7 +249,7 @@ main() {
     load_packages_from_config
 
     # Create temp directory atomically with mktemp
-    TEMP_TYPEDOC_DIR=$(mktemp -d /tmp/typedoc-XXXXXX) || {
+    TEMP_TYPEDOC_DIR=$(mktemp -d "${TMPDIR:-/tmp}/typedoc-XXXXXX") || {
         echo_error "Failed to create temp directory"
         exit 1
     }

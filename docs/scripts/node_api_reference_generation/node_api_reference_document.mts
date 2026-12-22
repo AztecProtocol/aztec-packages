@@ -168,6 +168,7 @@ function generateExampleParam(paramType: string, paramName?: string): string {
   if (t === 'number') return '12345';
   if (t === 'bigint') return '"100"';
   if (t === 'string') return '"0x1234..."';
+  if (t === 'UUID') return '"3f2504e0-4f89-41d3-9a0c-0305e82c3301"';
   if (t === 'boolean') return 'true';
   if (t === 'number | "latest"' || t === 'BlockHash | number | "latest"') return '"latest"';
   if (t === '{ archive: Fr }') return '{"archive":"0x1234..."}';
