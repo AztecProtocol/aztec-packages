@@ -9,6 +9,20 @@ Aztec is in active development. Each version may introduce breaking changes that
 
 ## TBD
 
+## 6.2.0
+
+Your code does not have to change. This release has no breaking change and no deprecation in Aztec.nr, the PXE, Aztec.js or the CLI. Move the `@aztec-labs/*` packages, the Aztec.nr tag and the toolchain to 6.2.0 together.
+
+### [Aztec.js] The Sponsored FPC has a new address on Testnet
+
+The `SponsoredFPC` contract that ships with 6.2.0 has a new class ID, so its address changes from `0x2d6d5de4c3446266b9356f06a7b1e2ab9cdef8fefb200fee071ebc569492c761` to `0x2fd1405abedb37adcd12a2565372a80f971afee7492dc552402c909e63918fa6`. The 6.2.0 wallet's `contracts:SponsoredFPC` alias and an address that you derive from the 6.2.0 artifact both give the new one.
+
+**Migration:** register the contract again in a wallet that you used with 6.1.0. Replace the address wherever you wrote it out. The [networks page](/networks#l2-contract-addresses) lists the current one.
+
+```bash
+aztec-wallet register-contract --node-url $NODE_URL --alias sponsoredfpc contracts:SponsoredFPC SponsoredFPC --salt 0
+```
+
 ## 6.1.0
 
 ### [PXE] The `resolveTaggingSecretStrategy` hook also decides self-sends
