@@ -57,7 +57,13 @@ export NODE_URL=https://aztec-testnet.drpc.org
 
 ### Step 2: Register the Sponsored FPC
 
-The Sponsored FPC (Fee Payment Contract) pays transaction fees on your behalf, so you don't need to bridge Fee Juice from L1. Your wallet already knows its address under the `contracts:SponsoredFPC` alias, but it still needs the contract's artifact to build transactions that use it. Register it in your wallet:
+The Sponsored FPC (Fee Payment Contract) pays transaction fees on your behalf, so you don't need to bridge Fee Juice from L1. Your wallet already knows its address under the `contracts:SponsoredFPC` alias, but it still needs the contract's artifact to build transactions that use it.
+
+:::note
+A wallet that you used with a version before 6.2.0 keeps the old address under `contracts:SponsoredFPC`. Update it first, as the [migration notes](./docs/resources/migration_notes.md#aztecjs-the-sponsored-fpc-has-a-new-address-on-testnet) show.
+:::
+
+Register it in your wallet:
 
 ```bash
 aztec-wallet register-contract \

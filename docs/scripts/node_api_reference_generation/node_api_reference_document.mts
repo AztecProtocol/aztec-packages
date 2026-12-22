@@ -163,11 +163,13 @@ function generateExampleParam(paramType: string, paramName?: string): string {
     if (paramName === 'limit') return stringify(100);
     if (paramName === 'page') return stringify(0);
     if (paramName === 'checkpointNumber') return stringify(1);
+    if (paramName === 'messageIndexInTx') return stringify(0);
   }
 
   if (t === 'number') return '12345';
   if (t === 'bigint') return '"100"';
   if (t === 'string') return '"0x1234..."';
+  if (t === 'UUID') return '"3f2504e0-4f89-41d3-9a0c-0305e82c3301"';
   if (t === 'boolean') return 'true';
   if (t === 'number | "latest"' || t === 'BlockHash | number | "latest"') return '"latest"';
   if (t === '{ archive: Fr }') return '{"archive":"0x1234..."}';

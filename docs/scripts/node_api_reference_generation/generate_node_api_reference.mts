@@ -39,11 +39,11 @@ function parseArgs(): { yarnProject: string; output: string } {
 // JSDoc extraction via TypeScript Compiler API
 // ---------------------------------------------------------------------------
 
-function extractJSDocComment(tag: { comment?: string | TS.NodeArray<TS.JSDocComment> }): string {
+export function extractJSDocComment(tag: { comment?: string | TS.NodeArray<TS.JSDocComment> }): string {
   if (!tag.comment) return '';
   if (typeof tag.comment === 'string') return tag.comment;
   // biome-ignore lint/suspicious/noExplicitAny: baselined 2026-11-12: untyped external data
-  return tag.comment.map((part: any) => part.text || '').join('');
+  return tag.comment.map((part: any) => (part.name ? `\`${part.name.getText()}\`` : '') + (part.text || '')).join('');
 }
 
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baselined 2026-11-12: predates the complexity budget
@@ -342,11 +342,27 @@ function splitTopLevelArgs(text: string): string[] {
   return args;
 }
 
+/** Expressions that map to one type name each. */
+const SIMPLE_TYPES: Record<string, string> = {
+  'z.string()': 'string',
+  'z.uuid()': 'UUID',
+  'z.number()': 'number',
+  'z.boolean()': 'boolean',
+  'z.void()': 'void',
+  'z.bigint()': 'bigint',
+  'schemas.Fr': 'Fr',
+  'schemas.AztecAddress': 'AztecAddress',
+  'schemas.EthAddress': 'EthAddress',
+  'schemas.BigInt': 'bigint',
+  'schemas.Integer': 'number',
+  'schemas.SlotNumber': 'SlotNumber',
+};
+
 /**
  * Simplify a Zod type expression into a human-readable type string.
  */
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baselined 2026-11-12: predates the complexity budget
-function simplifyZodType(expr: string): string {
+export function simplifyZodType(expr: string): string {
   const e = expr.trim();
 
   // Optional handling must run first so `.optional()` suffixes aren't swallowed by
@@ -358,19 +374,11 @@ function simplifyZodType(expr: string): string {
   const optionalWrapperMatch = e.match(/^optional\(([\s\S]+)\)$/);
   if (optionalWrapperMatch) return simplifyZodType(optionalWrapperMatch[1]) + ' | undefined';
 
-  // Simple types
-  if (e === 'z.string()') return 'string';
-  if (e === 'z.number()') return 'number';
-  if (e === 'z.boolean()') return 'boolean';
-  if (e === 'z.void()') return 'void';
-  if (e === 'z.bigint()') return 'bigint';
+  if (e.endsWith('.nullable()')) {
+    return simplifyZodType(e.replace(/\.nullable\(\)$/, '')) + ' | null';
+  }
 
-  // schemas.* references
-  if (e === 'schemas.Fr') return 'Fr';
-  if (e === 'schemas.AztecAddress') return 'AztecAddress';
-  if (e === 'schemas.EthAddress') return 'EthAddress';
-  if (e === 'schemas.BigInt') return 'bigint';
-  if (e === 'schemas.SlotNumber') return 'SlotNumber';
+  if (Object.hasOwn(SIMPLE_TYPES, e)) return SIMPLE_TYPES[e];
 
   // Branded type schemas
   if (e === 'BlockNumberSchema') return 'number';
@@ -592,7 +600,10 @@ function main(yarnProject: string, output: string) {
   console.log( `\nTotal: ${nodeMethodNames.length} aztec_ + ${adminMethodNames.length} aztecAdmin_ = ${nodeMethodNames.length + adminMethodNames.length} methods`);
 }
 
-const { yarnProject, output } = parseArgs();
 // Loaded after the argument check, so the usage error needs no install.
-const { default: ts } = await import('typescript');
-main(yarnProject, output);
+let ts: typeof TS.default;
+if (import.meta.main) {
+  const { yarnProject, output } = parseArgs();
+  ({ default: ts } = await import('typescript'));
+  main(yarnProject, output);
+}
