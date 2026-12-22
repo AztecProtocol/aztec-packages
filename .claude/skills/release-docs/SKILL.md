@@ -1224,20 +1224,30 @@ The cut's pages are the destination's, written against the destination's pin
 were rendered from the tag (Step 11). Prose and hand-written code can still name APIs the
 release lacks, or miss ones it changed.
 
-**First compare the new snapshot with the one it replaces**, in every cut. Some fixes of the
-last release live only in its snapshot (class 3 of Step 17), so a new cut loses them:
+**First compare each new snapshot with the one it replaces**, in every cut. Some fixes of the
+last release live only in its snapshot (class 3 of Step 17), so a new cut loses them. The old
+one comes from the pin commit, which holds it also in a re-cut and after Step 16:
 
 ```bash
 . ~/.cache/aztec-docs-cut/<cut>/env.sh && cd "$CUT/docs" || exit 1
-old=<the version it replaces, such as 6.1.0>
-prev=$STATE/previous-snapshot; mkdir "$prev" || exit 1
+prev=$STATE/previous-snapshot out=$STATE/snapshot-comparison.diff
+mkdir "$prev" && : >"$out" || exit 1
+compare() { diff "$@" >>"$out"; [ $? -lt 2 ] || { echo "not compared: $*" >&2; exit 1; }; }
 for tree in developer network; do
-  cp -r "${tree}_versioned_docs/version-v$old" "$prev/$tree"
-  cp "${tree}_versioned_sidebars/version-v$old-sidebars.json" "$prev/$tree-sidebars.json"
-  find "$prev/$tree" "$prev/$tree-sidebars.json" -type f -exec sed -i "s/${old//./\\.}/${LABS_TAG#v}/g" {} +
-  diff -r -U1 -I 'Source code: ' "$prev/$tree" "${tree}_versioned_docs/version-$LABS_TAG"
-  diff -U1 "$prev/$tree-sidebars.json" "${tree}_versioned_sidebars/version-$LABS_TAG-sidebars.json"
-done >"$STATE/snapshot-comparison.diff"; wc -l <"$STATE/snapshot-comparison.diff"
+  docs=${tree}_versioned_docs/version bars=${tree}_versioned_sidebars/version
+  [ -d "$docs-$LABS_TAG" ] || { echo "$tree: this cut has no snapshot"; continue; }
+  config=$(git show "$PINNED:docs/${tree}_version_config.json") || exit 1
+  old=$(jq -r '.<release_type> // empty' <<<"$config") || exit 1
+  [ -n "$old" ] || { echo "$tree: first release of this type, nothing to compare"; continue; }
+  git archive -o "$prev/$tree.tar" "$PINNED" "$docs-$old" "$bars-$old-sidebars.json" &&
+    tar -xf "$prev/$tree.tar" -C "$prev" || exit 1
+  o=${old#v}
+  find "$prev/${docs%/*}" "$prev/${bars%/*}" -type f -exec env o="$o" n="${LABS_TAG#v}" perl -pi -e 's/\Q$ENV{o}\E/$ENV{n}/g' {} + || exit 1
+  compare -r -U1 -I 'Source code: ' "$prev/$docs-$old" "$docs-$LABS_TAG"
+  compare -U1 "$prev/$bars-$old-sidebars.json" "$bars-$LABS_TAG-sidebars.json"
+  echo "$tree: $old compared with $LABS_TAG"
+done
+wc -l <"$out"
 ```
 
 Only the old side is rewritten, so an old version left in the new snapshot shows. Give every
@@ -1340,9 +1350,9 @@ grep -rlE 'github\.com/aztec-labs-eng/aztec-node/edit/' build/ | head
 ```
 
 In a partial clone (`git config remote.origin.promisor` prints `true`), export
-`GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.renames GIT_CONFIG_VALUE_0=false` first: the
-lookup of each page's last update detects renames, which fetches old files one at a time, and
-the production build seems to hang.
+`GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.renames GIT_CONFIG_VALUE_0=false` before the builds of
+this step and of Step 17: the lookup of each page's last update detects renames, which fetches
+old files one at a time, and `yarn build` seems to hang.
 
 Both builds must exit 0 and the warning extract must be empty; a warning that cannot be
 fixed goes to the owner. `node_options.sh` sets the flag CI and Netlify build with: without it,
@@ -1406,7 +1416,8 @@ the Aztec.js examples, which are source-only. Long-running and install-heavy.
    INSTALLER_PATH=$INSTALLER_PATH:$NODE_BIN
    mkdir -p "$STATE/tmp"
    curl -fsSL "https://install.aztec.network/$AZTEC_VERSION" -o "$STATE/aztec-install" || exit 1
-   sha256sum "$STATE/aztec-install" # read the file before you run the next command
+   sha256sum "$STATE/aztec-install" 2>/dev/null || shasum -a 256 "$STATE/aztec-install"
+   # read the file before you run the next command
    env -i HOME="$CLI_HOME" NARGO_HOME="$CLI_HOME/.nargo" AZTEC_HOME="$CLI_HOME/.aztec" TMPDIR="$STATE/tmp" TERM=dumb LANG=C.UTF-8 \
      XDG_CONFIG_HOME="$CLI_HOME/.config" XDG_DATA_HOME="$CLI_HOME/.local/share" XDG_CACHE_HOME="$CLI_HOME/.cache" \
      PATH="$NODE_BIN:/usr/local/bin:/usr/bin:/bin" NON_INTERACTIVE=1 bash "$STATE/aztec-install"
@@ -1937,6 +1948,7 @@ the cut's `AZTEC_NODE_DIR` first:
 . ~/.cache/aztec-docs-cut/<cut>/env.sh && cd "$DEST_ROOT/docs" && unset AZTEC_NODE_DIR
 . scripts/node_options.sh
 yarn install --immutable && yarn test && yarn lint
+# in a partial clone, export the GIT_CONFIG variables of Step 13 here
 CONTEXT=production yarn build >"$STATE/destination-build.log" 2>&1; echo "production build: $?"
 scripts/check_warnings.sh "$STATE/destination-build.log"
 ./bootstrap.sh check
