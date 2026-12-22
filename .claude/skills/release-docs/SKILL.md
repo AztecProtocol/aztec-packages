@@ -1960,8 +1960,11 @@ note edited after the cut shows as newer than the one the cut read.
 **Owner approval required.** Report `git -C "$DEST_ROOT" show --stat HEAD`, the classes
 with their paths, the release-only edits with the reason for each, the Step 12 findings,
 the skipped Step 15 items, the release notes' statuses with the coverage table (Steps 7c and
-8b), and anything left unresolved. Pushing the branch and opening a
-PR are the owner's call. Merging it into `next` publishes docs.aztec.network about 15
+8b), and anything left unresolved. Add the pages to read on the deploy preview, with the paths
+a preview serves them at: the release's operator pages are under `/operate/alpha/...` (mainnet's
+version) or `/operate/testnet/...` (Testnet's, when it runs another one), because a preview serves
+the dev docs at `/operate/...`; the default network's developer pages are at `/developers/...`.
+Pushing the branch and opening a PR are the owner's call. Merging it into `next` publishes docs.aztec.network about 15
 minutes later, unversioned pages included, so merge only when the release may go live.
 
 ### Step 18: Tear Down
