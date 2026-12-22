@@ -15,12 +15,16 @@ Your code does not have to change. This release has no breaking change and no de
 
 ### [Aztec.js] The Sponsored FPC has a new address on Testnet
 
-The `SponsoredFPC` contract that ships with 6.2.0 has a new class ID, so its address changes from `0x2d6d5de4c3446266b9356f06a7b1e2ab9cdef8fefb200fee071ebc569492c761` to `0x2fd1405abedb37adcd12a2565372a80f971afee7492dc552402c909e63918fa6`. The 6.2.0 wallet's `contracts:SponsoredFPC` alias and an address that you derive from the 6.2.0 artifact both give the new one.
+The `SponsoredFPC` contract that ships with 6.2.0 has a new class ID, so its address changes from `0x2d6d5de4c3446266b9356f06a7b1e2ab9cdef8fefb200fee071ebc569492c761` to `0x2fd1405abedb37adcd12a2565372a80f971afee7492dc552402c909e63918fa6`. An address that you derive from the 6.2.0 artifact is the new one. So is the `contracts:SponsoredFPC` alias in a new `aztec-wallet` data directory, but a wallet that you used with an earlier version keeps its alias for the old address.
 
-**Migration:** register the contract again in a wallet that you used with 6.1.0. Replace the address wherever you wrote it out. The [networks page](/networks#l2-contract-addresses) lists the current one.
+**Migration:** replace the address wherever you wrote it out. The [networks page](/networks#l2-contract-addresses) lists the current one. In a wallet that you used with an earlier version, register the new address under the same alias:
 
 ```bash
-aztec-wallet register-contract --node-url $NODE_URL --alias sponsoredfpc contracts:SponsoredFPC SponsoredFPC --salt 0
+aztec-wallet register-contract \
+    --node-url $NODE_URL \
+    --alias SponsoredFPC \
+    0x2fd1405abedb37adcd12a2565372a80f971afee7492dc552402c909e63918fa6 SponsoredFPC \
+    --salt 0
 ```
 
 ## 6.1.0

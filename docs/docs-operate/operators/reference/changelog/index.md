@@ -13,7 +13,7 @@ This changelog documents all configuration changes, new features, and breaking c
 
 ### [v6.2.0](./v6.2.md)
 
-Mandatory for every sequencer, and a drop-in upgrade on the same rollup. It stops a proposer from building while L1 fees are above its ceilings, cuts the node's L1 requests about tenfold, and orders proving jobs so that partial proofs finish sooner.
+Mandatory for every sequencer, and a drop-in upgrade on the same rollup. It stops a proposer from building while L1 fees are above its ceilings, cuts its L1 requests for fee estimates about tenfold, and orders proving jobs so that partial proofs finish sooner.
 
 **Key changes:**
 - Proposers do not build while L1 fees are above `L1_GAS_PRICE_MAX` or `L1_BLOB_FEE_PER_GAS_MAX`; set `SEQ_SKIP_BUILDING_ABOVE_L1_FEE_CAPS=false` to build anyway
