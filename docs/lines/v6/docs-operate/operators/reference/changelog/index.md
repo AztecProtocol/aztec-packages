@@ -11,6 +11,24 @@ This changelog documents all configuration changes, new features, and breaking c
 
 ## Version history
 
+### [v6.2.0](./v6.2.md)
+
+Mandatory for every sequencer, and a drop-in upgrade on the same rollup. It stops a proposer from building while L1 fees are above its ceilings, cuts the node's L1 requests about tenfold, and orders proving jobs so that partial proofs finish sooner.
+
+**Key changes:**
+- Proposers do not build while L1 fees are above `L1_GAS_PRICE_MAX` or `L1_BLOB_FEE_PER_GAS_MAX`; set `SEQ_SKIP_BUILDING_ABOVE_L1_FEE_CAPS=false` to build anyway
+- Checkpoint speed-ups bid the market tip, up to `L1_GAS_PRICE_MAX`; cancellations ignore both ceilings
+- The L1 RPC endpoint must serve Multicall3 and accept `eth_call` with a block hash, or the node does not start
+- Prover node log lines moved to new logger names: update log filters and alerts
+- New opt-in prover settings: `PROVER_NODE_EARLY_BLOCK_PROVING` and `BB_USE_BOOSTED` (amd64 only)
+- A proposer whose gossiped block differs from the one it published on L1 is reported for `DUPLICATE_PROPOSAL`
+
+**Migration difficulty**: Low
+
+[View full changelog →](./v6.2.md)
+
+---
+
 ### [v6.1.0](./v6.1.md)
 
 Security release, and a drop-in upgrade on the same rollup. It fixes a denial of service through JSON-RPC input, rejects static and underfunded setup calls, and checks a prover's world-state retention at startup.
