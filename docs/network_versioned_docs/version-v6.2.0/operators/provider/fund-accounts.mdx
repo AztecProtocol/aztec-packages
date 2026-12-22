@@ -83,7 +83,7 @@ Fees can also rise after a proposal is sent, and leave it stuck. The node then t
 | Minimum priority fee | `L1_MINIMUM_PRIORITY_FEE_PER_GAS_GWEI` | Floor on the computed priority fee (gwei). |
 | Gas-limit buffer | `L1_GAS_LIMIT_BUFFER_PERCENTAGE` | Headroom added to the estimated gas limit, to avoid underestimates. |
 
-If you often skip slots, or your proposals often do not get included, the usual cause is a fee cap set too low or priority fees too low for current L1 competition. Raise the caps and the priority-fee settings rather than lowering them.
+If you often skip slots, raise the cap that the log line names: `maxFeePerGas` is `L1_GAS_PRICE_MAX`, and `maxFeePerBlobGas` is `L1_BLOB_FEE_PER_GAS_MAX`. The priority-fee settings do not change this check. If you do send proposals and they often do not get included, the usual cause is a fee cap set too low or priority fees too low for current L1 competition. Raise the caps and the priority-fee settings rather than lowering them.
 
 ## Verify the balance
 

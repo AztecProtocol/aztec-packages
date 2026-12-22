@@ -140,7 +140,7 @@ Sequencers propose blocks and submit them to L1, they also read L1 state to vali
 **Purpose**: Read rollup state and validate proposals
 
 **RPC calls used**:
-- `eth_call` - Read contract state. Fee reads go to Multicall3 (`0xcA11bde05977b3631167028862bE2a173976CA11`) in one batch per L1 block, with a block hash instead of a block tag
+- `eth_call` - Read contract state. Fee reads go to Multicall3 (`0xcA11bde05977b3631167028862bE2a173976CA11`) in one batch per L1 block, at times two or three, with a block hash instead of a block tag
 - `eth_getStorageAt` - Read specific storage slots
 - `eth_blockNumber` - Get current L1 block for validation context
 - `eth_getBlockByNumber` - Get block timestamps
@@ -271,7 +271,7 @@ L1_CONSENSUS_HOST_URLS=https://beacon-node.example.com
 
 ### Fallback configuration
 
-When multiple RPC URLs are configured, a request that fails on one URL is sent to the next, and so is a call that returns `null` where `null` is never a valid answer, such as the latest block. With two or more URLs, the node also checks every URL's latest block every 4 seconds and stops using a URL that lags behind the others or does not answer, until it catches up. See [L1 RPC requirements](../concepts/l1-rpc.md#several-execution-rpc-urls).
+When multiple RPC URLs are configured, a request that fails on one URL is sent to the next, and so is a call that returns `null` where `null` is never a valid answer, such as the latest block. An error that answers the request, such as a reverted call, is not. With two or more URLs, the node also checks every URL's latest block every 4 seconds and stops using a URL that lags behind the others or does not answer, until it catches up. See [L1 RPC requirements](../concepts/l1-rpc.md#several-execution-rpc-urls).
 
 ## Monitoring and debugging
 
