@@ -1222,7 +1222,30 @@ grep -n 'Node\.js (v' developer_versioned_docs/version-$LABS_TAG/docs/tutorials/
 The cut's pages are the destination's, written against the destination's pin
 (`DEST_PIN_REF`); the snapshot must describe the tag. Snippets need no check, since they
 were rendered from the tag (Step 11). Prose and hand-written code can still name APIs the
-release lacks, or miss ones it changed. When the two pins differ, the code commits between
+release lacks, or miss ones it changed.
+
+**First compare the new snapshot with the one it replaces**, in every cut. Some fixes of the
+last release live only in its snapshot (class 3 of Step 17), so a new cut loses them:
+
+```bash
+. ~/.cache/aztec-docs-cut/<cut>/env.sh && cd "$CUT/docs" || exit 1
+old=<the version it replaces, such as 6.1.0>
+prev=$STATE/previous-snapshot; mkdir "$prev" || exit 1
+for tree in developer network; do
+  cp -r "${tree}_versioned_docs/version-v$old" "$prev/$tree"
+  cp "${tree}_versioned_sidebars/version-v$old-sidebars.json" "$prev/$tree-sidebars.json"
+  find "$prev/$tree" "$prev/$tree-sidebars.json" -type f -exec sed -i "s/${old//./\\.}/${LABS_TAG#v}/g" {} +
+  diff -r -U1 -I 'Source code: ' "$prev/$tree" "${tree}_versioned_docs/version-$LABS_TAG"
+  diff -U1 "$prev/$tree-sidebars.json" "${tree}_versioned_sidebars/version-$LABS_TAG-sidebars.json"
+done >"$STATE/snapshot-comparison.diff"; wc -l <"$STATE/snapshot-comparison.diff"
+```
+
+Only the old side is rewritten, so an old version left in the new snapshot shows. Give every
+hunk, added page and removed page one reason: the release changed it, the source was fixed
+since the last cut, or a snapshot-only fix is missing. Check each missing fix at the tag and
+apply it again.
+
+When the two pins differ, the code commits between
 them are where to look:
 
 ```bash
@@ -1244,7 +1267,7 @@ git -C "$AZTEC_NODE_HISTORY" log --oneline --left-right --cherry-pick "$LABS_TAG
 git -C "$AZTEC_NODE_HISTORY" log --oneline --left-right --cherry-pick --name-only "$LABS_TAG...$DEST_PIN_REF" -- docs/
 ```
 
-Skip this step when the two refs name the same commit. `--cherry-pick` drops commits that
+Skip the rest of this step when the two refs name the same commit. `--cherry-pick` drops commits that
 reached both sides as patch-equivalent ports. A hand backport adapted to its line is not
 patch-equivalent and shows on both sides: judge it against `$AZTEC_NODE_DIR`, the tag.
 `DEST_PIN_REF` is the pin of the pages the cut started from, the line's in a line cut, so
@@ -1316,6 +1339,11 @@ scripts/check_warnings.sh "$STATE/build.log" "$STATE/build-production.log"
 grep -rlE 'github\.com/aztec-labs-eng/aztec-node/edit/' build/ | head
 ```
 
+In a partial clone (`git config remote.origin.promisor` prints `true`), export
+`GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.renames GIT_CONFIG_VALUE_0=false` first: the
+lookup of each page's last update detects renames, which fetches old files one at a time, and
+the production build seems to hang.
+
 Both builds must exit 0 and the warning extract must be empty; a warning that cannot be
 fixed goes to the owner. `node_options.sh` sets the flag CI and Netlify build with: without it,
 Node 25 and later print a localStorage warning per render worker. Edit links must name `AztecProtocol/aztec-packages/edit/next/docs/`,
@@ -1376,9 +1404,12 @@ the Aztec.js examples, which are source-only. Long-running and install-heavy.
      || { echo "the installer needs Node ${need:-?}; $NODE_BIN has $have" >&2; exit 1; }
    printf 'NODE_BIN=%q\nINSTALLER_PATH=$INSTALLER_PATH:$NODE_BIN\n' "$NODE_BIN" >>"$STATE/env.sh"
    INSTALLER_PATH=$INSTALLER_PATH:$NODE_BIN
-   env -u NARGO HOME="$CLI_HOME" NARGO_HOME="$CLI_HOME/.nargo" AZTEC_HOME="$CLI_HOME/.aztec" \
+   mkdir -p "$STATE/tmp"
+   curl -fsSL "https://install.aztec.network/$AZTEC_VERSION" -o "$STATE/aztec-install" || exit 1
+   sha256sum "$STATE/aztec-install" # read the file before you run the next command
+   env -i HOME="$CLI_HOME" NARGO_HOME="$CLI_HOME/.nargo" AZTEC_HOME="$CLI_HOME/.aztec" TMPDIR="$STATE/tmp" TERM=dumb LANG=C.UTF-8 \
      XDG_CONFIG_HOME="$CLI_HOME/.config" XDG_DATA_HOME="$CLI_HOME/.local/share" XDG_CACHE_HOME="$CLI_HOME/.cache" \
-     PATH="$NODE_BIN:$PATH" NON_INTERACTIVE=1 bash <(curl -fsSL "https://install.aztec.network/$AZTEC_VERSION")
+     PATH="$NODE_BIN:/usr/local/bin:/usr/bin:/bin" NON_INTERACTIVE=1 bash "$STATE/aztec-install"
    CLI_PATH=$INSTALLER_PATH aztec_cli aztec --version
    foundry=$(sed -n 's/^ENV FOUNDRY_VERSION=v//p' "$AZTEC_NODE_DIR/build-images/src/Dockerfile")
    for tool in anvil forge cast; do
@@ -1388,6 +1419,9 @@ the Aztec.js examples, which are source-only. Long-running and install-heavy.
    CLI_HOME="$CLI_HOME" CLI_PATH="$INSTALLER_PATH" .claude/skills/release-docs/local_network.sh start <new_version> "$STATE"
    . "$STATE/network.env"
    ```
+
+   The installer is saved first, so the bytes you read are the bytes that run; record its hash.
+   It downloads more scripts itself, which this does not cover.
 
    The installer requires the Node its `versions` file names (`node: 26.12.0` for v6.1
    nightlies; check, never assume). `NODE_BIN` is any directory holding at least that Node,
@@ -1402,8 +1436,8 @@ the Aztec.js examples, which are source-only. Long-running and install-heavy.
    gets `NARGO_HOME`, `AZTEC_HOME` and the XDG directories inside `$CLI_HOME`, set rather
    than inherited: noirup's own installer writes to `$NARGO_HOME`, and the release
    installer then runs `$HOME/.nargo/bin/noirup`, so a `NARGO_HOME` from the real shell
-   rewrites the real home's noirup and fails the install. Clearing `NARGO` stops the
-   installer from copying that binary in as the release's nargo.
+   rewrites the real home's noirup and fails the install. `env -i` drops everything else of
+   the shell, `NARGO` among it, which the installer would copy in as the release's nargo.
    `NON_INTERACTIVE=1` skips the prompt and the closing `exec $SHELL`. foundryup refuses to
    install while any `anvil` runs on the host (`'anvil' is currently running`): wait for it
    to exit, and never stop another run's anvil. The release's L1 deployment needs the
