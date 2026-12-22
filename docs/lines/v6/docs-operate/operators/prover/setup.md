@@ -90,7 +90,7 @@ PROVER_BROKER_DATA_DIRECTORY=./prover-broker-data
 PROVER_BROKER_PORT=8080
 ```
 
-**Optional: early block proving.** Set `PROVER_NODE_EARLY_BLOCK_PROVING=true` on the prover node to start block-level proving when a block is proposed, before its checkpoint lands on L1. A partial epoch proof can then be ready sooner. The node executes the transactions of such a block twice, and agents finish its jobs even when the block never lands. The default is `false`. To use it, add the variable to `.env` and to the `prover-node` service's `environment` in the next step.
+**Optional: early block proving.** Set `PROVER_NODE_EARLY_BLOCK_PROVING=true` on the prover node to start block-level proving when a block is proposed, before its checkpoint lands on L1. A partial epoch proof can then be ready sooner. The node proves an epoch's blocks early only once the epoch's first checkpoint has landed. The node executes the transactions of such a block again when its checkpoint lands, and agents finish its jobs even when the block never lands. The default is `false`. To use it, add the variable to `.env` and to the `prover-node` service's `environment` in the next step.
 
 #### Step 3: Create Docker Compose File
 
