@@ -67,6 +67,10 @@ aztec-wallet register-contract \
     --salt 0
 ```
 
+:::note
+A wallet that you used with a version before 6.2.0 keeps the old address under `contracts:SponsoredFPC`. Update it first, as the [migration notes](./docs/resources/migration_notes.md#aztecjs-the-sponsored-fpc-has-a-new-address-on-testnet) show.
+:::
+
 ### Step 3: Create and deploy an account
 
 Unlike the local network, testnet has no pre-deployed accounts. Create and deploy your own:
