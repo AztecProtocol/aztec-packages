@@ -278,7 +278,7 @@ async function pollForTransferEvents() {
   lastProcessedBlock = referenceBlock.number;
 }
 
-// Example: poll once (in production, use setInterval)
+// Example: poll once. In production, start the next poll only after this one ends.
 await pollForTransferEvents();
 ```
 

@@ -43,6 +43,15 @@ references: ["labs/yarn-project/prover-client/src/proving_broker/*", "labs/yarn-
 - Ensure agent can reach the broker endpoint
 - Test broker connectivity: `curl http://[BROKER_IP]:8080`
 
+### Agent does not start with boosted bb
+
+**Issue**: An agent with `BB_USE_BOOSTED=true` stops at startup, and the error names `bb-boosted` or `BB_BOOSTED_BINARY_PATH`.
+
+**Solutions**:
+- Use the amd64 image. The arm64 images do not include boosted bb
+- Outside the release images, set `BB_BOOSTED_BINARY_PATH` to an executable boosted bb
+- Remove `BB_USE_BOOSTED` to prove with the stable bb
+
 ### Docker issues
 
 **Issue**: Containers won't start or crash repeatedly.

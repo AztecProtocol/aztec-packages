@@ -71,6 +71,18 @@ A file in your keystore directory is a JSON **array**, but a keystore must be a 
 
 **Action:** every timed-out slot is a block you did not produce, so you earn no reward for it. Check your own peer count and connectivity first, since a low peer count or a slow connection can keep you from collecting attestations in time. If your node is healthy and this happens across many slots, it reflects a wider network liveness condition (not enough of the committee online) rather than a problem you can fix locally. A single miss is not slashable on its own, but persistent misses cost rewards, and missing nearly all of your duties for a full epoch contributes to inactivity.
 
+### `INFO ... Skipping block building for slot N until the next L1 slot: L1 fees above cap`
+
+**Severity: Investigate.** You were the proposer for that slot, and L1 fees were above `L1_GAS_PRICE_MAX` or `L1_BLOB_FEE_PER_GAS_MAX`, so the node did not build. It checks again at each L1 slot, and still builds if fees fall in time. New in v6.2.0.
+
+**Action:** none if it happens only during a fee spike. If it repeats at ordinary L1 fees, raise the cap that the log line names. See [tuning publisher gas settings](/operate/operators/solo-sequencer/fund-accounts#optional-tuning-publisher-gas-settings).
+
+### `WARN ... L1 transaction replacement exceeds configured fee cap`
+
+**Severity: Investigate.** An L1 transaction is stuck, and the higher price needed to replace it does not fit under your fee caps (`limit` in the log line). The node keeps watching the transaction it already sent, and tries to cancel it when it times out. New in v6.2.0.
+
+**Action:** if it repeats, raise the cap that the line names: `fee` is the price field, `minimum` is what the replacement needed, and `limit` is your cap.
+
 ### `WARN ... Dropping N txs from mempool due to failures during block building for slot S`
 
 **Severity: Investigate.** Since v5.2.0 every transaction the block builder removes from the local mempool is logged at warn with its per-tx `reason`, alongside `slot` and `checkpointNumber`. Before this, these drops were only visible at verbose or debug level, so transactions disappeared with no recorded cause.
@@ -92,6 +104,16 @@ A file in your keystore directory is a JSON **array**, but a keystore must be a 
 This call is not optional, though: the node uses `debug_traceTransaction` to read block data when a proposal's L1 transaction has a non-standard structure, and without it the node can fail to follow the chain. So you must run a debug-capable L1 execution RPC that keeps recent history (about 12 hours, roughly 3,600 blocks). If this warning appears for *recent* blocks, your RPC cannot trace and your node is at risk of getting stuck.
 
 **Action:** confirm your L1 execution RPC supports `debug_traceTransaction` and retains enough history. See [L1 RPC requirements](/operate/operators/concepts/l1-rpc#debug-traces) for the per-client configuration.
+
+### `L1 RPC at <url> (client <version>) returned no <event> from L1 block <n> (<hash>), which it holds.`
+
+**Severity: Urgent.** The node will not start. At startup the archiver asks every URL in `ETHEREUM_HOSTS` for the event of the latest checkpoint it holds (or the Rollup's deployment event on a fresh node). This URL returned nothing from a block it has: it drops pruned logs silently, and would make the node miss data during sync even alongside healthy URLs.
+
+**Action:** upgrade that L1 client to one that answers pruned ranges with an error, keep the Rollup and Inbox logs (plus the Registry on sequencers and validators) with Reth's `prune.segments.receipts_log_filter`, or remove the URL. `ARCHIVER_SKIP_HISTORICAL_LOGS_CHECK=true` turns the failure into a warning, at your own risk.
+
+### `WARN ... Could not check historical logs on L1 RPC <url>: ...`
+
+**Severity: Investigate.** The URL answered the startup logs check with an error, for example JSON-RPC error 4444 for pruned history, or it holds another block at that height. The node starts, and requests that fail on that URL move on to the next one.
 
 ## Prover
 

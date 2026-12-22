@@ -26,7 +26,7 @@ Your node detects these offenses on other validators and votes to slash them; th
 | Invalid attestations in a proposal | 2,000 (small) | You submitted a checkpoint with too few attestations, with invalid signatures, or with signatures from non-committee members. |
 | Invalid block over p2p | 2,000 (small) | You broadcast an invalid block proposal over p2p. |
 | Invalid checkpoint proposal | 2,000 (small) | You broadcast an invalid checkpoint proposal. |
-| Duplicate proposal | 5,000 (large) | You sent two proposals for the same slot, almost always two of your nodes sharing a key, not malice. |
+| Duplicate proposal | 5,000 (large) | You signed two different proposals for the same position in a slot. Almost always two of your nodes sharing a key, not malice. |
 | Duplicate attestation | 5,000 (large) | You signed conflicting attestations for the same slot, again usually a shared-key misconfiguration. |
 | Data withholding | not yet enabled | As a committee member you did not make a checkpoint's transaction data available. Defined but not currently penalised. |
 | Proposed a descendant of a checkpoint with invalid attestations | not yet enabled | You proposed a checkpoint that descends from one whose attestations were invalid. Defined but not currently penalised. |

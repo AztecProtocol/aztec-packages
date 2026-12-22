@@ -43,7 +43,7 @@ This table shows the Ethereum JSON-RPC calls used by Aztec nodes:
 | `eth_getStorageAt` | Read contract storage slot |
 | `eth_chainId` | Get chain identifier |
 | `eth_estimateGas` | Estimate gas for transaction |
-| `eth_call` | Execute read-only call |
+| `eth_call` | Execute read-only call. The fee reads are batched through Multicall3 and pinned to a block hash |
 | `eth_sendRawTransaction` | Broadcast signed transaction |
 | `eth_gasPrice` | Get current gas price |
 | `eth_maxPriorityFeePerGas` | Get priority fee (EIP-1559) |
@@ -140,7 +140,7 @@ Sequencers propose blocks and submit them to L1, they also read L1 state to vali
 **Purpose**: Read rollup state and validate proposals
 
 **RPC calls used**:
-- `eth_call` - Read contract state
+- `eth_call` - Read contract state. Fee reads go to Multicall3 (`0xcA11bde05977b3631167028862bE2a173976CA11`) in one batch per L1 block, at times two or three, with a block hash instead of a block tag
 - `eth_getStorageAt` - Read specific storage slots
 - `eth_blockNumber` - Get current L1 block for validation context
 - `eth_getBlockByNumber` - Get block timestamps
@@ -152,6 +152,12 @@ Sequencers propose blocks and submit them to L1, they also read L1 state to vali
   "to":"0x...",
   "data":"0x..."
 },"latest"],"id":1}
+
+// eth_call pinned to a block hash
+{"jsonrpc":"2.0","method":"eth_call","params":[{
+  "to":"0xcA11bde05977b3631167028862bE2a173976CA11",
+  "data":"0x..."
+},{"blockHash":"0x...","requireCanonical":true}],"id":1}
 
 // eth_getStorageAt
 {"jsonrpc":"2.0","method":"eth_getStorageAt","params":["0x...","0x0","latest"],"id":2}
@@ -243,8 +249,8 @@ Aztec provides shared transaction management utilities for all components that s
 3. **Signing**: Sign transaction with keystore
 4. **Broadcasting**: Send via `eth_sendRawTransaction`
 5. **Monitoring**: Poll with `eth_getTransactionReceipt`
-6. **Replacement**: Replace stuck transactions if needed
-7. **Cancellation**: Send zero-value transaction to cancel
+6. **Replacement**: Replace stuck transactions if needed, at a higher price within `L1_GAS_PRICE_MAX` and `L1_BLOB_FEE_PER_GAS_MAX`
+7. **Cancellation**: Send a zero-value transaction to cancel. It ignores both ceilings, so that it can replace a transaction already priced at them
 
 ## RPC endpoint configuration
 
@@ -265,7 +271,7 @@ L1_CONSENSUS_HOST_URLS=https://beacon-node.example.com
 
 ### Fallback configuration
 
-Aztec automatically retries failed requests on alternative endpoints when multiple RPC URLs are configured. This provides reliability and redundancy for critical operations.
+When multiple RPC URLs are configured, a request that fails on one URL is sent to the next, and so is a call that returns `null` where `null` is never a valid answer, such as the latest block. An error that answers the request, such as a reverted call, is not. With two or more URLs, the node also checks every URL's latest block every 4 seconds and stops using a URL that lags behind the others or does not answer, until it catches up. See [L1 RPC requirements](../concepts/l1-rpc.md#several-execution-rpc-urls).
 
 ## Monitoring and debugging
 

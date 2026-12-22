@@ -113,7 +113,7 @@ This call is not optional, though: the node uses `debug_traceTransaction` to rea
 
 ### `WARN ... Could not check historical logs on L1 RPC <url>: ...`
 
-**Severity: Investigate.** The URL answered the startup logs check with an error, for example JSON-RPC error 4444 for pruned history. The node starts, and requests that fail on that URL move on to the next one.
+**Severity: Investigate.** The URL answered the startup logs check with an error, for example JSON-RPC error 4444 for pruned history, or it holds another block at that height. The node starts, and requests that fail on that URL move on to the next one.
 
 ## Prover
 
