@@ -135,6 +135,8 @@ collectedEvents.forEach((ev) => {
 
 To continuously monitor for new events, poll at regular intervals while tracking the last processed block:
 
+The example below shows the pattern with the Token contract's `Transfer` event. Token emits `Transfer` only from private functions, so this public read never returns one: use an event that your contract emits in a public function.
+
 #include_code poll_for_events /docs/examples/ts/aztecjs_advanced/index.ts typescript
 
 For private events, use the same pattern with `wallet.getPrivateEvents()` and update the `fromBlock` in your filter accordingly.
