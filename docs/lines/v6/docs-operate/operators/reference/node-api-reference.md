@@ -734,7 +734,7 @@ this when the same message hash appears multiple times in the tx.
 ```bash
 curl -X POST http://localhost:8080 \
   -H 'Content-Type: application/json' \
-  -d '{"jsonrpc":"2.0","method":"aztec_getL2ToL1MembershipWitness","params":["0x1234...","0x1234...",12345],"id":1}'
+  -d '{"jsonrpc":"2.0","method":"aztec_getL2ToL1MembershipWitness","params":["0x1234...","0x1234...",0],"id":1}'
 ```
 
 ### aztec_getL2ToL1Messages

@@ -42,6 +42,12 @@ test("a UUID parameter renders as one, and its example is a UUID the node accept
   assert.match(doc, /"params":\["[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"\]/);
 });
 
+test("the example of a message index is one a transaction can have", () => {
+  const witness = { ...method("aztec", "getL2ToL1MembershipWitness"), paramNames: ["messageIndexInTx"], paramTypes: ["number | undefined"] };
+  const doc = generateDocument(new Map([["aztec:getL2ToL1MembershipWitness", witness]]), { aztec: ["getL2ToL1MembershipWitness"], aztecAdmin: [] });
+  assert.match(doc, /"params":\[0\]/);
+});
+
 test("a {@link} in a comment keeps the name it points at", () => {
   const link = { name: { getText: () => "getBlock" }, text: "" };
   const comment = [{ text: "Use " }, link, { text: " instead." }] as unknown as Parameters<typeof extractJSDocComment>[0]["comment"];

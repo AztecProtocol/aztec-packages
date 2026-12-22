@@ -163,6 +163,7 @@ function generateExampleParam(paramType: string, paramName?: string): string {
     if (paramName === 'limit') return stringify(100);
     if (paramName === 'page') return stringify(0);
     if (paramName === 'checkpointNumber') return stringify(1);
+    if (paramName === 'messageIndexInTx') return stringify(0);
   }
 
   if (t === 'number') return '12345';
