@@ -18,7 +18,7 @@ When requesting a new feature, include as many details as you can, especially ar
 
 If your contribution addresses a real issue and is well-structured, it is welcome. If in doubt, discuss with the team in an issue first your planned changes. Due to past abuses (e.g., metric-farming and AI-generated submissions), we reserve the right to block users who repeatedly submit low-effort or trivial content without meaningful improvements, as well as disruptive actions like excessively trying to get the attention of the team, on GitHub or elsewhere. Low-effort submissions will generally be redone regardless to dissuade metric farming.
 
-If you would like to contribute code or documentation you may do so by forking the repository and submitting a pull request.
+If you would like to contribute code or documentation, please open an issue: we no longer take pull requests from forks, so only people with write access to this repository can open a pull request.
 
 For non-trivial changes, start an issue first and discuss it with maintainers (see [Opening an issue](#opening-an-issue)).
 
