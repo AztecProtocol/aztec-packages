@@ -66,7 +66,7 @@ Contracts emit data in two forms you can read:
 | ------------------ | --------------------------- | -------------------------------------------------- |
 | **What**           | Raw field arrays (untyped)  | Decoded domain objects with type info              |
 | **Storage**        | Archiver (node-level)       | PXE (client-level) for private events              |
-| **API**            | `aztecNode.getBlock()` tx effects | `wallet.getPrivateEvents()` or `getPublicEvents()` |
+| **API**            | `aztecNode.getBlock()` tx effects | `wallet.getPrivateEvents()` or `getAllPublicEvents()` |
 | **Type awareness** | None - raw `Fr[]` data      | Requires ABI metadata to decode                    |
 
 **Logs** are the low-level transport layer, while **events** are the semantic application layer decoded using ABI metadata from your contract.
@@ -87,9 +87,11 @@ Events provide typed access to contract emissions. The event metadata from your 
 
 ### Reading public events
 
-Use the `getPublicEvents` helper to retrieve typed public events:
+Use the `getAllPublicEvents` helper to retrieve typed public events. It returns every matching event, oldest first, reading as many pages from the node as it needs:
 
-#include_code import_get_public_events /docs/lines/v6/examples/ts/aztecjs_advanced/index.ts typescript
+```typescript
+import { type AllPublicEventsFilter, getAllPublicEvents } from "@aztec-labs/aztec.js/events";
+```
 
 #include_code get_public_events labs/yarn-project/end-to-end/src/automine/effects/event_logs.test.ts typescript
 
@@ -97,14 +99,16 @@ The function parameters are:
 
 - `aztecNode` - The node to query
 - `Contract.events.EventName` - Event metadata from the contract artifact (contains the event selector)
-- `filter` - An object with:
+- `filter` - Either a block range or a single transaction:
   - `contractAddress` - The contract that emitted the events (required)
-  - `fromBlock` - Starting block number (inclusive, optional)
-  - `toBlock` - Ending block number (exclusive, optional)
-  - `txHash` - Filter to a specific transaction (optional; not with `fromBlock` or `toBlock`)
-  - `afterEvent` - Resume after an earlier page: pass that page's `nextCursor` (optional)
+  - `fromBlock` - Starting block number (inclusive), required for a block range
+  - `toBlock` - Ending block number (exclusive). Without it, the read goes up to and includes `referenceBlock`
+  - `txHash` - Read the events of one transaction instead of a block range
+  - `referenceBlock` - Optional. The read returns events up to and including this block, and throws if the block is no longer on the chain. Defaults to the node's latest block when the read starts
 
-A call returns one page of events, at most the node's per-tag page size, and a `nextCursor` whenever the page is full: call again with it as `afterEvent` until a call returns none (the last page can be empty). Each returned event includes both the decoded `event` data and `metadata` (block number, block hash, tx hash, contract address).
+One call can make many requests to the node and holds every event in memory, so split long ranges.
+
+Each returned event includes both the decoded `event` data and `metadata` (block number, block hash, tx hash, contract address).
 
 ### Reading private events
 
@@ -137,9 +141,39 @@ To continuously monitor for new events, poll at regular intervals while tracking
 
 The example below shows the pattern with the Token contract's `Transfer` event. Token emits `Transfer` only from private functions, so this public read never returns one: use an event that your contract emits in a public function.
 
-#include_code poll_for_events /docs/lines/v6/examples/ts/aztecjs_advanced/index.ts typescript
+```typescript
+// Poll for new events at regular intervals
+let lastProcessedBlock = await node.getBlockNumber("checkpointed");
 
-For private events, use the same pattern with `wallet.getPrivateEvents()` and update the `fromBlock` in your filter accordingly.
+async function pollForTransferEvents() {
+  const tip = await node.getBlockData("checkpointed");
+  if (!tip || tip.header.getBlockNumber() <= lastProcessedBlock) {
+    return;
+  }
+  // Anchoring the read on the tip makes it throw on a reorg instead of mixing forks.
+  const referenceBlock = await tip.header.toBlockParameter();
+  const events = await getAllPublicEvents<Transfer>(node, TokenContract.events.Transfer, {
+    contractAddress: token.address,
+    fromBlock: BlockNumber(lastProcessedBlock + 1),
+    referenceBlock,
+  });
+
+  for (const { event, metadata } of events) {
+    // Process each transfer event
+    console.log(`Transfer: ${event.amount} from ${event.from} to ${event.to}`);
+    console.log(`  in block ${metadata.l2BlockNumber}, tx ${metadata.txHash}`);
+  }
+
+  lastProcessedBlock = referenceBlock.number;
+}
+
+// Example: poll once (in production, use setInterval)
+await pollForTransferEvents();
+```
+
+A checkpointed block can still be dropped in a reorg. If your app must never miss an event, or keep one that was dropped, use `"finalized"` in place of `"checkpointed"`: it lags further behind.
+
+For private events, read the same range with `wallet.getPrivateEvents()`. Its filter takes `scopes` (the accounts to read for) and an exclusive `toBlock`, so pass `toBlock: BlockNumber(referenceBlock.number + 1)` in place of `referenceBlock`. The wallet returns only the events up to the block it has synced, normally the latest proposed block. So start the next read at the block of the last event you handled, not at the end of the range you asked for, and skip the events you have already seen.
 
 ## Next steps
 

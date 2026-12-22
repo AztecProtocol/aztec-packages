@@ -146,9 +146,9 @@ Your sequencer automatically detects and votes to slash the following offenses. 
 
 **What it is**: A proposer broadcast multiple block or checkpoint proposals for the same position with different content (equivocation).
 
-**Detection criteria**: Detected at the P2P layer by the AttestationPool, which tracks proposals by position (slot plus `indexWithinCheckpoint` for blocks, or slot for checkpoints). A second proposal for the same position with a different archive flags the duplicate.
+**Detection criteria**: Detected at the P2P layer by the AttestationPool, which tracks proposals by position (slot plus `indexWithinCheckpoint` for blocks, or slot for checkpoints). A second, different proposal from the same signer for the same position flags the duplicate. Once the slot has closed, your node also compares each gossiped block proposal with the block at the same position in the slot's checkpoint on L1. A different archive root or transaction list there is also a duplicate, and only the key that the rollup required to sign that slot is reported.
 
-**Responsibility**: The proposer who broadcast the duplicate proposal.
+**Responsibility**: The proposer who signed both.
 
 ### 10. Duplicate attestation
 

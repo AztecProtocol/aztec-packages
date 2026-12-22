@@ -1397,6 +1397,8 @@ Pauses syncing, creates a backup of archiver and world-state databases, and uplo
 **Parameters**:
 
 1. `location` - `string` - The location to upload the snapshot to.
+2. `operationId` - `UUID | undefined` - Optional caller-generated UUID. Reusing a retained ID with the same location is a no-op;
+reusing it with a different location is rejected. Use a new ID to retry a failed upload.
 
 **Returns**: `void`
 
@@ -1406,7 +1408,7 @@ Pauses syncing, creates a backup of archiver and world-state databases, and uplo
 curl -X POST http://localhost:8880 \
   -H 'Content-Type: application/json' \
   -H 'x-api-key: [ADMIN_API_KEY]' \
-  -d '{"jsonrpc":"2.0","method":"aztecAdmin_startSnapshotUpload","params":["0x1234..."],"id":1}'
+  -d '{"jsonrpc":"2.0","method":"aztecAdmin_startSnapshotUpload","params":["0x1234...","3f2504e0-4f89-41d3-9a0c-0305e82c3301"],"id":1}'
 ```
 
 **Example (Docker)**:
@@ -1415,7 +1417,36 @@ curl -X POST http://localhost:8880 \
 docker exec -it aztec-node curl -X POST http://localhost:8880 \
   -H 'Content-Type: application/json' \
   -H 'x-api-key: [ADMIN_API_KEY]' \
-  -d '{"jsonrpc":"2.0","method":"aztecAdmin_startSnapshotUpload","params":["0x1234..."],"id":1}'
+  -d '{"jsonrpc":"2.0","method":"aztecAdmin_startSnapshotUpload","params":["0x1234...","3f2504e0-4f89-41d3-9a0c-0305e82c3301"],"id":1}'
+```
+
+### aztecAdmin_getSnapshotUploadStatus
+
+Gets the outcome of an upload started with a caller-generated UUID. Status is held in memory for up to 100
+operations, with least recently used eviction. Unknown is not evidence of completion; check publication before retrying.
+
+**Parameters**:
+
+1. `operationId` - `UUID`
+
+**Returns**: `SnapshotUploadStatus`
+
+**Example (CLI)**:
+
+```bash
+curl -X POST http://localhost:8880 \
+  -H 'Content-Type: application/json' \
+  -H 'x-api-key: [ADMIN_API_KEY]' \
+  -d '{"jsonrpc":"2.0","method":"aztecAdmin_getSnapshotUploadStatus","params":["3f2504e0-4f89-41d3-9a0c-0305e82c3301"],"id":1}'
+```
+
+**Example (Docker)**:
+
+```bash
+docker exec -it aztec-node curl -X POST http://localhost:8880 \
+  -H 'Content-Type: application/json' \
+  -H 'x-api-key: [ADMIN_API_KEY]' \
+  -d '{"jsonrpc":"2.0","method":"aztecAdmin_getSnapshotUploadStatus","params":["3f2504e0-4f89-41d3-9a0c-0305e82c3301"],"id":1}'
 ```
 
 ### aztecAdmin_getSlashOffenses

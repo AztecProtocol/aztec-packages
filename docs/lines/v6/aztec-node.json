@@ -1,17 +1,17 @@
 {
   "repository": "https://github.com/aztec-labs-eng/aztec-node",
-  "ref": "v6.1.0-nightly.20261029",
-  "commit": "a6ca030427db42b5187ce983a92621c38b4380c0",
+  "ref": "v6.2.0",
+  "commit": "e7a7857ca218a7094d1ff28cade25c3534dd4b3f",
   "toolchain": {
-    "aztec": "6.1.0-nightly.20261029",
-    "bb": "6.0.0-rc.7",
-    "noir": "1.0.0-rc.3",
-    "l1Artifacts": "6.0.0-rc.7"
+    "aztec": "6.2.0",
+    "bb": "6.2.0",
+    "noir": "1.0.0",
+    "l1Artifacts": "6.2.0"
   },
   "noirArchives": {
-    "x86_64-unknown-linux-gnu": "sha256:5792dd962afce1eed834570f95d9f72cc4a09d45cd846d3b80b7a57392732973",
-    "x86_64-apple-darwin": "sha256:9014ea4b7e88ab2441a949454f2b3dbc2920a82a9353a7a3649a444afed78910",
-    "aarch64-unknown-linux-gnu": "sha256:98be47cd6b2a81f3857c029acd8298fd590eebeb153ef51e1dc6f10c973e00e9",
-    "aarch64-apple-darwin": "sha256:44157443519c8ede9a2df7e6a4ee513b3d49ef9fdd5774c43311fe6f32887a59"
+    "x86_64-unknown-linux-gnu": "sha256:a62f5b44a6db8ca8f0c20f841aa788ea56776e5aaf2ebd672c02dcf397901264",
+    "x86_64-apple-darwin": "sha256:a68f08c656d7b2e0160feee4194feea790d49e582b40b873a72dc8473d73d64f",
+    "aarch64-unknown-linux-gnu": "sha256:b4ad6521a580c576548f1fc8240d7f2b245ab569a9e8dde33ec0dd6b8cd55056",
+    "aarch64-apple-darwin": "sha256:ac2166fc06fe289fd2524f9eb9da228550159c976e88c1013bfc6d0e0b4a2309"
   }
 }
