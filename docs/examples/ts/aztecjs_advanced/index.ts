@@ -319,6 +319,7 @@ const { contract: orderbook } = await OrderbookContract.deploy(
 
 // docs:start:poll_for_events
 // Poll for new events at regular intervals
+const orders: OrderCreated[] = [];
 let lastProcessedBlock = await node.getBlockNumber("checkpointed");
 
 async function pollForOrders() {
@@ -342,6 +343,7 @@ async function pollForOrders() {
 
     for (const { event, metadata } of events) {
       // Process each new order
+      orders.push(event);
       console.log(`Order created: ${event.order_id}`);
       console.log(
         `  in block ${metadata.l2BlockNumber}, tx ${metadata.txHash}`,
@@ -354,11 +356,11 @@ async function pollForOrders() {
   lastProcessedBlock = currentBlock;
 }
 
-// Example: poll once (in production, use setInterval)
+// Example: poll once. In production, start the next poll only after this one ends.
 await pollForOrders();
 // docs:end:poll_for_events
 
-// No order existed during that poll. Create one and poll again, and fail if there was no event to print.
+// No order existed during that poll. Create one, poll until its block is checkpointed, and check the poll found it.
 const orderNonce = Fr.random();
 const orderAuthwit = await wallet.createAuthWit(aliceAddress, {
   caller: orderbook.address,
@@ -378,13 +380,8 @@ for (let i = 0; lastProcessedBlock < orderBlock; i++) {
   await new Promise((resolve) => setTimeout(resolve, 1000));
   await pollForOrders();
 }
-const { events: orders } = await getPublicEvents<OrderCreated>(
-  node,
-  OrderbookContract.events.OrderCreated,
-  { contractAddress: orderbook.address, fromBlock: orderBlock },
-);
 if (orders.length !== 1) {
-  throw new Error(`Expected one OrderCreated event, found ${orders.length}`);
+  throw new Error(`Expected the poll to find one order, found ${orders.length}`);
 }
 
 // docs:start:connect_to_contract
