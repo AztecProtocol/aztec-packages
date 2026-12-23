@@ -5,10 +5,11 @@
 # by parsing interface definitions and Zod schemas from yarn-project/stdlib.
 #
 # Usage:
-#   ./generate_node_api_reference.sh [--target-dir <dir>]
+#   ./generate_node_api_reference.sh [--line <line>] [--target-dir <dir>]
 #
 # Examples:
 #   ./generate_node_api_reference.sh                           # Writes to docs-operate/ (source docs)
+#   ./generate_node_api_reference.sh --line v6                 # The same for a line, from its own checkout
 #   ./generate_node_api_reference.sh --target-dir network_versioned_docs/version-v4.1.3/operators/reference
 
 set -euo pipefail
@@ -17,8 +18,6 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DOCS_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 # shellcheck source-path=SCRIPTDIR source=../lib/aztec_node.sh
 source "$SCRIPT_DIR/../lib/aztec_node.sh"
-require_aztec_node
-YARN_PROJECT_DIR="$AZTEC_NODE_DIR/yarn-project"
 
 # Colors for output
 RED='\033[0;31m'
@@ -30,25 +29,32 @@ echo_info()  { echo -e "${GREEN}[INFO]${NC} $1"; }
 echo_warn()  { echo -e "${YELLOW}[WARN]${NC} $1"; }
 echo_error() { echo -e "${RED}[ERROR]${NC} $1"; }
 
-# Default output path
-OUTPUT_DIR="$DOCS_ROOT/docs-operate/operators/reference"
+OUTPUT_DIR=""
 OUTPUT_FILE="node-api-reference.md"
+LINE=""
 
 # Parse arguments
 while [[ $# -gt 0 ]]; do
     case "$1" in
+        --line)
+            LINE="${2:?--line needs a line, like v6}"
+            shift 2
+            ;;
         --target-dir)
             OUTPUT_DIR="$DOCS_ROOT/$2"
             shift 2
             ;;
         *)
             echo_error "Unknown argument: $1"
-            echo "Usage: $0 [--target-dir <dir>]"
+            echo "Usage: $0 [--line <line>] [--target-dir <dir>]"
             exit 1
             ;;
     esac
 done
 
+require_aztec_node "$LINE"
+YARN_PROJECT_DIR="$AZTEC_NODE_DIR/yarn-project"
+OUTPUT_DIR="${OUTPUT_DIR:-$DOCS_ROOT${LINE:+/lines/$LINE}/docs-operate/operators/reference}"
 OUTPUT_PATH="$OUTPUT_DIR/$OUTPUT_FILE"
 
 # The generator parses .ts source with the TypeScript compiler API, so neither a build nor an install

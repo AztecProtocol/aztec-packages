@@ -281,6 +281,13 @@ under `docs/` takes `docs/Nargo.toml` as its workspace, and nothing run in the c
 lacks this release's page, index entry or sidebar line (Step 10b, checks 1 to 3): Step 11
 cuts that page into the network snapshot, and it lands on the destination, not in the cut.
 
+The destination can be a local stack of unmerged docs PRs on `origin/next` (the operator
+changelog entry that check wants, or pages the release should ship with), provided none
+touches `$EXAMPLES` or its `Nargo.toml`: `DOCS_COMMIT` is still their base on `origin/next`, and `DEST` is the
+stack's tip. Freeze the stack from here to Step 17's commit, which refuses a destination
+whose `docs/` moved. Squash merges replace `$DEST` with commits of their own, so Step 17's
+message then names `$DOCS_COMMIT` and the PRs instead.
+
 #### 2c. Create the worktree and move its pin to the tag
 
 ```bash
@@ -309,9 +316,11 @@ Only then does it replace `docs-developers/`, `docs-operate/` and both sidebars 
 line's, and copy the line's pin over `docs/aztec-node.json`. That promotion commit is
 release-only (Step 17). It also makes the line's allowed differences read as stale in the
 cut (`node scripts/line_copies.mts`): that check belongs to the destination (Step 17). `fetch` then checks main's checkout out at that pin and reports the
-same drift as `pin` below. The promotion commit already carries the pin, so the pin commit
-below has something to commit only when l1-artifacts drifted; otherwise `PINNED` is the
-promotion commit.
+same drift as `pin` below, exiting 1 on it: when the tag's l1-artifacts differ from the
+destination's, the block ends with exit 1 after the promotion commit, as expected, and the
+pin block below clears the drift. The promotion commit already carries the pin, so the pin
+commit below has something to commit only when l1-artifacts drifted; otherwise `PINNED` is
+the promotion commit.
 
 `pin` checks the tag's commit out into `$AZTEC_NODE_DIR` (a shallow clone without
 aztec-node's own `docs/`), writes the commit and the tag's `BB_VERSION` and `NOIR_VERSION`
@@ -510,11 +519,18 @@ either folder later fails `check_static_redirects.sh` until it has a redirect
 (`api_reference_folders.test.mts` fails a served folder whose pages are not listed):
 
 ```bash
+. ~/.cache/aztec-docs-cut/<cut>/env.sh && cd "$CUT/docs"
 f=snapshots/published-static.txt
 { grep '^#' "$f"; { grep -v -e '^#' -e '^[[:space:]]*$' "$f"
     printf '%s\n' "aztec-nr-api/$LABS_TAG/index.html" "typescript-api/$LABS_TAG/aztec.js.md"; } | LC_ALL=C sort -u; } >"$STATE/published-static.txt"
 mv "$STATE/published-static.txt" "$f"
+git add -- "static/aztec-nr-api/$LABS_TAG" "static/typescript-api/$LABS_TAG"
 ```
+
+The `git add` stages the new folders in the cut: `check_static_redirects.sh` (Step 16)
+counts as served only the files git knows, so untracked folders make the release's own
+landing pages read as removed without a redirect. Step 17's cut commit takes them with the
+rest.
 
 Step 16 points the networks' URLs at the folder of the version each runs and removes the
 folders no served version links.
@@ -682,13 +698,25 @@ git -C "$AZTEC_NODE_DIR" fetch --shallow-since="$(git -C "$DEST_ROOT" log -1 --f
 3. Keep `## TBD` at the top of the **source** file, followed by a blank line. The
    **snapshot** must not ship it: Step 11 strips it.
 
-4. Look for missing items in the code diff between the releases:
+4. Look for missing items. From v6.1.0, start with aztec-node's developer changelog,
+   `CHANGELOG-DEVELOPERS.md` (one copy per release line), where each change's author wrote
+   what Aztec.nr, PXE, Aztec.js and CLI users have to do. Then read the code diff between
+   the releases, the check on what that file missed:
 
    ```bash
+   git -C "$AZTEC_NODE_DIR" diff v<old_version> "$LABS_TAG" -- CHANGELOG-DEVELOPERS.md
    git -C "$AZTEC_NODE_DIR" diff v<old_version> "$LABS_TAG" -- yarn-project/ noir-projects/
    ```
 
-   From v6.1.0, also take the developer entries of the release notes (Step 7c), routed with
+   The lines the first diff adds are this release's entries, the whole file when the old
+   version predates it (v6.0.0 does); the tag can still head them `## Unreleased`. Each
+   component splits them into `#### New features`, `#### Breaking changes`,
+   `#### Deprecations` and `#### Fixes`, and the migration notes take only what a project on
+   the previous version must change, plus deprecations that still work: carry the breaking
+   changes and deprecations, and a new feature or fix only when a project must act on it.
+   Carry their wording as `/updating-changelog` Step 3 carries an operator entry, confirm
+   each in the code at the tag, and cite its PR as `/updating-changelog` does ("Citing the
+   PR"), not with the file's bare `#N` link. From v6.1.0, also take the developer entries of the release notes (Step 7c), routed with
    `/updating-changelog` Step 1's table, and draft them by its Step 3: dedupe against the whole
    file by the change itself (a PR or a symbol only finds candidates), confirm each in the code at the
    tag, and cite its PR (`/updating-changelog`, "Citing the PR"). An entry already under
@@ -774,10 +802,20 @@ the old syntax:
 ### Step 9: Resolve Missing Contract Addresses & Update Network Info
 
 The `networks.md` L1 table includes contracts that `aztec_getNodeInfo` does not return.
-Resolve them in three tiers. Determine the L1 RPC from `l1ChainId`: `1` → Ethereum
-mainnet (`https://eth.drpc.org`), `11155111` → Sepolia
-(`https://ethereum-sepolia-rpc.publicnode.com`; drpc serves Sepolia only on a paid plan);
-both are keyless. The Rollup and Registry addresses come from Step 1.
+Resolve them in three tiers. Determine the L1 from `l1ChainId` (`1` Ethereum mainnet,
+`11155111` Sepolia) and read every value below from two keyless public RPCs, compared:
+`<L1_RPC>` is each in turn, and a value goes in only when both agree. An error, a rate limit
+or a redirect is not a value. Free tiers change week to week, and some forward each call to a
+different upstream (in December 2026 `1rpc.io` answered `eth_chainId` itself but sent
+`eth_call` on to providers that answered 429, 402 or 410 in turn), so take the first two in
+order that answer `eth_chainId` with the right chain and return bytecode for the Registry:
+
+| L1 | Keyless RPCs, in order |
+| --- | --- |
+| Mainnet | `https://ethereum-rpc.publicnode.com`, `https://mainnet.gateway.tenderly.co`, `https://eth-mainnet.public.blastapi.io`, `https://1rpc.io/eth`, `https://eth.drpc.org` |
+| Sepolia | `https://ethereum-sepolia-rpc.publicnode.com`, `https://sepolia.gateway.tenderly.co`, `https://1rpc.io/sepolia`, `https://eth-sepolia.public.blastapi.io` |
+
+The Rollup and Registry addresses come from Step 1.
 
 **When the rollup version changed**, the network did a rollup upgrade: the per-rollup
 contracts are redeployed (Rollup, Inbox, Outbox, Fee Juice Portal, Slasher, Reward Booster,
@@ -1184,7 +1222,40 @@ grep -n 'Node\.js (v' developer_versioned_docs/version-$LABS_TAG/docs/tutorials/
 The cut's pages are the destination's, written against the destination's pin
 (`DEST_PIN_REF`); the snapshot must describe the tag. Snippets need no check, since they
 were rendered from the tag (Step 11). Prose and hand-written code can still name APIs the
-release lacks, or miss ones it changed. When the two pins differ, the code commits between
+release lacks, or miss ones it changed.
+
+**First compare each new snapshot with the one it replaces**, in every cut. Some fixes of the
+last release live only in its snapshot (class 3 of Step 17), so a new cut loses them. The old
+one comes from the pin commit, which holds it also in a re-cut and after Step 16:
+
+```bash
+. ~/.cache/aztec-docs-cut/<cut>/env.sh && cd "$CUT/docs" || exit 1
+prev=$STATE/previous-snapshot out=$STATE/snapshot-comparison.diff
+mkdir "$prev" && : >"$out" || exit 1
+compare() { diff "$@" >>"$out"; [ $? -lt 2 ] || { echo "not compared: $*" >&2; exit 1; }; }
+for tree in developer network; do
+  docs=${tree}_versioned_docs/version bars=${tree}_versioned_sidebars/version
+  [ -d "$docs-$LABS_TAG" ] || { echo "$tree: this cut has no snapshot"; continue; }
+  config=$(git show "$PINNED:docs/${tree}_version_config.json") || exit 1
+  old=$(jq -r '.<release_type> // empty' <<<"$config") || exit 1
+  [ -n "$old" ] || { echo "$tree: first release of this type, nothing to compare"; continue; }
+  git archive -o "$prev/$tree.tar" "$PINNED" "$docs-$old" "$bars-$old-sidebars.json" &&
+    tar -xf "$prev/$tree.tar" -C "$prev" || exit 1
+  o=${old#v}
+  find "$prev/${docs%/*}" "$prev/${bars%/*}" -type f -exec env o="$o" n="${LABS_TAG#v}" perl -pi -e 's/\Q$ENV{o}\E/$ENV{n}/g' {} + || exit 1
+  compare -r -U1 -I 'Source code: ' "$prev/$docs-$old" "$docs-$LABS_TAG"
+  compare -U1 "$prev/$bars-$old-sidebars.json" "$bars-$LABS_TAG-sidebars.json"
+  echo "$tree: $old compared with $LABS_TAG"
+done
+wc -l <"$out"
+```
+
+Only the old side is rewritten, so an old version left in the new snapshot shows. Give every
+hunk, added page and removed page one reason: the release changed it, the source was fixed
+since the last cut, or a snapshot-only fix is missing. Check each missing fix at the tag and
+apply it again.
+
+When the two pins differ, the code commits between
 them are where to look:
 
 ```bash
@@ -1206,7 +1277,7 @@ git -C "$AZTEC_NODE_HISTORY" log --oneline --left-right --cherry-pick "$LABS_TAG
 git -C "$AZTEC_NODE_HISTORY" log --oneline --left-right --cherry-pick --name-only "$LABS_TAG...$DEST_PIN_REF" -- docs/
 ```
 
-Skip this step when the two refs name the same commit. `--cherry-pick` drops commits that
+Skip the rest of this step when the two refs name the same commit. `--cherry-pick` drops commits that
 reached both sides as patch-equivalent ports. A hand backport adapted to its line is not
 patch-equivalent and shows on both sides: judge it against `$AZTEC_NODE_DIR`, the tag.
 `DEST_PIN_REF` is the pin of the pages the cut started from, the line's in a line cut, so
@@ -1245,9 +1316,25 @@ instead of 57/2). Then:
    `docs/docs-developers/<page>` is `docs/developer_versioned_docs/version-v<new_version>/<page>`,
    `docs/docs-operate/<page>` is `docs/network_versioned_docs/version-v<new_version>/<page>`.
    A `docs/docs-participate/` page has no snapshot and follows the destination's pin: skip it.
-4. **Adjudicate every hit against `$AZTEC_NODE_DIR`**, the tag, as in Step 8b item 3. Fix
-   the snapshot only: the source follows the destination's pin, so these fixes are
-   release-only (Step 17).
+4. **Adjudicate every hit against `$AZTEC_NODE_DIR`**, the tag, as in Step 8b item 3, and
+   fix the snapshot. Then read the same code at the destination's pin, in the history the
+   first block fetched:
+
+   ```bash
+   . ~/.cache/aztec-docs-cut/<cut>/env.sh && AZTEC_NODE_HISTORY=$STATE/aztec-node-history
+   git -C "$AZTEC_NODE_HISTORY" show "$DEST_PIN_REF:<path>"
+   ```
+
+   A fix that holds only at the tag stays in the snapshot, release-only (Step 17). One that also holds at the pin is a defect the source
+   shares: make it in the cut's source page too, a shared source repair (Step 17), or, when
+   the owner prefers, on a docs branch after the carry-back, each fix checked at its line's
+   pin.
+
+   Code the examples render cannot show a release-only API: the snapshot quotes `$EXAMPLES`
+   at `$DOCS_COMMIT`, which builds against the destination's pin. Either write that block by
+   hand from the tag's own source (its TSDoc example or tests), without a source link, and
+   run it at Step 15 in a scratch copy of the example, or leave the page until the line's
+   pin reaches the release. Say which in the report.
 5. Present what was found, fixed and skipped, for user confirmation.
 
 ### Step 13: Build and Fix Issues
@@ -1261,6 +1348,11 @@ CONTEXT=production docs_env yarn build >"$STATE/build-production.log" 2>&1; echo
 scripts/check_warnings.sh "$STATE/build.log" "$STATE/build-production.log"
 grep -rlE 'github\.com/aztec-labs-eng/aztec-node/edit/' build/ | head
 ```
+
+In a partial clone (`git config remote.origin.promisor` prints `true`), export
+`GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.renames GIT_CONFIG_VALUE_0=false` before the builds of
+this step and of Step 17: the lookup of each page's last update detects renames, which fetches
+old files one at a time, and `yarn build` seems to hang.
 
 Both builds must exit 0 and the warning extract must be empty; a warning that cannot be
 fixed goes to the owner. `node_options.sh` sets the flag CI and Netlify build with: without it,
@@ -1322,9 +1414,13 @@ the Aztec.js examples, which are source-only. Long-running and install-heavy.
      || { echo "the installer needs Node ${need:-?}; $NODE_BIN has $have" >&2; exit 1; }
    printf 'NODE_BIN=%q\nINSTALLER_PATH=$INSTALLER_PATH:$NODE_BIN\n' "$NODE_BIN" >>"$STATE/env.sh"
    INSTALLER_PATH=$INSTALLER_PATH:$NODE_BIN
-   env -u NARGO HOME="$CLI_HOME" NARGO_HOME="$CLI_HOME/.nargo" AZTEC_HOME="$CLI_HOME/.aztec" \
+   mkdir -p "$STATE/tmp"
+   curl -fsSL "https://install.aztec.network/$AZTEC_VERSION" -o "$STATE/aztec-install" || exit 1
+   sha256sum "$STATE/aztec-install" 2>/dev/null || shasum -a 256 "$STATE/aztec-install"
+   # read the file before you run the next command
+   env -i HOME="$CLI_HOME" NARGO_HOME="$CLI_HOME/.nargo" AZTEC_HOME="$CLI_HOME/.aztec" TMPDIR="$STATE/tmp" TERM=dumb LANG=C.UTF-8 \
      XDG_CONFIG_HOME="$CLI_HOME/.config" XDG_DATA_HOME="$CLI_HOME/.local/share" XDG_CACHE_HOME="$CLI_HOME/.cache" \
-     PATH="$NODE_BIN:$PATH" NON_INTERACTIVE=1 bash <(curl -fsSL "https://install.aztec.network/$AZTEC_VERSION")
+     PATH="$NODE_BIN:/usr/local/bin:/usr/bin:/bin" NON_INTERACTIVE=1 bash "$STATE/aztec-install"
    CLI_PATH=$INSTALLER_PATH aztec_cli aztec --version
    foundry=$(sed -n 's/^ENV FOUNDRY_VERSION=v//p' "$AZTEC_NODE_DIR/build-images/src/Dockerfile")
    for tool in anvil forge cast; do
@@ -1334,6 +1430,9 @@ the Aztec.js examples, which are source-only. Long-running and install-heavy.
    CLI_HOME="$CLI_HOME" CLI_PATH="$INSTALLER_PATH" .claude/skills/release-docs/local_network.sh start <new_version> "$STATE"
    . "$STATE/network.env"
    ```
+
+   The installer is saved first, so the bytes you read are the bytes that run; record its hash.
+   It downloads more scripts itself, which this does not cover.
 
    The installer requires the Node its `versions` file names (`node: 26.12.0` for v6.1
    nightlies; check, never assume). `NODE_BIN` is any directory holding at least that Node,
@@ -1348,8 +1447,8 @@ the Aztec.js examples, which are source-only. Long-running and install-heavy.
    gets `NARGO_HOME`, `AZTEC_HOME` and the XDG directories inside `$CLI_HOME`, set rather
    than inherited: noirup's own installer writes to `$NARGO_HOME`, and the release
    installer then runs `$HOME/.nargo/bin/noirup`, so a `NARGO_HOME` from the real shell
-   rewrites the real home's noirup and fails the install. Clearing `NARGO` stops the
-   installer from copying that binary in as the release's nargo.
+   rewrites the real home's noirup and fails the install. `env -i` drops everything else of
+   the shell, `NARGO` among it, which the installer would copy in as the release's nargo.
    `NON_INTERACTIVE=1` skips the prompt and the closing `exec $SHELL`. foundryup refuses to
    install while any `anvil` runs on the host (`'anvil' is currently running`): wait for it
    to exit, and never stop another run's anvil. The release's L1 deployment needs the
@@ -1426,6 +1525,27 @@ the Aztec.js examples, which are source-only. Long-running and install-heavy.
 
      A failure names the page line of the command that stopped. Walking each page as written
      still covers its prose and what needs the running network.
+   - **The tutorials with a runner of their own** (the repository's `test_cmds` runs both for
+     main's pages and `test-first-project` for each line): `test-first-project` rebuilds
+     `first_full_project.md`'s project in an empty folder from the page and its example, and
+     `test-webapp` type checks, builds and unit tests the webapp tutorial's example app
+     (`examples/webapp-tutorial`, which chapters 01 to 07 build):
+
+     ```bash
+     . ~/.cache/aztec-docs-cut/<cut>/env.sh && cd "$CUT/docs"
+     for r in test-first-project test-webapp; do
+       PATH="$NODE_BIN:$CLI_HOME/.aztec/current/internal-bin:$PATH" docs_env examples/bootstrap.sh ${LINE:+--line "$LINE"} "$r"
+     done
+     ```
+
+     Both read their own line's files (`docs/lines/$LINE/` in a line cut, `docs/` in a main
+     cut), not the snapshot, and `test-webapp` reads no page: walk by hand any edit Step 8b or
+     12 made to `first_full_project.md`, and the webapp chapters' commands and prose. The
+     wallet extension's build runs with `webapp/index.md`'s fresh clone above. A cut does not run two more, and the report lists them as skipped:
+     `test-webapp-e2e` (a headed Chromium under Xvfb on the fixed ports 4173 and 4174, outside
+     the port registry, about 10 to 20 minutes; the repository runs it by hand only) and
+     `webapp/wallet-sdk/01-dapp-integration.md`, which installs into a host app the page does
+     not name.
 
 4. **Build and run the Aztec.js examples at the tag**, in the cut, against the local network:
 
@@ -1673,7 +1793,8 @@ for v in <each deleted version>; do
   grep -rnF -- "${v#v}" scripts src netlify netlify.toml ../context7.json
   grep -rlF -- "${v#v}" lines
 done
-node --test scripts/__tests__/{snapshot_hygiene,api_reference_folders,netlify_redirects,migration_ranges}.test.mts
+node --test scripts/__tests__/{snapshot_hygiene,api_reference_folders,netlify_redirects,migration_ranges,check_built_site}.test.mts \
+  src/__tests__/network_docs.test.js
 scripts/check_static_redirects.sh
 scripts/check_source_urls.sh && scripts/check_source_urls.sh --self-test
 scripts/validate_redirect_targets.sh
@@ -1681,7 +1802,10 @@ scripts/validate_api_ref_links.sh
 ```
 
 Fix each hit that serves, links or tests the deleted version; a changelog or migration-note
-line about it is history and stays. Every check must pass. `yarn test` and
+line about it is history and stays. Every check must pass. `check_built_site` and
+`network_docs` read `API_REFERENCE_STAND_INS`, which loses an entry when its version is
+deleted (item 3 above): a test that takes the site's map as its fixture fails here, so give
+it stand-ins of its own (`src/__tests__/stand_ins.js`). `yarn test`, `yarn lint` and
 `./bootstrap.sh check` run on the destination in Step 17, not here: the promotion fails
 `line_copies`, `example_links` and `page_tests` in a line cut by design.
 
@@ -1729,7 +1853,7 @@ Sort every listed path into exactly one class:
    `git rm` stages the deletions; they are never passed to `git add` below.
 
 2. **Shared source repairs**: edits to files the destination also has that hold at the
-   destination's pin too (source fixes from Steps 8, 8b, 10 and 15, a new
+   destination's pin too (source fixes from Steps 8, 8b, 10, 12 and 15, a new
    `release_names.json` entry from Step 5, Step 16's `netlify.toml` redirects, including the
    API reference rules, and its `published-urls.txt` lines, Step 6's `published-static.txt`
    lines, edits to existing snapshots). Carry them as
@@ -1766,7 +1890,7 @@ Sort every listed path into exactly one class:
 3. **Release-only changes** stay in the cut: the promotion and pin commits
    (`docs/aztec-node.json`, `docs/package.json`, `docs/yarn.lock`, a line's pin), generated source pages (`aztec_js_reference.md`,
    the CLI references, `node-api-reference.md`), and source edits that only the release
-   needs (Steps 8b, 11 and 12). The destination keeps its own pin and the pages generated
+   needs (Steps 8b and 11). The destination keeps its own pin and the pages generated
    from it.
 
 A destination commit cherry-picked into the cut also shows in this list: it is already on
@@ -1796,18 +1920,26 @@ succeeds:
 pin=$(node "$CUT/docs/scripts/aztec_node.mts" env) || exit 1
 eval "$pin"
 notes=$(awk -F'\t' 'NR > 1 { printf "%s%s %s %s", sep, $1, $2, $5; sep = ", " }' "$STATE/labs-notes/index.tsv" 2>/dev/null)
+base=$DEST stack=
+git -C "$DEST_ROOT" merge-base --is-ancestor "$DEST" origin/next ||
+  base=$DOCS_COMMIT stack=" with <each stacked PR as #<number> (<a few words>)>"
 git -C "$DEST_ROOT" add -- context7.json <the existing paths of classes 1 and 2> &&
 git -C "$DEST_ROOT" commit -F - <<EOF
 docs: cut $LABS_TAG docs (<release_type>)
 
-Content: docs/ at $DEST
+Content: docs/ at $base$stack
 Labs code: aztec-node $AZTEC_NODE_REF ($AZTEC_NODE_COMMIT), bb $BB_VERSION, noir $NOIR_VERSION (published)
 Foundation dependency: @aztec-foundation/l1-artifacts $L1_ARTIFACTS_VERSION
 Snippet links into this repository: $DOCS_COMMIT
-Destination: $DEST_BRANCH at $DEST
+Destination: $DEST_BRANCH at $base$stack
 Labs release notes: ${notes:-not read}
 EOF
 ```
+
+`context7.json`, at the repository root, is the one path outside `docs/` the commit carries
+(the Context7 block above); a review scoped to `docs/` must name it. On a stacked
+destination (Step 2b) `$DEST` is not on `origin/next`, and the squash merges replace it, so
+the message names the base and the PRs that will still exist.
 
 Then rerun the destination's own checks. They must read the destination's pin, so drop
 the cut's `AZTEC_NODE_DIR` first:
@@ -1815,7 +1947,8 @@ the cut's `AZTEC_NODE_DIR` first:
 ```bash
 . ~/.cache/aztec-docs-cut/<cut>/env.sh && cd "$DEST_ROOT/docs" && unset AZTEC_NODE_DIR
 . scripts/node_options.sh
-yarn install --immutable && yarn test
+yarn install --immutable && yarn test && yarn lint
+# in a partial clone, export the GIT_CONFIG variables of Step 13 here
 CONTEXT=production yarn build >"$STATE/destination-build.log" 2>&1; echo "production build: $?"
 scripts/check_warnings.sh "$STATE/destination-build.log"
 ./bootstrap.sh check
@@ -1827,8 +1960,11 @@ note edited after the cut shows as newer than the one the cut read.
 **Owner approval required.** Report `git -C "$DEST_ROOT" show --stat HEAD`, the classes
 with their paths, the release-only edits with the reason for each, the Step 12 findings,
 the skipped Step 15 items, the release notes' statuses with the coverage table (Steps 7c and
-8b), and anything left unresolved. Pushing the branch and opening a
-PR are the owner's call. Merging it into `next` publishes docs.aztec.network about 15
+8b), and anything left unresolved. Add the pages to read on the deploy preview, with the paths
+a preview serves them at: the release's operator pages are under `/operate/alpha/...` (mainnet's
+version) or `/operate/testnet/...` (Testnet's, when it runs another one), because a preview serves
+the dev docs at `/operate/...`; the default network's developer pages are at `/developers/...`.
+Pushing the branch and opening a PR are the owner's call. Merging it into `next` publishes docs.aztec.network about 15
 minutes later, unversioned pages included, so merge only when the release may go live.
 
 ### Step 18: Tear Down

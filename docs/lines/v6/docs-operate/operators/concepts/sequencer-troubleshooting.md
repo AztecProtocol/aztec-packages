@@ -45,6 +45,8 @@ A node needs an execution RPC, a blob-serving consensus client, and trace method
 - **`429 Too Many Requests`:** the RPC is rate-limiting the node off the chain. Raise the archiver polling intervals or self-host.
 - **Startup blob-source summary shows `consensusSuperNodes=0`:** the consensus client is not serving blob sidecars. Restart it with a supernode or semi-supernode flag.
 - **Startup logs warn that `debug_traceTransaction` failed:** the execution RPC does not expose trace methods, or does not retain enough recent history for them. The node validates trace availability at startup and warns when it is missing.
+- **Startup fails with `L1 RPC at <url> ... returned no ... which it holds`:** that L1 node returns empty results for Rollup logs it has pruned. Upgrade it, keep the Rollup, Inbox and Registry logs, or remove the URL from `ETHEREUM_HOSTS`.
+- **Logs show `Demoted L1 RPC URL`:** with two or more URLs in `ETHEREUM_HOSTS`, the node has stopped using one that fell behind the others or stopped answering. It logs `Restored L1 RPC URL` once that URL catches up. A URL that is demoted repeatedly is the one to fix or remove.
 
 Full causes and fixes for all of these are in [L1 RPC requirements](./l1-rpc#the-most-common-l1-side-errors).
 

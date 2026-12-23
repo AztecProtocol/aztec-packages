@@ -47,6 +47,9 @@ This table shows the Ethereum JSON-RPC calls used by Aztec nodes:
 | `eth_sendRawTransaction` | Broadcast signed transaction |
 | `eth_gasPrice` | Get current gas price |
 | `eth_maxPriorityFeePerGas` | Get priority fee (EIP-1559) |
+| `eth_blobBaseFee` | Get current blob base fee |
+| `eth_feeHistory` | Read recent priority fees to price a transaction |
+| `eth_simulateV1` | Simulate a transaction before sending it |
 
 ## Archiver node
 

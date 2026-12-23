@@ -90,6 +90,8 @@ PROVER_BROKER_DATA_DIRECTORY=./prover-broker-data
 PROVER_BROKER_PORT=8080
 ```
 
+**Optional: early block proving.** Set `PROVER_NODE_EARLY_BLOCK_PROVING=true` on the prover node to start block-level proving when a block is proposed, before its checkpoint lands on L1. A partial epoch proof can then be ready sooner. The node proves an epoch's blocks early only once the epoch's first checkpoint has landed. The node executes the transactions of such a block again when its checkpoint lands, and agents finish its jobs even when the block never lands. The default is `false`. To use it, add the variable to `.env` and to the `prover-node` service's `environment` in the next step.
+
 #### Step 3: Create Docker Compose File
 
 Create `docker-compose.yml`:
@@ -204,6 +206,8 @@ Replace `[BROKER_MACHINE_IP]` with the IP address of the machine running the pro
 - Set `PROVER_AGENT_COUNT` based on your machine's hardware (e.g., 64 cores/256 GB RAM = 2 agents, 96 cores/384 GB RAM = 3 agents, 128 cores/512 GB RAM = 4 agents)
 - Test connectivity before starting: `curl http://[BROKER_MACHINE_IP]:8080`
 - If the curl test fails, check your network configuration, firewall rules, and ensure the broker is running
+
+**Optional: boosted bb.** Set `BB_USE_BOOSTED=true` on an agent to generate rollup and AVM proofs with [bb-boost](https://github.com/AztecProtocol/bb-boost), an experimental build of bb that the amd64 images include. The agent verifies every proof with the stable bb, and proves the job again with it when a boosted proof is not valid. The arm64 images do not include boosted bb, and an agent with the variable set does not start there. The default is `false`. To use it, add the variable to `.env` and to the `prover-agent` service's `environment` in the next step.
 
 #### Step 3: Create Docker Compose File
 

@@ -63,7 +63,7 @@ The baseline is the archiver poll loop. By default it calls `eth_blockNumber` ev
 
 - **~2 calls per second**, about **7,200 per hour** and **170,000 per day**, just to track the chain tip, per node.
 
-On top of that floor, each new L1 block triggers heavier reads: log queries for rollup events, and for each new checkpoint an `eth_getTransactionByHash` for its `propose()` transaction (falling back to `trace_transaction` or `debug_traceTransaction` when its calldata cannot be decoded directly), an `eth_getBlockByNumber` for the block's timestamp, and one or more beacon blob-sidecar fetches. The execution-and-debug load scales with L1 block rate (one pass per ~12-second L1 block), not with how many sequencers you run, because one node archives the chain once regardless of how many attester identities it holds. The publisher side scales with how often one of your attesters is selected to propose: each proposal is an L1 transaction your publisher sends. Attestations are not separate L1 transactions; they are gossiped over P2P and bundled by the proposer into the proposal calldata, so they cost your publisher no L1 gas.
+On top of that floor, each new L1 block triggers heavier reads: log queries for rollup events, one batched Multicall3 `eth_call` (at times two or three) that keeps the node's fee estimates current, and for each new checkpoint an `eth_getTransactionByHash` for its `propose()` transaction (falling back to `trace_transaction` or `debug_traceTransaction` when its calldata cannot be decoded directly), an `eth_getBlockByNumber` for the block's timestamp, and one or more beacon blob-sidecar fetches. The execution-and-debug load scales with L1 block rate (one pass per ~12-second L1 block), not with how many sequencers you run, because one node archives the chain once regardless of how many attester identities it holds. The publisher side scales with how often one of your attesters is selected to propose: each proposal is an L1 transaction your publisher sends. Attestations are not separate L1 transactions; they are gossiped over P2P and bundled by the proposer into the proposal calldata, so they cost your publisher no L1 gas.
 
 For the per-method breakdown by node component, see the [Ethereum RPC call reference](/operate/operators/reference/ethereum_rpc_reference).
 
@@ -81,7 +81,15 @@ For installers and helper scripts that set up an execution plus consensus client
 
 If you do use a hosted provider, confirm it offers all three: a blob-serving beacon API (`/eth/v1/beacon/blob_sidecars/{block_id}`), execution RPC, and `debug`/`trace` method support.
 
+The node batches its fee reads through [Multicall3](https://www.multicall3.com/) and pins each batch to a block hash. The execution RPC must therefore accept `eth_call` with a block hash (EIP-1898) and serve the Multicall3 contract at `0xcA11bde05977b3631167028862bE2a173976CA11`. Every public Ethereum network and every common client does. A proxy that filters calls or rewrites block parameters can break it, and the node then does not start.
+
 Server-side filter methods (`eth_newFilter` / `eth_getFilterChanges`) are **not** required. As of v5.2.0 the node's L1 event watchers poll `eth_getLogs` over a bounded block range instead of installing server-side filters. Before this, a load-balanced RPC endpoint could route filter polls to a backend that had never seen the filter, producing request storms of 30 to 40 req/s and silently missing slashing and governance events. If you saw that on an earlier version behind a load balancer, upgrading is the fix.
+
+## Several execution RPC URLs
+
+`ETHEREUM_HOSTS` and `ETHEREUM_DEBUG_HOSTS` each take a comma-separated list. A request that fails on one URL moves on to the next, and so does a call that returns `null` where `null` is never a valid answer, such as the latest block. An error that answers the request, such as a reverted call or a transaction the L1 node already has, does not.
+
+With two or more URLs in a list, the node also asks every URL for its latest block every 4 seconds. It stops sending requests to a URL that falls more than 2 blocks behind the highest block any URL reports, or fails to answer, in 3 of its last 5 checks, and uses it again after 3 good checks in a row. Once a URL reports a different L1 chain, the node stops using it for good and logs an error naming it. If every other URL is set aside at once, the node uses all of those in the order you listed them. The logs show `Demoted L1 RPC URL` when a URL is set aside and `Restored L1 RPC URL` when it is back. The `ETHEREUM_HOSTS_GRADER_*` variables tune these checks; see the [v6.1 changelog](../reference/changelog/v6.1.md#new-configuration).
 
 ## Tuning polling intervals
 
@@ -101,7 +109,9 @@ Raising the interval trades tip-detection latency for fewer calls. The maximum o
 | Blob-source summary shows `consensusSuperNodes=0` | Beacon client is not serving blob sidecars; restart it with a supernode or semi-supernode flag. |
 | Archiver stuck, blob fetch failures | Same as above, or no blob archive fallback configured. |
 | Archiver fails to start, complains about debug/trace | The endpoint in `ETHEREUM_DEBUG_HOSTS` (or `ETHEREUM_HOSTS` if unset) does not expose `debug`/`trace` methods. Use a node that does, or a hosted tier that offers them. |
+| Node stops during startup on an `eth_call` to `0xcA11bde05977b3631167028862bE2a173976CA11` | The execution RPC, or a proxy in front of it, refuses `eth_call` with a block hash or to Multicall3. Let the call through, or use another endpoint. |
 | `429 Too Many Requests` | RPC rate-limited; raise `ARCHIVER_POLLING_INTERVAL_MS` or self-host. |
+| Startup fails with `L1 RPC at <url> ... returned no ... which it holds` | That L1 node returns empty results for logs it has pruned, so sync would silently miss data. Upgrade it to a client that answers pruned ranges with an error, keep the Rollup and Inbox logs (plus the Registry on sequencers and validators) with Reth's `prune.segments.receipts_log_filter`, or remove the URL from `ETHEREUM_HOSTS`. The check asks for the event of the latest checkpoint the node holds, or for the Rollup's deployment event if it holds none; a URL that answers it with an error only logs a warning. |
 | `ECONNREFUSED 127.0.0.1:8545` at startup | The L1 RPC env var points at the container's own loopback, not your L1 node. See [Sequencer troubleshooting](./sequencer-troubleshooting). |
 
 ## See also

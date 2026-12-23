@@ -120,9 +120,9 @@ The call returns as soon as the upload starts. The node then:
 1. Opens the storage location, and fails the upload if it cannot
 2. Pauses syncing and creates a backup of the archiver and world-state databases
 3. Resumes syncing
-4. Uploads the backup and then updates the snapshot index (`index.json`)
+4. Uploads the backup and then updates the snapshot index (`index.json`), retrying transient storage errors after 5, 15, 30, 60 and 120 seconds
 
-Only one upload runs at a time: a second call while one is running fails with `Snapshot upload already in progress`.
+Only one upload runs at a time: a call for another upload while one is running fails with `Snapshot upload already in progress`.
 
 ### Uploading a snapshot
 
@@ -175,6 +175,36 @@ Replace `aztec-node` with your container name, `[ACCOUNT_ID]` with your Cloudfla
 - **Google Cloud Storage**: Set up [Application Default Credentials](https://cloud.google.com/docs/authentication/application-default-credentials)
 - **Amazon S3 / Cloudflare R2**: Set environment variables `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`
 
+### Tracking an upload
+
+To follow an upload, pass a UUID you generate as the second parameter, then poll `aztecAdmin_getSnapshotUploadStatus` with it on the same node:
+
+```bash
+docker exec -it aztec-node curl -XPOST http://localhost:8880 \
+  -H 'Content-Type: application/json' \
+  -H 'x-api-key: [ADMIN_API_KEY]' \
+  -d '{
+    "method": "aztecAdmin_startSnapshotUpload",
+    "params": ["gs://your-bucket/snapshots/", "[OPERATION_ID]"],
+    "id": 1,
+    "jsonrpc": "2.0"
+  }'
+
+docker exec -it aztec-node curl -XPOST http://localhost:8880 \
+  -H 'Content-Type: application/json' \
+  -H 'x-api-key: [ADMIN_API_KEY]' \
+  -d '{
+    "method": "aztecAdmin_getSnapshotUploadStatus",
+    "params": ["[OPERATION_ID]"],
+    "id": 1,
+    "jsonrpc": "2.0"
+  }'
+```
+
+The `state` is `capturing` while the node backs up its databases, `uploading` once the backup is done and syncing has resumed, then `succeeded` (data and index entry published) or `failed` (with an `error`). Calling start again with the same ID and location does not start a second upload; the same ID with a different location is rejected. To retry a failed upload, use a new ID.
+
+The node keeps the status of up to 100 uploads in memory, and drops the one that was used least recently. `unknown` means the ID was never seen, was evicted, or the node restarted: it does not mean the upload succeeded or failed, so check the bucket before starting another one.
+
 ### Scheduling regular snapshots
 
 For continuous backup, schedule the upload command to run at regular intervals using cron or a similar scheduler. The frequency depends on how current you need your snapshots to be.
@@ -195,7 +225,7 @@ To verify your sync configuration is working:
 ### For snapshot uploads
 
 1. **Check API response**: The upload command returns as soon as the upload starts, so a success response does not mean the upload finished
-2. **Monitor logs**: Watch the node logs for `Snapshot uploaded successfully` or `Error uploading snapshot`
+2. **Check the status or logs**: Poll `aztecAdmin_getSnapshotUploadStatus` until it reports `succeeded` (see [Tracking an upload](#tracking-an-upload)), or watch the node logs for `Snapshot uploaded successfully` or `Error uploading snapshot`
 3. **Verify storage**: Check your storage bucket to confirm the snapshot files exist
 4. **Validate index file**: Ensure the `index.json` file is created at the expected path
 5. **Test download**: Try downloading the snapshot with another node to confirm it works

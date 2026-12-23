@@ -135,9 +135,13 @@ collectedEvents.forEach((ev) => {
 
 To continuously monitor for new events, poll at regular intervals while tracking the last processed block:
 
+The example below polls for the `OrderCreated` event of an Orderbook contract, deployed as `orderbook`. A public read finds only the events that a contract emits from its public functions, as Orderbook does with this one.
+
 #include_code poll_for_events /docs/examples/ts/aztecjs_advanced/index.ts typescript
 
-For private events, use the same pattern with `wallet.getPrivateEvents()` and update the `fromBlock` in your filter accordingly.
+A checkpointed block can still be dropped in a reorg. If your app must never miss an event, or keep one that was dropped, use `"finalized"` in place of `"checkpointed"`: it lags further behind.
+
+For private events, use the same pattern with `wallet.getPrivateEvents()`. Its filter also takes `scopes` (the accounts to read for). The wallet returns only the events up to the block it has synced, normally the latest proposed block. So start the next read at the block of the last event you handled, not at the end of the range you asked for, and skip the events you have already seen.
 
 ## Next steps
 
