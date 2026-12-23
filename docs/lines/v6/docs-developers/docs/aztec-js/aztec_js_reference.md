@@ -20,7 +20,7 @@ Every class, function and type also has its own short page. Start from the [Type
 
 *Package: @aztec-labs/aztec.js*
 
-*Generated: 2026-10-22T19:05:54.138Z*
+*Generated: 2026-12-22T20:48:53.077Z*
 
 This document provides a comprehensive reference for all public APIs in the Aztec.js library.
 
@@ -6309,6 +6309,8 @@ Addresses of accounts that are in scope for this filter.
 
 **Type:** Type Alias
 
+**Deprecated:** Use AllPublicEventsFilter with getAllPublicEvents.
+
 Filter options when querying public events. The contract address is required because the public log index is keyed on `(contract, tag)`; tag-only queries are not supported.
 
 **Signature:**
@@ -6877,6 +6879,8 @@ batch<const T extends readonly BatchedMethod[]>(methods: T): Promise<BatchResult
 #### PublicEventFilterSchema
 
 **Type:** Constant
+
+**Deprecated:** Use AllPublicEventsFilter with getAllPublicEvents.
 
 **Value Type:** `any`
 

@@ -131,6 +131,7 @@ Practical consequences:
 
 - A fee payment committed during setup is charged to the payer even if the app phase later reverts.
 - An FPC cannot collect payment by directly calling an arbitrary user token's public transfer during setup. It either works purely in the private domain, or relies on a token function the network operator has added to the allowlist.
+- Nodes reject a transaction that makes a static call in setup (`Static setup calls are not allowed`), and one whose gas limits leave setup less gas than the allowlisted setup functions it calls need (`Gas limits leave setup less gas than its allowed functions need`).
 
 ### App phase (revertible)
 

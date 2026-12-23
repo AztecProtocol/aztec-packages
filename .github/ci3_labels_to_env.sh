@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Determines CI mode from labels and environment variables.
-# Called by ci3.yml and ci3-external.yml to set CI_MODE and related environment variables.
+# Called by ci3.yml to set CI_MODE and related environment variables.
 # Outputs environment variables to GITHUB_ENV for use in subsequent steps.
 set -euo pipefail
 

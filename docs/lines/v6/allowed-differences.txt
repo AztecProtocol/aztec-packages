@@ -2,14 +2,34 @@
 # l1-artifacts move onto the line's (scripts/line_copies.mts). One per line: "<path>: <reason>", the path
 # relative to this line. An entry whose copies are equal again fails the check: remove it.
 #
-# An allowed file is not compared at all, so an edit to one copy of it passes. That is acceptable while
-# each allowed page has a per-line test of its own (the clone tests of these two tutorials). Revisit
-# recording each accepted difference once the pins differ and this list holds pages without one.
+# An allowed file is not compared at all, so an edit to one copy of it passes. After you edit one, compare
+# the two copies by hand, and port the edit when the code it describes is the same in both lines.
 
+docs-developers/docs/aztec-js/aztec_js_reference.md: Generated from each pin. v6.2.0 deprecates `getPublicEvents` and its filter for `getAllPublicEvents`.
+docs-developers/docs/aztec-js/how_to_read_data.md: v6.2.0 has `getAllPublicEvents`, which reads every page and can anchor on a block. Main's pin has only the paged `getPublicEvents`.
+docs-developers/docs/aztec-nr/framework-description/note_delivery.md: At v6.2.0 the address-derived default is only for the sender itself. At main's pin it is for every account in the wallet.
+docs-developers/docs/cli/aztec_cli_reference.md: Generated from each pin's CLI. v6.2.0 adds options for fee caps, early block proving and boosted bb.
+docs-developers/docs/foundational-topics/advanced/storage/note_discovery.md: At v6.2.0 a handshake is the default also for another account in the same wallet. At main's pin it is not.
+docs-developers/docs/foundational-topics/pxe/execution_hooks.md: At v6.2.0 the hook also decides self-sends, and the PXE exports `defaultTaggingSecretStrategy`. At main's pin the PXE overrides the hook for them.
+docs-developers/docs/foundational-topics/transactions.md: v6.2.0 nodes reject static calls in setup, and gas limits too low for the setup functions. Main's pin has neither check.
 docs-developers/docs/tutorials/js_tutorials/uniswap_swap.md: The clone block fetches the line's own Noir workspace and checkout (docs/lines/v6/Nargo.toml, docs/lines/v6/.aztec-node), installs l1-artifacts under docs/lines/v6, and says why it leaves docs/Nargo.toml out.
 docs-developers/docs/tutorials/js_tutorials/webapp/index.md: The clone block fetches the line's own Noir workspace and checkout (docs/lines/v6/Nargo.toml, docs/lines/v6/.aztec-node), and says why a full clone does not build: nargo takes docs/Nargo.toml as the workspace.
+docs-operate/operators/concepts/l1-rpc.md: v6.2.0 pins batched fee reads to a block hash, sets lagging L1 URLs aside, and asks each L1 URL at startup for the latest checkpoint's event. Main's pin does not do the first two, and asks for the Rollup's deployment event.
+docs-operate/operators/concepts/sequencer-troubleshooting.md: Quotes v6.2.0's startup error for an L1 node that hides pruned logs, and its log lines for L1 URLs set aside. Main's pin words the error differently and sets no URL aside.
+docs-operate/operators/concepts/slashing.md: v6.2.0 also reports a block on L1 that differs from the gossiped one. Main's pin compares only whole checkpoints with L1.
+docs-operate/operators/prover/setup.md: v6.2.0 has `PROVER_NODE_EARLY_BLOCK_PROVING` and `BB_USE_BOOSTED`. Main's pin has neither.
+docs-operate/operators/prover/troubleshooting.md: Describes startup errors of `BB_USE_BOOSTED`, which main's pin does not have.
+docs-operate/operators/provider/fund-accounts.mdx: v6.2.0 does not build while L1 fees are above the caps (`SEQ_SKIP_BUILDING_ABOVE_L1_FEE_CAPS`), and its cancellations ignore the caps. Main's pin sends at the cap.
+docs-operate/operators/reference/cli-reference.md: Generated from each pin's CLI. v6.2.0 adds options for fee caps, early block proving and boosted bb.
+docs-operate/operators/reference/ethereum-rpc-reference.md: v6.2.0 pins fee reads to a block hash, falls back on invalid nulls, checks every L1 URL's latest block, and cancels above the caps. Main's pin does none of it.
+docs-operate/operators/reference/node-api-reference.md: Generated from each pin. v6.2.0 adds `aztecAdmin_getSnapshotUploadStatus` and an operation ID for uploads.
+docs-operate/operators/reference/reading-logs.md: Explains the log lines of v6.2.0 for fee caps and for the startup check of L1 logs. Main's pin has no line for the first, and other text for the second.
+docs-operate/operators/sequencer-management/slashing-configuration.md: v6.2.0 also compares each gossiped block proposal with the block on L1. Main's pin compares only whole checkpoints with L1.
+docs-operate/operators/setup/syncing-best-practices.md: v6.2.0 retries failed uploads and reports an upload's status by operation ID. Main's pin does neither.
+docs-operate/operators/solo-sequencer/fund-accounts.mdx: v6.2.0 does not build while L1 fees are above the caps (`SEQ_SKIP_BUILDING_ABOVE_L1_FEE_CAPS`), and its cancellations ignore the caps. Main's pin sends at the cap.
 examples/.rebuild_patterns: Main's examples tooling, which also builds the line's examples (examples/bootstrap.sh --line v6).
 examples/bootstrap.sh: Main's examples tooling, which also builds the line's examples (examples/bootstrap.sh --line v6).
 examples/ts/README.md: Documents main's examples tooling, which also builds the line's examples.
+examples/ts/aztecjs_advanced/index.ts: The polling example uses v6.2.0's `getAllPublicEvents`, anchored on a block. Main's pin has only the paged `getPublicEvents`.
 examples/ts/bootstrap.sh: Main's examples tooling, which also builds the line's examples (examples/bootstrap.sh --line v6).
 examples/ts/docker-compose.yml: Runs main's TypeScript examples against a local network; a line's run only at its release cut.

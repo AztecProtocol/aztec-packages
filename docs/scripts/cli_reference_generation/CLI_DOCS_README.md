@@ -83,6 +83,16 @@ cd docs && node scripts/aztec_node.mts provision nargo cli
 export PATH="$PWD/.aztec-node/cli/node_modules/.bin:$PWD/.aztec-node/bin:$PATH"
 ```
 
+A line's pages document the CLIs of its own pin, so provision the line and name its pages as the output. `aztec-up` is a script of the line's checkout:
+
+```bash
+cd docs && node scripts/aztec_node.mts --line v6 provision nargo cli
+line=$PWD/lines/v6
+export PATH="$line/.aztec-node/cli/node_modules/.bin:$line/.aztec-node/bin:$line/.aztec-node/tree/aztec-up/bin/0.0.1:$PATH"
+scripts/cli_reference_generation/generate_all_cli_docs.sh --force current "$line/docs-developers/docs/cli"
+scripts/cli_reference_generation/generate_operator_cli_ref.sh --force "$line/docs-operate/operators/reference/cli-reference.md"
+```
+
 For easy generation and deployment, use the provided shell scripts:
 
 ```bash

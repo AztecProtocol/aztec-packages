@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<link rel="stylesheet" href="../../../styles.css">
+<script>window.docRoot = "../../../";</script>
+<script defer src="../../../search-index.js"></script>
+<script defer src="../../../nargo_doc.js"></script>
+<script defer src="../../../search.js"></script>
+<title>Struct UnaryOp documentation</title>
+</head>
+<body>
+<div id="sidebar-toggle">
+<button id="sidebar-toggle-button"></button>
+<div id="sidebar-toggle-title">UnaryOp</div>
+</div>
+<span id="main-contents">
+<nav class="sidebar">
+<h1><a href="../../../index.html">aztec-nr</a></h1>
+<div><a href="../../../all.html">All items</a></div>
+<h2 id="crate-name"><a href="../../index.html">std</a></h2>
+<div id="crate-version">1.0.0</div>
+<h2><a href="#struct">Struct UnaryOp</a></h2>
+<h3>Methods</h3>
+<ul class="sidebar-list">
+<li><a href="#is_dereference">is_dereference</a></li>
+<li><a href="#is_minus">is_minus</a></li>
+<li><a href="#is_mutable_reference">is_mutable_reference</a></li>
+<li><a href="#is_not">is_not</a></li>
+<li><a href="#quoted">quoted</a></li>
+</ul>
+<h3>Trait implementations</h3>
+<ul class="sidebar-list">
+<li><a href="#impl-Eq-for-UnaryOp">Eq</a></li>
+<li><a href="#impl-Hash-for-UnaryOp">Hash</a></li>
+</ul>
+<h2>In module op</h2>
+<h3>Structs</h3><ul class="item-list">
+<li><a href="struct.BinaryOp.html">BinaryOp</a></div></li>
+<li><a href="struct.UnaryOp.html">UnaryOp</a></div></li>
+</ul>
+</nav>
+<main>
+<div><a href="../../../index.html">aztec-nr</a> - <a href="../../index.html">std</a>::<a href="../index.html">meta</a>::<a href="index.html">op</a></div>
+<div class="heading-row">
+<h1 class="heading-content">Struct <span id="struct" class="struct">UnaryOp</span></h1>
+<button id="search-toggle" type="button">Search</button>
+</div>
+<input id="search-input" type="search" placeholder="Type 's' or '/' to search" autocomplete="off" spellcheck="false" aria-label="Search" hidden>
+<div id="search-results" hidden></div>
+<div id="page-content">
+<pre><code>pub struct UnaryOp
+{ <span class="comment">/* private fields */</span> }
+</code></pre>
+<div class="comments">
+<p>A unary operator in quoted code.</p>
+<p>One of <code>-</code>, <code>!</code>, <code>&amp;mut</code> or <code>*</code>.
+It is returned by <a href="../../../std/meta/expr/struct.UnaryOpExpression.html#operator"><code>UnaryOpExpression::operator</code></a>.</p>
+<p>Example:</p>
+<pre><code><span class="kw">comptime</span> {
+    <span class="kw">let</span> op = <span class="kw">quote</span> { -x }.as_expr().unwrap().as_unary_op().unwrap().operator();
+    <span class="kw">assert</span>(op.is_minus());
+    <span class="kw">assert_eq</span>(op.quoted(), <span class="kw">quote</span> { - });
+}</code></pre></div>
+<h2>Implementations</h2>
+<h3><code class="code-header">impl <a href="../../../std/meta/op/struct.UnaryOp.html" class="struct">UnaryOp</a></code></h3>
+
+<div class="padded-methods"><code id="is_minus" class="code-header">pub fn <a href="#is_minus" class="fn">is_minus</a>(self) -> <a href="../../../std/primitive.bool.html" class="primitive">bool</a></code>
+
+<div class="padded-description"><div class="comments">
+<p>Returns <code>true</code> if this operator is <code>-</code>.</p>
+<p>Example:</p>
+<pre><code><span class="kw">comptime</span> {
+    <span class="kw">let</span> op = <span class="kw">quote</span> { -x }.as_expr().unwrap().as_unary_op().unwrap().operator();
+    <span class="kw">assert</span>(op.is_minus());
+
+    <span class="kw">let</span> other = <span class="kw">quote</span> { !x }.as_expr().unwrap().as_unary_op().unwrap().operator();
+    <span class="kw">assert</span>(!other.is_minus());
+}</code></pre></div>
+</div><code id="is_not" class="code-header">pub fn <a href="#is_not" class="fn">is_not</a>(self) -> <a href="../../../std/primitive.bool.html" class="primitive">bool</a></code>
+
+<div class="padded-description"><div class="comments">
+<p>Returns <code>true</code> if this operator is <code>!</code>.</p>
+<p>Example:</p>
+<pre><code><span class="kw">comptime</span> {
+    <span class="kw">let</span> op = <span class="kw">quote</span> { !x }.as_expr().unwrap().as_unary_op().unwrap().operator();
+    <span class="kw">assert</span>(op.is_not());
+
+    <span class="kw">let</span> other = <span class="kw">quote</span> { -x }.as_expr().unwrap().as_unary_op().unwrap().operator();
+    <span class="kw">assert</span>(!other.is_not());
+}</code></pre></div>
+</div><code id="is_mutable_reference" class="code-header">pub fn <a href="#is_mutable_reference" class="fn">is_mutable_reference</a>(self) -> <a href="../../../std/primitive.bool.html" class="primitive">bool</a></code>
+
+<div class="padded-description"><div class="comments">
+<p>Returns <code>true</code> if this operator is <code>&amp;mut</code>.</p>
+<p>Example:</p>
+<pre><code><span class="kw">comptime</span> {
+    <span class="kw">let</span> op = <span class="kw">quote</span> { &<span class="kw">mut</span> x }.as_expr().unwrap().as_unary_op().unwrap().operator();
+    <span class="kw">assert</span>(op.is_mutable_reference());
+
+    <span class="kw">let</span> other = <span class="kw">quote</span> { !x }.as_expr().unwrap().as_unary_op().unwrap().operator();
+    <span class="kw">assert</span>(!other.is_mutable_reference());
+}</code></pre></div>
+</div><code id="is_dereference" class="code-header">pub fn <a href="#is_dereference" class="fn">is_dereference</a>(self) -> <a href="../../../std/primitive.bool.html" class="primitive">bool</a></code>
+
+<div class="padded-description"><div class="comments">
+<p>Returns <code>true</code> if this operator is <code>*</code>.</p>
+<p>Example:</p>
+<pre><code><span class="kw">comptime</span> {
+    <span class="kw">let</span> op = <span class="kw">quote</span> { *x }.as_expr().unwrap().as_unary_op().unwrap().operator();
+    <span class="kw">assert</span>(op.is_dereference());
+
+    <span class="kw">let</span> other = <span class="kw">quote</span> { !x }.as_expr().unwrap().as_unary_op().unwrap().operator();
+    <span class="kw">assert</span>(!other.is_dereference());
+}</code></pre></div>
+</div><code id="quoted" class="code-header">pub comptime fn <a href="#quoted" class="fn">quoted</a>(self) -> <a href="../../../std/primitive.Quoted.html" class="primitive">Quoted</a></code>
+
+<div class="padded-description"><div class="comments">
+<p>Returns this operator as a <a href="../../../std/primitive.Quoted.html"><code>Quoted</code></a> value, to splice into generated code.</p>
+<p>Example:</p>
+<pre><code><span class="kw">comptime</span> {
+    <span class="kw">let</span> op = <span class="kw">quote</span> { !x }.as_expr().unwrap().as_unary_op().unwrap().operator().quoted();
+    <span class="kw">assert_eq</span>(op, <span class="kw">quote</span> { ! });
+
+    <span class="comment">// Apply the same operator to another operand.</span>
+    <span class="kw">let</span> negated = <span class="kw">quote</span> { $op y };
+    <span class="kw">assert_eq</span>(negated, <span class="kw">quote</span> { !y });
+}</code></pre></div>
+</div></div><h2>Trait implementations</h2>
+<h3 id="impl-Eq-for-UnaryOp"><code class="code-header">impl <a href="../../../std/cmp/trait.Eq.html" class="trait">Eq</a> for <a href="../../../std/meta/op/struct.UnaryOp.html" class="struct">UnaryOp</a></code></h3>
+
+<div class="padded-methods"><code class="code-header">pub fn <span class="fn">eq</span>(self, other: Self) -> <a href="../../../std/primitive.bool.html" class="primitive">bool</a></code>
+
+</div><h3 id="impl-Hash-for-UnaryOp"><code class="code-header">impl <a href="../../../std/hash/trait.Hash.html" class="trait">Hash</a> for <a href="../../../std/meta/op/struct.UnaryOp.html" class="struct">UnaryOp</a></code></h3>
+
+<div class="padded-methods"><code class="code-header">pub fn <span class="fn">hash</span>&lt;H&gt;(self, h: &mut H)
+<div class="where-clause">where
+    H: <a href="../../../std/hash/trait.Hasher.html" class="trait">Hasher</a></div></code>
+
+</div></div>
+</main>
+</span>
+</body>
+</html>

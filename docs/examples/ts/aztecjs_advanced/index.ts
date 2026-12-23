@@ -5,14 +5,20 @@ import { waitForTx } from "@aztec-labs/aztec.js/node";
 // docs:end:no_wait_deploy_imports
 import { EmbeddedWallet } from "@aztec-labs/wallets/embedded";
 import { getInitialTestAccountsData } from "@aztec-labs/accounts/testing";
-import { TokenContract, type Transfer } from "@aztec-labs/noir-contracts.js/Token";
+import {
+  OrderbookContract,
+  type OrderCreated,
+} from "@aztec-labs/noir-contracts.js/Orderbook";
+import { TokenContract } from "@aztec-labs/noir-contracts.js/Token";
 import { SponsoredFPCContract } from "@aztec-labs/noir-contracts.js/SponsoredFPC";
 import { Fr } from "@aztec-labs/aztec.js/fields";
 import { BatchCall, Contract } from "@aztec-labs/aztec.js/contracts";
 import { SponsoredFeePaymentMethod } from "@aztec-labs/aztec.js/fee/testing";
 import { getContractInstanceFromInstantiationParams } from "@aztec-labs/stdlib/contract";
 import { PublicKeys } from "@aztec-labs/stdlib/keys";
-import { getPublicEvents } from "@aztec-labs/aztec.js/events";
+// docs:start:import_get_public_events
+import { type EventCursor, getPublicEvents } from "@aztec-labs/aztec.js/events";
+// docs:end:import_get_public_events
 import { Gas, GasSettings } from "@aztec-labs/stdlib/gas";
 
 // Setup: connect to network
@@ -294,41 +300,89 @@ await delayedToken.methods
 console.log("Contract initialized");
 // docs:end:skip_initialization
 
+// The event to poll for: Orderbook emits OrderCreated from a public function.
+await token.methods
+  .mint_to_private(aliceAddress, 10n)
+  .send({ from: aliceAddress });
+const { contract: askToken } = await TokenContract.deploy(
+  wallet,
+  aliceAddress,
+  "AskToken",
+  "ASK",
+  18,
+).send({ from: aliceAddress });
+const { contract: orderbook } = await OrderbookContract.deploy(
+  wallet,
+  token.address,
+  askToken.address,
+).send({ from: aliceAddress });
+
 // docs:start:poll_for_events
 // Poll for new events at regular intervals
-let lastProcessedBlock = await node.getBlockNumber();
+const orders: OrderCreated[] = [];
+let lastProcessedBlock = await node.getBlockNumber("checkpointed");
 
-async function pollForTransferEvents() {
-  const currentBlock = await node.getBlockNumber();
+async function pollForOrders() {
+  const currentBlock = await node.getBlockNumber("checkpointed");
+  if (currentBlock <= lastProcessedBlock) {
+    return;
+  }
 
-  if (currentBlock > lastProcessedBlock) {
-    const { events } = await getPublicEvents<Transfer>(
+  let afterEvent: EventCursor | undefined;
+  do {
+    const { events, nextCursor } = await getPublicEvents<OrderCreated>(
       node,
-      TokenContract.events.Transfer,
+      OrderbookContract.events.OrderCreated,
       {
-        contractAddress: token.address,
+        contractAddress: orderbook.address,
         fromBlock: BlockNumber(lastProcessedBlock + 1),
         toBlock: BlockNumber(currentBlock + 1), // toBlock is exclusive
+        afterEvent,
       },
     );
 
     for (const { event, metadata } of events) {
-      // Process each transfer event
-      console.log(
-        `Transfer: ${event.amount} from ${event.from} to ${event.to}`,
-      );
+      // Process each new order
+      orders.push(event);
+      console.log(`Order created: ${event.order_id}`);
       console.log(
         `  in block ${metadata.l2BlockNumber}, tx ${metadata.txHash}`,
       );
     }
 
-    lastProcessedBlock = currentBlock;
-  }
+    afterEvent = nextCursor;
+  } while (afterEvent);
+
+  lastProcessedBlock = currentBlock;
 }
 
-// Example: poll once (in production, use setInterval)
-await pollForTransferEvents();
+// Example: poll once. In production, start the next poll only after this one ends.
+await pollForOrders();
 // docs:end:poll_for_events
+
+// No order existed during that poll. Create one, poll until its block is checkpointed, and check the poll found it.
+const orderNonce = Fr.random();
+const orderAuthwit = await wallet.createAuthWit(aliceAddress, {
+  caller: orderbook.address,
+  call: await token.methods
+    .transfer_to_public(aliceAddress, orderbook.address, 10n, orderNonce)
+    .getFunctionCall(),
+});
+const { receipt: orderReceipt } = await orderbook.methods
+  .create_order(token.address, askToken.address, 10n, 10n, orderNonce)
+  .with({ authWitnesses: [orderAuthwit] })
+  .send({ from: aliceAddress });
+const orderBlock = orderReceipt.blockNumber!;
+for (let i = 0; lastProcessedBlock < orderBlock; i++) {
+  if (i === 120) {
+    throw new Error(`Block ${orderBlock} was not checkpointed in time`);
+  }
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  await pollForOrders();
+}
+if (orders.length !== 1) {
+  throw new Error(`Expected the poll to find one order, found ${orders.length}`);
+}
 
 // docs:start:connect_to_contract
 // wallet is from the connection guide; token is the contract deployed in the deploy guide
@@ -479,10 +533,6 @@ const { gasUsed: autoGasUsed } = await token.methods
 const autoEstimate = autoGasUsed!.totalGas.mul(1.2); // 20% padding
 console.log("Auto-estimated L2 gas:", autoEstimate.l2Gas);
 // docs:end:auto_gas_estimation
-
-// docs:start:import_get_public_events
-import { getPublicEvents as _importCheck } from "@aztec-labs/aztec.js/events";
-// docs:end:import_get_public_events
 
 // docs:start:import_private_event_types
 import type { PrivateEventFilter } from "@aztec-labs/aztec.js/wallet";

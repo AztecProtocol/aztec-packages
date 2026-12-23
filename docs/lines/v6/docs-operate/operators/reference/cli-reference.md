@@ -102,6 +102,9 @@ tags:
     --rpc-cors-allow-any-origin                                                                                                             ($RPC_CORS_ALLOW_ANY_ORIGIN)
           Allow credentialed cross-origin JSON RPC requests from any origin.
 
+    --rpc-trust-client-id-header                                                                                                            ($RPC_TRUST_CLIENT_ID_HEADER)
+          Trust x-aztec-client-id for RPC observability. Enable only behind a proxy that overwrites this header.
+
   ETHEREUM
 
     --l1-chain-id <value>                                                                                                                   ($L1_CHAIN_ID)
@@ -143,8 +146,8 @@ tags:
     --world-state-db-map-size-kb <value>                                                                                                    ($WS_DB_MAP_SIZE_KB)
           The maximum possible size of the world state DB in KB. Overwrites the general dataStoreMapSizeKb.
 
-    --world-state-history-retention <value>                                   (default: rolling:64)                                         ($WS_HISTORY_RETENTION)
-          World-state history retention: rolling:N retains N finalized checkpoints, pinned:N retains checkpoint N onwards, archive retains all history.
+    --world-state-history-retention <value>                                                                                                 ($WS_HISTORY_RETENTION)
+          World-state history retention: rolling:N retains N finalized checkpoints, pinned:N retains checkpoint N onwards, archive retains all history. Unset, it is rolling:64, or on a prover node the rollup's proof submission window if that is longer.
 
   AZTEC NODE
 
@@ -205,7 +208,7 @@ tags:
           Whether to allow starting the archiver without debug/trace method support on Ethereum hosts
 
     --archiver.archiverSkipHistoricalLogsCheck <value>                                                                                      ($ARCHIVER_SKIP_HISTORICAL_LOGS_CHECK)
-          Skip the startup check that probes the L1 RPC for historical Rollup contract logs. Set to true to bypass the check when the connected RPC node is known to prune old logs.
+          Log a warning instead of failing startup when an L1 RPC returns empty results for Rollup logs it should have, such as a node that silently drops pruned history.
 
     --archiver.orphanPruneNoProposalTolerance <value>                         (default: 1)                                                  ($ARCHIVER_ORPHAN_PRUNE_NO_PROPOSAL_TOLERANCE)
           Local tolerance in seconds before pruning an orphan block when no checkpoint proposal was received.
@@ -392,6 +395,9 @@ tags:
     --sequencer.republishAfterFakeAttestation <value>                                                                                       
           Publish the checkpoint with a fake attestation first, then invalidate it and publish it again with the collected attestations within the same slot (for testing only)
 
+    --sequencer.claimParentArchiveRoot <value>                                                                                              
+          Publish the checkpoint claiming its parent's archive root as its own. The proposal is signed over that root, so pair it with skipBroadcastProposals and skipPushProposedBlocksToArchiver to keep it to L1 (for testing only)
+
     --sequencer.shuffleAttestationOrdering <value>                                                                                          
           Shuffle attestation ordering to create invalid ordering (for testing only)
 
@@ -437,11 +443,14 @@ tags:
     --sequencer.minPeersToPropose <value>                                     (default: 1)                                                  ($SEQ_MIN_PEERS_TO_PROPOSE)
           Minimum number of connected p2p peers required to build and propose a checkpoint (zero to disable the check). Ignored when p2p is disabled by config.
 
+    --sequencer.skipBuildingAboveL1FeeCaps <value>                            (default: true)                                               ($SEQ_SKIP_BUILDING_ABOVE_L1_FEE_CAPS)
+          Skip building while the L1 base fee plus the suggested tip exceeds L1_GAS_PRICE_MAX, or the blob base fee exceeds L1_BLOB_FEE_PER_GAS_MAX, checking again each L1 slot.
+
     --sequencer.allowUnsafeInboxCatchupCapacity <value>                                                                                     
           Allow starting with fewer block opportunities per checkpoint than a mandatory streaming-Inbox backlog needs (for testing only).
 
     --sequencer.txPublicSetupAllowListExtend <value>                                                                                        ($TX_PUBLIC_SETUP_ALLOWLIST)
-          Additional entries to extend the default setup allow list. Format: I:address:selector[:flags],C:classId:selector[:flags]. Flags: os (onlySelf), rn (rejectNullMsgSender), cl=N (calldataLength), joined with +.
+          Additional entries to extend the default setup allow list. Format: I:address:selector[:flags],C:classId:selector[:flags]. Flags: os (onlySelf), rn (rejectNullMsgSender), cl=N (calldataLength), l2=N and da=N (the most L2 and DA gas the call can use in setup, for any calldata the entry allows; txs whose gas limits leave setup less are rejected), joined with +. Static setup calls are always rejected. Only add functions that cannot revert for any calldata the entry allows: a failed setup call makes the whole tx invalid, so for example a token transfer that can fail on balance or authorization is not a safe entry.
 
     --sequencer.keyStoreDirectory <value>                                                                                                   ($KEY_STORE_DIRECTORY)
           Location of key store directory
@@ -622,6 +631,9 @@ tags:
     --proverNode.proverNodeDisableFullEpochProving <value>                                                                                  ($PROVER_NODE_DISABLE_FULL_EPOCH_PROVING)
           Whether the prover node skips proving complete epochs on its own. It still proves partial epochs requested through the startProof admin API, e.g. by a sidecar that pays for early withdrawal proofs.
 
+    --proverNode.proverNodeEarlyBlockProving <value>                                                                                        ($PROVER_NODE_EARLY_BLOCK_PROVING)
+          Whether the prover node starts block-level proving for a block as soon as it is proposed, without waiting for its checkpoint to land on L1. Shortens the wait for partial epoch proofs.
+
     --proverNode.proofSubmissionTargetAddress <value>                                                                                       ($PROVER_NODE_PROOF_SUBMISSION_TARGET_ADDRESS)
           Optional L1 address the submitEpochRootProof tx is sent to. Must expose the identical submitEpochRootProof ABI and forward to the rollup. Defaults to the rollup address.
 
@@ -673,6 +685,12 @@ tags:
 
     --proverAgent.proverBrokerUrl <value>                                                                                                   ($PROVER_BROKER_HOST)
           The URL where this agent takes jobs from
+
+    --proverAgent.bbUseBoosted <value>                                                                                                      ($BB_USE_BOOSTED)
+          Use the boosted bb at BB_BOOSTED_BINARY_PATH for proof generation.
+
+    --proverAgent.bbBoostedBinaryPath <value>                                                                                               ($BB_BOOSTED_BINARY_PATH)
+          Path to the boosted bb enabled by BB_USE_BOOSTED. Verification always uses BB_BINARY_PATH.
 
     --proverAgent.realProofs <value>                                          (default: true)                                               ($PROVER_REAL_PROOFS)
           Whether to construct real proofs
@@ -830,7 +848,7 @@ tags:
           The maximum possible size of the P2P DB in KB. Overwrites the general dataStoreMapSizeKb.
 
     --p2p.txPublicSetupAllowListExtend <value>                                                                                              ($TX_PUBLIC_SETUP_ALLOWLIST)
-          Additional entries to extend the default setup allow list. Format: I:address:selector[:flags],C:classId:selector[:flags]. Flags: os (onlySelf), rn (rejectNullMsgSender), cl=N (calldataLength), joined with +.
+          Additional entries to extend the default setup allow list. Format: I:address:selector[:flags],C:classId:selector[:flags]. Flags: os (onlySelf), rn (rejectNullMsgSender), cl=N (calldataLength), l2=N and da=N (the most L2 and DA gas the call can use in setup, for any calldata the entry allows; txs whose gas limits leave setup less are rejected), joined with +. Static setup calls are always rejected. Only add functions that cannot revert for any calldata the entry allows: a failed setup call makes the whole tx invalid, so for example a token transfer that can fail on balance or authorization is not a safe entry.
 
     --p2p.maxPendingTxCount <value>                                           (default: 1000)                                               ($P2P_MAX_PENDING_TX_COUNT)
           The maximum number of pending txs before evicting lower priority txs.
