@@ -791,6 +791,9 @@ void handle_copy_stores(WsdbRefContext& /*ctx*/,
 void handle_init(WsdbRefContext& ctx, wire::WsdbInit&& cmd, Responder<wire::WsdbInitResponse> respond)
 {
     serve(respond, [&]() -> wire::WsdbInitResponse {
+        if (cmd.options.has_value() && !cmd.options->empty()) {
+            throw std::runtime_error("wsdb-ref takes no Init options");
+        }
         GenesisConfig genesis;
         std::array<bool, 5> has_height{};
         for (const auto& [tree_id, height] : cmd.treeHeights) {
@@ -838,14 +841,11 @@ void handle_init(WsdbRefContext& ctx, wire::WsdbInit&& cmd, Responder<wire::Wsdb
     });
 }
 
-// The in-process FFI entry's context (generated/wsdb_ffi.hpp): one reference world state per loaded
-// module, created by Init, shared by every call as over one transport connection.
-AsyncDispatchHandler& ipc_ffi_dispatcher()
+// The service's one factory: one reference world state, created by Init, shared by every caller of the
+// instance. The server process serves one; the in-process FFI makes one per create().
+std::unique_ptr<Service> make_service()
 {
-    // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
-    static WsdbRefContext ctx;
-    static AsyncDispatchHandler handler = make_wsdb_handler(ctx);
-    return handler;
+    return std::make_unique<ContextService<WsdbRefContext>>();
 }
 
 } // namespace bb::wsdb_ref
