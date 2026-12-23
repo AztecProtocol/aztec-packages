@@ -25,7 +25,7 @@ inline std::vector<bb::fr> genesis_protocol_nullifiers()
         bb::fr("0x0eb50b367fb754d3a7d1238bfc105cc9b391a02e187be69038876ae9a502e877"),
         bb::fr("0x16f917edd8e333013e5bb0633f7f484725bd19403854d6112992dccef4961e32"),
         bb::fr("0x1cea539e01abaa5db980e7ff52ef0d2a7772310306ac625783ae435756ee326d"),
-        bb::fr("0x268b77cfa59397698ab19812d17573156d9a964fae96ab2d80929882f4a93837"),
+        bb::fr("0x2fb059f9c110dcf33ace571ba73c587b093b34c026fff729b2f5021dd74c0690"),
     };
 }
 
