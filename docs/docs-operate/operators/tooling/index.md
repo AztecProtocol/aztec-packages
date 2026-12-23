@@ -57,8 +57,13 @@ A focused single-purpose tool for checking whether a given attester address has 
 **[aztec-providers.01.ro](https://aztec-providers.01.ro)**
 A provider-side indexer, useful as a cross-check for provider-side reward routing.
 
+**[quadrant.staker.space](https://quadrant.staker.space)**
+A staking app and explorer for Aztec, built on its own index of the L1 staking contracts. Delegators stake AZTEC with a provider, then withdraw, collect rewards or move their vote from the page with their own wallet. Providers are compared on net APR, commission, 30-day attestation record, room for new stake, slashes and payouts: for operators, the view delegators have of them. It covers every rollup version, including stake stranded on an old one and the transaction that recovers it, plus the entry queue, rewards, sequencers, network health and governance. Any address can be looked up without a wallet and the read-only API is public at [quadrant-api.staker.space/docs](https://quadrant-api.staker.space/docs).
+
 **[citizenweb3/chain-data-indexer (aztec branch)](https://github.com/citizenweb3/chain-data-indexer/tree/aztec)**
 A self-hostable Aztec L2 indexer (Chicmoz-based, MIT): a listener that ingests proposed and proven blocks, transactions, and chain info, plus an explorer REST API. Useful if you want your own chain/explorer data feed rather than relying on a hosted explorer. For staking-specific data, the dashboard's [`atp-indexer`](https://github.com/AztecProtocol/staking-dashboard/tree/main/atp-indexer) (above) is the closer fit.
+
+
 
 ### Scripts and installers
 
