@@ -204,11 +204,11 @@ pub global MAX_TX_LIFETIME: u64 = 86400; // 1 day. Arbitrarily chosen.
 // prefunded public data and timestamp 0. Measured from a real world state and rewritten together by
 // `noir-projects/fnd/scripts/regenerate_genesis_constants.sh`; never edit one of them by hand.
 pub global GENESIS_NULLIFIER_TREE_ROOT: Field =
-    0x238a0a0523fa750b77e243f8d6f485f03e90f1319fe76f5876f4af3d88b3fa89;
+    0x19bb3b169a13397f4cb0d38d35d72a8fba6df77250ed9a43290d644ab024ad0f;
 pub global GENESIS_BLOCK_HEADER_HASH: Field =
-    0x0a72ed6f85f785d34e0a09a57c971b1623bb579531f3b85325e1d60f8209b3b8;
+    0x28318c9baf597c7c995ffdef70c527f4dd5eb2433e345f92de79ac28c7eb9811;
 pub global GENESIS_ARCHIVE_ROOT: Field =
-    0x1fdfe7b76afd4dc9b9b6bd09f5fd6fb354f22cf7055ef1f11490b55a4e197291;
+    0x244083977332009c6457ec4d1b9c6fdd3edbaff1f47e1cca84cbbd25a8196b5e;
 pub global EMPTY_EPOCH_OUT_HASH: Field =
     0xc95e0ceb41951039e1592745ec2faea9866f6eaf01bf189a4463b4143af093;
 
