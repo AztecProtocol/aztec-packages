@@ -58,13 +58,17 @@ function clean {
   rm -rf ts/dest ts/build ts/packages ts/node_modules node_modules cpp/build cpp/build-*
 }
 
+# Packages the addons the build left in ts/build/<platform> (the host's from build, the others from
+# the release build's kvdb-cross targets) and stages the npm tarballs; compiles nothing.
 function release {
-  build_native
-  for platform in arm64-linux amd64-macos arm64-macos; do
-    build_cross $platform
+  # prepare_arch_packages.sh stubs a platform it has no addon for, which must not be published.
+  local platform
+  for platform in amd64-linux arm64-linux amd64-macos arm64-macos; do
+    if [ ! -f "ts/build/$platform/$NAPI_BINARY" ]; then
+      echo_stderr "No kvdb addon for $platform in ts/build/$platform: run the release build (make release) first."
+      exit 1
+    fi
   done
-  npm_install_deps
-  yarn build
   (cd ts && ./scripts/prepare_arch_packages.sh)
   for package_dir in ts/packages/*; do
     (cd "$package_dir" && retry "deploy_npm ${REF_NAME#v}")

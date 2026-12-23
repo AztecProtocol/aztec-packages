@@ -664,9 +664,8 @@ function release {
     noir-projects/fnd
   )
 
-  for project in "${projects[@]}"; do
-    denoise "$project/bootstrap.sh release"
-  done
+  # One denoised step for the lot: staging only packages what the build made, so it prints little.
+  denoise "for project in ${projects[*]}; do echo \"--- \$project release ---\"; \$project/bootstrap.sh release; done"
 
   # Keyed by the release tag and force-uploaded so a re-run of the release refreshes the bundle.
   # A dry run stages but does not upload.
@@ -775,9 +774,7 @@ function private_release {
   # Publish for real, in dependency order: the ipc-codegen-generated @aztec-labs/wsdb has a runtime
   # dependency on @aztec-foundation/ipc-runtime, so ipc-runtime must precede wsdb.
   local publish=(barretenberg/ts noir ipc-runtime ipc-codegen native-packages/wsdb protocol/constants-codegen protocol/genesis l1-contracts noir-projects/fnd)
-  for project in "${publish[@]}"; do
-    denoise "$project/bootstrap.sh release"
-  done
+  denoise "for project in ${publish[*]}; do echo \"--- \$project release ---\"; \$project/bootstrap.sh release; done"
 }
 
 function release_compat_e2e {
