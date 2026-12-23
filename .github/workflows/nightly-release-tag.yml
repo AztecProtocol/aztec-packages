@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 jobs:
   nightly-release-tag:
@@ -41,9 +42,22 @@ jobs:
       - name: Create Nightly Tag
         env:
           SUFFIX: ${{ inputs.suffix }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           git config --global user.email "tech@aztecprotocol.com"
           git config --global user.name "AztecBot"
+          # A scheduled run skips a commit that a nightly already published, i.e. a nightly tag on it whose
+          # release run succeeded. A failed release is therefore cut again the next night, and a manual run
+          # always tags.
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            head=$(git rev-parse HEAD)
+            if ! runs=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci3.yml --commit "$head" --status success --limit 100 --json headBranch); then
+              echo "::warning::Could not look up earlier nightly releases of $head; tagging."
+            elif published=$(jq -er 'map(.headBranch | select(test("^v.+-nightly\\."))) | first' <<< "$runs"); then
+              echo "${{ matrix.branch }} is still on $head, already published as $published; no new nightly."
+              exit 0
+            fi
+          fi
           current_version=$(jq -r '."."' .release-please-manifest.json)
           echo "Current version: $current_version"
           nightly_tag="v${current_version}-nightly.$(date -u +%Y%m%d)"
