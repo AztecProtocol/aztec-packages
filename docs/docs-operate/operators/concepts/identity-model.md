@@ -39,8 +39,8 @@ Providers add two more (provider admin, provider rewards recipient) for managing
 
 Each of these is configured in a different place (keystore for coinbase, the registration deposit for withdrawer, splits contract for provider). A misconfigured coinbase routes rewards to the wrong address until you edit `key1.json` and reload the keystore; see [Claiming rewards](./claiming-rewards).
 
-:::warning Provider coinbase is the Split contract (default flow)
-For provider-run attesters, the default flow sets each delegated attester's coinbase to that delegation's **Split contract**, which enforces the commission split onchain; a coinbase pointing anywhere else routes the delegation's rewards around the Split, so it must be a deliberate choice (see below). Each Split's address is on the [staking dashboard](https://stake.aztec.network/providers): open your provider page and expand the **Sequencer Registered** dropdown, which maps each attester to its Split. The per-delegation update procedure is in [Configure environment](/operate/operators/provider/configure-environment#after-delegation-set-coinbase-to-the-split-contract).
+:::warning Provider coinbase: the router coinbase, or the Split contract
+For provider-run attesters generated with `--coinbase-router`, each attester's coinbase is its router coinbase, and the coinbase router splits the rewards at your commission rate. For keys without one, the Split flow sets each delegated attester's coinbase to that delegation's **Split contract**, which enforces the commission split onchain; a coinbase pointing anywhere else routes the delegation's rewards around the Split, so it must be a deliberate choice (see below). Each Split's address is on the [staking dashboard](https://stake.aztec.network/providers): open your provider page and expand the **Sequencer Registered** dropdown, which maps each attester to its Split. The per-delegation update procedure is in [Configure environment](/operate/operators/provider/configure-environment#after-delegation-set-coinbase-to-the-split-contract).
 :::
 
 :::info Alternative: EOA coinbase with the payout script

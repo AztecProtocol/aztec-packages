@@ -8,6 +8,20 @@ description: Learn how to claim your sequencer rewards from the Aztec Rollup con
 
 Sequencer rewards accumulate in the Rollup contract but are not automatically distributed. You must manually claim them by calling the Rollup contract. This guide shows you how to check pending rewards and claim them using Foundry's `cast` command.
 
+## Sequencers with a router coinbase
+
+If you generated your keystore with `--coinbase-router`, your sequencer's coinbase is its router coinbase and you claim through the coinbase router instead. Checking pending rewards works the same, with the router coinbase as `[COINBASE_ADDRESS]`. To claim, ask the router to pay out. It claims the rewards from the Rollup contract and sends them to your withdrawer, or to the wallet your withdrawer named:
+
+```bash
+cast send [COINBASE_ROUTER_ADDRESS] \
+  "claimAndDistribute(address[],address[])" \
+  "[[ATTESTER_ADDRESS]]" "[[ROLLUP_ADDRESS]]" \
+  --rpc-url [RPC_URL] \
+  --private-key [ANY_FUNDED_PRIVATE_KEY]
+```
+
+Anyone can send it, so you don't need the withdrawer's key. The rest of this page covers sequencers whose coinbase is an address they control.
+
 ## Prerequisites
 
 Before proceeding, you should:

@@ -65,9 +65,27 @@ Run `curl ipv4.icanhazip.com`.
 Port 8880 is the **admin port**: it reads and changes node configuration. It requires an API key by default, and it must still never be exposed. It is intentionally not mapped in the Docker Compose file in the next step.
 :::
 
+## Rewards through the coinbase router
+
+Keys generated with `--coinbase-router` already propose with their router coinbase, so nothing changes when a delegation arrives. To check a key, compare the `coinbase` in its keystore with the router's:
+
+<ConfigCode language="bash">{`cast call {{COINBASE_ROUTER_ADDR}} \\
+  "coinbaseOf(address)(address)" [ATTESTER_ADDRESS] \\
+  --rpc-url {{ETH_RPC}}`}</ConfigCode>
+
+Rewards accumulate at each router coinbase until someone triggers a payout. Anyone can, and the caller pays about 31,000 gas per sequencer. Run it on a schedule, for example weekly, with up to 100 attesters per call:
+
+<ConfigCode language="bash">{`cast send {{COINBASE_ROUTER_ADDR}} \\
+  "claimAndDistribute(address[],address[])" \\
+  "[[ATTESTER_1],[ATTESTER_2]]" "[{{ROLLUP_ADDR}}]" \\
+  --rpc-url {{ETH_RPC}} \\
+  --private-key [ANY_FUNDED_PRIVATE_KEY]`}</ConfigCode>
+
+Each payout claims the sequencer's rewards from the rollup, sends your commission to your payout address and the rest to the delegator, and emits a `RewardDistributed` event. The router keeps its own copy of your commission rate, payout address and admin: see [Provider config updates](./provider-operations#provider-config-updates) to change them.
+
 ## After delegation: set coinbase to the Split contract
 
-When a delegator stakes to your provider, the protocol creates a **Splits-V2 Split contract** that holds the commission/delegator distribution rules for that delegation. In the default flow, you update the corresponding attester's keystore so its `coinbase` points at that Split. Without this step, rewards still accumulate but the Split can't disperse them according to your agreed commission. For the opt-in alternative, see [EOA coinbase with the payout script](#alternative-eoa-coinbase-with-the-payout-script) below.
+This section applies to keys generated without `--coinbase-router`. When a delegator stakes to your provider, the protocol creates a **Splits-V2 Split contract** that holds the commission/delegator distribution rules for that delegation. In the Split flow, you update the corresponding attester's keystore so its `coinbase` points at that Split. Without this step, rewards still accumulate but the Split can't disperse them according to your agreed commission. For the opt-in alternative, see [EOA coinbase with the payout script](#alternative-eoa-coinbase-with-the-payout-script) below.
 
 This is a **per-delegation, manual** task. The protocol does not notify you when a new delegation arrives.
 

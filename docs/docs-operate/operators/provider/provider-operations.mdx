@@ -159,6 +159,24 @@ See [Exiting a sequencer](/operate/operators/sequencer-management/exiting-a-sequ
 
 All three calls below must come from your `providerAdmin` address (the one returned by `providerConfigurations` field 1).
 
+### Settings the coinbase router keeps
+
+The coinbase router pays keys with a router coinbase from its own copy of your commission rate, rewards recipient and admin. It copied them from the Staking Registry when it was deployed (a provider registered later uses the Staking Registry's until it sets its own). Change them on the router, from your provider admin:
+
+| Setting | Router call | Applies |
+| --- | --- | --- |
+| Commission rate | `requestTakeRate(providerId, bps)` | Cuts at once, raises after the router's notice period (30 days) |
+| Rewards recipient | `setPayoutAddress(providerId, address)` | At once |
+| Provider admin | `transferProviderAdmin(providerId, newAdmin)`, then `acceptProviderAdmin(providerId)` from the new admin | Once accepted |
+
+<ConfigCode language="bash">{`cast send {{COINBASE_ROUTER_ADDR}} \\
+  "requestTakeRate(uint256,uint16)" \\
+  {{PROVIDER_ID}} <new-bps> \\
+  --rpc-url {{ETH_RPC}} \\
+  --private-key <provider-admin-private-key>`}</ConfigCode>
+
+Change your commission rate in the Staking Registry as well: a delegator's stake checks the registry's rate, and new Split contracts use it.
+
 ### Change commission rate
 
 <ConfigCode language="bash">{`cast send {{STAKING_REGISTRY_ADDR}} \\
@@ -170,7 +188,7 @@ All three calls below must come from your `providerAdmin` address (the one retur
 `<new-bps>` is basis points: `500` = 5%, `700` = 7%, etc.
 
 :::warning Existing delegations keep the old rate
-Commission changes apply only to **new** delegations. Existing delegations' Split contracts are frozen at the rate that was active when they were created. Communicate the change publicly so delegators know what they'll get if they re-delegate.
+In the Staking Registry, commission changes apply only to **new** delegations. Existing delegations' Split contracts are frozen at the rate that was active when they were created. Keys with a router coinbase are paid at the router's rate instead. Communicate the change publicly so delegators know what they'll get if they re-delegate.
 :::
 
 ### Change rewards recipient
@@ -246,5 +264,6 @@ cast call {{STAKING_REGISTRY_ADDR}} \\
 ### Commission not received
 
 - Check the rewards recipient in your [provider state](#read-your-full-provider-state).
-- In the default flow, check that each delegated attester's coinbase is its Split contract (see [Configure environment](./configure-environment#after-delegation-set-coinbase-to-the-split-contract)).
+- For keys with a router coinbase, check the router's payout address for your provider (`payoutOf(providerId)` on the router) and that someone runs payouts (see [Rewards through the coinbase router](./configure-environment#rewards-through-the-coinbase-router)).
+- In the Split flow, check that each delegated attester's coinbase is its Split contract (see [Configure environment](./configure-environment#after-delegation-set-coinbase-to-the-split-contract)).
 - Split rewards are pulled, not pushed: someone must call `distribute()` on the Split, then each recipient calls `withdraw()` on the Splits warehouse (see [Claim rewards](./day-2-essentials#3-claim-rewards)).
