@@ -3,7 +3,7 @@ id: monitoring
 title: Monitoring and metrics
 description: The handful of metrics that actually matter for keeping your sequencer alive, plus what to alert on and where the dashboards live.
 displayed_sidebar: operatorsSidebar
-references: ["labs/yarn-project/telemetry-client/src/*", "docs/static/scripts/aztec-monitoring.sh"]
+references: ["labs/yarn-project/telemetry-client/src/*", "labs/yarn-project/sequencer-client/src/sequencer/*", "docs/static/scripts/aztec-monitoring.sh"]
 ---
 
 The Aztec node exposes over 250 Prometheus metrics. Most operators only need to watch a small handful to keep their sequencer healthy.
@@ -46,7 +46,7 @@ In priority order:
 
 The fastest way to a complete stack is the maintained installer script. It sets up an OpenTelemetry collector next to your node and, on a monitoring machine, a Grafana dashboard, Prometheus, and Alertmanager with Telegram alerts. Everything runs on infrastructure you control. It is optional, and adaptable or replaceable with your own monitoring; nothing here is required to operate a node.
 
-The script is one self-contained file: the dashboard, alert rules, and Alertmanager template are embedded in it. It targets Aztec `v5.0.0` and works with sequencer nodes run via Docker Compose.
+The script is one self-contained file: the dashboard, alert rules, and Alertmanager template are embedded in it. It targets Aztec `v6.0.0` or later and works with sequencer nodes run via Docker Compose.
 
 **Prerequisites:** Docker Engine with the Docker Compose plugin on every machine. Verify with `docker compose version`. The monitoring machine must be able to reach each node on port `8889`; it can be one of the node servers, but a separate machine keeps alerting alive even if a node host goes down.
 
@@ -72,7 +72,7 @@ curl -fsSLO https://docs.aztec.network/scripts/aztec-monitoring.sh
 bash aztec-monitoring.sh
 ```
 
-The script asks for each node as `<node-ip>:8889` with a label you choose (for example `sequencer-1`), offers Telegram setup (it walks you through creating a bot with `@BotFather` and detects your chat id), then starts Grafana, Prometheus, and Alertmanager and confirms every node target is up. If a target is down, the usual cause is the port `8889` firewall rule from Step 1.
+The script asks for each node as `<node-ip>:8889` with a label you choose (for example `sequencer-1`), offers Telegram setup (it walks you through creating a bot with `@BotFather` and detects your chat id), then starts Grafana, Prometheus, and Alertmanager and confirms that every node target is up and that Alertmanager runs. If a target is down, the usual cause is the port `8889` firewall rule from Step 1.
 
 **Step 4: open the dashboard** at `http://localhost:3000` on the monitoring machine (or tunnel with `ssh -L 3000:localhost:3000 <user>@<monitoring-machine>`). Log in with `admin` / `admin` and change the password. Pick your node in the **instance** dropdown at the top.
 
@@ -118,12 +118,13 @@ Use a distinct, durable value for each node (for example `my-sequencer-01`, `my-
 
 ## What about alerting on slashing risk
 
-Since v5.2.0 the node warns you directly when the network votes to slash one of your own validators. It watches slashing votes that name your attesters, logs `Own validator 0x... targeted by slashing vote (N of Q votes needed to slash)` on every such vote, and logs `Own validator 0x... was slashed for ...` once a round executes. The same signal is exported as metrics: alert on `aztec_slasher_own_validator_current_round_votes_max` approaching `aztec_slasher_quorum_size`. Votes cast while your node is offline are not counted, so treat the metric as a floor.
+Since v5.2.0 the node warns you directly when the network votes to slash one of your own validators. It watches slashing votes that name your attesters, logs `Own validator 0x... targeted by slashing vote (N of Q votes needed to slash)` on every such vote, and logs `Own validator 0x... was slashed for ...` once a round executes. The same signal is exported as metrics: alert on `aztec_slasher_own_validator_current_round_votes_max` approaching `aztec_slasher_quorum_size`. Votes cast while your node is offline are not counted, so treat the metric as a floor. The [installer](#set-up-monitoring-with-the-installer) alerts on any such vote, on votes that reach the quorum (this alert stays on for 3 days, because the slash executes later than the round), and on an executed slash.
 
 The slashing vote itself still happens on L1 through the TallySlashingProposer contract, so once a slash payload is queued it is too late to fix the underlying behavior. Use these additional proxies as early warning:
 
-- Alert on **missed attestations and missed proposals**. Inactivity slashing is the accumulation of missed duties, so sustained failures are the direct early warning: they precede an inactivity penalty. The [installer](#set-up-monitoring-with-the-installer) ships alert rules for both (failed attestations and failed proposals in the last hour), so a stack set up that way warns you before the pattern becomes slashable.
-- Watch `aztec_l1_publisher_balance_eth` (above). A dry publisher is a common upstream cause of missed proposals; the installer alerts on it too.
+- Alert on **missed attestations and missed proposals**. Inactivity slashing is the accumulation of missed duties, so sustained failures are the direct early warning: they precede an inactivity penalty. The [installer](#set-up-monitoring-with-the-installer) ships alert rules for both (failed attestations, failed proposals, and proposal slots the node skips, in the last hour), so a stack set up that way warns you before the pattern becomes slashable.
+- Know which skipped slots do not alert. The installer alerts on slots that the node skips for too few peers or for a publisher that cannot pay. It does not alert when the rollup contract check fails, or on a slot or block number mismatch: search the node log for `Cannot propose`. It also does not alert when L1 fees are above your caps. Since v6.2.0 the node does not build a proposal while L1 fees are above `L1_GAS_PRICE_MAX` or `L1_BLOB_FEE_PER_GAS_MAX` (`SEQ_SKIP_BUILDING_ABOVE_L1_FEE_CAPS`, on by default). It checks again at each L1 slot, but the proposal is missed if fees stay high. If the log often shows `L1 fees above cap`, raise your caps.
+- Watch `aztec_l1_publisher_balance_eth` (above). A dry publisher is a common upstream cause of missed proposals; the installer alerts when a publisher can pay for fewer than 20 more proposals at current L1 fees, and when no publisher can pay for one.
 - Check **slashveto.me**, where the community veto council surfaces pending slash payloads before they execute.
 - Watch your performance on **dashtec.xyz**. A drop in your attestation rate is the same signal, visible without your own monitoring.
 
