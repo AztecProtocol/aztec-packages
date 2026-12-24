@@ -205,7 +205,7 @@ write_dashboard_json() { cat > "$1" <<'DASHBOARD_EOF'
       }
     ]
   },
-  "description": "Operator-facing health dashboard for a self-hosted Aztec sequencer/validator node. Answers 'is my node OK, or what do I fix?' at a glance. Self-host against your own node. Verified against a live v6.2.0 node; needs node v6.0.0 or later. See monitoring-guide.md.",
+  "description": "Operator-facing health dashboard for a self-hosted Aztec sequencer/validator node. Answers 'is my node OK, or what do I fix?' at a glance. Self-host against your own node. Verified against a live v6.2.0 node; needs node v6.0.0 or later. See https://docs.aztec.network/operate/operators/concepts/monitoring",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
@@ -228,7 +228,7 @@ write_dashboard_json() { cat > "$1" <<'DASHBOARD_EOF'
           "type": "prometheus",
           "uid": "${DS_PROMETHEUS}"
         },
-        "definition": "label_values(aztec_archiver_block_height, instance)",
+        "definition": "label_values(up{job=\"aztec-node\"}, instance)",
         "hide": 0,
         "includeAll": true,
         "label": "Node (instance)",
@@ -236,7 +236,7 @@ write_dashboard_json() { cat > "$1" <<'DASHBOARD_EOF'
         "name": "instance",
         "options": [],
         "query": {
-          "query": "label_values(aztec_archiver_block_height, instance)",
+          "query": "label_values(up{job=\"aztec-node\"}, instance)",
           "refId": "StandardVariableQuery"
         },
         "refresh": 2,
@@ -296,7 +296,7 @@ write_dashboard_json() { cat > "$1" <<'DASHBOARD_EOF'
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
       },
-      "description": "Is the node up and being scraped?",
+      "description": "Are all selected nodes up and reporting metrics? DOWN means that at least one is not. Select one node to find which. A stopped node shows DOWN about 5 minutes later if its metrics collector still runs.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -359,8 +359,10 @@ write_dashboard_json() { cat > "$1" <<'DASHBOARD_EOF'
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "max(up{job=\"aztec-node\", instance=~\"$instance\"})",
-          "refId": "A"
+          "expr": "min((up{job=\"aztec-node\", instance=~\"$instance\"} and on (instance) (nodejs_eventloop_delay_p90_nanoseconds or aztec_archiver_block_height)) or up{job=\"aztec-node\", instance=~\"$instance\"} * 0)",
+          "refId": "A",
+          "instant": true,
+          "range": false
         }
       ],
       "title": "Node up",
@@ -915,7 +917,7 @@ write_dashboard_json() { cat > "$1" <<'DASHBOARD_EOF'
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
       },
-      "description": "Votes cast against a committee position held by one of your validators in the current slashing round, next to the number of votes that executes the slash. Any vote needs attention. Votes cast while the node is offline are not counted.",
+      "description": "Votes cast against a committee position held by one of your validators in the current slashing round, next to the number of votes that executes the slash. Any vote needs attention. The count resets every round, but a slash that reached the quorum still executes later (about 3 days on mainnet). Votes cast while the node is offline are not counted.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1063,7 +1065,7 @@ write_dashboard_json() { cat > "$1" <<'DASHBOARD_EOF'
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
       },
-      "description": "How many more proposals the lowest-funded publisher pays for at current L1 fees. Below 20 a top-up is due. 0 can still mean that another publisher of the node pays: the node skips its proposal slots only when no publisher can pay. An L1 gas spike lowers this number. Needs node v6.0.0 or later.",
+      "description": "How many more proposals the lowest-funded publisher pays for at current L1 fees. Below 20 a top-up is due. The node skips a proposal slot when none of the publishers of that validator can pay, even if another publisher of the node has ETH. An L1 gas spike lowers this number. Needs node v6.0.0 or later.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1378,7 +1380,7 @@ write_dashboard_json() { cat > "$1" <<'DASHBOARD_EOF'
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
       },
-      "description": "Cumulative totals since the node started (not a 24-hour window). Proposed = checkpoints this node successfully broadcast; Failed = proposal attempts that failed (see the by-reason panel). Whether a proposed checkpoint ultimately lands (mines) on L1 is chain state, tracked on-chain (staking dashboard / block explorer), not in node metrics.",
+      "description": "Cumulative totals since the node started (not a 24-hour window). Proposed = checkpoints this node broadcast. Failed = proposal attempts that failed (see the by-reason panel). Not landed = broadcast, but not published on L1: too few attestations, an L1 transaction failure, or a problem with the previous checkpoint. One lost proposal can be in both of the last two.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1429,6 +1431,15 @@ write_dashboard_json() { cat > "$1" <<'DASHBOARD_EOF'
           "expr": "sum(aztec_sequencer_checkpoint_proposal_failed_count{instance=~\"$instance\"})",
           "legendFormat": "failed",
           "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "sum(aztec_sequencer_pipeline_discards_count{instance=~\"$instance\"})",
+          "legendFormat": "not landed on L1",
+          "refId": "C"
         }
       ],
       "title": "Checkpoint proposals (total)",
@@ -2544,7 +2555,7 @@ write_dashboard_json() { cat > "$1" <<'DASHBOARD_EOF'
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "description": "High-availability signer outcomes per minute. A non-zero slashing-protection rate means a second process is trying to sign for the same key.",
+          "description": "High-availability signer outcomes per minute. Slashing-protection counts signatures that the signer refused because the same duty was already signed with different data. In a high-availability pair this is normal for proposals and slashing votes.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -2732,15 +2743,15 @@ write_alerts_yaml() { cat > "$1" <<'ALERTS_EOF'
 #
 # Target version: v6.0.0 or later. Metric names verified against a live v6.2.0 node and
 # the node's metric definitions from v6.0.0 to v6.2.0.
-# See monitoring-guide.md.
+# See https://docs.aztec.network/operate/operators/concepts/monitoring
 #
 # The rules are grouped to match the dashboard: "Am I OK?" health, duties, costs,
 # server health, and a few internal-correctness checks.
 #
 # Label note: these rules group by `instance` (the Prometheus scrape target). If you
 # scrape multiple nodes in one Prometheus, each fires per node. If you run several node
-# processes behind one target, pin OTEL_RESOURCE_ATTRIBUTES=service.instance.id per
-# process and add that label to the grouping.
+# processes, give each one its own collector and scrape target with its own `instance`
+# label. The node replaces a pinned service.instance.id with a new random id at each start.
 #
 # Grafana-managed alerting is an alternative: recreate these as Grafana alert rules
 # pointing at the same Prometheus datasource. The PromQL below transfers directly.
@@ -2758,6 +2769,38 @@ groups:
           summary: "Node is down ({{ $labels.instance }})"
           description: "Prometheus cannot scrape the node's metrics endpoint. The node process may be down, or the metrics port is unreachable. Check the process and the metrics endpoint."
 
+      - alert: AztecNodeMetricsMissing
+        # Prometheus scrapes the OpenTelemetry collector, not the node. If the node stops while
+        # the collector runs, `up` stays 1. The collector drops the node's series 5 minutes
+        # after the last export, so this alert fires about 8 minutes after the node stops.
+        # The event-loop metric exists during the initial sync too, but not while the node waits
+        # in standby for a compatible rollup. The archiver metric is a fallback in case a later
+        # release renames it. Only a node that reported in the last 7 days can fire; a node that
+        # never reported is AztecNodeNeverReported.
+        expr: |
+          up{job="aztec-node"} == 1
+          unless on (instance) (nodejs_eventloop_delay_p90_nanoseconds or aztec_archiver_block_height)
+          and on (instance) (last_over_time(nodejs_eventloop_delay_p90_nanoseconds[7d]) or last_over_time(aztec_archiver_block_height[7d]))
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Node stopped reporting metrics ({{ $labels.instance }})"
+          description: "The metrics collector answers, but the node has sent it no metrics for several minutes. The node process has probably stopped, or it cannot reach the collector. Check the node process and its logs, then OTEL_EXPORTER_OTLP_METRICS_ENDPOINT. A node that waits in standby for a compatible rollup (the log says 'Entering standby mode') also sends no metrics."
+
+      - alert: AztecNodeNeverReported
+        # A new target whose node is not started, waits in standby before a rollup upgrade, or
+        # sends its metrics elsewhere. Expected for a prepared standby node, so a warning.
+        expr: |
+          up{job="aztec-node"} == 1
+          unless on (instance) (last_over_time(nodejs_eventloop_delay_p90_nanoseconds[7d]) or last_over_time(aztec_archiver_block_height[7d]))
+        for: 20m
+        labels:
+          severity: warning
+        annotations:
+          summary: "No metrics from the node yet ({{ $labels.instance }})"
+          description: "The metrics collector answers, but it has received no metrics from the node in the last 7 days. The node is not started, waits in standby for a compatible rollup (the log says 'Entering standby mode'), or does not send metrics to this collector. Check the node log, then OTEL_EXPORTER_OTLP_METRICS_ENDPOINT."
+
       - alert: AztecNoNewBlocks
         # No new proposed block height in 10 minutes = the node is not following the chain.
         expr: max by (instance) (increase(aztec_archiver_block_height{aztec_status="proposed"}[10m])) == 0
@@ -2770,7 +2813,9 @@ groups:
 
       - alert: AztecNotSynced
         # Synced L1 height not advancing for 5 minutes = the L1 RPC is stale or unreachable.
-        expr: increase(aztec_archiver_l1_block_height[5m]) == 0
+        # The second term ignores the flat last value of a process that has already stopped: after
+        # a restart the node reports under a new exported_instance.
+        expr: increase(aztec_archiver_l1_block_height[5m]) == 0 and aztec_archiver_l1_block_height
         for: 5m
         labels:
           severity: critical
@@ -2782,7 +2827,8 @@ groups:
         # The publisher's view of the L1 height stops advancing = the L1 RPC is stuck.
         # L1 produces a block roughly every 12s, so zero growth over 10m means the RPC
         # endpoint is unreachable or stalled.
-        expr: increase(aztec_l1_block_height[10m]) == 0
+        # The second term ignores a stopped process, as in AztecNotSynced.
+        expr: increase(aztec_l1_block_height[10m]) == 0 and aztec_l1_block_height
         for: 3m
         labels:
           severity: critical
@@ -2953,8 +2999,12 @@ groups:
         # The node skips its proposal slot before building when no publisher can afford the
         # proposal or when it has too few peers. These skips are recorded only on the precheck
         # counter, so AztecFailedProposals does not see them.
-        # The fee-cap reason is excluded: the node retries on the next L1 slot (opt-in fee cap).
-        # Its name is l1_fee_above_cap in v6.2.0 and l1_gas_price_above_cap in later releases.
+        # The fee-cap reason is excluded: the node checks the fees again at the next L1 slot, so
+        # one count is not yet a missed proposal. The check is on by default from v6.2.0
+        # (SEQ_SKIP_BUILDING_ABOVE_L1_FEE_CAPS). If fees stay high, the slot is missed.
+        # Its name is l1_fee_above_cap on the v6 line and l1_gas_price_above_cap on the node's
+        # main branch. Also not alerted: rollup_contract_check_failed, slot_mismatch and
+        # block_number_mismatch.
         # Restart-safe check for new failures in the last hour. The node exports these counters
         # as gauges that reset to 0 on a restart, and a restart also gives every series a new
         # exported_instance (the node ignores a pinned service.instance.id). Each counter is
@@ -3009,7 +3059,7 @@ groups:
         labels:
           severity: critical
         annotations:
-          summary: "Proposal slot skipped ({{ $labels.instance }})"
+          summary: "Proposal slot skipped: {{ $labels.aztec_error_type }} ({{ $labels.instance }})"
           description: "The node skipped one or more of its proposal slots in the last hour (reason: {{ $labels.aztec_error_type }}). insufficient_publisher_balance: no publisher could pay for the proposal, so top up a publisher account. no_peers: the node had too few peers, so check its P2P connectivity. See the 'Skipped proposals (24h)' panel."
 
       - alert: AztecFailedReexecution
@@ -3074,41 +3124,57 @@ groups:
       - alert: AztecPublisherCannotAffordProposal
         # aztec_l1_publisher_sends_affordable = proposals a publisher's balance pays for at
         # current L1 fees; it reads 0 while the node backs the publisher off after an
-        # insufficient-funds rejection. The node sends with any publisher that can afford the
-        # proposal, so it skips its slots only when none can (see AztecProposalSkipped).
-        # Prover publishers (aztec_l1_tx_scope="prover") pay for proofs, not proposals.
+        # insufficient-funds rejection. This alert covers the case that no publisher of the node
+        # can pay. A validator sends only with the publishers in its keystore entry: a single
+        # empty publisher gives AztecPublisherBalanceLow, and a slot lost to it gives
+        # AztecProposalSkipped. Prover publishers have their own alert below.
         expr: max by (instance) (aztec_l1_publisher_sends_affordable{aztec_l1_tx_scope="sequencer"}) < 1
         for: 5m
         labels:
           severity: critical
         annotations:
           summary: "No publisher can afford a proposal ({{ $labels.instance }})"
-          description: "No publisher of this node can pay for one proposal at current L1 fees, or the node backs them off after an insufficient-funds rejection. The node skips its proposal slots until you top up a publisher account."
+          description: "No publisher of this node can pay for a proposal at current L1 fees, or the node has backed them off for up to 5 minutes after an insufficient-funds rejection. The node can skip its proposal slots until L1 fees fall or you top up a publisher account."
 
       - alert: AztecPublisherBalanceLow
         # Per publisher, fee-aware in place of a fixed ETH amount: an L1 gas spike lowers the
-        # count. Suppressed while AztecPublisherCannotAffordProposal fires for the node.
+        # count. It also stays active at a count of 0. Alertmanager holds it back while
+        # AztecPublisherCannotAffordProposal fires for the node.
         expr: |
           min by (instance, aztec_address_sender) (aztec_l1_publisher_sends_affordable{aztec_l1_tx_scope="sequencer"}) < 20
-          unless on (instance) (max by (instance) (aztec_l1_publisher_sends_affordable{aztec_l1_tx_scope="sequencer"}) < 1)
         for: 15m
         labels:
           severity: warning
         annotations:
-          summary: "Publisher balance low ({{ $labels.instance }})"
+          summary: "Publisher can pay for only {{ $value }} more proposals ({{ $labels.instance }})"
           description: "Publisher {{ $labels.aztec_address_sender }} can pay for only {{ $value }} more proposals at current L1 fees. Top up the publisher account. An L1 gas spike reduces this number."
 
+      - alert: AztecProverCannotAffordProof
+        # Prover publishers pay for epoch proofs, not for proposals.
+        expr: max by (instance) (aztec_l1_publisher_sends_affordable{aztec_l1_tx_scope="prover"}) < 1
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "No prover publisher can afford an epoch proof ({{ $labels.instance }})"
+          description: "No prover publisher of this node can pay for an epoch proof at current L1 fees, or the node has backed them off for up to 5 minutes after an insufficient-funds rejection. Finished proofs can expire before they reach L1. Top up a prover publisher account."
+
       - alert: AztecPublisherMetricsMissing
-        # The two balance alerts above depend on a metric from v6.0.0. If a scraped node does
-        # not report it (older node, renamed metric, or no L1 fee estimate), the balance alerts
-        # are silent.
-        expr: up{job="aztec-node"} == 1 unless on (instance) aztec_l1_publisher_sends_affordable
-        for: 20m
+        # The balance alerts above depend on a metric from v6.0.0. If a scraped node does not
+        # report it, they are silent. The metric starts after the initial sync, which can take
+        # 30 minutes or more. This is also the only alert for a node that is stuck in its initial
+        # sync. After the first price the node repeats the last value, so a later loss of the L1
+        # fees is not visible here. A node that reports no metrics at all is AztecNodeMetricsMissing instead.
+        expr: |
+          up{job="aztec-node"} == 1
+          and on (instance) (nodejs_eventloop_delay_p90_nanoseconds or aztec_archiver_block_height)
+          unless on (instance) aztec_l1_publisher_sends_affordable
+        for: 1h
         labels:
           severity: warning
         annotations:
           summary: "Publisher balance not reported ({{ $labels.instance }})"
-          description: "The node is up but does not report aztec_l1_publisher_sends_affordable, so the publisher balance alerts cannot fire. Upgrade the node to v6.0.0 or later, or check that the node gets L1 fees from its L1 RPC (it does not report the metric while it cannot price a proposal). A node that does not propose blocks has no publisher and also triggers this alert."
+          description: "The node runs but does not report aztec_l1_publisher_sends_affordable, so the publisher balance alerts cannot fire. Possible causes: the initial sync still runs or is stuck (check the node log and the L1 RPC), the node is older than v6.0.0, or it has not yet read L1 fees. A node that runs neither a sequencer nor a prover (for example a plain full node) has no publisher and also triggers this alert."
 
       - alert: AztecBlobTxFailures
         # Sustained blob tx failures = proposals are not landing on L1.
@@ -3134,8 +3200,25 @@ groups:
         labels:
           severity: critical
         annotations:
-          summary: "Slash votes against your validator ({{ $labels.instance }})"
-          description: "{{ $value }} of {{ with printf \"max(aztec_slasher_quorum_size{instance=%q})\" $labels.instance | query }}{{ . | first | value }}{{ else }}?{{ end }} votes needed to slash one of your validators are cast in the current slashing round. Find the cause now: check missed attestations and proposals, and the node logs for 'targeted by slashing vote'."
+          summary: "{{ $value }} of {{ with printf \"max(aztec_slasher_quorum_size{instance=%q})\" $labels.instance | query }}{{ . | first | value }}{{ else }}?{{ end }} slash votes against your validator in this round ({{ $labels.instance }})"
+          description: "{{ $value }} of {{ with printf \"max(aztec_slasher_quorum_size{instance=%q})\" $labels.instance | query }}{{ . | first | value }}{{ else }}?{{ end }} votes needed to slash one of your validators are cast in the current slashing round. Find the cause now: check missed attestations and proposals, and the node logs for 'targeted by slashing vote'. The count resets every round: a resolved message does not cancel a slash."
+
+      - alert: AztecSlashQuorumReached
+        # The vote count resets to 0 at the end of the round, but the slash executes later: about
+        # 3 days on mainnet, about 5 hours on testnet. This keeps the pending slash visible. The
+        # node exports no veto metric, so the alert also stays on for 3 days after a veto. A node
+        # that restarts during the round counts only later votes and can miss the quorum.
+        # AztecSlashVotesAgainstValidator is not held back: votes in a later round are new.
+        expr: |
+          max_over_time((
+            max by (instance) (aztec_slasher_own_validator_current_round_votes_max)
+            >= max by (instance) (aztec_slasher_quorum_size)
+          )[3d:1m])
+        labels:
+          severity: critical
+        annotations:
+          summary: "Slash pending: {{ $value }} votes in one round, quorum reached ({{ $labels.instance }})"
+          description: "The votes against one of your validators reached the quorum. The slash executes about 3 days after the round on mainnet (about 5 hours on testnet), unless it is vetoed. Check slashveto.me and find the cause in the node logs. This alert stays on for 3 days, also after a veto or an execution."
 
       - alert: AztecValidatorSlashed
         # Executed Slashed events against this node's validators. The counter starts at 0;
@@ -3206,17 +3289,20 @@ groups:
           description: "The world-state recorded a critical error. This can lead to divergence from the canonical chain. Capture logs and review the node's state; a resync may be required."
 
       - alert: AztecHaSignerSlashingProtectionTriggered
-        # Slashing protection blocked a sign — a duplicate/conflicting signer is likely active.
+        # The signer refused a signature that conflicts with one already made for the same duty.
+        # In a high-availability pair this is normal for proposals and slashing votes: both nodes
+        # can build different content for one slot, and the slower one is refused. Use the
+        # negative matcher: the zero-value series has no duty label.
         # Cumulative gauge: use the 15m offset delta, not increase().
         expr: |
-          sum by (instance) (aztec_ha_signer_slashing_protection_count)
-          - sum by (instance) (aztec_ha_signer_slashing_protection_count offset 15m) > 0
+          sum by (instance) (aztec_ha_signer_slashing_protection_count{aztec_ha_signer_duty_type!~"BLOCK_PROPOSAL|CHECKPOINT_PROPOSAL|SLASHING_VOTE"})
+          - sum by (instance) (aztec_ha_signer_slashing_protection_count{aztec_ha_signer_duty_type!~"BLOCK_PROPOSAL|CHECKPOINT_PROPOSAL|SLASHING_VOTE"} offset 15m) > 0
         for: 0m
         labels:
-          severity: critical
+          severity: warning
         annotations:
-          summary: "Signer slashing protection triggered ({{ $labels.instance }})"
-          description: "The signer's slashing-protection layer blocked a signature in the last 15 minutes. This usually means a second process tried to sign for the same key. Confirm only one active signer per key before continuing."
+          summary: "Conflicting signature blocked ({{ $labels.instance }})"
+          description: "In the last 15 minutes the signer refused an attestation or a governance vote, because the same duty was already signed with different data. The conflicting signature was not made. In a high-availability pair, check that both nodes have the same configuration."
 ALERTS_EOF
 }
 write_alertmanager_yml() { cat > "$1" <<'AM_EOF'
@@ -3232,8 +3318,8 @@ write_alertmanager_yml() { cat > "$1" <<'AM_EOF'
 #
 # Fill in the two placeholders below before use:
 #   - bot_token: the token @BotFather gives you when you create a bot.
-#   - chat_id:   the numeric ID of the chat/channel to send to (see the guide).
-# See "Get alerts on Telegram" in monitoring-guide.md for the full setup.
+#   - chat_id:   the numeric ID of the chat/channel to send to.
+# Menu option 3 of aztec-monitoring.sh fills in both values and sends a test message.
 
 global:
   resolve_timeout: 5m
@@ -3253,6 +3339,15 @@ inhibit_rules:
   - source_matchers: ['alertname="AztecPublisherCannotAffordProposal"']
     target_matchers: ['alertname="AztecProposalSkipped"', 'aztec_error_type="insufficient_publisher_balance"']
     equal: ["instance"]
+  # The balance warning adds nothing while no publisher of the node can pay.
+  - source_matchers: ['alertname="AztecPublisherCannotAffordProposal"']
+    target_matchers: ['alertname="AztecPublisherBalanceLow"']
+    equal: ["instance"]
+  # When a node sends no metrics, its last values stay flat for a few minutes. The
+  # block-height alerts then name a wrong cause, so they are held back.
+  - source_matchers: ['alertname="AztecNodeMetricsMissing"']
+    target_matchers: ['alertname=~"AztecNoNewBlocks|AztecNotSynced|AztecL1RpcStuck"']
+    equal: ["instance"]
 
 receivers:
   - name: telegram
@@ -3260,7 +3355,7 @@ receivers:
       - bot_token: "REPLACE_WITH_YOUR_BOT_TOKEN"   # from @BotFather
         # Replace with your numeric chat_id (integer, no quotes). The value below is a
         # placeholder that lets the config validate; it will not reach your chat until
-        # you set your real chat_id (see the guide).
+        # you set your real chat_id.
         chat_id: 123456789
         api_url: "https://api.telegram.org"
         parse_mode: HTML
@@ -3584,13 +3679,14 @@ am_check_running() { # $1=am.yml ; 0 when Alertmanager answers its readiness end
 # not fail under set -e/pipefail — when the file or the line is missing.
 am_read_token() { # $1=am.yml
   [ -f "$1" ] || return 0
-  # sed -n/p: an unrecognized line (e.g. hand-edited unquoted token) must yield
-  # nothing, never pass through as the whole line.
-  grep -E '^[[:space:]]*- bot_token:' "$1" | head -1 | sed -n 's/.*"\(.*\)".*/\1/p' || true
+  # sed -n/p: an unrecognized line must yield nothing, never pass through as the whole
+  # line. Hand-edited files can have the token unquoted or in single quotes, and the two
+  # keys in either order.
+  sed -nE "s/^[- ]*bot_token:[[:space:]]*[\"']?([A-Za-z0-9:_-]+)[\"']?([[:space:]].*)?\$/\1/p" "$1" | head -1 || true
 }
 am_read_chat_id() { # $1=am.yml
   [ -f "$1" ] || return 0
-  grep -E '^[[:space:]]*chat_id:[[:space:]]*[0-9-]+' "$1" | head -1 | sed -n 's/.*chat_id:[[:space:]]*\([0-9-]*\).*/\1/p' || true
+  sed -nE 's/^[- ]*chat_id:[[:space:]]*(-?[0-9]+)([[:space:]].*)?$/\1/p' "$1" | head -1 || true
 }
 
 # Refresh alertmanager.yml from the embedded template without losing configured
@@ -3603,12 +3699,17 @@ rewrite_alertmanager_preserving_creds() { # $1=am.yml
   _amc="$(am_read_chat_id "$1")"
   write_alertmanager_yml "$1"
   am_grant_read "$1"
-  # Re-inject only a plausible BotFather-charset token: sed-special characters
-  # (|, &, \ — hand-edit only) would corrupt or abort tg_write_creds' sed.
-  # chat_id is already constrained to [0-9-] by its capture group.
-  case "$_amt" in ''|REPLACE_WITH_YOUR_BOT_TOKEN|*[!A-Za-z0-9:_-]*) return 0 ;; esac
-  [ -n "$_amc" ] || return 0
-  tg_write_creds "$1" "$_amt" "$_amc"
+  # am_read_token and am_read_chat_id return only characters that are safe in the sed of
+  # tg_write_creds.
+  [ "$_amt" != "REPLACE_WITH_YOUR_BOT_TOKEN" ] || _amt=""
+  if [ -n "$_amt" ] && [ -n "$_amc" ]; then
+    tg_write_creds "$1" "$_amt" "$_amc"
+  elif [ "${TELEGRAM_CONFIGURED:-no}" = "yes" ]; then
+    # Never replace working settings with the placeholder in silence. The caller offers
+    # the Telegram setup again when the state is not "yes".
+    c_red "No usable Telegram token and chat id found in $1, so Telegram alerts are off. Set them up again now."
+    state_set TELEGRAM_CONFIGURED "no"
+  fi
 }
 
 tg_send_test() { # $1=token $2=chat_id
@@ -3649,6 +3750,7 @@ configure_telegram() { # $1=path to alertmanager.yml
     _n=$((_n+1))
   done
   if [ -z "$_chat" ]; then c_red "Could not determine chat id."; return 1; fi
+  case "${_chat#-}" in ''|0*|*[!0-9]*) c_red "The chat id must be a number, for example 123456789 or -1001234567890. Alertmanager does not accept @names."; return 1 ;; esac
   info "Using chat id: $_chat"
   # A fresh template: tg_write_creds only replaces placeholders, so an earlier token
   # would otherwise stay in place.
@@ -3850,7 +3952,7 @@ MON_DIR_DEFAULT="$HOME/aztec-monitoring-stack"
 setup_monitoring() {
   require_docker || return 1
   state_load
-  local _dir="${MON_DIR:-$MON_DIR_DEFAULT}" _nodes _in _lb _yn _tok _cid _idx _n_count _choice _first_run=0
+  local _dir="${MON_DIR:-$MON_DIR_DEFAULT}" _nodes _in _lb _yn _tok _cid _idx _n_count _choice _first_run=0 _am_ok=1
   # A git checkout of this repo must not become the stack directory: option 2 writes
   # runtime files there, including alertmanager.yml with real credentials, which a
   # 'git pull' or checkout would then fight with. Installs recorded in state keep
@@ -3967,6 +4069,9 @@ setup_monitoring() {
     # picked up without a restart; fall back to a forced recreate if the reload signal fails.
     ( cd "$_dir" && docker compose exec -T prometheus kill -HUP 1 ) >/dev/null 2>&1 \
       || ( cd "$_dir" && docker compose up -d --force-recreate prometheus ) >/dev/null 2>&1 || true
+    # `up -d` does not notice a changed alertmanager.yml either: without a recreate, new
+    # Telegram settings or template changes would not load.
+    ( cd "$_dir" && docker compose up -d --force-recreate alertmanager ) >/dev/null 2>&1 || _am_ok=0
     _myip="$(primary_ip)"
     printf '\n'
     header "Open the dashboard"
@@ -4001,7 +4106,11 @@ setup_monitoring() {
   else
     c_yellow "Not all node targets are up yet ($_up of $((_n_total + 1)) up, incl. prometheus). Check each node is reachable and firewall-open on :8889 (open http://localhost:9090/targets to inspect)."
   fi
-  report_alert_delivery "$_dir/alertmanager.yml" || true
+  if [ "$_am_ok" -eq 1 ]; then
+    report_alert_delivery "$_dir/alertmanager.yml" || true
+  else
+    c_red "Could not restart Alertmanager, so it may still use the old settings. Check 'docker logs aztec-alertmanager', then run option 2 again."
+  fi
 }
 
 # ---- status / uninstall ----
